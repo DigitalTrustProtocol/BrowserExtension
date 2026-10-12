@@ -47,7 +47,9 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | Overall design and runtime | [docs/architecture.md](docs/architecture.md) |
 | X.com page chrome (UserHero / Author / Row / Rail) | [docs/x-page-chrome.md](docs/x-page-chrome.md) — atoms shared, **mount slots per X name/handle layout** (Who to follow ≠ timeline) |
 | Product intent and phases | [docs/design.md](docs/design.md) |
-| Kind 32009 trust statements | [docs/NIP-32009.md](docs/NIP-32009.md) |
+| Kind 32009 global npub trust | [docs/NIP-32009.md](docs/NIP-32009.md) |
+| Kind 32010 avatar trust | [docs/NIP-32010.md](docs/NIP-32010.md) |
+| Kind 32011 avatar bind | [docs/NIP-32011.md](docs/NIP-32011.md) |
 | Demo WoT seed / Elon chain | [docs/demo-wot.md](docs/demo-wot.md) |
 | Local Nostr test relay | [docs/test-relay.md](docs/test-relay.md) |
 | Kind 32014 ratings | [docs/NIP-32014.md](docs/NIP-32014.md) |

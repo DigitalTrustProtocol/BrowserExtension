@@ -9,7 +9,9 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Understand runtime components and security boundaries | [architecture.md](architecture.md) |
 | Understand product goals, phases, and UX intent | [design.md](design.md) |
 | Hide nsec for casual users; Chrome Sync / later cloud lockers + passkeys | [easy-account-roaming.md](easy-account-roaming.md) |
-| Implement or review kind `32009` trust statements | [NIP-32009.md](NIP-32009.md) |
+| Implement or review kind `32009` global npub trust | [NIP-32009.md](NIP-32009.md) |
+| Implement or review kind `32010` avatar trust | [NIP-32010.md](NIP-32010.md) |
+| Implement or review kind `32011` avatar bind | [NIP-32011.md](NIP-32011.md) |
 | Understand trust vs rating (the two questions) | [wot-questions.md](wot-questions.md) |
 | Implement or review kind `32014` ratings | [NIP-32014.md](NIP-32014.md) |
 | Attention `s` rules on x.com (`*` and `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
@@ -37,8 +39,10 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [architecture.md](architecture.md) | MV3 components, storage, Trust Graph heap as runtime truth, WoT sync, `src/graph/trust` freeze, limitations, timeline CPU / performance model |
 | [design.md](design.md) | Full design narrative, identity model, reducer, relay sync, open questions |
 | [easy-account-roaming.md](easy-account-roaming.md) | Easy onboarding + sealed key roaming (Chrome Sync; later lockers + passkeys) |
-| [NIP-32009.md](NIP-32009.md) | Kind `32009` specification used by Attention |
-| [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (shipped in Attention) |
+| [NIP-32009.md](NIP-32009.md) | Kind `32009` global npub trust |
+| [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust and the layer rule |
+| [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |
+| [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (wire format unchanged) |
 | [wot-questions.md](wot-questions.md) | Trust vs rating: the two questions |
 | [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |
 | [nostr-protocol.md](nostr-protocol.md) | Protocol overview and event-kind map for this project |

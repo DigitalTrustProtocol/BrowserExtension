@@ -39,6 +39,7 @@ describe('fillEventRecordColumns', () => {
       subjectType: 'p',
       nValue: 1,
       c_tag: 'identity',
+      scope: '',
     })
     expect(columns?.addressableId).toBeUndefined()
   })
@@ -74,6 +75,56 @@ describe('fillEventRecordColumns', () => {
       subjectType: 'i',
       nValue: 80,
       c_tag: '',
+      scope: '',
     })
+  })
+
+  it('stores one s tag on both kinds and leaves scope empty otherwise', () => {
+    const trust = fillEventRecordColumns(
+      record({
+        tags: [
+          ['d', 'ff'.repeat(32)],
+          ['p', 'cd'.repeat(32)],
+          ['v', '1'],
+          ['s', '*'],
+        ],
+      }),
+    )
+    const rating = fillEventRecordColumns(
+      record({
+        kind: RATING_STATEMENT_KIND,
+        tags: [
+          ['d', 'ff'.repeat(32)],
+          ['i', 'post:id:9'],
+          ['score', '1'],
+          ['s', 'x.com'],
+        ],
+      }),
+    )
+    const repeated = fillEventRecordColumns(
+      record({
+        tags: [
+          ['d', 'ff'.repeat(32)],
+          ['p', 'cd'.repeat(32)],
+          ['v', '1'],
+          ['s', 'x.com'],
+          ['s', '*'],
+        ],
+      }),
+    )
+    const upper = fillEventRecordColumns(
+      record({
+        tags: [
+          ['d', 'ff'.repeat(32)],
+          ['p', 'cd'.repeat(32)],
+          ['v', '1'],
+          ['s', 'X.COM'],
+        ],
+      }),
+    )
+    expect(trust?.scope).toBe('*')
+    expect(rating?.scope).toBe('x.com')
+    expect(repeated?.scope).toBe('')
+    expect(upper?.scope).toBe('x.com')
   })
 })

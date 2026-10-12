@@ -453,3 +453,47 @@ describe('IndexResolver followTrustThreshold', () => {
     expect(score.count).toBe(0)
   })
 })
+
+describe('IndexResolver scopes', () => {
+  function scoped(record: EventRecord, scope: string): EventRecord {
+    return { ...record, scope, tags: [['s', scope]] }
+  }
+
+  function scoreFor(scopes?: readonly string[]): TrustScore {
+    const alice = 'alice'
+    const bob = 'bob'
+    const h = new HeapTrustHarness([
+      scoped(trustRecord('root-alice', root, pubkey(alice), 1), '*'),
+      scoped(trustRecord('root-bob', root, pubkey(bob), 1), '*'),
+      scoped(terminalTrust(alice, 1), 'x.com'),
+      scoped(terminalTrust(bob, 1), 'github.com'),
+    ])
+    const scores = indexResolver.resolve(root, post.value, {
+      graph: h.graph,
+      format: 'default',
+      followTrustThreshold: 1,
+      now: NOW,
+      kind: TRUST_STATEMENT_KIND,
+      maxDepth: WOT_MAX_DEGREE_DEFAULT,
+      ...(scopes === undefined ? {} : { scopes }),
+    })
+    const hit = scores[0]
+    if (!hit || !(hit instanceof TrustScore)) {
+      throw new Error('IndexResolver returned no trust score')
+    }
+    return hit
+  }
+
+  it('keeps every edge when scopes is omitted', () => {
+    const score = scoreFor()
+    expect(score.connected).toBe(true)
+    expect(score.trust).toBe(2)
+  })
+
+  it('keeps an edge only when its s tag is one of the requested scopes', () => {
+    expect(scoreFor(['x.com']).connected).toBe(false)
+    expect(scoreFor(['*', 'x.com']).trust).toBe(1)
+    expect(scoreFor(['*', 'github.com']).trust).toBe(1)
+    expect(scoreFor(['*']).connected).toBe(false)
+  })
+})

@@ -721,3 +721,38 @@ describe('neighborhood', () => {
     expect(result.truncated).toBe(true)
   })
 })
+
+describe('Graph scope precedence on load', () => {
+  function edge(id: string, scope: string, context: string) {
+    return {
+      ...statement(id, root, pubkey('bob'), 1, { context }),
+      scope,
+      addressKey: `32009:${id}`,
+    }
+  }
+
+  function loadedScopes(graph: HeapTrustHarness): string[] {
+    return [...graph.trustGraph.edgesIndex.values()]
+      .map((index) => graph.trustGraph.edgesList[index]?.scope ?? '')
+      .filter((scope) => scope !== '')
+      .sort()
+  }
+
+  it('lets a specific scope replace * across contexts and ignores a later *', () => {
+    const graph = new HeapTrustHarness([
+      edge('global', '*', 'identity'),
+      edge('site', 'x.com', ''),
+    ])
+    expect(loadedScopes(graph)).toEqual(['x.com'])
+    expect(graph.upsert(edge('global-again', '*', 'other'))).toBe(false)
+    expect(loadedScopes(graph)).toEqual(['x.com'])
+  })
+
+  it('keeps the specific scope when * is loaded first in the other order', () => {
+    const graph = new HeapTrustHarness([
+      edge('site', 'x.com', ''),
+      edge('global', '*', 'identity'),
+    ])
+    expect(loadedScopes(graph)).toEqual(['x.com'])
+  })
+})

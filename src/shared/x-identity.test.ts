@@ -94,6 +94,12 @@ describe('x-identity', () => {
       'x.com',
     ])
     expect(scopesFromEventTags([['i', 'user:id:1']])).toEqual([])
+    expect(
+      scopesFromEventTags([
+        ['s', 'x.com'],
+        ['s', '*'],
+      ]),
+    ).toEqual([])
   })
 
   it('chooses one scope from the subject', () => {

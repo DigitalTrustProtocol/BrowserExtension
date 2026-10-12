@@ -53,17 +53,19 @@ export function xTrustScopeRank(scopes: readonly string[]): number {
   return 0
 }
 
+/** The one `s` tag, lowercased. Missing or repeated `s` tags yield an empty list. */
 export function scopesFromEventTags(
   tags: readonly (readonly string[])[],
 ): string[] {
-  const scopes = new Set<string>()
+  let scope: string | undefined
   for (const tag of tags) {
     if (tag[0] !== 's') continue
+    if (scope !== undefined) return []
     const value = tag[1]
-    if (typeof value !== 'string' || value.length === 0) continue
-    scopes.add(value.toLowerCase())
+    if (typeof value !== 'string' || value.length === 0) return []
+    scope = value.toLowerCase()
   }
-  return [...scopes].sort()
+  return scope === undefined ? [] : [scope]
 }
 
 export function normalizeTwitterHandle(handle: string): string {

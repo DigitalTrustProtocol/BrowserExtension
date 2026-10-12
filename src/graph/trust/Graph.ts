@@ -183,10 +183,13 @@ export class Graph implements IGraph {
       return false
     }
 
-    const contextIndex = this.applyContext(trust.c_tag ?? '', trust.kind as ScoreKind)
-
     const authorNode = this.addNode(trust.pubkey, 'p')
     const subjectNode = this.addNode(trust.subject, trust.subjectType)
+    if (!this.preferSpecificScope(authorNode, subjectNode.index, trust)) {
+      return false
+    }
+
+    const contextIndex = this.applyContext(trust.c_tag ?? '', trust.kind as ScoreKind)
 
     const createdAt = trust.created_at
 
@@ -244,6 +247,47 @@ export class Graph implements IGraph {
       if (index !== undefined) result.push(index)
     }
     return result
+  }
+
+  /**
+   * Same author, subject, and kind: a specific scope replaces `*`, and `*`
+   * does not replace a specific scope. Context is not part of this check.
+   */
+  private preferSpecificScope(
+    author: Node,
+    subjectIndex: number,
+    trust: ITrustEvent,
+  ): boolean {
+    const incoming = trust.scope ?? ''
+    const existing = this.edgesToSubject(author, subjectIndex, trust.kind)
+    const specific = existing.some((edge) => {
+      const scope = edge.scope ?? ''
+      return scope !== '' && scope !== '*'
+    })
+    if ((incoming === '' || incoming === '*') && specific) return false
+    if (incoming !== '' && incoming !== '*' && trust.nValue !== undefined) {
+      for (const edge of existing) {
+        if (edge.scope === '*') this.removeTrustEvent(edge)
+      }
+    }
+    return true
+  }
+
+  private edgesToSubject(
+    author: Node,
+    subjectIndex: number,
+    kind: number,
+  ): IEdge[] {
+    const found: IEdge[] = []
+    for (const peerMap of author.outbound.values()) {
+      const indexes = peerMap.get(subjectIndex)
+      if (!indexes) continue
+      for (const edgeIndex of indexes) {
+        const edge = this.edgesList[edgeIndex]
+        if (edge && edge.kind === kind) found.push(edge)
+      }
+    }
+    return found
   }
 
   private edgePayload(edge: IEdge): GraphTrustEdgePayload {

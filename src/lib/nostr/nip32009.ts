@@ -33,6 +33,7 @@ export type EventRecordGraphColumns = Pick<
   | 'expire'
   | 'labels'
   | 'labelHints'
+  | 'scope'
 >
 
 function tagsNamed(tags: readonly string[][], name: string): string[][] {
@@ -78,6 +79,13 @@ function parseSubject(
   }
 }
 
+/** One `s` tag value, or empty when the tag is missing or repeated. */
+function scopeColumn(tags: readonly string[][]): string {
+  const scopeTags = tagsNamed(tags, 's')
+  if (scopeTags.length !== 1 || scopeTags[0]?.length !== 2) return ''
+  return (scopeTags[0][1] ?? '').toLowerCase()
+}
+
 function labelColumns(
   tags: readonly string[][],
   isCanonicalLabel: (label: string) => boolean,
@@ -121,6 +129,7 @@ function fillKind32009Columns(
     ...(activate === undefined ? {} : { activate }),
     ...(expire === undefined ? {} : { expire }),
     ...labelColumns(event.tags, isCanonicalTrustLabel),
+    scope: scopeColumn(event.tags),
   }
 }
 
@@ -151,6 +160,7 @@ function fillKind32014Columns(
     ...(activate === undefined ? {} : { activate }),
     ...(expire === undefined ? {} : { expire }),
     ...labelColumns(event.tags, isCanonicalRatingLabel),
+    scope: scopeColumn(event.tags),
   }
 }
 

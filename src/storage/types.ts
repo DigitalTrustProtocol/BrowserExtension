@@ -23,6 +23,8 @@ export interface EventRecord extends SignedNostrEvent {
   subject?: string
   subjectType?: 'p' | 'e' | 'i'
   c_tag?: string
+  /** Single `s` tag value. Empty when the tag is missing or repeated. */
+  scope?: string
   nValue?: number
   addressableId?: string
   activate?: number

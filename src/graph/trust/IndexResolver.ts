@@ -78,6 +78,7 @@ export class IndexResolver implements IResolveStrategy {
       scoreKind,
       time,
       scoreContextIndexes,
+      options.scopes,
     )
     if (subjectIncomingEdges.size === 0) return [subjectScore] // If there are no incoming edges, return the subject score
 
@@ -138,6 +139,7 @@ export class IndexResolver implements IResolveStrategy {
           //if (!edge) continue // If the edge is not found, continue, this should never happen
           //if (edge.kind !== TRUST_STATEMENT_KIND && edge.kind !== scoreKind) continue // If the edge is not a trust statement or the score kind, continue
           if (!isValidAt(edge, time)) continue // If the edge is not valid at the given time, continue
+          if (!this.allowsScope(edge, options.scopes)) continue
       
           const peerNode = graph.nodesList[peerIndex]
           if (!peerNode || peerNode.type !== 'p') continue // If the peer node is not found or the type is not 'p', continue
@@ -234,6 +236,7 @@ export class IndexResolver implements IResolveStrategy {
         scoreKind,
         time,
         scoreContextIndexes,
+        options.scopes,
       )
       subject.incomingEdges = subjectIncomingEdges
       subjects.push(subject)
@@ -305,6 +308,7 @@ export class IndexResolver implements IResolveStrategy {
           //if (!edge) continue // If the edge is not found, continue, this should never happen
           //if (edge.kind !== TRUST_STATEMENT_KIND && edge.kind !== scoreKind) continue // If the edge is not a trust statement or the score kind, continue
           if (!isValidAt(edge, time)) continue // If the edge is not valid at the given time, continue
+          if (!this.allowsScope(edge, options.scopes)) continue
       
           const peerNode = graph.nodesList[peerIndex]
           if (!peerNode || peerNode.type !== 'p') continue // If the peer node is not found or the type is not 'p', continue
@@ -340,6 +344,13 @@ export class IndexResolver implements IResolveStrategy {
     return scores
   }
 
+  /** Undefined scopes skip the check. `edge.scope` is the stored `s` value. */
+  private allowsScope(edge: IEdge, scopes: readonly string[] | undefined): boolean {
+    if (scopes === undefined) return true
+    if (edge.scope) return scopes.includes(edge.scope)
+    return false
+  }
+
   private meetsThreshold( observerIndex: number, currentIndex: number, score: ITrustScore, options: IResolveStrategyOptions): boolean {
     if (observerIndex === currentIndex) return true // Self is always trusted
     const threshold = options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
@@ -353,6 +364,7 @@ export class IndexResolver implements IResolveStrategy {
     scoreKind: number,
     time: number,
     contextIndexes: number[],
+    scopes: readonly string[] | undefined,
   ): Map<number, IEdge> {
     const subjectIncomingEdges = new Map<number, IEdge>()
     for (const ctxIdx of contextIndexes) {
@@ -362,10 +374,10 @@ export class IndexResolver implements IResolveStrategy {
         if (subjectIncomingEdges.has(aIndex)) continue
         for (const edgeIndex of edgeIndexes) {
           const edge = graph.edgesList[edgeIndex]
-          if (!edge || edge.kind !== scoreKind || !isValidAt(edge, time)) 
-            continue
-            subjectIncomingEdges.set(aIndex, edge)
-            break
+          if (!edge || edge.kind !== scoreKind || !isValidAt(edge, time)) continue
+          if (!this.allowsScope(edge, scopes)) continue
+          subjectIncomingEdges.set(aIndex, edge)
+          break
         }
       }
     }

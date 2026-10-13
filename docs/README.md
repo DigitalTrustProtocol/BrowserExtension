@@ -9,6 +9,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Understand runtime components and security boundaries | [architecture.md](architecture.md) |
 | Understand product goals, phases, and UX intent | [design.md](design.md) |
 | Hide nsec for casual users; Chrome Sync / later cloud lockers + passkeys | [easy-account-roaming.md](easy-account-roaming.md) |
+| Name a trust duty (`verb:realm:object:part`) | [context.md](context.md) |
 | Implement or review kind `32009` global npub trust | [NIP-32009.md](NIP-32009.md) |
 | Implement or review kind `32010` avatar trust | [NIP-32010.md](NIP-32010.md) |
 | Implement or review kind `32011` avatar bind | [NIP-32011.md](NIP-32011.md) |
@@ -39,6 +40,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [architecture.md](architecture.md) | MV3 components, storage, Trust Graph heap as runtime truth, WoT sync, `src/graph/trust` freeze, limitations, timeline CPU / performance model |
 | [design.md](design.md) | Full design narrative, identity model, reducer, relay sync, open questions |
 | [easy-account-roaming.md](easy-account-roaming.md) | Easy onboarding + sealed key roaming (Chrome Sync; later lockers + passkeys) |
+| [context.md](context.md) | Context path: `verb:realm:object:part`, walk, delegation, examples |
 | [NIP-32009.md](NIP-32009.md) | Kind `32009` global npub trust |
 | [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust and the layer rule |
 | [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |

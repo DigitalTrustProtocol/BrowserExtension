@@ -4,9 +4,9 @@
 for one duty and not for another. Kind `32009` and kind `32010` both carry
 `c`. Kind `32011` does not: a bind is not a duty.
 
-Omit `c` when a client has no named duty. A named duty does not fall through
-to that empty statement. Empty `c` is its own slot, read only when the client
-asks with no context.
+Omit `c` for a general statement. A named duty falls through to that empty
+statement when no slot on the path is occupied. Empty `c` is the last step
+of the walk.
 
 ## Scheme
 
@@ -45,7 +45,7 @@ A client asks for one path. The first occupied slot wins:
 
 1. The exact path.
 2. Each shorter parent, down to the verb.
-3. Stop. Do not continue to an omitted `c`.
+3. The omitted `c`, when nothing above it is occupied.
 
 Neutral (`v = "0"`) occupies the slot. A Delete does not: the walk continues.
 The walk never moves right, and it never moves sideways to a sibling.
@@ -71,8 +71,9 @@ fit in one chain.
 
 ## Delegation
 
-`delegate` is not part of `d`. It is valid only with `v = "1"`. Changing it
-replaces the same slot. A missing tag means the same as `"0"`.
+`delegate` is not part of `d`. Changing it replaces the same slot. Read it
+only when `v` is `"1"`. Otherwise ignore it. A missing tag means the same
+as `"0"`.
 
 
 | `delegate` | Meaning                                                     |
@@ -104,7 +105,7 @@ rate:information
 
 `rate:information` means "I accept this person's ratings of information."
 `rate` means every kind of rating. Neither one inherits `access` or `license`.
-A plain `v = "1"` with no `c` does not rate the feed.
+A plain `v = "1"` with no `c` rates the feed only when no `rate` slot is occupied.
 
 The trust control has a delegate checkbox.
 

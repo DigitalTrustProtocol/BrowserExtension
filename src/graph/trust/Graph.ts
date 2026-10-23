@@ -252,6 +252,8 @@ export class Graph implements IGraph {
   /**
    * Same author, subject, and kind: a specific scope replaces `*`, and `*`
    * does not replace a specific scope. Context is not part of this check.
+   * A bound `user:id` shares the pubkey node, so match the edge subject
+   * string — the node index alone would collapse those two statements.
    */
   private preferSpecificScope(
     author: Node,
@@ -259,7 +261,10 @@ export class Graph implements IGraph {
     trust: ITrustEvent,
   ): boolean {
     const incoming = trust.scope ?? ''
-    const existing = this.edgesToSubject(author, subjectIndex, trust.kind)
+    const subject = trust.subject?.toLowerCase()
+    const existing = this.edgesToSubject(author, subjectIndex, trust.kind).filter(
+      (edge) => !subject || edge.subject?.toLowerCase() === subject,
+    )
     const specific = existing.some((edge) => {
       const scope = edge.scope ?? ''
       return scope !== '' && scope !== '*'

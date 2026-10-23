@@ -31,6 +31,7 @@ export interface IScore {
   kind?: number
   /** False on hop scores unless the caller asked for a path. */
   keepEdges: boolean
+  incomingEdges?: Map<number, IEdge>
   add(edge: IEdge): boolean
   reset(): void
 }
@@ -58,6 +59,7 @@ export class Score implements IScore {
   context?: string
   edges?: number[]
   keepEdges: boolean
+  incomingEdges?: Map<number, IEdge> 
 
   constructor(options: scoreFactoryParams) {
     this.subjectIndex = options.subjectIndex
@@ -188,9 +190,17 @@ export class IndexScoreMap extends Map<number, IScore> {
     return score
   }
 
+  // Returns the trust score for a given node index, as score object based on the TRUST kind 32009
   getTrust(nodeIndex: number): ITrustScore | undefined {
     const score = this.peek(nodeIndex, TRUST_STATEMENT_KIND)
     if (!score || !(score instanceof TrustScore)) return undefined
+    return score
+  }
+
+  // Returns the rating score for a given node index, as score object based on the RATING kind 32014
+  getRating(nodeIndex: number): IRatingScore | undefined {
+    const score = this.peek(nodeIndex, RATING_STATEMENT_KIND)
+    if (!score || !(score instanceof RatingScore)) return undefined
     return score
   }
 }

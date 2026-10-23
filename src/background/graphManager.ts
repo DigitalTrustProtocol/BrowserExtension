@@ -21,7 +21,7 @@ import {
   type NeighborhoodResult,
 } from '../graph/graph'
 import { executeTrustQuery, executeTrustQueryBatch } from '../graph/query'
-import { indexResolver } from '../graph/trust'
+import { stepResolver } from '../graph/trust'
 import type {
   GraphTrustConnectionOptions,
   GraphTrustConnectionPayload,
@@ -322,7 +322,7 @@ export class GraphManager {
   query(query: TrustQuery): TrustQueryResult {
     return executeTrustQuery(
       this.#ctx.graph,
-      indexResolver,
+      stepResolver,
       {
         ...query,
         bounds: { ...this.defaultBounds, ...query.bounds },
@@ -334,7 +334,7 @@ export class GraphManager {
   queryBatch(queries: readonly TrustQuery[]): TrustQueryResult[] {
     return executeTrustQueryBatch(
       this.#ctx.graph,
-      indexResolver,
+      stepResolver,
       queries.map((query) => ({
         ...query,
         bounds: { ...this.defaultBounds, ...query.bounds },
@@ -346,7 +346,7 @@ export class GraphManager {
   queryRating(query: RatingQuery): RatingQueryResult {
     return artifactRatingResolver.resolve(
       this.#ctx.graph,
-      indexResolver,
+      stepResolver,
       query,
       this.graphVersion,
       this.defaultBounds,
@@ -356,7 +356,7 @@ export class GraphManager {
   queryRatingBatch(queries: readonly RatingQuery[]): RatingQueryResult[] {
     return artifactRatingResolver.resolveMany(
       this.#ctx.graph,
-      indexResolver,
+      stepResolver,
       queries,
       this.graphVersion,
       this.defaultBounds,

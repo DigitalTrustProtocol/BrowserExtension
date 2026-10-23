@@ -169,7 +169,7 @@ function ratingResultFromScores(
   if (
     !subjectScore ||
     !(subjectScore instanceof RatingScore) ||
-    !subjectScore.connected ||
+    subjectScore.count === 0 ||
     !subjectScore.edges ||
     subjectScore.edges.length === 0
   ) {

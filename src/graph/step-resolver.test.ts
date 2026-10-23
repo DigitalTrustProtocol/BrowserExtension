@@ -1,0 +1,210 @@
+/**
+ * StepResolver is the resolveMulti walk, one degree per next().
+ * A finished walk matches IndexResolver.resolveMulti.
+ * One subject with `format: 'path'` matches IndexResolver.resolve.
+ * Several subjects backtrack in order and stop at a score already recorded.
+ * Subjects with no evidence are listed before those path scores.
+ */
+import { describe, expect, it } from 'vitest'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
+import { HeapTrustHarness, trustRecord } from './heap-test-harness'
+import { indexResolver } from './trust'
+import type { Graph } from './trust/Graph'
+import type { IResolveStrategyOptions } from './trust/IResolveStrategy'
+import { RatingScore, TrustScore, type Score } from './trust/Score'
+import { StepResolver } from './trust/StepResolver'
+import type { TrustSubject, TrustValue } from './types'
+
+const NOW = 10
+const root = 'root'
+
+function pubkey(id: string): TrustSubject {
+  return { type: 'p', value: id }
+}
+
+function post(id: string): TrustSubject {
+  return { type: 'i', value: `post:id:${id}` }
+}
+
+function trust(
+  eventId: string,
+  author: string,
+  subject: TrustSubject,
+  value: TrustValue,
+): ReturnType<typeof trustRecord> {
+  return trustRecord(eventId, author, subject, value, { context: 'identity' })
+}
+
+function depthGraph() {
+  return [
+    trust('root-alice', root, pubkey('alice'), 1),
+    trust('alice-bob', 'alice', pubkey('bob'), 1),
+    trust('bob-carol', 'bob', pubkey('carol'), 1),
+    trust('carol-dave', 'carol', pubkey('dave'), 1),
+    trust('root-post-a', root, post('a'), 1),
+    trust('alice-post-b', 'alice', post('b'), 1),
+    trust('dave-post-e', 'dave', post('e'), 1),
+  ]
+}
+
+const subjects = ['post:id:a', 'alice', 'post:id:b', 'post:id:e', 'post:id:missing']
+
+function options(graph: Graph, extra: Partial<IResolveStrategyOptions> = {}): IResolveStrategyOptions {
+  return {
+    graph,
+    format: 'default',
+    followTrustThreshold: 1,
+    now: NOW,
+    kind: TRUST_STATEMENT_KIND,
+    maxDepth: WOT_MAX_DEGREE_DEFAULT,
+    trustContext: 'identity',
+    scoreContext: 'identity',
+    ...extra,
+  }
+}
+
+function scoreView(score: Score): Record<string, unknown> {
+  const view: Record<string, unknown> = {
+    type: score instanceof TrustScore
+      ? 'trust'
+      : score instanceof RatingScore
+        ? 'rating'
+        : 'score',
+    subject: score.subject,
+    subjectIndex: score.subjectIndex,
+    kind: score.kind,
+    count: score.count,
+    degree: score.degree,
+  }
+  if (score instanceof TrustScore) {
+    view.trust = score.trust
+    view.distrust = score.distrust
+    view.neutral = score.neutral
+    view.trustValue = score.trustValue
+  }
+  if (score.edges) view.edges = [...score.edges]
+  return view
+}
+
+describe('StepResolver', () => {
+  it('resolveMulti matches IndexResolver, including one subject', () => {
+    const graph = new HeapTrustHarness(depthGraph()).graph
+    const shared = options(graph)
+    const step = new StepResolver()
+
+    expect(step.resolveMulti(root, subjects, shared).map(scoreView)).toEqual(
+      indexResolver.resolveMulti(root, subjects, shared).map(scoreView),
+    )
+    expect(step.resolve(root, 'post:id:e', shared).map(scoreView)).toEqual(
+      indexResolver.resolve(root, 'post:id:e', shared).map(scoreView),
+    )
+    const statements = options(graph, { format: 'statements' })
+    expect(step.resolveMulti(root, subjects, statements).map(scoreView)).toEqual(
+      indexResolver.resolveMulti(root, subjects, statements).map(scoreView),
+    )
+  })
+
+  it('next walks one degree and found flips when a subject is hit', () => {
+    const graph = new HeapTrustHarness(depthGraph()).graph
+    const step = new StepResolver()
+    const timeStop: { truncated?: 'time' } = {}
+
+    expect(step.start(root, ['post:id:a', 'post:id:e'], options(graph, { timeStop }))).toBe(true)
+    expect(step.found).toBe(false)
+    expect(step.degree).toBe(0)
+
+    expect(step.next()).toBe(true)
+    expect(step.degree).toBe(1)
+    expect(step.found).toBe(true)
+    expect(step.subjectsToProcess.map((subject) => subject.subject)).toEqual(['post:id:e'])
+
+    expect(step.next()).toBe(true)
+    expect(step.degree).toBe(2)
+    expect(step.subjectsToProcess.map((subject) => subject.subject)).toEqual(['post:id:e'])
+
+    const stepped = new StepResolver()
+    stepped.start(root, subjects, options(graph))
+    while (stepped.next()) {
+      // Caller decides how far to push.
+    }
+    expect(stepped.result().map(scoreView)).toEqual(
+      indexResolver.resolveMulti(root, subjects, options(graph)).map(scoreView),
+    )
+    expect(timeStop.truncated).toBeUndefined()
+  })
+
+  it('deadline stops before the next degree', () => {
+    const graph = new HeapTrustHarness(depthGraph()).graph
+    const timeStop: { truncated?: 'time' } = {}
+    const step = new StepResolver()
+    const shared = options(graph, { deadline: 1, timeStop })
+
+    step.start(root, ['post:id:a', 'post:id:e'], shared)
+    expect(step.next()).toBe(true)
+    expect(step.next()).toBe(false)
+    expect(timeStop.truncated).toBe('time')
+    expect(step.result().map(scoreView)).toEqual(
+      indexResolver.resolveMulti(root, ['post:id:a', 'post:id:e'], shared).map(scoreView),
+    )
+  })
+
+  it('one subject path matches IndexResolver.resolve', () => {
+    const graph = new HeapTrustHarness(depthGraph()).graph
+    const shared = options(graph, { format: 'path' })
+
+    for (const subjectId of ['alice', 'bob', 'post:id:b', 'post:id:e', 'post:id:missing']) {
+      expect(new StepResolver().resolve(root, subjectId, shared).map(scoreView)).toEqual(
+        indexResolver.resolve(root, subjectId, shared).map(scoreView),
+      )
+    }
+  })
+
+  it('multi-subject path stops at a score already recorded', () => {
+    const graph = new HeapTrustHarness([
+      ...depthGraph(),
+      trust('stranger-post-f', 'stranger', post('f'), 1),
+    ]).graph
+    const shared = options(graph, { format: 'path', maxDepth: 6 })
+    const subjectIds = ['post:id:e', 'bob', 'post:id:b', 'post:id:f', 'post:id:a']
+    const seen = new Set<string>()
+    const missed: Score[] = []
+    const found: Score[] = []
+
+    for (const subjectId of subjectIds) {
+      const path = indexResolver.resolve(root, subjectId, shared)
+      if (path.length === 0 || path[0]?.count === 0) {
+        missed.push(...path)
+        continue
+      }
+      for (const score of path) {
+        const key = `${score.subjectIndex}:${score.kind}`
+        if (seen.has(key)) break
+        seen.add(key)
+        found.push(score)
+      }
+    }
+
+    const scores = new StepResolver().resolveMulti(root, subjectIds, shared)
+    const singleLength = subjectIds.reduce(
+      (count, subjectId) => count + indexResolver.resolve(root, subjectId, shared).length,
+      0,
+    )
+    expect(scores.map(scoreView)).toEqual([...missed, ...found].map(scoreView))
+    expect(scores.filter((score) => score.subject === 'post:id:f')).toHaveLength(1)
+    expect(scores.length).toBeLessThan(singleLength)
+  })
+
+  it('missing observer and an empty subject list return no scores', () => {
+    const graph = new HeapTrustHarness(depthGraph()).graph
+    const shared = options(graph)
+    const step = new StepResolver()
+
+    expect(step.start('nobody', subjects, shared)).toBe(false)
+    expect(step.result()).toEqual([])
+    expect(step.resolveMulti(root, [], shared)).toEqual([])
+    expect(step.resolveMulti('nobody', subjects, shared)).toEqual(
+      indexResolver.resolveMulti('nobody', subjects, shared),
+    )
+  })
+})

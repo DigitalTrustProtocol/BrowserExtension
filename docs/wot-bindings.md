@@ -1,0 +1,227 @@
+# WoT bindings
+
+How the asking user decides that a platform avatar and an npub are the same
+person.
+
+Kind [32011](NIP-32011.md) is one author's acceptance that an avatar is an
+npub. This document is how those events are gathered for the user who is
+asking. The wire format stays in [NIP-32011](NIP-32011.md). Trust of the
+npub stays kind [32009](NIP-32009.md). Trust of the avatar stays kind
+[32010](NIP-32010.md).
+
+## Rule
+
+A binding counts inside the asking user's web of trust.
+
+Two lists answer. The verified list is checked first. The unverified list
+is checked second.
+
+## Verified list
+
+The asking user keeps a list of proven bindings. Each entry joins one
+avatar to one npub.
+
+The avatar is `i` together with scope `s`. An X account is
+`user:id:<digits>` and `s = x.com`. The npub is `p`.
+
+This list wins over every unverified element. It is global for that user:
+no degree, and the same list at every step of the walk. Extension, personal
+server, and global server all read it the same way. The walk does not build
+it.
+
+How a pair becomes proven is the user's own acceptance. This document does
+not add an event kind for that step.
+
+One npub may have several proven avatars, including several on the same
+scope. One avatar has one proven npub. When the verified list names an
+avatar, that npub is the avatar's pair.
+
+## Unverified list
+
+The unverified list resolves avatar to npub and npub to avatar from the
+asking user's web of trust.
+
+It is a list of binding elements. The same element answers both directions.
+
+### Binding element
+
+A binding element is one avatar–npub pair. It has a degree, and it stores
+every binding of that pair recorded at that degree. A binding is one
+author's active kind `32011`: non-empty `p`. An unbind (`p` empty) adds
+nothing.
+
+| Field | Meaning |
+| --- | --- |
+| Avatar | `i` + `s` |
+| Npub | `p` |
+| Degree | Walk degree of the authors recorded on the element. `0` is the asker. |
+| Bindings | Each author at that degree who asserts this pair |
+
+Degree `0` is a recorded degree. A missing element is the only "no degree"
+case.
+
+A **self-bind** is a binding whose author and npub are the same key. Every
+other author on that element is an external claim. A self-bind counts as
+one claim, the same as an external claim. Anyone can sign one. It is
+recorded at the degree where the walk visited that signer. The asker's own
+event is one author, so degree `0` names at most one npub for an avatar.
+
+### Recording
+
+Recording follows the score rule. The first degree that opens a pair owns
+the element. Authors at that same degree all record on it. A later degree
+leaves the element as it is.
+
+The list starts with the asking user's own kind `32011` events. Each active
+pair becomes a binding element at degree `0`.
+
+The trust walk then visits nodes from the asker toward a target, or out to
+a chosen degree. Kind `32011` is read from nodes the walk visits. It does
+not add hops. The walk still expands on kind `32009`.
+
+At degree D, for each active kind `32011` of a visited node:
+
+1. The pair has an element whose degree is below D. Leave that element as it is. A degree-2 node does not record on an element at degree `0` or `1`.
+2. The pair has an element at degree D. Record this author's binding on it.
+3. The pair has no element. Create one at degree D and record the binding.
+
+```text
+record(author, avatar, npub, degree):
+  element = unverified[avatar, npub]
+  if element exists and element.degree < degree:
+    return
+  if element is missing:
+    element = new element(avatar, npub, degree)
+  element.bindings.add(author)
+```
+
+A prebuilt list uses this same function. Building early changes when the
+element is created. It does not change the degree stored on it.
+
+On a score, `if (degree && degree < current)` treats degree `0` as missing,
+because `0` is falsy. Binding elements treat degree `0` as a real degree.
+The test is `element exists and element.degree < current`.
+
+### Where it is built
+
+| Runtime | When |
+| --- | --- |
+| Extension | Up front, for the asking user, out to the degree the client keeps. |
+| Personal server | Up front, on that user's graph. |
+| Global server | In parallel with IndexResolver. Each degree records its elements as the walk reaches that degree. |
+
+An element is visible at degree D when its degree is D or lower. A list
+built up front still answers that way, so a degree-5 element stays unused
+while the walk is at degree 2. On the global server the farther element
+does not exist yet.
+
+## One avatar, one npub
+
+One npub may have many avatars on the same scope. Each avatar resolves on
+its own. That is not a conflict.
+
+One avatar resolves to one npub. Several npubs for that avatar are a
+conflict. The list keeps every element. Identification returns one npub, or
+no binding.
+
+## Identifying a pair
+
+During IndexResolver, resolve one avatar at the current degree. The nearest
+degree is the lowest degree among elements for that avatar with degree ≤
+current.
+
+Each author at the nearest degree counts once, on the one npub their kind
+`32011` names. A self-bind is one of those claims when its signer was
+visited at that degree. When the signer was visited farther out, the
+self-bind still adds one vote, and no other claim from that farther degree
+is added. A farther external claim stays unused.
+
+The score carries the tally. Each row is an npub, its vote count, and
+whether one claim is a self-bind. More than one npub in the tally is a
+conflict. The client shows that disagreement when a winner was chosen and
+when the count was tied.
+
+1. The verified list names this avatar. That npub is the result. The tally still travels with the score.
+2. The tally is empty. There is no binding.
+3. One npub has strictly more votes than each other npub. That npub is the result.
+4. Two or more npubs share the highest count. There is no resolution. The avatar joins no npub, and the resolver does not merge scores for it.
+
+From the npub side, collect every avatar whose result is this npub. An
+avatar with no resolution adds nothing.
+
+When the avatar resolves, that avatar and that npub are one subject for the
+score at this degree. The resolver merges the pair's score into the current
+score. The verified answer is the global list. The tally stays on the score.
+
+## Context
+
+A binding has no context. Kind `32011` carries no `c`. Both lists ignore
+`c`. The same pair holds in every trust context the resolver is walking.
+Scope `s` stays on the avatar. It names the platform.
+
+## Example
+
+Asking user U.
+
+Verified: avatar A ↔ npub P. Lookup of A returns P. An unverified element
+for A does not replace it.
+
+U's own kind `32011`, recorded at degree 0: avatar B ↔ npub Q.
+Element (B, Q), degree 0, author U.
+
+| Degree | Author | Binding | Result |
+| --- | --- | --- | --- |
+| 0 | U | B ↔ Q | Create (B, Q) at degree 0 |
+| 1 | N1 | B ↔ Q | Degree 0 is below 1. (B, Q) stays as it is |
+| 1 | N2 | B ↔ R | Create (B, R) at degree 1 |
+| 1 | N1 | C ↔ S | Create (C, S) at degree 1 |
+| 1 | N2 | C ↔ T | Create (C, T) at degree 1 |
+| 1 | N1 | E ↔ S | Create (E, S) at degree 1 |
+| 1 | N3 | E ↔ S | Same degree. Record N3 on (E, S) |
+| 2 | N4 | C ↔ S | Degree 1 is below 2. (C, S) stays as it is |
+
+Each author has one active kind `32011` per avatar. At degree 1 the walk
+identifies:
+
+- A ↔ P from the verified list.
+- B ↔ Q from degree 0. (B, R) stays in the list at degree 1. Q remains the pair.
+- C ↔ S and C ↔ T, one claim each. No resolution. C joins neither. N4 at degree 2 is an external claim, so it adds no vote. The tally is S: 1, T: 1.
+- E ↔ S. One npub at degree 1, with N1 and N3 both recorded. The tally is one row.
+
+Three nodes at degree 1 bind avatar T to npub X. Y's self-bind, visited at
+degree 2, names T. Votes are 3 for X and 1 for Y. X wins. The score returns
+both rows, so the client can show that Y was also claimed.
+
+| Claims | Result |
+| --- | --- |
+| Three nearer claims T ↔ X, self-bind T ↔ Y one degree farther | X. Votes 3 and 1. Tally shows Y. |
+| Self-bind for P1, four external claims for P2, same degree | P2. Votes 1 and 4. Tally shows P1. |
+| One external for P1, one external for P2, plus P1's self-bind, same degree | P1. Votes 2 and 1. |
+| Three claims for P1, one claim for P2 | P1. Votes 3 and 1. |
+| One claim for P1, one claim for P2 | No resolution. Tally shows both. |
+| P1 self-bind plus one external, P2 self-bind plus one external | No resolution. Votes 2 and 2. |
+| Degree 1 is one claim each for P1 and P2, and P1's self-bind is at degree 2 | P1. The self-bind adds one vote. Votes 2 and 1. |
+
+## Relation to kind 32010
+
+Kind [32010](NIP-32010.md) still applies an author's own kind `32011` when
+that author's avatar trust falls through to a pubkey. The lists here answer
+the asker's question during the walk: which avatar and which npub are one
+subject.
+
+## In this repository
+
+The pair check sits in `IndexResolver`, on the degree loop, beside the
+node's score. Verified list first, then the vote count. The tally is part
+of the score.
+
+`Graph.iToP` and `Graph.pToI` are one map from avatar to pubkey. They are
+not the verified list or the unverified list.
+
+## References
+
+- [NIP-32011](NIP-32011.md) — the bind event. No `c`, no `v`, not a hop.
+- [NIP-32010](NIP-32010.md) — one author's avatar trust and the layer rule.
+- [NIP-32009](NIP-32009.md) — trust of the npub. The walk expands here.
+- [context.md](context.md) — `c` is a duty. A bind is not a duty.
+- [wot-questions.md](wot-questions.md) — trust and rating stay separate questions.

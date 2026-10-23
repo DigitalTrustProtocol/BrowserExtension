@@ -23,7 +23,7 @@ class PathStrategyJson {
       visited.add(nodeIndex)
 
       const score = scores.peek(nodeIndex, kind)
-      if (!score) return
+      if (!score) return // If the score is not found, return, should never happen
 
       result.push(score)
       if (nodeIndex === authorIndex) return

@@ -23,6 +23,8 @@ export type {
 } from './IResolveStrategy'
 export { IndexResolver } from './IndexResolver'
 export { default as indexResolver } from './IndexResolver'
+export { StepResolver } from './StepResolver'
+export { default as stepResolver } from './StepResolver'
 export { Node } from './Node'
 export { default as pathStrategyJson } from './pathStrategyJson'
 export { IndexScoreMap, RatingScore, Score, TrustScore, type IScore, type IRatingScore, type ITrustScore } from './Score'

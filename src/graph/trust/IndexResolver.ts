@@ -124,7 +124,12 @@ export class IndexResolver implements IResolveStrategy {
       while (nodeCounter < degreeLength) {
         const nodeIndex = queue[nodeCounter++]
         const score = scoreMap.getTrust(nodeIndex)!
-        //if (!score) continue // If the trust score is not found, continue, should never happen
+        
+        // Find the score of the node pair! (avatar <-> npub), then bindings are based on verified first, then unverified claims.
+        // The unverified claims needs to be on the score object, so it can be assested. The verified claims are a global list.
+        // Merge the pair score into current score.
+
+
         if(!this.meetsThreshold(observerIndex, nodeIndex, score, options)) continue // If the observer is not the node and the trust score does not meet the threshold, continue
 
         const node = graph.nodesList[nodeIndex]

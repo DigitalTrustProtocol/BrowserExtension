@@ -51,6 +51,7 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | Kind 32009 global npub trust | [docs/NIP-32009.md](docs/NIP-32009.md) |
 | Kind 32010 avatar trust | [docs/NIP-32010.md](docs/NIP-32010.md) |
 | Kind 32011 avatar bind | [docs/NIP-32011.md](docs/NIP-32011.md) |
+| Avatar ↔ npub inside the asker's WoT | [docs/wot-bindings.md](docs/wot-bindings.md) |
 | Demo WoT seed / Elon chain | [docs/demo-wot.md](docs/demo-wot.md) |
 | Local Nostr test relay | [docs/test-relay.md](docs/test-relay.md) |
 | Kind 32014 ratings | [docs/NIP-32014.md](docs/NIP-32014.md) |

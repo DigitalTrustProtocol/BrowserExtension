@@ -6,26 +6,29 @@ import {
   type EventTemplate,
 } from 'nostr-tools'
 import {
-  TRUST_CONTEXT_BYTE_LIMIT,
-  TRUST_STATEMENT_CONTENT_LIMIT,
+  ADDRESSABLE_CONTENT_LIMIT,
+  ADDRESSABLE_CONTEXT_BYTE_LIMIT,
   assertSingleCanonicalScope,
-  buildKind32009D,
   canonicalizeNpubHint,
+  deriveIdentifierClass,
+  formatUnixSeconds,
   getStructuredTrustHintValidationError,
   getTrustSubjectValidationError,
   isCanonicalTrustContext,
+  parseHumanLabelTags,
   parseSingleScopeTags,
   parseSubjectHint,
+  ratingD,
   serializeSubjectHint,
-  parseHumanLabelTags,
+  unicodeCharacterLength,
+  type StatementSubject,
   type SubjectHint,
-  type TrustSubject,
-} from './kind-32009'
+} from './addressable-tags'
 import { sanitizeTrustContent } from '../../shared/trust-content'
 
 export const RATING_STATEMENT_KIND = 32014
-export const RATING_STATEMENT_CONTENT_LIMIT = TRUST_STATEMENT_CONTENT_LIMIT
-export const RATING_LABEL_BYTE_LIMIT = TRUST_CONTEXT_BYTE_LIMIT
+export const RATING_STATEMENT_CONTENT_LIMIT = ADDRESSABLE_CONTENT_LIMIT
+export const RATING_LABEL_BYTE_LIMIT = ADDRESSABLE_CONTEXT_BYTE_LIMIT
 export const RATING_SCORE_MAX_FRACTION_DIGITS = 6
 
 const HEX_64 = /^[0-9a-f]{64}$/
@@ -48,7 +51,7 @@ const RESERVED_TAGS = new Set([
   'y',
 ])
 
-export type RatingSubject = TrustSubject
+export type RatingSubject = StatementSubject
 export type RatingStatementActiveStatus =
   | 'active'
   | 'cancelled'
@@ -119,10 +122,6 @@ function utf8Length(value: string): number {
   return new TextEncoder().encode(value).byteLength
 }
 
-function unicodeCharacterLength(value: string): number {
-  return [...value].length
-}
-
 export function isCanonicalRatingLabel(label: string): boolean {
   return (
     label.length > 0 &&
@@ -177,24 +176,6 @@ export function parseRatingScoreValue(score: string): number | undefined {
   const canonical = canonicalizeRatingScore(score)
   if (canonical === undefined || canonical === '') return undefined
   return Number(canonical)
-}
-
-function deriveIdentifierClass(iValue: string): string | undefined {
-  if (/^user:id:\d+$/.test(iValue)) return 'user:id'
-  if (/^post:id:\d+$/.test(iValue)) return 'post:id'
-  if (/^hash:[0-9a-f]{64}$/.test(iValue)) return 'hash'
-  if (iValue.startsWith('web:')) return 'web'
-  if (/^nostr:profile:[0-9a-f]{64}$/.test(iValue)) return 'nostr:profile'
-  if (/^nostr:pubkey:[0-9a-f]{64}$/.test(iValue)) return 'nostr:pubkey'
-  if (iValue.startsWith('nostr:addr:')) return 'nostr:addr'
-  return undefined
-}
-
-function formatUnixSeconds(value: number, name: string): string {
-  if (!Number.isSafeInteger(value) || value < 0) {
-    throw new Error(`${name} must be a non-negative safe integer`)
-  }
-  return String(value)
 }
 
 function validateSubjectHints(hints: readonly SubjectHint[]): void {
@@ -297,7 +278,7 @@ export async function buildKind32014Event(
       : undefined)
   const subjectHints = input.subjectHints ?? []
   const tags: string[][] = [
-    ['d', await buildKind32009D(input.subject, scopes, context)],
+    ['d', await ratingD(input.subject, scope, context)],
     [
       input.subject.type,
       input.subject.value,
@@ -556,7 +537,7 @@ async function inspectKind32014(
     isCanonicalTrustContext(context) &&
     scopes.length === 1
   ) {
-    const expectedD = await buildKind32009D(subject, scopes, context)
+    const expectedD = await ratingD(subject, scopes[0] ?? '', context)
     if (dTags[0][1] !== expectedD) {
       errors.push('d tag does not match the subject, scope, and context')
     }

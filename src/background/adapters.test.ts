@@ -13,6 +13,7 @@ import {
   deleteAttentionXDatabase,
 } from '../storage'
 import { buildKind32009Event } from '../lib/nostr/kind-32009'
+import { buildKind32010Event } from '../lib/nostr/kind-32010'
 import { buildKind32014Event } from '../lib/nostr/kind-32014'
 import {
   RepositoryOutboxAdapter,
@@ -200,10 +201,10 @@ describe('RepositorySyncAdapter ingest scopes', () => {
     const secretKey = generateSecretKey()
     const globalTrust = finalizeEvent(
       await buildKind32009Event({
-        subject: { type: 'p', value: getPublicKey(secretKey) },
+        pubkey: getPublicKey(secretKey),
         value: '1',
-        context: 'identity',
-        scopes: ['*'],
+        delegate: true,
+        context: 'curate:information',
         createdAt: 1_700_000_000,
       }),
       secretKey,
@@ -245,11 +246,10 @@ describe('RepositorySyncAdapter ingest scopes', () => {
     })
     const secretKey = generateSecretKey()
     const prunedTrust = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind32014Event({
         subject: { type: 'i', value: 'post:id:9' },
-        value: '1',
+        score: '80',
         scopes: ['x.com'],
-        k: 'post:id',
         createdAt: 1_700_000_000,
       }),
       secretKey,
@@ -264,11 +264,10 @@ describe('RepositorySyncAdapter ingest scopes', () => {
       secretKey,
     )
     const otherPost = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind32014Event({
         subject: { type: 'i', value: 'post:id:10' },
-        value: '1',
+        score: '80',
         scopes: ['x.com'],
-        k: 'post:id',
         createdAt: 1_700_000_002,
       }),
       secretKey,

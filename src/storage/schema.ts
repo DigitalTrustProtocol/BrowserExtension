@@ -11,10 +11,10 @@ import type {
 } from './types'
 
 export const ATTENTIONX_DB_NAME = 'attentionx'
-export const ATTENTIONX_DB_VERSION = 1
+export const ATTENTIONX_DB_VERSION = 2
 export { DEMO_EVENT_STATE } from './demo-event-state'
 
-/** Dexie `version(1)` maps to native IndexedDB version 10. */
+/** Dexie version times 10 is the native IndexedDB version. A bump recreates the dev database. */
 const NATIVE_IDB_VERSION = ATTENTIONX_DB_VERSION * 10
 
 export interface OpenStorageOptions {
@@ -46,7 +46,7 @@ export class AttentionXDB extends Dexie {
       events: 'id, kind, pubkey, created_at, &addressKey, state',
       relayObservations: 'key, relayUrl, eventId',
       syncCursors: 'key, relayUrl, retry.nextRetryAt',
-      xIdentities: 'twitterId, nip39Npub, handle, lastSeen',
+      xIdentities: 'twitterId, handle, lastSeen',
       xPosts: 'postId, authorTwitterId, lastSeen',
       outbox: 'eventId, updatedAt',
       relayHealth: 'relayUrl, status, updatedAt',

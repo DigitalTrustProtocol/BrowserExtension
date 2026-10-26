@@ -25,7 +25,7 @@ const incompleteCompleteness: OperatorBindingCompleteness = {
   bound: true,
   bioOk: false,
   bioMismatch: false,
-  nip39Ok: false,
+  selfBindOk: false,
   backupOk: false,
   complete: false,
 }
@@ -34,7 +34,7 @@ const completeCompleteness: OperatorBindingCompleteness = {
   bound: true,
   bioOk: true,
   bioMismatch: false,
-  nip39Ok: true,
+  selfBindOk: true,
   backupOk: true,
   complete: true,
 }

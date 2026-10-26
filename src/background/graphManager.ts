@@ -45,9 +45,11 @@ import {
 } from '../shared/demo-actor-key.ts'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
 import type { AppMode } from '../shared/app-mode'
 import type { XIdentityDisplay, XPostDisplay } from '../shared/contracts'
-import { IDENTITY_TRUST_CONTEXT } from '../shared/trust-context'
+import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { DEMO_EVENT_STATE } from '../storage'
 import type { EventRecord, XIdentityRecord, XPostRecord } from '../storage/types'
@@ -57,7 +59,7 @@ const PUBKEY_HEX = /^[0-9a-f]{64}$/
 
 /** Identity context also walks the general (empty-`c`) bucket. */
 const IDENTITY_CONNECTIONS: GraphTrustConnectionOptions = {
-  context: IDENTITY_TRUST_CONTEXT,
+  context: CURATE_INFORMATION_CONTEXT,
 }
 
 function identitySubject(twitterId: string): string {
@@ -171,7 +173,12 @@ export class GraphManager {
     }
 
     await this.#ctx.repository.iterateEventsByKinds(
-      [TRUST_STATEMENT_KIND, RATING_STATEMENT_KIND],
+      [
+        TRUST_STATEMENT_KIND,
+        AVATAR_TRUST_KIND,
+        BINDING_STATEMENT_KIND,
+        RATING_STATEMENT_KIND,
+      ],
       visit,
     )
 
@@ -232,13 +239,25 @@ export class GraphManager {
       if (bound) ids.add(bound)
     }
     for (const hex of keys.pubkeyHexes) ids.add(hex.toLowerCase())
-    return this.#trustRecordsFrom(ids, 'in', IDENTITY_CONNECTIONS)
+    return [
+      ...this.#trustRecordsFrom(ids, 'in', IDENTITY_CONNECTIONS),
+      ...this.#trustRecordsFrom(ids, 'in', {
+        kind: AVATAR_TRUST_KIND,
+        context: CURATE_INFORMATION_CONTEXT,
+      }),
+    ]
   }
 
   outgoingUserRecords(authorPubkeys: ReadonlySet<string>): EventRecord[] {
     const ids = new Set<string>()
     for (const hex of authorPubkeys) ids.add(hex.toLowerCase())
-    return this.#trustRecordsFrom(ids, 'out', IDENTITY_CONNECTIONS)
+    return [
+      ...this.#trustRecordsFrom(ids, 'out', IDENTITY_CONNECTIONS),
+      ...this.#trustRecordsFrom(ids, 'out', {
+        kind: AVATAR_TRUST_KIND,
+        context: CURATE_INFORMATION_CONTEXT,
+      }),
+    ]
   }
 
   /**
@@ -256,11 +275,16 @@ export class GraphManager {
       ...IDENTITY_CONNECTIONS,
       includeInactive: true,
     })
+    const avatars = this.#trustRecordsFrom(ids, 'in', {
+      kind: AVATAR_TRUST_KIND,
+      context: CURATE_INFORMATION_CONTEXT,
+      includeInactive: true,
+    })
     const ratings = this.#trustRecordsFrom(ids, 'in', {
       kind: RATING_STATEMENT_KIND,
       includeInactive: true,
     })
-    return [...trust, ...ratings].filter(
+    return [...trust, ...avatars, ...ratings].filter(
       (record) =>
         record.subject !== undefined && ids.has(record.subject.toLowerCase()),
     )
@@ -294,8 +318,13 @@ export class GraphManager {
   }
 
   #applyRecordNoBump(record: EventRecord): boolean {
+    if (record.kind === BINDING_STATEMENT_KIND) {
+      stripHeapRecord(record)
+      return this.#ctx.graph.applyBinding(record)
+    }
     if (
       record.kind !== TRUST_STATEMENT_KIND &&
+      record.kind !== AVATAR_TRUST_KIND &&
       record.kind !== RATING_STATEMENT_KIND
     ) {
       return false
@@ -305,8 +334,12 @@ export class GraphManager {
   }
 
   #removeRecordNoBump(record: EventRecord): boolean {
+    if (record.kind === BINDING_STATEMENT_KIND) {
+      return this.#ctx.graph.removeBinding(record)
+    }
     if (
       record.kind !== TRUST_STATEMENT_KIND &&
+      record.kind !== AVATAR_TRUST_KIND &&
       record.kind !== RATING_STATEMENT_KIND
     ) {
       return false
@@ -434,7 +467,7 @@ export class GraphManager {
   ): string[] {
     const out = new Set<string>()
     const opts = {
-      context: IDENTITY_TRUST_CONTEXT,
+      context: CURATE_INFORMATION_CONTEXT,
       value: 1 as const,
       includeInactive: false,
       now: nowSeconds,

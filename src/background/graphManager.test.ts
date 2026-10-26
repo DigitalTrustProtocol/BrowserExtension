@@ -5,6 +5,7 @@ import { createRuntimeContext } from './runtimeContext'
 import { npubFromPubkey } from '../identity/x-identity-row'
 import { demoActorPubkey } from '../shared/demo-actor-key.ts'
 import { buildKind32009Event } from '../lib/nostr/kind-32009'
+import { buildKind32010Event } from '../lib/nostr/kind-32010'
 import { buildKind32014Event } from '../lib/nostr/kind-32014'
 import {
   AttentionXRepository,
@@ -33,16 +34,18 @@ describe('GraphManager load', () => {
     const repository = await openRepo()
     const liveKey = generateSecretKey()
     const livePubkey = getPublicKey(liveKey)
+    const liveTarget = getPublicKey(generateSecretKey())
     const demoKey = generateSecretKey()
+    const demoPubkey = getPublicKey(demoKey)
+    const demoTarget = getPublicKey(generateSecretKey())
     const raterKey = generateSecretKey()
 
     const live = finalizeEvent(
       await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:100' },
+        pubkey: liveTarget,
         value: '1',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        delegate: true,
+        context: 'curate:information',
         content: '',
         createdAt: 10,
       }),
@@ -50,11 +53,10 @@ describe('GraphManager load', () => {
     )
     const demo = finalizeEvent(
       await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:200' },
+        pubkey: demoTarget,
         value: '1',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        delegate: true,
+        context: 'curate:information',
         content: '',
         createdAt: 11,
       }),
@@ -85,16 +87,16 @@ describe('GraphManager load', () => {
 
     const liveHit = ctx.graphManager.query({
       rootPubkey: livePubkey,
-      subject: { type: 'i', value: 'user:id:100' },
-      context: 'identity',
+      subject: { type: 'p', value: liveTarget },
+      context: 'curate:information',
       now: 20,
     })
     expect(liveHit.resolution).toBe('trusted')
 
     const demoMiss = ctx.graphManager.query({
-      rootPubkey: getPublicKey(demoKey),
-      subject: { type: 'i', value: 'user:id:200' },
-      context: 'identity',
+      rootPubkey: demoPubkey,
+      subject: { type: 'p', value: demoTarget },
+      context: 'curate:information',
       now: 20,
     })
     expect(demoMiss.resolution).toBe('none')
@@ -117,17 +119,17 @@ describe('GraphManager load', () => {
     ctx.appMode = 'demo'
     await ctx.graphManager.load()
     const demoHit = ctx.graphManager.query({
-      rootPubkey: getPublicKey(demoKey),
-      subject: { type: 'i', value: 'user:id:200' },
-      context: 'identity',
+      rootPubkey: demoPubkey,
+      subject: { type: 'p', value: demoTarget },
+      context: 'curate:information',
       now: 20,
     })
     expect(demoHit.resolution).toBe('trusted')
     expect(
       ctx.graphManager.query({
         rootPubkey: livePubkey,
-        subject: { type: 'i', value: 'user:id:100' },
-        context: 'identity',
+        subject: { type: 'p', value: liveTarget },
+        context: 'curate:information',
         now: 20,
       }).resolution,
     ).toBe('none')
@@ -184,12 +186,11 @@ describe('GraphManager incomingRecords', () => {
     const trusterKey = generateSecretKey()
     const raterKey = generateSecretKey()
     const postTrust = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind32014Event({
         subject: { type: 'i', value: 'post:id:9' },
-        value: '1',
+        score: '80',
         context: '',
         scopes: ['x.com'],
-        k: 'post:id',
         content: '',
         createdAt: 10,
       }),
@@ -208,12 +209,11 @@ describe('GraphManager incomingRecords', () => {
       raterKey,
     )
     const userTrust = finalizeEvent(
-      await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:100' },
+      await buildKind32010Event({
+        subject: 'user:id:100',
+        scope: 'x.com',
         value: '0',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        context: 'curate:information',
         content: '',
         createdAt: 12,
       }),
@@ -254,12 +254,11 @@ describe('GraphManager incomingRecords', () => {
       lastSeen: 1,
     })
     const aboutXUser = finalizeEvent(
-      await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:100' },
+      await buildKind32010Event({
+        subject: 'user:id:100',
+        scope: 'x.com',
         value: '1',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        context: 'curate:information',
         content: '',
         createdAt: 10,
       }),
@@ -267,10 +266,10 @@ describe('GraphManager incomingRecords', () => {
     )
     const follow = finalizeEvent(
       await buildKind32009Event({
-        subject: { type: 'p', value: boundPubkey },
+        pubkey: boundPubkey,
         value: '1',
-        context: 'identity',
-        scopes: ['*'],
+        delegate: true,
+        context: 'curate:information',
         content: '',
         createdAt: 11,
       }),
@@ -298,24 +297,22 @@ describe('GraphManager applyRecord', () => {
     const key = generateSecretKey()
     const pubkey = getPublicKey(key)
     const trust = finalizeEvent(
-      await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:100' },
+      await buildKind32010Event({
+        subject: 'user:id:100',
+        scope: 'x.com',
         value: '1',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        context: 'curate:information',
         content: '',
         createdAt: 10,
       }),
       key,
     )
     const tombstone = finalizeEvent(
-      await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:100' },
+      await buildKind32010Event({
+        subject: 'user:id:100',
+        scope: 'x.com',
         value: '',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        context: 'curate:information',
         content: '',
         createdAt: 11,
       }),
@@ -347,13 +344,14 @@ describe('GraphManager applyRecord', () => {
     expect(ctx.graphManager.graphVersion).toBe(versionAfterLoad + 1)
     expect(iterate).not.toHaveBeenCalled()
     expect(
-      ctx.graphManager.query({
-        rootPubkey: pubkey,
-        subject: { type: 'i', value: 'user:id:100' },
-        context: 'identity',
-        now: 20,
-      }).resolution,
-    ).toBe('trusted')
+      ctx.graph
+        .in('user:id:100', {
+          kind: 32010,
+          context: 'curate:information',
+          now: 20,
+        })
+        .some((row) => row.edge.value === 1),
+    ).toBe(true)
 
     const storedRating = await repository.ingestEvent({ event: rating })
     expect(ctx.graphManager.applyRecord(storedRating)).toBe(true)
@@ -366,13 +364,12 @@ describe('GraphManager applyRecord', () => {
       ctx.graphManager.query({
         rootPubkey: pubkey,
         subject: { type: 'i', value: 'user:id:100' },
-        context: 'identity',
         now: 20,
       }).resolution,
     ).toBe('none')
-    const deleted = ctx.graphManager
-      .listStatements()
-      .find((row) => row.subject === 'user:id:100')
+    const deleted = ctx.graph.edgesList.find(
+      (row) => row?.subject === 'user:id:100',
+    )
     expect(deleted?.nValue).toBeUndefined()
     expect(deleted?.id).toBe(storedDelete.id)
 
@@ -389,22 +386,21 @@ describe('GraphManager applyRecord', () => {
 
     const nativeP = finalizeEvent(
       await buildKind32009Event({
-        subject: { type: 'p', value: nevePubkey },
+        pubkey: nevePubkey,
         value: '1',
-        context: 'identity',
-        scopes: ['x.com'],
+        delegate: true,
+        context: 'curate:information',
         content: '',
         createdAt: 10,
       }),
       rootKey,
     )
     const distrust = finalizeEvent(
-      await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:16224' },
+      await buildKind32010Event({
+        subject: 'user:id:16224',
+        scope: 'x.com',
         value: '-1',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        context: 'curate:information',
         content: '',
         createdAt: 11,
       }),
@@ -436,18 +432,25 @@ describe('GraphManager applyRecord', () => {
       ctx.graphManager.query({
         rootPubkey: rootPubkey,
         subject: { type: 'p', value: nevePubkey },
-        context: 'identity',
+        context: 'curate:information',
         now: 20,
       }).resolution,
     ).toBe('trusted')
     expect(
+      ctx.graph.edgesList.some(
+        (row) =>
+          row?.subject === 'user:id:16224' &&
+          row.kind === 32010 &&
+          row.nValue === -1,
+      ),
+    ).toBe(true)
+    expect(
       ctx.graphManager.query({
         rootPubkey: rootPubkey,
         subject: { type: 'i', value: 'user:id:16224' },
-        context: 'identity',
         now: 20,
       }).resolution,
-    ).toBe('distrusted')
+    ).toBe('none')
 
     repository.close()
   })
@@ -460,12 +463,11 @@ describe('GraphManager person bind (one heap index)', () => {
     const subjectKey = generateSecretKey()
     const subjectPubkey = getPublicKey(subjectKey)
     const trust = finalizeEvent(
-      await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:100' },
+      await buildKind32010Event({
+        subject: 'user:id:100',
+        scope: 'x.com',
         value: '1',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        context: 'curate:information',
         content: '',
         createdAt: 10,
       }),
@@ -598,12 +600,11 @@ describe('GraphManager person bind (one heap index)', () => {
     const rootKey = generateSecretKey()
     const rootPubkey = getPublicKey(rootKey)
     const hop = finalizeEvent(
-      await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:999' },
+      await buildKind32010Event({
+        subject: 'user:id:999',
+        scope: 'x.com',
         value: '1',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        context: 'curate:information',
         content: '',
         createdAt: 10,
       }),
@@ -633,11 +634,10 @@ describe('GraphManager person bind (one heap index)', () => {
     const boundPubkey = getPublicKey(boundKey)
     const hop = finalizeEvent(
       await buildKind32009Event({
-        subject: { type: 'i', value: 'user:id:777' },
+        pubkey: boundPubkey,
         value: '1',
-        context: 'identity',
-        scopes: ['x.com'],
-        k: 'user:id',
+        delegate: true,
+        context: 'curate:information',
         content: '',
         createdAt: 10,
       }),

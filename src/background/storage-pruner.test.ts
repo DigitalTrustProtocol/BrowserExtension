@@ -2,6 +2,8 @@ import 'fake-indexeddb/auto'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { buildKind32009Event } from '../lib/nostr/kind-32009'
+import { buildKind32010Event } from '../lib/nostr/kind-32010'
+import { buildKind32014Event } from '../lib/nostr/kind-32014'
 import type { TrustSubject } from '../lib/nostr/kind-32009'
 import {
   STORAGE_RETENTION_DEFAULTS,
@@ -39,13 +41,37 @@ async function statement(
 ): Promise<ReturnType<typeof finalizeEvent>> {
   const isPost = subject.type === 'i' && subject.value.startsWith('post:id:')
   const isUser = subject.type === 'i' && subject.value.startsWith('user:id:')
+  if (isPost) {
+    return finalizeEvent(
+      await buildKind32014Event({
+        subject,
+        score: '80',
+        scopes: ['x.com'],
+        content: '',
+        createdAt,
+      }),
+      key,
+    )
+  }
+  if (isUser) {
+    return finalizeEvent(
+      await buildKind32010Event({
+        subject: subject.value,
+        scope: 'x.com',
+        value: '1',
+        context: 'curate:information',
+        content: '',
+        createdAt,
+      }),
+      key,
+    )
+  }
   return finalizeEvent(
     await buildKind32009Event({
-      subject,
+      pubkey: subject.value,
       value: '1',
-      ...(isPost ? {} : { context: 'identity' }),
-      scopes: subject.type === 'p' ? ['*'] : ['x.com'],
-      ...(isPost ? { k: 'post:id' } : isUser ? { k: 'user:id' } : {}),
+      delegate: true,
+      context: 'curate:information',
       content: '',
       createdAt,
     }),

@@ -57,7 +57,8 @@ export class StepResolver implements IResolveStrategy {
   private trustContextIndexes: number[] = []
   private degreeStarts = 0
   private degreeLength = 0
-  private scopes: readonly string[] = []
+  /** Undefined means no scope filter. An empty list matches no scoped edge. */
+  private scopes: readonly string[] | undefined
   /** Scores already emitted by the path backtrack. Shared across subjects. */
 
   resolve(
@@ -102,7 +103,7 @@ export class StepResolver implements IResolveStrategy {
     this.scoreMap = new IndexScoreMap()
     this.graph = undefined
     this.options = options
-    this.scopes = options.scopes ?? []
+    this.scopes = options.scopes
     this.isPath = options.format === 'path'
     this.includeStatements = this.isPath || options.format === 'statements'
 
@@ -252,6 +253,9 @@ export class StepResolver implements IResolveStrategy {
         if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
         if (!this.allowsScope(edge)) continue
 
+        // 
+        
+
         const peerNode = graph.nodesList[peerIndex]
         if (!peerNode || peerNode.type !== 'p') continue // If the peer node is not found or the type is not 'p', continue
 
@@ -343,6 +347,7 @@ export class StepResolver implements IResolveStrategy {
 
   /** Undefined scopes skip the check. `edge.scope` is the stored `s` value. */
   private allowsScope(edge: IEdge): boolean {
+    if (this.scopes === undefined) return true
     if (edge.scope) return this.scopes.includes(edge.scope)
     return false
   }

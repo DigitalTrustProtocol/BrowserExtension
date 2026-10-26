@@ -5,8 +5,9 @@ import {
   verifyEvent,
   type Event,
 } from 'nostr-tools'
-import { validateSignedKind10011Event } from '../lib/nostr/kind-10011'
 import { validateKind32009Event } from '../lib/nostr/kind-32009'
+import { validateKind32010Event } from '../lib/nostr/kind-32010'
+import { validateKind32011Event } from '../lib/nostr/kind-32011'
 import { validateKind32014Event } from '../lib/nostr/kind-32014'
 import {
   isEligibleXRatingScope,
@@ -230,7 +231,7 @@ function normalizeImportedEventRecord(record: EventRecord): EventRecord {
 async function isValidSupportedRawEvent(
   value: unknown,
 ): Promise<boolean> {
-  if (!isEventRecord(value) || ![32009, 32014, 10011].includes(value.kind)) {
+  if (!isEventRecord(value) || ![32009, 32010, 32011, 32014].includes(value.kind)) {
     return false
   }
   const event: Event = {
@@ -255,6 +256,12 @@ async function isValidSupportedRawEvent(
       return (await validateKind32009Event(event, { verifyEvent: verify }))
         .valid
     }
+    if (event.kind === 32010) {
+      return (await validateKind32010Event(event, { verifyEvent: verify })).valid
+    }
+    if (event.kind === 32011) {
+      return (await validateKind32011Event(event, { verifyEvent: verify })).valid
+    }
     if (event.kind === 32014) {
       if (
         !(await validateKind32014Event(event, { verifyEvent: verify })).valid
@@ -263,7 +270,7 @@ async function isValidSupportedRawEvent(
       }
       return isEligibleXRatingScope(scopesFromEventTags(event.tags))
     }
-    return validateSignedKind10011Event(event).valid
+    return false
   } catch {
     return false
   }
@@ -805,79 +812,9 @@ export class AttentionXRepository {
     return row ? npubForIdentityRow(row) : undefined
   }
 
-  /** Winning binding only (bio/post/nip39/32009). Miss → undefined. */
+  /** Winning binding only (bio / post / 32009). Miss → undefined. */
   async twitterIdForNpub(npubOrHex: string): Promise<string | undefined> {
     return twitterIdFromWinningNpub(await this.getAllXIdentities(), npubOrHex)
-  }
-
-  /** Rows bound to this Nostr npub on the nip39 side (indexed). */
-  async getXIdentitiesByNip39Npub(npub: string): Promise<XIdentityRecord[]> {
-    const normalized = npub.trim().toLowerCase()
-    return this.db.xIdentities.where('nip39Npub').equals(normalized).toArray()
-  }
-
-  /**
-   * Clear nip39 columns from every row bound to this npub.
-   * Does not derive `state` / `proofSource` — callers must run status sync
-   * afterward so status is recomputed from the remaining columns.
-   */
-  async clearNip39BindingByNpub(
-    npub: string,
-    updatedAt = Date.now(),
-  ): Promise<number> {
-    const normalized = npub.trim().toLowerCase()
-    return this.db.transaction('rw', this.db.xIdentities, async () => {
-      let cleared = 0
-      const matching = await this.db.xIdentities
-        .where('nip39Npub')
-        .equals(normalized)
-        .toArray()
-      for (const identity of matching) {
-        cleared += 1
-        const next: XIdentityRecord = {
-          twitterId: identity.twitterId,
-          handle: identity.handle,
-          ...(identity.displayName ? { displayName: identity.displayName } : {}),
-          ...(identity.iconPath ? { iconPath: identity.iconPath } : {}),
-          ...(identity.bannerPath ? { bannerPath: identity.bannerPath } : {}),
-          ...pickXVerifiedChrome(identity),
-          ...(identity.xNpub ? { xNpub: identity.xNpub } : {}),
-          ...(identity.xDate !== undefined ? { xDate: identity.xDate } : {}),
-          ...(identity.xObservedAt !== undefined
-            ? { xObservedAt: identity.xObservedAt }
-            : {}),
-          ...(identity.postNpub ? { postNpub: identity.postNpub } : {}),
-          ...(identity.postId ? { postId: identity.postId } : {}),
-          ...(identity.postHandle ? { postHandle: identity.postHandle } : {}),
-          ...(identity.postDate !== undefined
-            ? { postDate: identity.postDate }
-            : {}),
-          ...(identity.postObservedAt !== undefined
-            ? { postObservedAt: identity.postObservedAt }
-            : {}),
-          ...(identity.eventNpub ? { eventNpub: identity.eventNpub } : {}),
-          ...(identity.eventDate !== undefined
-            ? { eventDate: identity.eventDate }
-            : {}),
-          ...(identity.eventId ? { eventId: identity.eventId } : {}),
-          ...(identity.eventIssuer ? { eventIssuer: identity.eventIssuer } : {}),
-          // Preserve prior status until the caller re-runs status sync.
-          state: identity.state,
-          ...(identity.proofSource ? { proofSource: identity.proofSource } : {}),
-          ...(identity.verifiedAt !== undefined
-            ? { verifiedAt: identity.verifiedAt }
-            : {}),
-          createdAt: identity.createdAt,
-          updatedAt: Math.max(identity.updatedAt, updatedAt),
-          lastSeen: identity.lastSeen,
-          ...(identity.seenDays !== undefined
-            ? { seenDays: identity.seenDays }
-            : {}),
-        }
-        await this.db.xIdentities.put(next)
-      }
-      return cleared
-    })
   }
 
   /**
@@ -936,31 +873,6 @@ export class AttentionXRepository {
     delete next.postObservedAt
     await this.db.xIdentities.put(next)
     return true
-  }
-
-  /** Mark rows whose nip39 npub matches as revoked (keeps columns for audit). */
-  async revokeXIdentityByNip39Npub(
-    npub: string,
-    updatedAt = Date.now(),
-  ): Promise<number> {
-    const normalized = npub.trim().toLowerCase()
-    return this.db.transaction('rw', this.db.xIdentities, async () => {
-      let revoked = 0
-      const matching = await this.db.xIdentities
-        .where('nip39Npub')
-        .equals(normalized)
-        .toArray()
-      for (const identity of matching) {
-        if (identity.state === 'revoked') continue
-        revoked += 1
-        await this.db.xIdentities.put({
-          ...identity,
-          state: 'revoked',
-          updatedAt: Math.max(identity.updatedAt, updatedAt),
-        })
-      }
-      return revoked
-    })
   }
 
   async deleteXIdentity(twitterId: string): Promise<void> {

@@ -301,7 +301,7 @@ export function runQuery(
     format: query.format ?? 'default',
     kind,
     trustContext: query.trustContext ?? 'identity',
-    scoreContext: query.context ?? 'identity',
+    scoreContext: query.context ?? (kind === TRUST_STATEMENT_KIND ? 'identity' : ''),
     maxDepth: query.maxDepth ?? 4,
     followTrustThreshold: query.threshold ?? 75,
     now: query.now ?? 100,

@@ -5,11 +5,17 @@
 
 import {
   cloneLabelHints,
-  getTrustSubjectValidationError,
   isCanonicalTrustLabel,
   parseHumanLabelTags,
   type TrustSubject,
 } from './kind-32009'
+import { AVATAR_TRUST_KIND } from './kind-32010'
+import { BINDING_STATEMENT_KIND } from './kind-32011'
+import {
+  HEX_64,
+  getTrustSubjectValidationError,
+  isPlatformScope,
+} from './addressable-tags'
 import {
   RATING_STATEMENT_KIND,
   isCanonicalRatingLabel,
@@ -34,6 +40,8 @@ export type EventRecordGraphColumns = Pick<
   | 'labels'
   | 'labelHints'
   | 'scope'
+  | 'delegate'
+  | 'boundPubkey'
 >
 
 function tagsNamed(tags: readonly string[][], name: string): string[][] {
@@ -105,8 +113,50 @@ function labelColumns(
 function fillKind32009Columns(
   event: SignedNostrEvent,
 ): EventRecordGraphColumns | undefined {
-  const subject = parseSubject(event.tags)
-  if (!subject) return undefined
+  const pTags = tagsNamed(event.tags, 'p')
+  if (pTags.length !== 1 || (pTags[0]?.length ?? 0) < 2) return undefined
+  const pubkey = (pTags[0]?.[1] ?? '').toLowerCase()
+  if (!HEX_64.test(pubkey)) return undefined
+
+  const valueTags = tagsNamed(event.tags, 'v')
+  if (valueTags.length !== 1 || valueTags[0]?.length !== 2) return undefined
+  const rawValue = valueTags[0]![1] ?? ''
+  const live = rawValue === '1' || rawValue === '0' || rawValue === '-1'
+  const tombstone = rawValue === ''
+  if (!live && !tombstone) return undefined
+
+  const contextTags = tagsNamed(event.tags, 'c')
+  if (contextTags.length > 1) return undefined
+  const context = contextTags[0]?.[1] ?? ''
+  const delegateTags = tagsNamed(event.tags, 'delegate')
+  const delegate =
+    rawValue === '1' &&
+    delegateTags.length === 1 &&
+    delegateTags[0]?.[1] === '1'
+  const activate = parseUnixSeconds(tagsNamed(event.tags, 'x')[0])
+  const expire = parseUnixSeconds(tagsNamed(event.tags, 'y')[0])
+
+  return {
+    subject: pubkey,
+    subjectType: 'p',
+    c_tag: context,
+    ...(live ? { nValue: Number(rawValue) } : {}),
+    ...(delegate ? { delegate: true } : {}),
+    ...(activate === undefined ? {} : { activate }),
+    ...(expire === undefined ? {} : { expire }),
+    ...labelColumns(event.tags, isCanonicalTrustLabel),
+  }
+}
+
+function fillKind32010Columns(
+  event: SignedNostrEvent,
+): EventRecordGraphColumns | undefined {
+  const iTags = tagsNamed(event.tags, 'i')
+  if (iTags.length !== 1 || (iTags[0]?.length ?? 0) < 2) return undefined
+  const subject = iTags[0]![1] ?? ''
+  if (getTrustSubjectValidationError({ type: 'i', value: subject })) return undefined
+  const scope = scopeColumn(event.tags)
+  if (!isPlatformScope(scope)) return undefined
 
   const valueTags = tagsNamed(event.tags, 'v')
   if (valueTags.length !== 1 || valueTags[0]?.length !== 2) return undefined
@@ -122,14 +172,37 @@ function fillKind32009Columns(
   const expire = parseUnixSeconds(tagsNamed(event.tags, 'y')[0])
 
   return {
-    subject: subject.value,
-    subjectType: subject.type,
+    subject,
+    subjectType: 'i',
     c_tag: context,
+    scope,
     ...(live ? { nValue: Number(rawValue) } : {}),
     ...(activate === undefined ? {} : { activate }),
     ...(expire === undefined ? {} : { expire }),
     ...labelColumns(event.tags, isCanonicalTrustLabel),
-    scope: scopeColumn(event.tags),
+  }
+}
+
+function fillKind32011Columns(
+  event: SignedNostrEvent,
+): EventRecordGraphColumns | undefined {
+  const iTags = tagsNamed(event.tags, 'i')
+  if (iTags.length !== 1 || (iTags[0]?.length ?? 0) < 2) return undefined
+  const subject = iTags[0]![1] ?? ''
+  if (getTrustSubjectValidationError({ type: 'i', value: subject })) return undefined
+  const scope = scopeColumn(event.tags)
+  if (!isPlatformScope(scope)) return undefined
+  const pTags = tagsNamed(event.tags, 'p')
+  if (pTags.length !== 1 || pTags[0]?.length !== 2) return undefined
+  const bound = pTags[0]?.[1] ?? ''
+  if (bound !== '' && !HEX_64.test(bound)) return undefined
+
+  return {
+    subject,
+    subjectType: 'i',
+    c_tag: '',
+    scope,
+    ...(bound !== '' ? { boundPubkey: bound } : {}),
   }
 }
 
@@ -172,6 +245,8 @@ export function fillEventRecordColumns(
   event: SignedNostrEvent,
 ): EventRecordGraphColumns | undefined {
   if (event.kind === KIND_TRUST) return fillKind32009Columns(event)
+  if (event.kind === AVATAR_TRUST_KIND) return fillKind32010Columns(event)
+  if (event.kind === BINDING_STATEMENT_KIND) return fillKind32011Columns(event)
   if (event.kind === RATING_STATEMENT_KIND) return fillKind32014Columns(event)
   return undefined
 }

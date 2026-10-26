@@ -1,13 +1,11 @@
 /**
- * Operator binding completeness: Bio and kind 10011 are independent.
- * Bio is a public npub hint; 10011 is the signed claim that this key
- * controls the X account. Overall `complete` still wants both plus backup.
- * Derived from xIdentities + local 10011 — not kind 0 or vault stamps.
+ * Operator binding completeness: bio and a kind 32011 self-bind.
+ * The self-bind is the signed claim that this key is the X account.
  */
 
 export type Kind0CompareResult = 'missing' | 'mismatch' | 'match'
 
-export type BindingMissingIssue = 'unbound' | 'bio' | 'nip39' | 'backup'
+export type BindingMissingIssue = 'unbound' | 'bio' | 'selfBind' | 'backup'
 
 export interface Kind0MetadataLike {
   name?: string
@@ -24,7 +22,7 @@ export interface OperatorBindingCompleteness {
   bound: boolean
   bioOk: boolean
   bioMismatch: boolean
-  nip39Ok: boolean
+  selfBindOk: boolean
   backupOk: boolean
   complete: boolean
 }
@@ -82,31 +80,25 @@ export function resolveOperatorBindingCompleteness(input: {
   bound: boolean
   boundNpub?: string | null
   xNpub?: string | null
-  nip39Npub?: string | null
-  current10011ClaimsTwitterId?: boolean
+  /** Active kind 32011 self-bind for this X id whose `p` is the bound key. */
+  selfBindOk?: boolean
   backupOk?: boolean
 }): OperatorBindingCompleteness {
   const boundNpub = normalizeBindingNpub(input.boundNpub)
   const xNpub = normalizeBindingNpub(input.xNpub)
-  const nip39Npub = normalizeBindingNpub(input.nip39Npub)
   const bioOk = Boolean(input.bound && boundNpub && npubsEqual(xNpub, boundNpub))
   const bioMismatch = Boolean(
     input.bound && xNpub && boundNpub && xNpub !== boundNpub,
   )
-  const nip39Ok = Boolean(
-    input.bound &&
-      boundNpub &&
-      (npubsEqual(nip39Npub, boundNpub) ||
-        input.current10011ClaimsTwitterId === true),
-  )
+  const selfBindOk = Boolean(input.bound && input.selfBindOk === true)
   const backupOk = input.backupOk === true
   return {
     bound: input.bound,
     bioOk,
     bioMismatch,
-    nip39Ok,
+    selfBindOk,
     backupOk,
-    complete: Boolean(input.bound && bioOk && nip39Ok && backupOk),
+    complete: Boolean(input.bound && bioOk && selfBindOk && backupOk),
   }
 }
 
@@ -117,7 +109,7 @@ export function liveSetupIssues(
   const missing: BindingMissingIssue[] = []
   if (!status.backupOk) missing.push('backup')
   if (!status.bioOk) missing.push('bio')
-  if (!status.nip39Ok) missing.push('nip39')
+  if (!status.selfBindOk) missing.push('selfBind')
   return missing
 }
 
@@ -125,7 +117,7 @@ export const UNBOUND_COMPLETENESS: OperatorBindingCompleteness = {
   bound: false,
   bioOk: false,
   bioMismatch: false,
-  nip39Ok: false,
+  selfBindOk: false,
   backupOk: false,
   complete: false,
 }

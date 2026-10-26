@@ -22,9 +22,11 @@ export interface ExtractedSubject {
 export type HeapEventFields = {
   /** Position in Graph.edgesList while this record is on the heap. */
   index?: number
+  scope?: string
 }
 
 /** Heap trust event — EventRecord plus optional heap-only fields. */
-export type ITrustEvent = EventRecord & HeapEventFields
+export type ITrustEvent = EventRecord & HeapEventFields // ITrustEvent should be IDTPEvent
+
 
 export type Identity = Record<string, string>

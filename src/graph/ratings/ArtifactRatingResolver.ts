@@ -30,7 +30,7 @@ import type {
   ResolveBounds,
   TrustQueryFormat,
 } from '../types'
-import { IDENTITY_TRUST_CONTEXT } from '../../shared/trust-context'
+import { CURATE_INFORMATION_CONTEXT } from '../../shared/trust-context'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import {
   clampFollowTrustRed,
@@ -144,7 +144,7 @@ function ratingResolveOptions(
 ): IResolveStrategyOptions {
   return {
     graph,
-    trustContext: IDENTITY_TRUST_CONTEXT,
+    trustContext: CURATE_INFORMATION_CONTEXT,
     scoreContext: prepared.context,
     maxDepth: prepared.maxDepth,
     format,

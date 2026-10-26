@@ -335,7 +335,6 @@ export type XIdentityProofState =
 export type XIdentityProofSource =
   | 'bio'
   | 'post'
-  | 'nip39'
   | 'trust32009'
 
 /**
@@ -390,11 +389,6 @@ export interface XIdentityListRow {
   postHandle?: string
   postDate?: number
   postObservedAt?: number
-  nip39Npub?: string
-  nip39XId?: string
-  nip39Handle?: string
-  nip39PostId?: string
-  nip39Date?: number
   eventNpub?: string
   eventDate?: number
   eventId?: string
@@ -576,7 +570,7 @@ export interface XIdentityDisplay {
   verifiedType?: XVerifiedType
   affiliationBadgePath?: string
   affiliationLabel?: string
-  /** Bio npub matches this X id's kind 10011. */
+  /** Bio npub matches an active kind 32011 self-bind for this X id. */
   nostrConfirmed?: boolean
 }
 
@@ -904,7 +898,7 @@ export type ExtensionRequest =
       /** Optional when `xIdentities` already has a handle for this twitterId. */
       handle?: string
       twitterId: string
-      /** When true, publish again even if a matching local 10011 already exists. */
+      /** When true, publish again even if this self-bind already exists. */
       force?: boolean
     })
   | (VersionedRequest & {
@@ -913,7 +907,7 @@ export type ExtensionRequest =
       twitterId: string
       /** Persist that the X bio embeds the active npub (no further bio probes). */
       bioUpdated?: boolean
-      /** Persist that kind 10011 binding is published for this pair. */
+      /** Persist that the kind 32011 self-bind is published for this pair. */
       publishedBinding?: boolean
     })
   | (VersionedRequest & { type: 'MARK_MASTER_BACKUP_DONE' })
@@ -936,8 +930,8 @@ export type ExtensionRequest =
       bio?: boolean
       /** Clear Post side columns. */
       post?: boolean
-      /** Clear nip39* columns for rows bound to the active npub. */
-      nip39?: boolean
+      /** Publish a kind 32011 unbind (`p=""`) for this X id. */
+      selfBind?: boolean
     })
   | (VersionedRequest & {
       type: 'PUBLISH_TRUST_STATEMENT'
@@ -1103,6 +1097,11 @@ export type ExtensionRequest =
   | (VersionedRequest & { type: 'GET_EXTERNAL_PROFILES' })
   | (VersionedRequest & {
       type: 'SET_EXTERNAL_PROFILES'
+      enabled: boolean
+    })
+  | (VersionedRequest & { type: 'GET_AUTO_SELF_BIND' })
+  | (VersionedRequest & {
+      type: 'SET_AUTO_SELF_BIND'
       enabled: boolean
     })
   | (VersionedRequest & { type: 'GET_STORAGE_RETENTION' })

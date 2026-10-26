@@ -48,12 +48,22 @@ export class Node {
   index: number = 0
   id: string = ''
   type: SubjectType = 'p'
-  identity?: Identity
+  //identity?: Identity
 
+  // Map of context indexes to peer edge maps.
+  // Only p nodes can have outbound edges.
   outbound: Map<number, PeerEdgeMap> = new Map()
+
+  // Map of context indexes to peer edge maps.
+  // Only p,i, e nodes can have inbound edges.
   inbound: Map<number, PeerEdgeMap> = new Map()
 
-  edges: Set<number> = new Set()
+  // Why im adding this? 
+  // edges: Set<number> = new Set()
+
+  // Set of claims on 32011 Avatar bindings made by this node. 
+  // In principle, only p nodes can make bindings.
+  bindings?: Set<number> | undefined
 
   constructor(id: string, type: SubjectType) {
     this.id = id

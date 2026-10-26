@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  IDENTITY_TRUST_CONTEXT,
+  CURATE_INFORMATION_CONTEXT,
   contextField,
   isPersonTrustSubject,
   isPostTrustSubject,
@@ -27,18 +27,19 @@ describe('trust-context', () => {
     )
   })
 
-  it('queries all trust through identity and publishes posts without c', () => {
+  it('queries trust as curate:information and publishes posts without c', () => {
     const user = { type: 'i' as const, value: 'user:id:1' }
     const post = { type: 'i' as const, value: 'post:id:2' }
     const pubkey = { type: 'p' as const, value: 'ab'.repeat(32) }
-    expect(trustQueryContextForSubject(user)).toBe(IDENTITY_TRUST_CONTEXT)
-    expect(trustQueryContextForSubject(post)).toBe(IDENTITY_TRUST_CONTEXT)
-    expect(trustPublishContextForSubject(pubkey)).toBe(IDENTITY_TRUST_CONTEXT)
+    expect(trustQueryContextForSubject(user)).toBe(CURATE_INFORMATION_CONTEXT)
+    expect(trustQueryContextForSubject(post)).toBe(CURATE_INFORMATION_CONTEXT)
+    expect(trustPublishContextForSubject(pubkey)).toBe(CURATE_INFORMATION_CONTEXT)
+    expect(trustPublishContextForSubject(user)).toBe(CURATE_INFORMATION_CONTEXT)
     expect(trustPublishContextForSubject(post)).toBe('')
     expect(ratingQueryContextForSubject(post)).toBe('')
     expect(ratingPublishContextForSubject(post)).toBe('')
-    expect(contextField(IDENTITY_TRUST_CONTEXT)).toEqual({
-      context: IDENTITY_TRUST_CONTEXT,
+    expect(contextField(CURATE_INFORMATION_CONTEXT)).toEqual({
+      context: CURATE_INFORMATION_CONTEXT,
     })
     expect(contextField('')).toEqual({})
   })

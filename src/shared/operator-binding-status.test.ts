@@ -37,29 +37,29 @@ describe('resolveOperatorBindingCompleteness', () => {
       bound: false,
       boundNpub: NPUB_A,
       xNpub: NPUB_A,
-      nip39Npub: NPUB_A,
+      selfBindOk: true,
     })
     expect(status.complete).toBe(false)
     expect(liveSetupIssues(status)).toEqual(['unbound'])
   })
 
-  it('requires bio and 10011 against the bound npub', () => {
+  it('requires bio and a self-bind', () => {
     const partial = resolveOperatorBindingCompleteness({
       bound: true,
       boundNpub: NPUB_A,
       xNpub: NPUB_B,
-      nip39Npub: undefined,
+      selfBindOk: false,
     })
     expect(partial.bioOk).toBe(false)
     expect(partial.bioMismatch).toBe(true)
-    expect(partial.nip39Ok).toBe(false)
-    expect(liveSetupIssues(partial)).toEqual(['backup', 'bio', 'nip39'])
+    expect(partial.selfBindOk).toBe(false)
+    expect(liveSetupIssues(partial)).toEqual(['backup', 'bio', 'selfBind'])
 
     const complete = resolveOperatorBindingCompleteness({
       bound: true,
       boundNpub: NPUB_A,
       xNpub: NPUB_A,
-      nip39Npub: NPUB_A,
+      selfBindOk: true,
       backupOk: true,
     })
     expect(complete.complete).toBe(true)
@@ -67,40 +67,16 @@ describe('resolveOperatorBindingCompleteness', () => {
     expect(liveSetupIssues(complete)).toEqual([])
   })
 
-  it('treats Bio and kind 10011 as independent flags', () => {
-    const nipOnly = resolveOperatorBindingCompleteness({
+  it('treats bio and the self-bind as independent flags', () => {
+    const bindOnly = resolveOperatorBindingCompleteness({
       bound: true,
       boundNpub: NPUB_A,
-      nip39Npub: NPUB_A,
+      selfBindOk: true,
       backupOk: true,
     })
-    expect(nipOnly.nip39Ok).toBe(true)
-    expect(nipOnly.bioOk).toBe(false)
-    expect(nipOnly.complete).toBe(false)
-    expect(liveSetupIssues(nipOnly)).toEqual(['bio'])
-  })
-
-  it('treats a matching current 10011 claim as nip39 ok', () => {
-    const status = resolveOperatorBindingCompleteness({
-      bound: true,
-      boundNpub: NPUB_A,
-      xNpub: NPUB_A,
-      current10011ClaimsTwitterId: true,
-      backupOk: true,
-    })
-    expect(status.nip39Ok).toBe(true)
-    expect(status.complete).toBe(true)
-  })
-
-  it('clears live-setup warnings without kind 0', () => {
-    const status = resolveOperatorBindingCompleteness({
-      bound: true,
-      boundNpub: NPUB_A,
-      xNpub: NPUB_A,
-      nip39Npub: NPUB_A,
-      backupOk: true,
-    })
-    expect(status.complete).toBe(true)
-    expect(liveSetupIssues(status)).toEqual([])
+    expect(bindOnly.selfBindOk).toBe(true)
+    expect(bindOnly.bioOk).toBe(false)
+    expect(bindOnly.complete).toBe(false)
+    expect(liveSetupIssues(bindOnly)).toEqual(['bio'])
   })
 })

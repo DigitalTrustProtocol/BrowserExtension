@@ -1,14 +1,12 @@
 /**
- * Attention product context (`c` tag) for kind 32009 / 32014.
+ * Product context (`c`) for kind 32009 and kind 32010.
  *
- * Person trust publishes `identity`. Post trust and post ratings omit `c`.
- * Trust queries always use `identity` so traversal follows person hops;
- * empty post slots still resolve through identity→general fallback.
- * Third-party events may still carry other canonical contexts; product paths
- * do not select them.
+ * Both kinds publish and query `curate:information`. The heap walks that
+ * path to `curate`, then to the omitted `c`. Kind 32011 has no context.
+ * Kind 32014 omits `c` and resolves that empty context only.
  */
 
-export const IDENTITY_TRUST_CONTEXT = 'identity'
+export const CURATE_INFORMATION_CONTEXT = 'curate:information'
 
 export type TrustContextSubject = {
   type: 'p' | 'e' | 'i'
@@ -24,18 +22,17 @@ export function isPostTrustSubject(subject: TrustContextSubject): boolean {
   return subject.type === 'i' && subject.value.startsWith('post:id:')
 }
 
-/** Kind 32009 query context. Always `identity` so Trust hops walk the
- * person-trust graph; empty post slots still resolve via identity→general. */
+/** Kind 32009 / 32010 query context. */
 export function trustQueryContextForSubject(
   _subject: TrustContextSubject,
 ): string {
-  return IDENTITY_TRUST_CONTEXT
+  return CURATE_INFORMATION_CONTEXT
 }
 
 export function trustPublishContextForSubject(
   subject: TrustContextSubject,
 ): string {
-  return isPersonTrustSubject(subject) ? IDENTITY_TRUST_CONTEXT : ''
+  return isPersonTrustSubject(subject) ? CURATE_INFORMATION_CONTEXT : ''
 }
 
 /** Kind 32014 query/publish context. Product ratings omit `c`. */

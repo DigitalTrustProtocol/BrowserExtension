@@ -31,10 +31,9 @@ function normalizeNpub(value: string | undefined): string | undefined {
  * Pick the winning npub + proofSource from durable columns.
  *
  * Precedence:
- * 1. Bio is the hop whenever it is present. Kind 10011 does not replace it.
- * 2. Without Bio, a linking post is the hop. Kind 10011 does not replace it.
- * 3. Kind 10011 never opens a hop. It confirms the bio npub
- *    (`isNostrConfirmed`) when that same key's claim names this X id.
+ * 1. Bio is the hop whenever it is present.
+ * 2. Without Bio, a linking post is the hop.
+ * 3. A kind 32011 self-bind confirms the bio npub. It does not open a hop.
  * 4. 32009 only when Bio and Post have no npub.
  */
 export function evaluateXIdentityRow(
@@ -45,9 +44,6 @@ export function evaluateXIdentityRow(
     | 'xDate'
     | 'postNpub'
     | 'postDate'
-    | 'nip39Npub'
-    | 'nip39XId'
-    | 'nip39Date'
     | 'eventNpub'
   >,
 ): XIdentityEvaluation {
@@ -76,15 +72,14 @@ export function evaluateXIdentityRow(
   return { state: 'unverified' }
 }
 
-/** Bio npub and kind 10011 name the same key for this X id. */
+/** Bio npub matches the active self-bind pubkey for this X id. */
 export function isNostrConfirmed(
-  row: Pick<XIdentityRecord, 'twitterId' | 'xNpub' | 'nip39Npub' | 'nip39XId'>,
+  row: Pick<XIdentityRecord, 'xNpub'>,
+  selfBindPubkey?: string,
 ): boolean {
-  const bio = normalizeNpub(row.xNpub)
-  const nip39 = normalizeNpub(row.nip39Npub)
-  return Boolean(
-    bio && nip39 && bio === nip39 && row.nip39XId === row.twitterId,
-  )
+  const bio = pubkeyFromNpub(row.xNpub)
+  if (!bio || !selfBindPubkey) return false
+  return bio === selfBindPubkey.toLowerCase()
 }
 
 /** True when candidateDate is strictly newer than existingDate (or existing missing). */
@@ -133,9 +128,6 @@ export function collectXIdentityPubkeyHexes(
     | 'xDate'
     | 'postNpub'
     | 'postDate'
-    | 'nip39Npub'
-    | 'nip39XId'
-    | 'nip39Date'
     | 'eventNpub'
   >,
 ): string[] {
@@ -144,7 +136,6 @@ export function collectXIdentityPubkeyHexes(
     evaluateXIdentityRow(row).winningNpub,
     row.xNpub,
     row.postNpub,
-    isNostrConfirmed(row) ? row.nip39Npub : undefined,
     isDemoActorNpub(row.twitterId, row.eventNpub) ? undefined : row.eventNpub,
   ]) {
     const hex = pubkeyFromNpub(npub)
@@ -158,14 +149,11 @@ export function primaryNpubFromRow(
     | 'state'
     | 'proofSource'
     | 'xNpub'
-    | 'postNpub'
-    | 'nip39Npub'
-    | 'eventNpub'
-    | 'twitterId'
-    | 'xDate'
-    | 'postDate'
-    | 'nip39XId'
-    | 'nip39Date'
+  | 'postNpub'
+  | 'eventNpub'
+  | 'twitterId'
+  | 'xDate'
+  | 'postDate'
   >,
 ): string | undefined {
   return (
@@ -216,11 +204,6 @@ export function preserveXIdentityProofFields(
   | 'postHandle'
   | 'postDate'
   | 'postObservedAt'
-  | 'nip39Npub'
-  | 'nip39XId'
-  | 'nip39Handle'
-  | 'nip39PostId'
-  | 'nip39Date'
   | 'eventNpub'
   | 'eventDate'
   | 'eventId'
@@ -249,13 +232,6 @@ export function preserveXIdentityProofFields(
     ...(existing.postDate !== undefined ? { postDate: existing.postDate } : {}),
     ...(existing.postObservedAt !== undefined
       ? { postObservedAt: existing.postObservedAt }
-      : {}),
-    ...(existing.nip39Npub ? { nip39Npub: existing.nip39Npub } : {}),
-    ...(existing.nip39XId ? { nip39XId: existing.nip39XId } : {}),
-    ...(existing.nip39Handle ? { nip39Handle: existing.nip39Handle } : {}),
-    ...(existing.nip39PostId ? { nip39PostId: existing.nip39PostId } : {}),
-    ...(existing.nip39Date !== undefined
-      ? { nip39Date: existing.nip39Date }
       : {}),
     ...(existing.eventNpub ? { eventNpub: existing.eventNpub } : {}),
     ...(existing.eventDate !== undefined

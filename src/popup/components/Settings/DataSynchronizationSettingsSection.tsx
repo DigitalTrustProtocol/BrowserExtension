@@ -78,6 +78,7 @@ export default function DataSynchronizationSettingsSection() {
   const [externalProfiles, setExternalProfiles] = useState(
     EXTERNAL_PROFILES_DEFAULT,
   )
+  const [autoSelfBind, setAutoSelfBind] = useState(true)
   const [appMode, setAppMode] = useState<AppMode>(DEFAULT_APP_MODE)
   const [syncStatus, setSyncStatus] = useState<WotSyncStatus>({ state: 'idle' })
   const [message, setMessage] = useState('')
@@ -112,7 +113,7 @@ export default function DataSynchronizationSettingsSection() {
     let cancelled = false
     void (async () => {
       try {
-        const [interval, mode, nextStrategy, profiles, timelineRefresh] =
+        const [interval, mode, nextStrategy, profiles, selfBind, timelineRefresh] =
           await Promise.all([
           axRequest<{ intervalMinutes: number }>({
             type: 'GET_WOT_SYNC_INTERVAL',
@@ -130,6 +131,10 @@ export default function DataSynchronizationSettingsSection() {
             type: 'GET_EXTERNAL_PROFILES',
             version: BACKGROUND_API_VERSION,
           }),
+          axRequest<{ enabled: boolean }>({
+            type: 'GET_AUTO_SELF_BIND',
+            version: BACKGROUND_API_VERSION,
+          }),
           axRequest<{ seconds: number }>({
             type: 'GET_TIMELINE_REFRESH',
             version: BACKGROUND_API_VERSION,
@@ -141,6 +146,7 @@ export default function DataSynchronizationSettingsSection() {
         setAppMode(mode.mode)
         setStrategy(nextStrategy.strategy)
         setExternalProfiles(profiles.enabled)
+        setAutoSelfBind(selfBind.enabled)
       } catch {
         /* keep defaults */
       }
@@ -200,6 +206,18 @@ export default function DataSynchronizationSettingsSection() {
       enabled,
     }).catch((error: unknown) => {
       setExternalProfiles(!enabled)
+      setMessage(error instanceof Error ? error.message : String(error))
+    })
+  }
+
+  const commitAutoSelfBind = (enabled: boolean) => {
+    setAutoSelfBind(enabled)
+    void axRequest<{ enabled: boolean }>({
+      type: 'SET_AUTO_SELF_BIND',
+      version: BACKGROUND_API_VERSION,
+      enabled,
+    }).catch((error: unknown) => {
+      setAutoSelfBind(!enabled)
       setMessage(error instanceof Error ? error.message : String(error))
     })
   }
@@ -404,6 +422,18 @@ export default function DataSynchronizationSettingsSection() {
           checked={externalProfiles}
           onChange={commitExternalProfiles}
           aria-label={t('settings.dataSync.externalProfiles')}
+        />
+      </div>
+
+      <div className={styles.group}>
+        <SectionLabel>{t('settings.dataSync.autoSelfBind')}</SectionLabel>
+        <p className={styles.hint}>
+          {t('settings.dataSync.autoSelfBindDesc')}
+        </p>
+        <Toggle
+          checked={autoSelfBind}
+          onChange={commitAutoSelfBind}
+          aria-label={t('settings.dataSync.autoSelfBind')}
         />
       </div>
 

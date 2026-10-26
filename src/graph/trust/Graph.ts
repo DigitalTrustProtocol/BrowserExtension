@@ -7,6 +7,8 @@ import { isValidAt, trustEdgeValue, type IEdge } from './Edge'
 import { eachPeerEdge, removePeerEdge, Node } from './Node'
 import type { ITrustEvent, SubjectType } from './types'
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
+import { BINDING_STATEMENT_KIND } from '../../lib/nostr/kind-32011'
 import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
 import { ScoreKind } from './IResolveStrategy'
 
@@ -49,7 +51,9 @@ export interface GraphTrustConnectionOptions {
 
 export interface IGraph {
   applyTrustEvent(trust: ITrustEvent): boolean
+  applyBinding(trust: ITrustEvent): boolean
   removeTrustEvent(trust: ITrustEvent): boolean
+  removeBinding(trust: ITrustEvent): boolean
   getContextIndexes(context: string, kind: number): number[]
   getAllContextIndexes(context: string, kinds: number[]): number[]
   out(
@@ -66,6 +70,9 @@ export interface IGraph {
   readonly nodesIndex: Map<string, number>
   readonly nodesList: Array<Node | null>
   readonly edgesList: Array<IEdge | null>
+  readonly bindingsIndex: Map<string, number>
+  readonly bindingsList: Array<ITrustEvent | null>
+  //readonly verifiedBindings: Map<number, string> // Map of binding indexes to pubkeys
 }
 
 /** Context bucket keys: kind, then optional `c` segments (`32009:identity`). */
@@ -81,7 +88,7 @@ function contextIndexKeys(kind: number, context: string): string[] {
   return keys.reverse()
 }
 
-function contextKey(kind: ScoreKind, context: string): string {
+function contextKey(kind: number, context: string): string {
   return contextIndexKeys(kind, context)[0]!
 }
 
@@ -105,6 +112,8 @@ export class Graph implements IGraph {
 
   edgesIndex: Map<string, number> = new Map()
   edgesList: Array<IEdge | null> = []
+  bindingsIndex: Map<string, number> = new Map()
+  bindingsList: Array<ITrustEvent | null> = []
 
   /** Canonical i-subject (`user:id:<digits>`) → pubkey. */
   iToP: Map<string, string> = new Map()
@@ -121,6 +130,8 @@ export class Graph implements IGraph {
     this.contextList = []
     this.edgesIndex.clear()
     this.edgesList = []
+    this.bindingsIndex.clear()
+    this.bindingsList = []
     this.iToP.clear()
     this.pToI.clear()
     this.eventAddedSinceLastSave = 0
@@ -175,6 +186,7 @@ export class Graph implements IGraph {
   applyTrustEvent(trust: ITrustEvent): boolean {
     if (
       trust.kind !== TRUST_STATEMENT_KIND &&
+      trust.kind !== AVATAR_TRUST_KIND &&
       trust.kind !== RATING_STATEMENT_KIND
     ) {
       return false
@@ -189,7 +201,7 @@ export class Graph implements IGraph {
       return false
     }
 
-    const contextIndex = this.applyContext(trust.c_tag ?? '', trust.kind as ScoreKind)
+    const contextIndex = this.applyContext(trust.c_tag ?? '', trust.kind)
 
     const createdAt = trust.created_at
 
@@ -228,6 +240,37 @@ export class Graph implements IGraph {
     this.unlinkEdge(edgeIndex)
     this.edgesList[edgeIndex] = null
     this.edgesIndex.delete(key)
+    this.eventRemovedSinceLastSave++
+    return true
+  }
+
+  /**
+   * Kind 32011. The author `p` node indexes the slot. An empty `boundPubkey`
+   * keeps the tombstone and drops the index. Does not alias the avatar onto a pubkey.
+   */
+  applyBinding(trust: ITrustEvent): boolean {
+    if (trust.kind !== BINDING_STATEMENT_KIND) return false
+    if (!trust.subject || trust.subjectType !== 'i' || !trust.addressKey) {
+      return false
+    }
+    const authorNode = this.addNode(trust.pubkey, 'p')
+    const index = this.addBinding(trust)
+    if (index === null) return false
+    if (!authorNode.bindings) authorNode.bindings = new Set()
+    if (trust.boundPubkey) authorNode.bindings.add(index)
+    else authorNode.bindings.delete(index)
+    this.eventAddedSinceLastSave++
+    return true
+  }
+
+  removeBinding(trust: ITrustEvent): boolean {
+    if (!trust.addressKey) return false
+    const index = this.bindingsIndex.get(trust.addressKey)
+    if (index === undefined) return false
+    const author = this.getNode(trust.pubkey)
+    author?.bindings?.delete(index)
+    this.bindingsList[index] = null
+    this.bindingsIndex.delete(trust.addressKey)
     this.eventRemovedSinceLastSave++
     return true
   }
@@ -453,7 +496,23 @@ export class Graph implements IGraph {
       
     }
     trust.index = index
-    this.addNode(trust.pubkey, 'p').edges.add(index)
+    return index
+  }
+
+  addBinding(trust: ITrustEvent): number | null {
+    if (!trust.addressKey) return null
+    const key = trust.addressKey
+    let index = this.bindingsIndex.get(key)
+    if (index !== undefined) {
+      const existing = this.bindingsList[index]
+      if (!existing) return null
+      if (shouldReplaceEdge(existing, trust) === 'ignore') return null
+      this.bindingsList[index] = trust
+    } else {
+      index = this.bindingsList.push(trust) - 1
+      this.bindingsIndex.set(key, index)
+    }
+    trust.index = index
     return index
   }
 
@@ -468,11 +527,11 @@ export class Graph implements IGraph {
     return edge
   }
 
-  applyContext(context: string, kind: ScoreKind): number {
+  applyContext(context: string, kind: number): number {
     return this.addContext(contextKey(kind, context))
   }
 
-  getContextIndex(context: string, kind: ScoreKind): number | undefined {
+  getContextIndex(context: string, kind: number): number | undefined {
     return this.contextIndex.get(contextKey(kind, context))
   }
 
@@ -635,7 +694,7 @@ export class Graph implements IGraph {
     const subjectId = this.resolvedSubjectId(edge)
     const subjectNode = subjectId ? this.getNode(subjectId) : null
     const contextIndex = this.getContextIndex(edge.c_tag ?? '', edge.kind as ScoreKind)
-    if (authorNode && index !== undefined) authorNode.edges.delete(index)
+    // if (authorNode && index !== undefined) authorNode.edges.delete(index) // Why did I add this?
     if (!authorNode || !subjectNode || contextIndex === undefined) return
     const outMap = authorNode.outbound.get(contextIndex)
     if (outMap) {

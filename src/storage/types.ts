@@ -26,6 +26,10 @@ export interface EventRecord extends SignedNostrEvent {
   /** Single `s` tag value. Empty when the tag is missing or repeated. */
   scope?: string
   nValue?: number
+  /** Kind 32009 hop flag. True only when `v` is `"1"` and `delegate` is `"1"`. */
+  delegate?: boolean
+  /** Kind 32011 bound pubkey. Omitted when the bind is cleared. */
+  boundPubkey?: string
   addressableId?: string
   activate?: number
   expire?: number
@@ -71,7 +75,6 @@ export type IdentityProofState =
 export type XIdentityProofSource =
   | 'bio'
   | 'post'
-  | 'nip39'
   | 'trust32009'
 
 /**
@@ -110,13 +113,6 @@ export interface XIdentityRecord {
   /** Proof-post creation time (ms). */
   postDate?: number
   postObservedAt?: number
-  /** Kind 10011 side — self-asserted Nostr claim. */
-  nip39Npub?: string
-  nip39XId?: string
-  nip39Handle?: string
-  nip39PostId?: string
-  /** Signed kind 10011 `created_at` (ms). */
-  nip39Date?: number
   /** Selected WoT-gated 32009 attestation projection. */
   eventNpub?: string
   /** Selected 32009 `created_at` (ms). */

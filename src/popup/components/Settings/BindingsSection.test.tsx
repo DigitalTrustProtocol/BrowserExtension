@@ -33,7 +33,7 @@ const accountContext = vi.hoisted(() => ({
         bound: true,
         bioOk: false,
         bioMismatch: false,
-        nip39Ok: false,
+        selfBindOk: false,
         backupOk: false,
         complete: false,
       },
@@ -113,7 +113,7 @@ describe('BindingsSection setup steps', () => {
       bound: true,
       bioOk: false,
       bioMismatch: false,
-      nip39Ok: false,
+      selfBindOk: false,
       backupOk: false,
       complete: false,
     })
@@ -177,7 +177,7 @@ describe('BindingsSection setup steps', () => {
   it('marks every completed step with a check and done-state background', async () => {
     Object.assign(accountContext.operatorBindings[0]!.completeness, {
       bioOk: true,
-      nip39Ok: true,
+      selfBindOk: true,
       backupOk: true,
       complete: true,
     })

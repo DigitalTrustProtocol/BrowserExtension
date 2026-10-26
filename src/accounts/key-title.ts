@@ -92,9 +92,6 @@ export type IdentityTitleRow = Pick<
   | 'xDate'
   | 'postNpub'
   | 'postDate'
-  | 'nip39Npub'
-  | 'nip39XId'
-  | 'nip39Date'
   | 'eventNpub'
 >
 

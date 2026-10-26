@@ -114,7 +114,7 @@ describe('RelaySynchronizer', () => {
     const incoming = event({ id: '1', createdAt: 105 })
     const client: RelayQueryClient = {
       query: vi.fn(async (request) => {
-        if (request.filter.kinds?.[0] === 32014) return
+        if (request.filter.kinds?.[0] !== 32009) return
         expect(request.filter).toEqual({
           ...buildAuthorTrustSyncFilter(root, 90),
           limit: 20,
@@ -235,7 +235,7 @@ describe('RelaySynchronizer', () => {
     const events = new MemoryEvents()
     const client: RelayQueryClient = {
       query: async (request) => {
-        if (request.filter.kinds?.[0] === 32014) return
+        if (request.filter.kinds?.[0] !== 32009) return
         await request.onEvent(duplicate)
       },
     }
@@ -297,7 +297,7 @@ describe('RelaySynchronizer', () => {
     const queriedAuthors: string[] = []
     const client: RelayQueryClient = {
       query: async (request) => {
-        if (request.filter.kinds?.[0] === 32014) return
+        if (request.filter.kinds?.[0] !== 32009) return
         const author = request.filter.authors?.[0]
         if (!author) {
           throw new Error('missing author filter')
@@ -339,7 +339,7 @@ describe('RelaySynchronizer', () => {
     const cursors = new MemoryCursors()
     const client: RelayQueryClient = {
       query: async (request) => {
-        if (request.filter.kinds?.[0] === 32014) return
+        if (request.filter.kinds?.[0] !== 32009) return
         await request.onEvent(event({ id: '7', createdAt: 100 }))
         await request.onEvent(event({ id: '8', createdAt: 101 }))
       },
@@ -393,9 +393,9 @@ describe('RelaySynchronizer', () => {
     const client: RelayQueryClient = {
       query: vi.fn(async (request) => {
         expect(request.filter).toEqual({
-          kinds: [32009, 32014],
+          kinds: [32014],
           '#i': ['post:id:9'],
-          '#s': ['*', 'x.com'],
+          '#s': ['x.com'],
           limit: 200,
         })
         for (const value of [trust, rating, otherSite, unscopedRating]) {
@@ -411,9 +411,9 @@ describe('RelaySynchronizer', () => {
       clock,
     }).refreshXPostSubjects({ relayUrls: [relay], postIds: ['9'] })
 
-    expect(result.eventsStored).toBe(2)
+    expect(result.eventsStored).toBe(1)
     expect(result.complete).toBe(true)
-    expect([...events.stored.keys()].sort()).toEqual([rating.id, trust.id].sort())
+    expect([...events.stored.keys()]).toEqual([rating.id])
     expect(cursors.setCursor).not.toHaveBeenCalled()
 
     const capped = await new RelaySynchronizer({

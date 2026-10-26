@@ -1,6 +1,7 @@
 import {
   finalizeEvent,
   getEventHash,
+  getPublicKey,
   nip19,
   validateEvent,
   verifyEvent,
@@ -42,7 +43,6 @@ import { readEasyBlobsMap } from '../vault/easy-roaming.ts'
 import {
   decideAlreadyProven,
   generateNip39ProofText,
-  parseNip39TwitterClaim,
   verifyNip39Proof,
   type ProofVerificationResult,
 } from '../identity'
@@ -59,7 +59,6 @@ import {
   collectXIdentityPubkeyHexes,
   evaluateXIdentityRow,
   isNewerSourceDate,
-  isNostrConfirmed,
   npubFromPubkey,
   preserveXIdentityProofFields,
   primaryNpubFromRow,
@@ -357,25 +356,35 @@ import {
 } from '../shared/x-bio-edit'
 import {
   buildKind10011ClearEvent,
-  buildKind10011Event,
   countPreservedKind10011Tags,
   inspectExistingTwitterTags,
   validateSignedKind10011Event,
   validateKind10011TwitterIdentity,
 } from '../lib/nostr/kind-10011'
 import {
-  buildKind32009Event,
   buildKind32009D,
+  buildKind32009Event,
   canonicalizeNpubHint,
   getTrustSubjectValidationError,
   isCanonicalTrustContext,
   isTrustStatementActive,
   reduceKind32009Events,
-  subjectNpubFromHints,
   validateKind32009Event,
   type SubjectHint,
   type TrustValue,
 } from '../lib/nostr/kind-32009'
+import {
+  buildKind32010D,
+  buildKind32010Event,
+  validateKind32010Event,
+} from '../lib/nostr/kind-32010'
+import { ratingD } from '../lib/nostr/addressable-tags'
+import {
+  BINDING_STATEMENT_KIND,
+  buildKind32011D,
+  buildKind32011Event,
+  validateKind32011Event,
+} from '../lib/nostr/kind-32011'
 import {
   RATING_STATEMENT_KIND,
   buildKind32014Event,
@@ -400,7 +409,6 @@ import { pickXVerifiedChrome } from '../shared/x-verified'
 import {
   liveSetupIssues,
   MASTER_BACKUP_DONE_KEY,
-  npubsEqual,
   resolveOperatorBindingCompleteness,
   UNBOUND_COMPLETENESS,
   type OperatorBindingCompleteness,
@@ -418,7 +426,8 @@ import {
   X_TRUST_SCOPE,
 } from '../shared/x-identity'
 import {
-  IDENTITY_TRUST_CONTEXT,
+  CURATE_INFORMATION_CONTEXT,
+  isPostTrustSubject,
   ratingPublishContextForSubject,
   ratingQueryContextForSubject,
   trustPublishContextForSubject,
@@ -486,6 +495,8 @@ export interface StoredBackgroundSettings {
   syncStrategy?: SyncStrategy
   /** Demand-driven external kind 0 hydration. Default true. */
   externalProfilesEnabled?: boolean
+  /** When false, a confirmed bio does not auto-publish a kind 32011 self-bind. */
+  autoSelfBind?: boolean
   /** Storage budget and idle-age knobs. Missing values use defaults. */
   storageRetention?: StorageRetentionSettings
 }
@@ -598,6 +609,7 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
       wotAutoLower: true,
       syncStrategy: DEFAULT_SYNC_STRATEGY,
       externalProfilesEnabled: EXTERNAL_PROFILES_DEFAULT,
+      autoSelfBind: true,
     }
   }
   const stored = value as Partial<LegacyStoredBackgroundSettings>
@@ -640,6 +652,7 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
     externalProfilesEnabled: normalizeExternalProfilesEnabled(
       stored.externalProfilesEnabled,
     ),
+    autoSelfBind: stored.autoSelfBind !== false,
     storageRetention: normalizeStorageRetention(stored.storageRetention),
     ...(Array.isArray(stored.cachedEvents)
       ? { cachedEvents: stored.cachedEvents }
@@ -1320,6 +1333,7 @@ export class AttentionXBackend {
       externalProfilesEnabled: normalizeExternalProfilesEnabled(
         legacy.externalProfilesEnabled,
       ),
+      autoSelfBind: legacy.autoSelfBind !== false,
       storageRetention: normalizeStorageRetention(legacy.storageRetention),
     }
     void this.#ensurePersistentStorage()
@@ -1897,7 +1911,7 @@ export class AttentionXBackend {
           {
             bio: request.bio === true,
             post: request.post === true,
-            nip39: request.nip39 === true,
+            selfBind: request.selfBind === true,
           },
         )
       case 'PUBLISH_TRUST_STATEMENT':
@@ -2177,6 +2191,14 @@ export class AttentionXBackend {
         return this.#setExternalProfilesEnabled(request.enabled).then(
           (enabled) => ({ enabled }),
         )
+      case 'GET_AUTO_SELF_BIND':
+        assertVersion(request)
+        return { enabled: this.#settings.autoSelfBind !== false }
+      case 'SET_AUTO_SELF_BIND':
+        assertVersion(request)
+        return this.#setAutoSelfBind(request.enabled).then((enabled) => ({
+          enabled,
+        }))
       case 'GET_STORAGE_RETENTION':
         assertVersion(request)
         return this.#getStorageRetentionState()
@@ -2352,7 +2374,7 @@ export class AttentionXBackend {
     const result = this.#ctx.graphManager.neighborhood(heapIndex, {
       direction: options.direction ?? 'both',
       valueFilter: options.valueFilter ?? 'both',
-      context: IDENTITY_TRUST_CONTEXT,
+      context: CURATE_INFORMATION_CONTEXT,
       ratingContext: '',
       now: Math.floor(this.#now() / 1_000),
       limit: options.limit ?? 200,
@@ -2968,13 +2990,6 @@ export class AttentionXBackend {
       ...(identity.postObservedAt !== undefined
         ? { postObservedAt: identity.postObservedAt }
         : {}),
-      ...(identity.nip39Npub ? { nip39Npub: identity.nip39Npub } : {}),
-      ...(identity.nip39XId ? { nip39XId: identity.nip39XId } : {}),
-      ...(identity.nip39Handle ? { nip39Handle: identity.nip39Handle } : {}),
-      ...(identity.nip39PostId ? { nip39PostId: identity.nip39PostId } : {}),
-      ...(identity.nip39Date !== undefined
-        ? { nip39Date: identity.nip39Date }
-        : {}),
       ...(identity.eventNpub ? { eventNpub: identity.eventNpub } : {}),
       ...(identity.eventDate !== undefined
         ? { eventDate: identity.eventDate }
@@ -2998,13 +3013,12 @@ export class AttentionXBackend {
     if (row.proofSource?.toLowerCase().includes(query)) return true
     if (row.handle.toLowerCase().includes(query)) return true
     if (row.displayName?.toLowerCase().includes(query)) return true
-    const npubs = [row.xNpub, row.postNpub, row.nip39Npub, row.eventNpub].filter(
+    const npubs = [row.xNpub, row.postNpub, row.eventNpub].filter(
       Boolean,
     ) as string[]
     if (npubs.some((npub) => npub.toLowerCase().includes(query))) return true
     if (row.eventId?.toLowerCase().includes(query)) return true
     if (row.postId?.toLowerCase().includes(query)) return true
-    if (row.nip39PostId?.toLowerCase().includes(query)) return true
     return false
   }
 
@@ -3037,7 +3051,6 @@ export class AttentionXBackend {
       for (const npub of [
         identity?.xNpub,
         identity?.postNpub,
-        identity?.nip39Npub,
         identity?.eventNpub,
       ]) {
         const pk = npub ? pubkeyFromNpub(npub) : undefined
@@ -3677,7 +3690,7 @@ export class AttentionXBackend {
 
     const identity = await this.#ctx.repository.getXIdentity(tid)
     const hasLiveNpub = Boolean(
-      identity && (identity.xNpub || identity.postNpub || identity.nip39Npub),
+      identity && (identity.xNpub || identity.postNpub),
     )
     const pubkey = identity
       ? pubkeyFromNpub(primaryNpubFromRow(identity))
@@ -3741,7 +3754,7 @@ export class AttentionXBackend {
       : undefined
     const derived = demoActorPubkey(overlay.twitterId)
     const hasLiveNpub = Boolean(
-      identity && (identity.xNpub || identity.postNpub || identity.nip39Npub),
+      identity && (identity.xNpub || identity.postNpub),
     )
     if (!pubkey || (!hasLiveNpub && pubkey === derived)) {
       await this.#clearViewerOverlay()
@@ -3892,56 +3905,62 @@ export class AttentionXBackend {
       this.#assertActiveNostrBoundToX()
     }
 
-    const isCancel = input.value === ''
-    const context = isCancel
-      ? (input.context ?? '')
-      : trustPublishContextForSubject(input.subject)
-    const publishTags = defaultTrustPublishTags(input.subject)
-    const subjectHints = await this.#subjectHintsForTrust(
-      input.subject,
-      input.value,
-    )
-    const d = await buildKind32009D(
-      input.subject,
-      publishTags.scopes,
-      context,
-    )
-    const addressKey = addressKeyForEvent(
-      {
-        id: '',
-        pubkey: viewer.pubkey,
-        created_at: 0,
-        kind: 32009,
-        tags: [['d', d]],
-        content: '',
-        sig: '',
-      },
-      local ? { state: DEMO_EVENT_STATE } : {},
-    )
-    const current = await this.#ctx.repository.getEventByAddressKey(addressKey)
-    const createdAt = Math.max(
-      Math.floor(this.#now() / 1_000),
-      (current?.created_at ?? -1) + 1,
-    )
-    const template = await buildKind32009Event({
-      subject: input.subject,
-      value: input.value,
-      context,
-      scopes: publishTags.scopes,
-      k: publishTags.k,
-      content: sanitizeTrustContent(input.content ?? ''),
-      activationTime: input.activationTime,
-      expirationTime: input.expirationTime,
-      ...(subjectHints.length > 0 ? { subjectHints } : {}),
-      createdAt,
-      ...(local
-        ? { extraTags: DEMO_WOT_EXTRA_TAGS.map((tag) => [...tag]) }
-        : {}),
-    })
+    if (isPostTrustSubject(input.subject) || input.subject.type === 'e') {
+      throw new Error('Posts are rated with kind 32014')
+    }
+    const context = trustPublishContextForSubject(input.subject)
+    const content = sanitizeTrustContent(input.content ?? '')
+    const extra = local
+      ? { extraTags: DEMO_WOT_EXTRA_TAGS.map((tag) => [...tag]) }
+      : {}
+    const pubkeyTrust = async (pubkey: string) => {
+      const d = await buildKind32009D(pubkey, context)
+      const createdAt = await this.#slotCreatedAt(viewer.pubkey, 32009, d, local)
+      return buildKind32009Event({
+        pubkey,
+        value: input.value,
+        context,
+        delegate: input.value === '1',
+        content,
+        activationTime: input.activationTime,
+        expirationTime: input.expirationTime,
+        createdAt,
+        ...extra,
+      })
+    }
+    let template
+    if (input.subject.type === 'p') {
+      template = await pubkeyTrust(input.subject.value)
+    } else {
+      const parsed = parseCanonicalTwitterSubject(input.subject.value)
+      const confirmed =
+        parsed?.type === 'account'
+          ? await this.#confirmedAvatarPubkey(parsed.twitterId)
+          : undefined
+      if (confirmed) {
+        template = await pubkeyTrust(confirmed)
+      } else {
+        const d = await buildKind32010D(input.subject.value, X_TRUST_SCOPE, context)
+        const createdAt = await this.#slotCreatedAt(viewer.pubkey, 32010, d, local)
+        template = await buildKind32010Event({
+          subject: input.subject.value,
+          scope: X_TRUST_SCOPE,
+          value: input.value,
+          context,
+          content,
+          activationTime: input.activationTime,
+          expirationTime: input.expirationTime,
+          createdAt,
+          ...extra,
+        })
+      }
+    }
+
     const event = this.#assembleViewerEvent(template, viewer)
-    const validation = await validateKind32009Event(event, {
-      verifyEvent: !local,
-    })
+    const validation =
+      template.kind === 32010
+        ? await validateKind32010Event(event, { verifyEvent: !local })
+        : await validateKind32009Event(event, { verifyEvent: !local })
     if (!validation.valid) throw new Error(validation.errors.join('; '))
 
     const result = await this.#commitAddressableEvent(event, viewer.publish)
@@ -4412,7 +4431,7 @@ export class AttentionXBackend {
         centerId,
         direction: options.direction ?? 'both',
         valueFilter: options.valueFilter ?? 'both',
-        context: IDENTITY_TRUST_CONTEXT,
+        context: CURATE_INFORMATION_CONTEXT,
         limit: options.limit ?? 200,
       })
       const chrome = chromeForNeighborhoodNodes(this.#ctx.graph, result.nodes)
@@ -4713,9 +4732,9 @@ export class AttentionXBackend {
     }
 
     const publishTags = defaultTrustPublishTags(input.subject)
-    const d = await buildKind32009D(
+    const d = await ratingD(
       input.subject,
-      publishTags.scopes,
+      publishTags.scopes[0] ?? '',
       context,
     )
     const addressKey = addressKeyForEvent(
@@ -5253,6 +5272,95 @@ export class AttentionXBackend {
     return rows
   }
 
+  async #slotCreatedAt(
+    pubkey: string,
+    kind: number,
+    d: string,
+    local: boolean,
+  ): Promise<number> {
+    const addressKey = addressKeyForEvent(
+      {
+        id: '',
+        pubkey,
+        created_at: 0,
+        kind,
+        tags: [['d', d]],
+        content: '',
+        sig: '',
+      },
+      local ? { state: DEMO_EVENT_STATE } : {},
+    )
+    const current = await this.#ctx.repository.getEventByAddressKey(addressKey)
+    return Math.max(
+      Math.floor(this.#now() / 1_000),
+      (current?.created_at ?? -1) + 1,
+    )
+  }
+
+  async #hasSelfBind(twitterId: string, pubkey: string): Promise<boolean> {
+    const subject = `user:id:${twitterId}`
+    const events = await this.#ctx.repository.getEventsByKind(BINDING_STATEMENT_KIND)
+    const newest = new Map<string, (typeof events)[number]>()
+    for (const event of events) {
+      if (event.subject !== subject || event.scope !== 'x.com') continue
+      if (event.pubkey !== pubkey) continue
+      const current = newest.get(event.addressKey)
+      if (!current || event.created_at >= current.created_at) {
+        newest.set(event.addressKey, event)
+      }
+    }
+    for (const event of newest.values()) {
+      if (event.boundPubkey === pubkey) return true
+    }
+    return false
+  }
+
+  async #confirmedAvatarPubkey(twitterId: string): Promise<string | undefined> {
+    const row = await this.#ctx.repository.getXIdentity(twitterId)
+    const bio = pubkeyFromNpub(row?.xNpub)
+    if (!bio) return undefined
+    if (await this.#hasSelfBind(twitterId, bio)) return bio
+    return undefined
+  }
+
+  async #publishSelfBind(
+    twitterId: string,
+    pubkey: string,
+  ): Promise<void> {
+    const viewer = this.#viewer()
+    if (viewer.publish === 'forbidden') return
+    const subject = `user:id:${twitterId}`
+    const d = await buildKind32011D(subject, X_TRUST_SCOPE)
+    const addressKey = addressKeyForEvent(
+      {
+        id: '',
+        pubkey: viewer.pubkey,
+        created_at: 0,
+        kind: BINDING_STATEMENT_KIND,
+        tags: [['d', d]],
+        content: '',
+        sig: '',
+      },
+      viewer.publish === 'local' ? { state: DEMO_EVENT_STATE } : {},
+    )
+    const current = await this.#ctx.repository.getEventByAddressKey(addressKey)
+    if (current?.boundPubkey === pubkey || (pubkey === '' && current && !current.boundPubkey)) {
+      return
+    }
+    const createdAt = Math.max(
+      Math.floor(this.#now() / 1_000),
+      (current?.created_at ?? -1) + 1,
+    )
+    const template = await buildKind32011Event({
+      subject,
+      scope: X_TRUST_SCOPE,
+      pubkey,
+      createdAt,
+    })
+    const event = this.#assembleViewerEvent(template, viewer)
+    await this.#commitAddressableEvent(event, viewer.publish)
+  }
+
   async #operatorBindingCompleteness(
     twitterId: string,
     pubkey: string | undefined,
@@ -5263,24 +5371,12 @@ export class AttentionXBackend {
     const boundNpub = npubFromPubkey(pubkey)
     const row = identity ?? (await this.#ctx.repository.getXIdentity(twitterId))
     const backup = backupOk ?? (await this.#masterBackupDone())
-    let current10011ClaimsTwitterId = false
-    if (!npubsEqual(row?.nip39Npub, boundNpub)) {
-      try {
-        const current = await this.#currentNip39Event(pubkey)
-        const claim = current
-          ? inspectExistingTwitterTags(current.tags).claim
-          : undefined
-        current10011ClaimsTwitterId = claim?.twitterId === twitterId
-      } catch {
-        /* no 10011 slot */
-      }
-    }
+    const selfBindOk = await this.#hasSelfBind(twitterId, pubkey)
     return resolveOperatorBindingCompleteness({
       bound: true,
       boundNpub,
       xNpub: row?.xNpub,
-      nip39Npub: row?.nip39Npub,
-      current10011ClaimsTwitterId,
+      selfBindOk,
       backupOk: backup,
     })
   }
@@ -5343,7 +5439,7 @@ export class AttentionXBackend {
             clearBioUpdated: true as const,
             clearBioMismatch: true as const,
           }
-    const nip39Patch = completeness.nip39Ok
+    const nip39Patch = completeness.selfBindOk
       ? { publishedBinding: true as const }
       : { clearPublishedBinding: true as const }
     await this.#markXBindingSetup({
@@ -5614,9 +5710,7 @@ export class AttentionXBackend {
     ) {
       return undefined
     }
-    const boundPubkey =
-      pubkeyFromNpub(identity.postNpub) ??
-      pubkeyFromNpub(identity.nip39Npub)
+    const boundPubkey = pubkeyFromNpub(identity.postNpub)
     if (!boundPubkey || boundPubkey !== pubkey.toLowerCase()) {
       return undefined
     }
@@ -6232,7 +6326,7 @@ export class AttentionXBackend {
       completeness.bioMismatch && identity?.xNpub
         ? identity.xNpub
         : undefined
-    if (completeness.nip39Ok) {
+    if (completeness.selfBindOk) {
       void this.#markXBindingSetup({
         twitterId: tid,
         pubkey,
@@ -6241,7 +6335,7 @@ export class AttentionXBackend {
     }
     return {
       hasBioNpubForActive: completeness.bioOk,
-      hasMatching10011ForActive: completeness.nip39Ok,
+      hasMatching10011ForActive: completeness.selfBindOk,
       bioNpubMismatch: completeness.bioMismatch,
       ...(otherBioNpub ? { otherBioNpub } : {}),
       ...(resolvedHandle ? { resolvedHandle } : {}),
@@ -6314,14 +6408,14 @@ export class AttentionXBackend {
 
   async #clearXIdentitySides(
     twitterId: string,
-    sides: { bio: boolean; post: boolean; nip39: boolean },
-  ): Promise<{ cleared: { bio: boolean; post: boolean; nip39: number } }> {
+    sides: { bio: boolean; post: boolean; selfBind: boolean },
+  ): Promise<{ cleared: { bio: boolean; post: boolean; selfBind: boolean } }> {
     const tid = requireString(twitterId, 'X account ID', 24)
     if (!isTwitterNumericId(tid)) throw new Error('Invalid X account ID')
     const now = this.#now()
     let bio = false
     let post = false
-    let nip39 = 0
+    let selfBind = false
     if (sides.bio) {
       bio = await this.#ctx.repository.clearBioSide(tid, now)
       try {
@@ -6339,16 +6433,16 @@ export class AttentionXBackend {
     if (sides.post) {
       post = await this.#ctx.repository.clearPostSide(tid, now)
     }
-    if (sides.nip39) {
+    if (sides.selfBind) {
       try {
-        const npub = nip19.npubEncode(this.#requireLiveOperatorPubkey())
-        nip39 = await this.#ctx.repository.clearNip39BindingByNpub(npub, now)
+        await this.#publishSelfBind(tid, '')
+        selfBind = true
       } catch {
-        nip39 = 0
+        selfBind = false
       }
     }
     await this.#syncXIdentityStatus(tid)
-    return { cleared: { bio, post, nip39 } }
+    return { cleared: { bio, post, selfBind } }
   }
 
   async #onActiveXTabRemoved(tabId: number): Promise<void> {
@@ -6933,17 +7027,17 @@ export class AttentionXBackend {
     npub: string
     verifyProofPost?: boolean
   }): Promise<Extract<XIdentityPublishResult, { status: 'published' }>> {
-    const template = buildKind10011Event({
-      handle: input.handle,
-      twitterId: input.twitterId,
-      ...(input.proofPostId ? { proofPostId: input.proofPostId } : {}),
+    const proofKey = this.#operatorSecretKey()
+    const selfPubkey = getPublicKey(proofKey)
+    const template = await buildKind32011Event({
+      subject: `user:id:${input.twitterId}`,
+      scope: X_TRUST_SCOPE,
+      pubkey: selfPubkey,
       createdAt: Math.max(
         Math.floor(this.#now() / 1_000),
         (input.existing?.created_at ?? -1) + 1,
       ),
-      existingEvent: input.existing,
     })
-    const proofKey = this.#operatorSecretKey()
     let event: Event
     try {
       event = finalizeEvent(template, proofKey)
@@ -6951,12 +7045,12 @@ export class AttentionXBackend {
       proofKey.fill(0)
     }
 
-    const signed = validateSignedKind10011Event(event)
+    const signed = await validateKind32011Event(event)
     if (!signed.valid) {
       throw new Error(signed.errors.join('; '))
     }
 
-    // Persist locally first so xIdentities updates before relay delivery.
+    // Persist locally first so the self-bind is stored before relay delivery.
     if (input.flush) {
       await this.#ctx.repository.storeEventAndEnqueue(event, this.#settings.relays, {
         now: this.#now(),
@@ -7114,24 +7208,6 @@ export class AttentionXBackend {
     const now = this.#now()
     const evaluation = evaluateXIdentityRow(row)
 
-    // A winning nip39 binding excludes this npub from any other row.
-    if (
-      evaluation.state === 'verified' &&
-      evaluation.proofSource === 'nip39' &&
-      evaluation.winningNpub
-    ) {
-      const npub = evaluation.winningNpub.toLowerCase()
-      const boundElsewhere = (
-        await this.#ctx.repository.getXIdentitiesByNip39Npub(npub)
-      ).filter((sibling) => sibling.twitterId !== twitterId)
-      if (boundElsewhere.length > 0) {
-        await this.#ctx.repository.clearNip39BindingByNpub(npub, now)
-        for (const sibling of boundElsewhere) {
-          await this.#syncXIdentityStatus(sibling.twitterId)
-        }
-      }
-    }
-
     const next: XIdentityRecord = {
       ...row,
       state: evaluation.state,
@@ -7203,37 +7279,13 @@ export class AttentionXBackend {
     const existing = await this.#ctx.repository.getXIdentity(verification.twitterId)
     const bio = existing?.xNpub?.trim().toLowerCase()
     if (!existing || !bio || bio !== npub) return false
-    const now = this.#now()
-    const handle =
-      normalizeObservedHandle(verification.handle) ?? verification.handle
-
-    // Ensure nip39 columns reflect this event without touching post*/x*.
-    const next: XIdentityRecord = {
-      twitterId: verification.twitterId,
-      handle,
-      ...preserveXIdentityProofFields(existing),
-      nip39Npub: npub,
-      nip39XId: verification.twitterId,
-      nip39Handle: handle,
-      ...(verification.proofPostId
-        ? { nip39PostId: verification.proofPostId }
-        : {}),
-      nip39Date: now,
-      state: existing?.state ?? 'unverified',
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: now,
-      lastSeen: existing?.lastSeen ?? now,
-    }
-    if (!verification.proofPostId) delete next.nip39PostId
-    await this.#putXIdentity(next)
-    const synced = await this.#syncXIdentityStatus(verification.twitterId)
-    return synced?.state === 'verified'
+    return true
   }
 
   /**
    * Record the post-proof side from a found linking post (GraphQL / page
    * scan). Authoritative for `post*` columns only — precedence against
-   * Bio/10011/32009 is resolved by `evaluateXIdentityRow` at sync time.
+   * Bio and kind 32009 is resolved by `evaluateXIdentityRow` at sync time.
    * Newer proof posts win via `isNewerSourceDate` on `postDate`; older
    * candidates for a different post are skipped. Always re-runs status
    * sync afterward when columns change.
@@ -7629,35 +7681,8 @@ export class AttentionXBackend {
    * key. A kind 10011 never creates a row and never replaces a different bio.
    * The event itself stays in the events table.
    */
-  async #recordNip39Side(event: Event): Promise<void> {
-    const parsed = parseNip39TwitterClaim(event)
-    if (parsed.state !== 'valid') return
-
-    const npub = npubFromPubkey(event.pubkey)
-    if (!npub) return
-
-    const claim = parsed.claim
-    const existing = await this.#ctx.repository.getXIdentity(claim.twitterId)
-    const bio = existing?.xNpub?.trim().toLowerCase()
-    if (!existing || !bio || bio !== npub) return
-
-    const now = this.#now()
-    const next: XIdentityRecord = {
-      twitterId: claim.twitterId,
-      handle: existing.handle || claim.handle,
-      ...preserveXIdentityProofFields(existing),
-      nip39Npub: npub,
-      nip39XId: claim.twitterId,
-      nip39Handle: claim.handle,
-      ...(claim.proofPostId ? { nip39PostId: claim.proofPostId } : {}),
-      nip39Date: event.created_at * 1000,
-      createdAt: existing.createdAt,
-      updatedAt: now,
-      lastSeen: existing.lastSeen,
-    }
-    if (!claim.proofPostId) delete next.nip39PostId
-    await this.#putXIdentity(next)
-    await this.#syncXIdentityStatus(claim.twitterId)
+  async #recordNip39Side(_event: Event): Promise<void> {
+    return
   }
 
   /**
@@ -7670,16 +7695,15 @@ export class AttentionXBackend {
   ): Promise<void> {
     const pubkey = pubkeyFromNpub(npub)
     if (!pubkey || this.#appMode() === 'demo') return
-    const local = await this.#currentNip39Event(pubkey)
-    if (local) await this.#recordNip39Side(local)
-    if (this.#appMode() === 'server') return
-    const row = await this.#ctx.repository.getXIdentity(twitterId)
-    if (row && isNostrConfirmed(row)) return
-    if (this.#bioKind10011Requested.has(pubkey)) return
-    this.#bioKind10011Requested.add(pubkey)
-    void this.#fetchKind10011ForBio(pubkey).catch(() => {
-      this.#bioKind10011Requested.delete(pubkey)
-    })
+    let viewer
+    try {
+      viewer = this.#viewer()
+    } catch {
+      return
+    }
+    if (viewer.publish === 'forbidden' || viewer.pubkey !== pubkey) return
+    if (this.#settings.autoSelfBind === false) return
+    await this.#publishSelfBind(twitterId, pubkey)
   }
 
   async #fetchKind10011ForBio(pubkey: string): Promise<void> {
@@ -7715,7 +7739,7 @@ export class AttentionXBackend {
       .filter(
         (row) =>
           row.state === 'unverified' &&
-          Boolean(row.nip39Npub && row.nip39PostId),
+          Boolean(row.postNpub && row.postId),
       )
       .slice(0, 10)
 
@@ -7802,9 +7826,7 @@ export class AttentionXBackend {
       ...identities.flatMap((identity) => {
         const keys: string[] = []
         const fromPost = pubkeyFromNpub(identity.postNpub)
-        const fromNip39 = pubkeyFromNpub(identity.nip39Npub)
         if (fromPost) keys.push(fromPost)
-        if (fromNip39) keys.push(fromNip39)
         return keys
       }),
     ])
@@ -7827,11 +7849,10 @@ export class AttentionXBackend {
     const claimedTwitterId =
       twitter?.valid === true ? twitter.identity.twitterId : undefined
 
-    const bound = await this.#ctx.repository.getXIdentitiesByNip39Npub(npub)
+    const bound: XIdentityRecord[] = []
 
     if (!claimedTwitterId || !winner) {
       if (bound.length === 0) return
-      await this.#ctx.repository.clearNip39BindingByNpub(npub, this.#now())
       for (const row of bound) {
         await this.#syncXIdentityStatus(row.twitterId)
       }
@@ -7841,7 +7862,6 @@ export class AttentionXBackend {
     // Drop this key's claim from any other X id before recording the winner.
     if (bound.some((row) => row.twitterId !== claimedTwitterId)) {
       const stale = bound.filter((row) => row.twitterId !== claimedTwitterId)
-      await this.#ctx.repository.clearNip39BindingByNpub(npub, this.#now())
       for (const row of stale) {
         await this.#syncXIdentityStatus(row.twitterId)
       }
@@ -7925,14 +7945,12 @@ export class AttentionXBackend {
     const candidatesByTwitterId = new Map<string, Candidate[]>()
 
     for (const statement of reduced.statements) {
-      if (statement.subject.type !== 'i' || statement.value !== '1') continue
-      if (statement.k !== 'user:id') continue
-      if (!statement.scopes.includes(X_TRUST_SCOPE)) continue
+      if (statement.value !== '1') continue
       if (!isTrustStatementActive(statement, now)) continue
       const parsed = parseCanonicalTwitterSubject(statement.subject.value)
       if (parsed?.type !== 'account') continue
       if (onlyTwitterId && parsed.twitterId !== onlyTwitterId) continue
-      const npub = subjectNpubFromHints(statement.subjectHints)
+      const npub = undefined as string | undefined
       if (!npub || !canonicalizeNpubHint(npub)) continue
 
       const issuer = statement.event.pubkey.toLowerCase()
@@ -7944,7 +7962,7 @@ export class AttentionXBackend {
         const issuerTrust = this.#ctx.graphManager.query({
           rootPubkey: root,
           subject: { type: 'p', value: issuer },
-          context: IDENTITY_TRUST_CONTEXT,
+          context: CURATE_INFORMATION_CONTEXT,
           followTrustThreshold: band.green,
           followTrustRed: band.red,
         })
@@ -7985,7 +8003,7 @@ export class AttentionXBackend {
 
     for (const [twitterId, candidates] of candidatesByTwitterId) {
       const existing = await this.#ctx.repository.getXIdentity(twitterId)
-      if (existing?.xNpub || existing?.postNpub || existing?.nip39Npub) {
+      if (existing?.xNpub || existing?.postNpub) {
         continue
       }
       candidates.sort(compareCandidates)
@@ -8338,6 +8356,17 @@ export class AttentionXBackend {
     return value
   }
 
+  async #setAutoSelfBind(value: unknown): Promise<boolean> {
+    if (typeof value !== 'boolean') {
+      throw new Error('enabled must be a boolean')
+    }
+    if (value !== (this.#settings.autoSelfBind !== false)) {
+      this.#settings.autoSelfBind = value
+      await this.#persistSettings()
+    }
+    return value
+  }
+
   #storageRetention(): StorageRetentionSettings {
     return normalizeStorageRetention(this.#settings.storageRetention)
   }
@@ -8523,7 +8552,6 @@ export class AttentionXBackend {
       if (
         row.state === 'verified' ||
         row.xNpub ||
-        row.nip39Npub ||
         row.postNpub
       ) {
         push(row.twitterId)
@@ -9221,9 +9249,19 @@ export class AttentionXBackend {
       const authorPubkey =
         row.authorIndex === -1 ? rootPubkey : fakePubkeys[row.authorIndex]
       if (!authorPubkey) continue
+      let subject = materializeDemoSubject(row.subject, fakePubkeys)
+      if (
+        row.subject.type === 'user' &&
+        isDemoWotChainTwitterId(row.subject.twitterId)
+      ) {
+        subject = {
+          type: 'p',
+          value: demoActorPubkey(row.subject.twitterId),
+        }
+      }
       await this.#ingestUnsignedDemo32009({
         authorPubkey,
-        subject: materializeDemoSubject(row.subject, fakePubkeys),
+        subject,
         value: row.value,
         content: row.content,
         createdAt: baseCreatedAt + i,
@@ -9305,22 +9343,53 @@ export class AttentionXBackend {
     createdAt: number
     validate?: boolean
   }): Promise<EventRecord> {
-    const publishTags = defaultTrustPublishTags(input.subject)
-    const template = await buildKind32009Event({
-      subject: input.subject,
-      value: input.value,
-      context: trustPublishContextForSubject(input.subject),
-      scopes: publishTags.scopes,
-      k: publishTags.k,
-      content: sanitizeTrustContent(input.content),
-      createdAt: input.createdAt,
-      extraTags: DEMO_WOT_EXTRA_TAGS.map((tag) => [...tag]),
-    })
+    const context = trustPublishContextForSubject(input.subject)
+    const extraTags = DEMO_WOT_EXTRA_TAGS.map((tag) => [...tag])
+    const content = sanitizeTrustContent(input.content)
+    const template =
+      input.subject.type === 'p'
+        ? await buildKind32009Event({
+            pubkey: input.subject.value,
+            value: input.value,
+            context,
+            delegate: input.value === '1',
+            content,
+            createdAt: input.createdAt,
+            extraTags,
+          })
+        : input.subject.value.startsWith('post:id:')
+          ? await buildKind32014Event({
+              subject: input.subject,
+              score:
+                input.value === ''
+                  ? ''
+                  : input.value === '1'
+                    ? '80'
+                    : input.value === '-1'
+                      ? '20'
+                      : '0',
+              scopes: [X_TRUST_SCOPE],
+              content,
+              createdAt: input.createdAt,
+              extraTags,
+            })
+          : await buildKind32010Event({
+              subject: input.subject.value,
+              scope: X_TRUST_SCOPE,
+              value: input.value,
+              context,
+              content,
+              createdAt: input.createdAt,
+              extraTags,
+            })
     const event = unsignedDemoEvent(template, input.authorPubkey)
     if (input.validate) {
-      const validation = await validateKind32009Event(event, {
-        verifyEvent: false,
-      })
+      const validation =
+        template.kind === 32010
+          ? await validateKind32010Event(event, { verifyEvent: false })
+          : template.kind === 32014
+            ? await validateKind32014Event(event, { verifyEvent: false })
+            : await validateKind32009Event(event, { verifyEvent: false })
       if (!validation.valid) {
         throw new Error(validation.errors.join('; '))
       }
@@ -9544,6 +9613,7 @@ export class AttentionXBackend {
       wotAutoLower: true,
       syncStrategy: DEFAULT_SYNC_STRATEGY,
       externalProfilesEnabled: EXTERNAL_PROFILES_DEFAULT,
+      autoSelfBind: true,
     }
     await chrome.storage.session.remove(RESOLVE_TIMING_STORAGE_KEY).catch(() => undefined)
     await chrome.storage.local.remove([
@@ -9570,6 +9640,7 @@ export class AttentionXBackend {
       wotAutoLower: true,
       syncStrategy: DEFAULT_SYNC_STRATEGY,
       externalProfilesEnabled: EXTERNAL_PROFILES_DEFAULT,
+      autoSelfBind: true,
     })
     await this.reconcileMaintenanceAlarm()
     await this.reconcileStoragePruneAlarm()

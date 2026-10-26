@@ -1,10 +1,11 @@
 import type { Event, Filter } from 'nostr-tools'
 import {
   isEligibleXRatingScope,
-  isEligibleXTrustScope,
   scopesFromEventTags,
 } from '../shared/x-identity'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
 import {
   activePositivePubkeyEdges,
   TRUST_STATEMENT_KIND,
@@ -14,6 +15,7 @@ import {
   batchAuthors,
   batchXTrustSubjectIds,
   buildAuthorsRatingSyncFilter,
+  buildAuthorsScopedKindSyncFilter,
   buildAuthorsTrustSyncFilter,
   buildXAccountTrustDiscoveryFilter,
   buildXPostSubjectFilter,
@@ -164,12 +166,17 @@ function unique<T>(values: readonly T[]): T[] {
   return [...new Set(values)]
 }
 
-/** Post trust: empty or x.com scope. Post ratings: x.com only. */
+/** Post ratings are `s=x.com`. Kind 32009 is not a post statement. */
 function isEligibleXPostStatement(event: Event): boolean {
+  if (event.kind !== RATING_STATEMENT_KIND) return false
+  return isEligibleXRatingScope(scopesFromEventTags(event.tags))
+}
+
+function isXAvatarStatement(event: Event): boolean {
   const scopes = scopesFromEventTags(event.tags)
-  if (event.kind === TRUST_STATEMENT_KIND) return isEligibleXTrustScope(scopes)
-  if (event.kind === RATING_STATEMENT_KIND) return isEligibleXRatingScope(scopes)
-  return false
+  if (scopes.length !== 1 || scopes[0] !== 'x.com') return false
+  const subject = event.tags.find((tag) => tag[0] === 'i')?.[1]
+  return typeof subject === 'string' && subject.startsWith('user:id:')
 }
 
 export function authorSyncScope(scope: string, author: string): string {
@@ -195,8 +202,6 @@ export function authorsRatingBatchScope(
   if (authors.length === 1) return authorRatingSyncScope(scope, authors[0]!)
   return `${scope}:kind:${RATING_STATEMENT_KIND}:authors:${[...authors].sort().join(',')}`
 }
-
-type KindGate = 'trust' | 'rating' | 'discovery'
 
 export class RelaySynchronizer {
   private readonly dependencies: RelaySynchronizerDependencies
@@ -365,6 +370,30 @@ export class RelaySynchronizer {
 
     const frozenAuthors = [...discovered]
     if (!stoppedByEventLimit) {
+      for (const kind of ['avatar', 'binding'] as const) {
+        for (const relayUrl of relayUrls) {
+          for (const batch of batchAuthors(
+            frozenAuthors,
+            AUTHOR_SYNC_FILTER_BATCH,
+          )) {
+            const outcome = await this.syncAuthorBatchFromRelay({
+              relayUrl,
+              authors: batch,
+              kind,
+              baseScope: options.scope,
+              overlapSeconds: options.overlapSeconds,
+              retryPolicy,
+              signal: options.signal,
+              seenOutcomes: new Map(),
+              maxEvents: maxRatingEvents,
+              perAuthorCap,
+              authorCounts: new Map(),
+              ...counters,
+            })
+            queries.push(outcome)
+          }
+        }
+      }
       for (const relayUrl of relayUrls) {
         for (const batch of batchAuthors(
           frozenAuthors,
@@ -551,7 +580,7 @@ export class RelaySynchronizer {
   private async syncAuthorBatchFromRelay(input: {
     relayUrl: string
     authors: readonly string[]
-    kind: 'trust' | 'rating'
+    kind: 'trust' | 'avatar' | 'binding' | 'rating'
     baseScope: string
     overlapSeconds: number
     retryPolicy: RetryPolicy
@@ -565,14 +594,20 @@ export class RelaySynchronizer {
     onRejected: () => void
   }): Promise<RelayQueryOutcome> {
     const authors = [...input.authors].sort()
+    const expectedKind =
+      input.kind === 'trust'
+        ? TRUST_STATEMENT_KIND
+        : input.kind === 'avatar'
+          ? AVATAR_TRUST_KIND
+          : input.kind === 'binding'
+            ? BINDING_STATEMENT_KIND
+            : RATING_STATEMENT_KIND
     const scope =
-      input.kind === 'trust'
-        ? authorsTrustBatchScope(input.baseScope, authors)
-        : authorsRatingBatchScope(input.baseScope, authors)
-    const perAuthorScopes = authors.map((author) =>
-      input.kind === 'trust'
-        ? authorSyncScope(input.baseScope, author)
-        : authorRatingSyncScope(input.baseScope, author),
+      authors.length === 1
+        ? `${input.baseScope}:kind:${expectedKind}:author:${authors[0]}`
+        : `${input.baseScope}:kind:${expectedKind}:authors:${authors.join(',')}`
+    const perAuthorScopes = authors.map(
+      (author) => `${input.baseScope}:kind:${expectedKind}:author:${author}`,
     )
     const cursors = await Promise.all(
       perAuthorScopes.map((authorScope) =>
@@ -589,13 +624,10 @@ export class RelaySynchronizer {
             ...sinces.map((value) => value ?? 0),
           )
     const authorSet = new Set(authors)
-    const expectedKind =
-      input.kind === 'trust' ? TRUST_STATEMENT_KIND : RATING_STATEMENT_KIND
-    const gate: KindGate = input.kind
     const limitError =
-      input.kind === 'trust'
-        ? () => new EventLimitReachedError()
-        : () => new RatingEventLimitReachedError()
+      input.kind === 'rating'
+        ? () => new RatingEventLimitReachedError()
+        : () => new EventLimitReachedError()
     const authorLabel = authors.length === 1 ? authors[0]! : authors.join(',')
 
     return this.queryPaged({
@@ -606,16 +638,20 @@ export class RelaySynchronizer {
       signal: input.signal,
       seenOutcomes: input.seenOutcomes,
       maxEvents: input.maxEvents,
-      buildFilter: (pageSince, until, limit) =>
-        input.kind === 'trust'
-          ? {
-              ...buildAuthorsTrustSyncFilter(authors, pageSince, until),
-              limit,
-            }
-          : {
-              ...buildAuthorsRatingSyncFilter(authors, pageSince, until),
-              limit,
-            },
+      buildFilter: (pageSince, until, limit) => {
+        const filter =
+          input.kind === 'trust'
+            ? buildAuthorsTrustSyncFilter(authors, pageSince, until)
+            : input.kind === 'rating'
+              ? buildAuthorsRatingSyncFilter(authors, pageSince, until)
+              : buildAuthorsScopedKindSyncFilter(
+                  expectedKind as typeof AVATAR_TRUST_KIND,
+                  authors,
+                  pageSince,
+                  until,
+                )
+        return { ...filter, limit }
+      },
       since,
       perAuthorCursors: authors.map((author, index) => ({
         author,
@@ -625,10 +661,11 @@ export class RelaySynchronizer {
       accept: (event) => {
         if (event.kind !== expectedKind) return false
         if (!authorSet.has(event.pubkey)) return false
-        if (gate === 'trust') {
-          return isEligibleXTrustScope(scopesFromEventTags(event.tags))
+        if (input.kind === 'trust') return true
+        if (input.kind === 'rating') {
+          return isEligibleXRatingScope(scopesFromEventTags(event.tags))
         }
-        return isEligibleXRatingScope(scopesFromEventTags(event.tags))
+        return isXAvatarStatement(event)
       },
       perAuthorCap: input.perAuthorCap,
       authorCounts: input.authorCounts,
@@ -677,8 +714,9 @@ export class RelaySynchronizer {
         { author, scope, previous: cursor },
       ],
       accept: (event) =>
-        event.kind === TRUST_STATEMENT_KIND &&
-        isEligibleXTrustScope(scopesFromEventTags(event.tags)),
+        (event.kind === AVATAR_TRUST_KIND ||
+          event.kind === BINDING_STATEMENT_KIND) &&
+        isXAvatarStatement(event),
       limitError: () =>
         new DiscoveryEventLimitReachedError(),
       onStored: input.onStored,

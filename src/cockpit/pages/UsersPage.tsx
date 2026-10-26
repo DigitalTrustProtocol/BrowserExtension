@@ -92,8 +92,6 @@ function proofStatusLabel(row: XIdentityListRow): string {
       return 'bio'
     case 'post':
       return 'post proof'
-    case 'nip39':
-      return '10011'
     case 'trust32009':
       return 'trust-derived'
     default: {
@@ -128,11 +126,6 @@ const RAW_ROW_FIELDS: Array<keyof XIdentityListRow> = [
   'postHandle',
   'postDate',
   'postObservedAt',
-  'nip39Npub',
-  'nip39XId',
-  'nip39Handle',
-  'nip39PostId',
-  'nip39Date',
   'eventNpub',
   'eventDate',
   'eventId',

@@ -104,6 +104,8 @@
   "settings.dataSync.stop": "Stopp",
   "settings.dataSync.externalProfiles": "Externe Nostr-Profile",
   "settings.dataSync.externalProfilesDesc": "Lädt Kind-0-Namen und Bilder nur für ungemappte Nostr-Nutzer, wenn sie erscheinen. X-Profile bleiben maßgeblich. Dein eigenes Kind 0 wird immer synchronisiert.",
+  "settings.dataSync.autoSelfBind": "Selbstbindung veröffentlichen",
+  "settings.dataSync.autoSelfBindDesc": "Wenn die X-Bio zum aktiven Schlüssel passt, wird eine Kind-32011-Selbstbindung für dieses Konto veröffentlicht.",
   "settings.dataSync.kindStat": "Kind {kind}: {received} empfangen, {stored} gespeichert",
   "settings.storage.title": "Speicher",
   "settings.storage.loading": "Lokaler Speicher wird gemessen…",

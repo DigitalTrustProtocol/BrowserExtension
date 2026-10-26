@@ -1,6 +1,8 @@
 import type { Filter } from 'nostr-tools'
-import { X_TRUST_QUERY_SCOPES, X_TRUST_SCOPE } from '../shared/x-identity'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { X_TRUST_SCOPE } from '../shared/x-identity'
 import { TRUST_STATEMENT_KIND } from './graph'
 
 /** Default batch size for `#i` subject filters (relay limits vary). */
@@ -13,12 +15,8 @@ export const AUTHOR_SYNC_FILTER_BATCH = 20
 export const SYNC_PAGE_SIZE = 200
 
 /**
- * Pull kind `32009` events authored by one pubkey for Attention on x.com.
- *
- * `#s` is `*` or `x.com`. `s=nostr` is nostr-only and is not requested.
- * Ingest still drops anything else via `isEligibleXTrustScope`.
- *
- * @see docs/architecture.md § Scope policy
+ * Pull kind `32009` events authored by one pubkey.
+ * The event has no scope tag, so this filter does not send `#s`.
  */
 export function buildAuthorTrustSyncFilter(
   author: string,
@@ -28,7 +26,10 @@ export function buildAuthorTrustSyncFilter(
   return buildAuthorsTrustSyncFilter([author], since, until)
 }
 
-/** Multi-author kind `32009` pull. `#s` is `*` or `x.com`. */
+/**
+ * Pull kind `32009` events authored by these pubkeys.
+ * The kind has no `s` tag, so the filter does not ask for `#s`.
+ */
 export function buildAuthorsTrustSyncFilter(
   authors: readonly string[],
   since?: number,
@@ -41,16 +42,33 @@ export function buildAuthorsTrustSyncFilter(
   return {
     kinds: [TRUST_STATEMENT_KIND],
     authors: unique,
-    '#s': [...X_TRUST_QUERY_SCOPES],
     ...(since === undefined ? {} : { since }),
     ...(until === undefined ? {} : { until }),
   }
 }
 
 /**
- * Pull kind `32014` ratings authored by one pubkey already on the 32009
- * frontier. Separate REQ from trust so ratings never expand WoT traversal.
+ * Kind 32010 or 32011 for authors already on the 32009 frontier.
+ * `#s=x.com`. These requests do not expand hops.
  */
+export function buildAuthorsScopedKindSyncFilter(
+  kind: typeof AVATAR_TRUST_KIND | typeof BINDING_STATEMENT_KIND,
+  authors: readonly string[],
+  since?: number,
+  until?: number,
+): Filter {
+  const unique = uniqueHexAuthors(authors)
+  if (unique.length === 0) {
+    throw new Error('At least one author is required')
+  }
+  return {
+    kinds: [kind],
+    authors: unique,
+    '#s': [X_TRUST_SCOPE],
+    ...(since === undefined ? {} : { since }),
+    ...(until === undefined ? {} : { until }),
+  }
+}
 export function buildAuthorRatingSyncFilter(
   author: string,
   since?: number,
@@ -95,10 +113,7 @@ export function buildGlobalKindSyncFilter(
 }
 
 /**
- * Discover trust statements about specific X accounts from any author.
- *
- * `#k=user:id` AND `#i=user:id:<digits>` AND `#s` of `*` or `x.com`.
- * Unrelated scopes, including `s=nostr`, are not requested.
+ * Avatar trust and binds for specific X accounts. Posts are ratings only.
  */
 export function buildXAccountTrustDiscoveryFilter(
   twitterIds: readonly string[],
@@ -116,20 +131,15 @@ export function buildXAccountTrustDiscoveryFilter(
     throw new Error('At least one numeric X user id is required')
   }
   return {
-    kinds: [TRUST_STATEMENT_KIND],
-    '#k': ['user:id'],
+    kinds: [AVATAR_TRUST_KIND, BINDING_STATEMENT_KIND],
     '#i': subjects,
-    '#s': [...X_TRUST_QUERY_SCOPES],
+    '#s': [X_TRUST_SCOPE],
     ...(since === undefined ? {} : { since }),
   }
 }
 
 /**
- * Trust (`32009`) and ratings (`32014`) about specific X posts from any
- * author, used to reload a post whose events were pruned for storage.
- *
- * `#i=post:id:<digits>` and `#s` of `*` or `x.com`. X ratings are `s=x.com`
- * and still match; other scopes are not requested.
+ * Ratings about specific X posts. Trust of a post is not a kind.
  */
 export function buildXPostSubjectFilter(
   postIds: readonly string[],
@@ -147,17 +157,14 @@ export function buildXPostSubjectFilter(
     throw new Error('At least one numeric X post id is required')
   }
   return {
-    kinds: [TRUST_STATEMENT_KIND, RATING_STATEMENT_KIND],
+    kinds: [RATING_STATEMENT_KIND],
     '#i': subjects,
-    '#s': [...X_TRUST_QUERY_SCOPES],
+    '#s': [X_TRUST_SCOPE],
     ...(since === undefined ? {} : { since }),
   }
 }
 
-/**
- * Site-only companion filter (`#s=x.com`). The WoT pull is
- * `X_TRUST_QUERY_SCOPES` (`*` and `x.com`), not this helper.
- */
+/** Site-only companion filter (`#s=x.com`) for kinds that carry a scope. */
 export function buildXScopedTrustFilter(
   base: Omit<Filter, '#s' | 'kinds'> & { kinds?: number[] },
 ): Filter {

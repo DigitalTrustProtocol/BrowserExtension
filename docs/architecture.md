@@ -307,23 +307,16 @@ not query it. It does not apply on x.com.
 
 **What counts on x.com**
 
-- Kind `32009` with **`s=*`** or **`s=x.com`** (exactly one tag).
-- Kind `32014` with **`s=x.com`** only. A global rating does not enter the X graph.
-- Missing `s`, two `s` tags, `s=nostr`, and other scopes do not apply.
+- Kind `32009` pubkey trust. It has no `s` tag.
+- Kind `32010` avatar trust with `s=x.com` and `i=user:id:<digits>`.
+- Kind `32011` avatar bind with the same `i` and `s`. A self-bind is `p` equal to the author.
+- Kind `32014` ratings with `s=x.com`. `e` subjects stay on this kind.
 
-**Precedence when both exist**
-
-For the same author / subject / context on X: **`x.com`** outranks **`*`**.
+Product trust on kind `32009` and `32010` uses `c=curate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
 
 **Relay sync**
 
-Kind `32009` pulls use `#s: ["*", "x.com"]` (author sync, account discovery,
-post subject, and the global live subscription). Kind `32014` pulls use
-`#s: ["x.com"]`. A missing tag cannot be selected by a relay, which is why
-global is `*` rather than an omitted `s`.
-Ingest drops anything else (`isEligibleXTrustScope` /
-`isEligibleXRatingScope`). A site-only `#s=x.com` helper remains for callers
-that want X statements without global edges.
+Kind `32009` pulls are by author and do not send `#s`. Kind `32010` and `32011` pulls use `#s: ["x.com"]` and do not expand hops. Kind `32014` pulls use `#s: ["x.com"]`. Kind `10011` is not requested.
 
 **Local graph**
 

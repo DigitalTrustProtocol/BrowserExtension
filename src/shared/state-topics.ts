@@ -173,7 +173,6 @@ function parseIdentityMessage(
     proofSource !== undefined &&
     proofSource !== 'bio' &&
     proofSource !== 'post' &&
-    proofSource !== 'nip39' &&
     proofSource !== 'trust32009'
   ) {
     return undefined

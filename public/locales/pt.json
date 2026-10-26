@@ -103,6 +103,8 @@
   "settings.dataSync.stop": "Parar",
   "settings.dataSync.externalProfiles": "Perfis Nostr externos",
   "settings.dataSync.externalProfilesDesc": "Obtém nomes e fotos kind 0 só para utilizadores Nostr sem mapeamento X quando aparecem. Os perfis X continuam a ser a fonte. O seu próprio kind 0 é sempre sincronizado.",
+  "settings.dataSync.autoSelfBind": "Publicar auto-ligação",
+  "settings.dataSync.autoSelfBindDesc": "Quando a bio do X corresponde à chave ativa, publica uma auto-ligação kind 32011 desta conta.",
   "settings.dataSync.kindStat": "Kind {kind}: {received} recebidos, {stored} guardados",
   "settings.storage.title": "Armazenamento",
   "settings.storage.loading": "A medir o armazenamento local…",

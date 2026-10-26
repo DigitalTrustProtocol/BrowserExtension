@@ -70,7 +70,7 @@ function event(
 const TEST_SECRET_KEY = new Uint8Array(32).fill(1)
 const TEST_SUBJECT_PUBKEY = '1'.repeat(64)
 const TEST_TRUST_D =
-  'fa973b54663bb6c70297847e7d6896f44e4bfa73969c2d3dd88081cf08d2e106'
+  'b532978ec6700050692667713a2c893fda9646caddb8675183bb632aa1d2d474'
 
 function validEvent(
   options: {
@@ -91,7 +91,6 @@ function validEvent(
           : [
               ['d', TEST_TRUST_D],
               ['p', TEST_SUBJECT_PUBKEY],
-              ['s', '*'],
               ['v', '1'],
             ]),
       content: options.content ?? '',
@@ -160,7 +159,6 @@ describe('Attention IndexedDB schema', () => {
     expect(indexNames(database.xIdentities)).toEqual([
       'handle',
       'lastSeen',
-      'nip39Npub',
     ])
     expect(indexNames(database.xPosts)).toEqual(['authorTwitterId', 'lastSeen'])
     database.close()
@@ -547,9 +545,6 @@ describe('AttentionXRepository events and identity records', () => {
       handle: 'NASA',
       postNpub: 'npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
       postId: 'post-1',
-      nip39Npub: 'npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      nip39XId: '11348282',
-      nip39PostId: 'post-1',
       state: 'verified',
       verifiedAt: 100,
       createdAt: 100,
@@ -609,9 +604,6 @@ describe('AttentionXRepository events and identity records', () => {
       handle: 'nasa',
       xNpub: bioNpub,
       xDate: 200,
-      nip39Npub: staleNpub,
-      nip39XId: '11348282',
-      nip39Date: 100,
       state: 'verified',
       createdAt: 100,
       updatedAt: 100,
@@ -698,10 +690,6 @@ describe('AttentionXRepository events and identity records', () => {
       handle: 'handle-one',
       postNpub: npubTarget,
       postId: 'post-one',
-      nip39Npub: npubTarget,
-      nip39XId: 'one',
-      nip39PostId: 'post-one',
-      // removed nip39EventId: 'event-one',
       state: 'verified',
       verifiedAt: 100,
     })
@@ -711,10 +699,6 @@ describe('AttentionXRepository events and identity records', () => {
       handle: 'handle-two',
       postNpub: npubTarget,
       postId: 'post-two',
-      nip39Npub: npubTarget,
-      nip39XId: 'two',
-      nip39PostId: 'post-two',
-      // removed nip39EventId: 'event-two',
       state: 'verified',
       verifiedAt: 100,
     })
@@ -724,48 +708,11 @@ describe('AttentionXRepository events and identity records', () => {
       handle: 'handle-three',
       postNpub: npubOther,
       postId: 'post-three',
-      nip39Npub: npubOther,
-      nip39XId: 'three',
-      nip39PostId: 'post-three',
       state: 'verified',
       verifiedAt: 100,
     })
 
     expect(await repository.getAllXIdentities()).toHaveLength(3)
-    expect(
-      await repository.getXIdentitiesByNip39Npub(npubTarget),
-    ).toHaveLength(2)
-
-    expect(await repository.revokeXIdentityByNip39Npub(npubTarget, 200)).toBe(2)
-    expect(await repository.getXIdentity('one')).toMatchObject({
-      state: 'revoked',
-      nip39Npub: npubTarget,
-      updatedAt: 200,
-    })
-    expect(await repository.getXIdentity('two')).toMatchObject({
-      state: 'revoked',
-      updatedAt: 200,
-    })
-    expect(await repository.getXIdentity('three')).toMatchObject({
-      state: 'verified',
-    })
-
-    expect(await repository.clearNip39BindingByNpub(npubTarget, 300)).toBe(2)
-    expect(await repository.getXIdentity('one')).toMatchObject({
-      // Status is left for callers to re-derive via sync.
-      state: 'revoked',
-      updatedAt: 300,
-      postNpub: npubTarget,
-      postId: 'post-one',
-    })
-    expect(await repository.getXIdentity('one')).not.toHaveProperty('nip39Npub')
-    expect(await repository.getXIdentitiesByNip39Npub(npubTarget)).toHaveLength(
-      0,
-    )
-    expect(await repository.getXIdentity('three')).toMatchObject({
-      nip39Npub: npubOther,
-      state: 'verified',
-    })
   })
 })
 
@@ -1034,10 +981,10 @@ describe('AttentionXRepository raw event portability', () => {
       ] as never,
     })
 
-    expect(result).toEqual({ imported: 2, duplicates: 0, rejected: 5 })
-    expect((await repository.getAllEvents()).map(({ id }) => id).sort()).toEqual(
-      [valid.id, validNip39.id].sort(),
-    )
+    expect(result).toEqual({ imported: 1, duplicates: 0, rejected: 6 })
+    expect((await repository.getAllEvents()).map(({ id }) => id)).toEqual([
+      valid.id,
+    ])
   })
 })
 

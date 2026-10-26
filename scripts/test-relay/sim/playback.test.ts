@@ -56,7 +56,7 @@ describe('playback statements', () => {
       const event = await playbackStatement(world, random, 1_700_000_000)
       const subject = event.tags.find((tag) => tag[0] === 'i')?.[1]
       expect(allowed.has(subject ?? '')).toBe(true)
-      expect(event.kind === 32009 || event.kind === 32014).toBe(true)
+      expect(event.kind === 32009 || event.kind === 32010 || event.kind === 32014).toBe(true)
     }
   })
 

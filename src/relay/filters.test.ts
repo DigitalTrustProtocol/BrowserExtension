@@ -16,14 +16,14 @@ import {
 describe('buildXPostSubjectFilter', () => {
   it('asks for trust and ratings about the posts by #i and eligible scopes', () => {
     expect(buildXPostSubjectFilter(['9', ' 10 ', '9'])).toEqual({
-      kinds: [32009, 32014],
+      kinds: [32014],
       '#i': ['post:id:9', 'post:id:10'],
-      '#s': ['*', 'x.com'],
+      '#s': ['x.com'],
     })
     expect(buildXPostSubjectFilter(['9'], 50)).toEqual({
-      kinds: [32009, 32014],
+      kinds: [32014],
       '#i': ['post:id:9'],
-      '#s': ['*', 'x.com'],
+      '#s': ['x.com'],
       since: 50,
     })
   })
@@ -38,16 +38,14 @@ describe('relay trust filters', () => {
   const author = 'a'.repeat(64)
   const d = 'b'.repeat(64)
 
-  it('builds author WoT sync for global and x.com scopes', () => {
+  it('builds author pubkey trust sync without a scope filter', () => {
     expect(buildAuthorTrustSyncFilter(author)).toEqual({
       kinds: [32009],
       authors: [author],
-      '#s': ['*', 'x.com'],
     })
     expect(buildAuthorTrustSyncFilter(author, 100)).toEqual({
       kinds: [32009],
       authors: [author],
-      '#s': ['*', 'x.com'],
       since: 100,
     })
   })
@@ -66,20 +64,18 @@ describe('relay trust filters', () => {
     })
   })
 
-  it('builds X account discovery with user:id, k, and eligible scopes', () => {
+  it('builds X account discovery for avatar trust and binds', () => {
     expect(buildXAccountTrustDiscoveryFilter(['42', '11348282'])).toEqual({
-      kinds: [32009],
-      '#k': ['user:id'],
+      kinds: [32010, 32011],
       '#i': ['user:id:42', 'user:id:11348282'],
-      '#s': ['*', 'x.com'],
+      '#s': ['x.com'],
     })
     expect(
       buildXAccountTrustDiscoveryFilter(['42', '42'], 50),
     ).toEqual({
-      kinds: [32009],
-      '#k': ['user:id'],
+      kinds: [32010, 32011],
       '#i': ['user:id:42'],
-      '#s': ['*', 'x.com'],
+      '#s': ['x.com'],
       since: 50,
     })
   })
@@ -128,8 +124,8 @@ describe('relay trust filters', () => {
       kinds: [32009],
       since: 50,
     })
-    expect(globalKindSyncScope('attentionx-wot-v1', 10011)).toBe(
-      'attentionx-wot-v1:kind:10011:global',
+    expect(globalKindSyncScope('attentionx-wot-v1', 32011)).toBe(
+      'attentionx-wot-v1:kind:32011:global',
     )
     expect(frontierKindSyncScope('attentionx-wot-v1', 32014)).toBe(
       'attentionx-wot-v1:kind:32014:frontier-live',

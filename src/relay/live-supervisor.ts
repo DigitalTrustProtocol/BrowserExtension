@@ -1,11 +1,14 @@
 import type { Event, Filter } from 'nostr-tools'
-import { X_TRUST_QUERY_SCOPES, X_TRUST_SCOPE } from '../shared/x-identity'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { X_TRUST_SCOPE } from '../shared/x-identity'
 import { TRUST_STATEMENT_KIND } from './graph'
 import {
   AUTHOR_SYNC_FILTER_BATCH,
   batchAuthors,
   buildAuthorsRatingSyncFilter,
+  buildAuthorsScopedKindSyncFilter,
   buildAuthorsTrustSyncFilter,
   buildGlobalKindSyncFilter,
   frontierKindSyncScope,
@@ -24,6 +27,8 @@ import {
 
 export const GLOBAL_SYNC_KINDS = [
   TRUST_STATEMENT_KIND,
+  AVATAR_TRUST_KIND,
+  BINDING_STATEMENT_KIND,
   RATING_STATEMENT_KIND,
 ] as const
 
@@ -257,9 +262,9 @@ export class LiveSyncSupervisor {
               true,
             )
             const extra =
-              kind === RATING_STATEMENT_KIND
-                ? { '#s': [X_TRUST_SCOPE] }
-                : { '#s': [...X_TRUST_QUERY_SCOPES] }
+              kind === TRUST_STATEMENT_KIND
+                ? undefined
+                : { '#s': [X_TRUST_SCOPE] }
             open(
               relayUrl,
               buildGlobalKindSyncFilter(kind, since, extra),
@@ -278,8 +283,10 @@ export class LiveSyncSupervisor {
           options.scope,
           RATING_STATEMENT_KIND,
         )
+        const scopedKinds = [AVATAR_TRUST_KIND, BINDING_STATEMENT_KIND] as const
         this.#ensureKindStat(TRUST_STATEMENT_KIND)
         this.#ensureKindStat(RATING_STATEMENT_KIND)
+        for (const kind of scopedKinds) this.#ensureKindStat(kind)
         const trustSince = await this.#frontierSince(
           relayUrl,
           trustScope,
@@ -294,6 +301,19 @@ export class LiveSyncSupervisor {
           overlap,
           nowSeconds,
         )
+        const scopedSince = new Map<number, number>()
+        for (const kind of scopedKinds) {
+          scopedSince.set(
+            kind,
+            await this.#frontierSince(
+              relayUrl,
+              frontierKindSyncScope(options.scope, kind),
+              kind,
+              overlap,
+              nowSeconds,
+            ),
+          )
+        }
         for (const batch of batchAuthors(
           this.#authors,
           AUTHOR_SYNC_FILTER_BATCH,
@@ -304,6 +324,18 @@ export class LiveSyncSupervisor {
             trustScope,
             TRUST_STATEMENT_KIND,
           )
+          for (const kind of scopedKinds) {
+            open(
+              relayUrl,
+              buildAuthorsScopedKindSyncFilter(
+                kind,
+                batch,
+                scopedSince.get(kind),
+              ),
+              frontierKindSyncScope(options.scope, kind),
+              kind,
+            )
+          }
           open(
             relayUrl,
             buildAuthorsRatingSyncFilter(batch, ratingSince),

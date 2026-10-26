@@ -8,6 +8,7 @@ import {
   type TrustSubject,
   type TrustValue,
 } from '../../../src/lib/nostr/kind-32009.ts'
+import { buildKind32010Event } from '../../../src/lib/nostr/kind-32010.ts'
 import { buildKind32014Event } from '../../../src/lib/nostr/kind-32014.ts'
 import {
   DEMO_WOT_CHAIN,
@@ -65,19 +66,40 @@ export async function trustEvent(input: {
   scopes?: string[]
   subjectHints?: SubjectHint[]
 }): Promise<Event> {
-  const tags = publishTags(input.subject)
-  const template = await buildKind32009Event({
-    subject: input.subject,
-    value: input.value,
-    context: tags.context,
-    scopes: input.scopes ?? tags.scopes,
-    ...(tags.k ? { k: tags.k } : {}),
-    content: input.content ?? '',
-    createdAt: input.createdAt,
-    ...(input.subjectHints && input.subjectHints.length > 0
-      ? { subjectHints: input.subjectHints }
-      : {}),
-  })
+  const context = trustPublishContextForSubject(input.subject)
+  const template =
+    input.subject.type === 'p'
+      ? await buildKind32009Event({
+          pubkey: input.subject.value,
+          value: input.value,
+          context,
+          delegate: input.value === '1',
+          content: input.content ?? '',
+          createdAt: input.createdAt,
+        })
+      : input.subject.value.startsWith('post:id:')
+        ? await buildKind32014Event({
+            subject: input.subject,
+            score:
+              input.value === ''
+                ? ''
+                : input.value === '1'
+                  ? '80'
+                  : input.value === '-1'
+                    ? '20'
+                    : '0',
+            scopes: input.scopes ?? [statementScopeForSubject(input.subject)],
+            content: input.content ?? '',
+            createdAt: input.createdAt,
+          })
+        : await buildKind32010Event({
+            subject: input.subject.value,
+            scope: 'x.com',
+            value: input.value,
+            context,
+            content: input.content ?? '',
+            createdAt: input.createdAt,
+          })
   return signTemplate(template, input.author.secret)
 }
 

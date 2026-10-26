@@ -3,7 +3,7 @@
  */
 
 import { graphSubjectId } from './adapter'
-import { IDENTITY_TRUST_CONTEXT } from '../shared/trust-context'
+import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../shared/wot-max-degree'
 import { trustScoreResolution } from '../shared/trust-score'
 import {
@@ -47,7 +47,7 @@ function emptyResult(
 ): TrustQueryResult {
   return {
     subject: { ...query.subject },
-    context: query.context ?? '',
+    context: query.context ?? CURATE_INFORMATION_CONTEXT,
     resolution: 'none',
     trust: 0,
     distrust: 0,
@@ -160,7 +160,7 @@ function prepareTrustQuery(
   )
   return {
     query,
-    context: query.context ?? '',
+    context: query.context ?? CURATE_INFORMATION_CONTEXT,
     now,
     maxDepth: Math.min(bounds.maxDepth, WOT_MAX_DEGREE_HARD_CAP),
     root: query.rootPubkey.toLowerCase(),
@@ -191,7 +191,7 @@ function trustResolveOptions(
 ): IResolveStrategyOptions {
   return {
     graph,
-    trustContext: IDENTITY_TRUST_CONTEXT,
+    trustContext: CURATE_INFORMATION_CONTEXT,
     scoreContext: prepared.context,
     maxDepth: prepared.maxDepth,
     format,

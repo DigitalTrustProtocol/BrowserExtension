@@ -39,7 +39,6 @@ describe('fillEventRecordColumns', () => {
       subjectType: 'p',
       nValue: 1,
       c_tag: 'identity',
-      scope: '',
     })
     expect(columns?.addressableId).toBeUndefined()
   })
@@ -122,9 +121,9 @@ describe('fillEventRecordColumns', () => {
         ],
       }),
     )
-    expect(trust?.scope).toBe('*')
+    expect(trust?.scope).toBeUndefined()
     expect(rating?.scope).toBe('x.com')
-    expect(repeated?.scope).toBe('')
-    expect(upper?.scope).toBe('x.com')
+    expect(repeated?.scope).toBeUndefined()
+    expect(upper?.scope).toBeUndefined()
   })
 })

@@ -43,9 +43,6 @@ describe('npub lookup', () => {
       row('11348282', {
         xNpub: bio.npub,
         xDate: 200,
-        nip39Npub: stale.npub,
-        nip39XId: '11348282',
-        nip39Date: 100,
       }),
     ]
     expect(twitterIdFromWinningNpub(identities, bio.npub)).toBe('11348282')

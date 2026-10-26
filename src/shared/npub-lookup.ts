@@ -31,9 +31,6 @@ export function winningNpubLookupKeys(
     | 'xDate'
     | 'postNpub'
     | 'postDate'
-    | 'nip39Npub'
-    | 'nip39XId'
-    | 'nip39Date'
     | 'eventNpub'
   >,
 ): string[] {

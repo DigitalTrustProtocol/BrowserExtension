@@ -24,7 +24,7 @@ import { formatTrustScore } from '../../../shared/trust-score-format'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
 import { canonicalTwitterPostUrl, canonicalTwitterProfileUrl } from '../../../shared/x-identity'
 import {
-  IDENTITY_TRUST_CONTEXT,
+  CURATE_INFORMATION_CONTEXT,
 } from '../../../shared/trust-context'
 import {
   isUnboundPubkeySubject,
@@ -402,7 +402,7 @@ export default function SubjectHeader(props: {
                 type: 'QUERY_TRUST',
                 version: BACKGROUND_API_VERSION,
                 subject: { type: 'i', value: `user:id:${authorTwitterId}` },
-                context: IDENTITY_TRUST_CONTEXT,
+                context: CURATE_INFORMATION_CONTEXT,
               }).catch(() => null),
             ])
             if (!stillCurrent()) return

@@ -63,7 +63,7 @@ describe('LiveSyncSupervisor', () => {
     })
 
     expect(statuses).toEqual(['stopped', 'connecting', 'live'])
-    expect(subs.length).toBe(2)
+    expect(subs.length).toBe(4)
     expect(subs.every((sub) => sub.filter.authors?.includes(author))).toBe(true)
     await Promise.resolve()
     expect(
@@ -107,7 +107,7 @@ describe('LiveSyncSupervisor', () => {
 
     expect(closed).toEqual(Array.from({ length: opened }, () => oldRelay))
     expect(released).toEqual([oldRelay])
-    expect(subs.filter((sub) => sub.relayUrl === newRelay)).toHaveLength(2)
+    expect(subs.filter((sub) => sub.relayUrl === newRelay)).toHaveLength(4)
     expect(statuses.at(-1)).toBe('live')
 
     await supervisor.replaceRelays([newRelay])
@@ -132,11 +132,11 @@ describe('LiveSyncSupervisor', () => {
     })
 
     expect(subs.map((sub) => sub.filter.kinds?.[0]).sort()).toEqual([
-      32009, 32014,
+      32009, 32010, 32011, 32014,
     ])
     expect(subs.every((sub) => !sub.filter.authors)).toBe(true)
-    expect(subs.find((sub) => sub.filter.kinds?.[0] === 32009)?.filter['#s']).toEqual([
-      '*',
+    expect(subs.find((sub) => sub.filter.kinds?.[0] === 32009)?.filter['#s']).toBeUndefined()
+    expect(subs.find((sub) => sub.filter.kinds?.[0] === 32010)?.filter['#s']).toEqual([
       'x.com',
     ])
     expect(subs.find((sub) => sub.filter.kinds?.[0] === 32014)?.filter['#s']).toEqual([

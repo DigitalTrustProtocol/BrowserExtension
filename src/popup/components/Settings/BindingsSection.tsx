@@ -65,7 +65,7 @@ function issueLabel(issue: BindingMissingIssue): string {
       return t('account.bindingMissingUnbound')
     case 'bio':
       return t('account.bindingMissingBio')
-    case 'nip39':
+    case 'selfBind':
       return t('account.bindingMissing10011')
     case 'backup':
       return t('account.bindingMissingBackup')
@@ -472,8 +472,8 @@ export default function BindingsSection(props: {
       : row?.completeness.bioMismatch
         ? t('account.statusMismatch')
         : t('account.statusMissing')
-    const nipTone: ChipTone = row?.completeness.nip39Ok ? 'ok' : 'warn'
-    const nipChip = row?.completeness.nip39Ok
+    const nipTone: ChipTone = row?.completeness.selfBindOk ? 'ok' : 'warn'
+    const nipChip = row?.completeness.selfBindOk
       ? t('account.statusPublished')
       : t('account.statusNotPublished')
     const backupTone: ChipTone = row?.completeness.backupOk ? 'ok' : 'warn'
@@ -585,7 +585,7 @@ export default function BindingsSection(props: {
                   </li>
                   <li
                     className={`${styles.setupStep}${
-                      row.completeness.nip39Ok
+                      row.completeness.selfBindOk
                         ? ` ${styles.setupStepDone}`
                         : ''
                     }`}
@@ -598,7 +598,7 @@ export default function BindingsSection(props: {
                         {t('account.statusKeyBinding')}
                       </span>
                       <StatusChip tone={nipTone} label={nipChip} />
-                      {row.completeness.nip39Ok ? <StepDoneCheck /> : <StepWarnIcon />}
+                      {row.completeness.selfBindOk ? <StepDoneCheck /> : <StepWarnIcon />}
                     </div>
                     <p className={styles.stepHelp}>
                       {t('account.stepBindingHelp')}
@@ -620,13 +620,13 @@ export default function BindingsSection(props: {
                         onClick={() =>
                           void runPublish(
                             row.twitterId,
-                            row.completeness.nip39Ok,
+                            row.completeness.selfBindOk,
                           )
                         }
                       >
                         {publishBusyTid === row.twitterId
                           ? t('account.bindingPublishing')
-                          : row.completeness.nip39Ok
+                          : row.completeness.selfBindOk
                             ? t('account.republishBinding')
                             : t('account.publishBinding')}
                       </Button>

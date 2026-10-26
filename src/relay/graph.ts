@@ -13,13 +13,6 @@ function singleTag(
   return tags.length === 1 ? tags[0]?.[1] : undefined
 }
 
-function tagValues(event: Event, name: string): string[] {
-  return event.tags
-    .filter(([tagName]) => tagName === name)
-    .map((tag) => tag[1])
-    .filter((value): value is string => typeof value === 'string')
-}
-
 function hasAtMostOneTag(event: Event, name: string): boolean {
   return event.tags.filter(([tagName]) => tagName === name).length <= 1
 }
@@ -73,19 +66,16 @@ export function activePositivePubkeyEdges(
 
     const d = singleTag(event, 'd')
     const value = singleTag(event, 'v')
-    const subjectTags = event.tags.filter(([name]) =>
-      name === 'p' || name === 'e' || name === 'i',
-    )
+    const pTags = event.tags.filter(([name]) => name === 'p')
     if (
       !isValidTrustD(d) ||
       value === undefined ||
       !['1', '0', '-1', ''].includes(value) ||
-      subjectTags.length !== 1 ||
-      !hasAtMostOneTag(event, 'k') ||
+      pTags.length !== 1 ||
+      !HEX_64.test(pTags[0]?.[1] ?? '') ||
       !hasAtMostOneTag(event, 'c') ||
       !hasAtMostOneTag(event, 'x') ||
-      !hasAtMostOneTag(event, 'y') ||
-      tagValues(event, 's').some((scope) => scope.length === 0)
+      !hasAtMostOneTag(event, 'y')
     ) {
       continue
     }

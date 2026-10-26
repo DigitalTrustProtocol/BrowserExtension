@@ -10,6 +10,7 @@ import {
   mergeXIdentityProfileFromObservation,
   npubFromPubkey,
   preserveXIdentityProofFields,
+  pubkeyFromNpub,
 } from './x-identity-row'
 import type { XIdentityRecord } from '../storage/types'
 
@@ -49,9 +50,6 @@ describe('evaluateXIdentityRow', () => {
         twitterId: '11348282',
         xNpub: NPUB_A,
         xDate: 100,
-        nip39Npub: NPUB_B,
-        nip39XId: '11348282',
-        nip39Date: 200,
       }),
     ).toEqual({
       state: 'verified',
@@ -66,9 +64,6 @@ describe('evaluateXIdentityRow', () => {
         twitterId: '11348282',
         postNpub: NPUB_A,
         postDate: 50,
-        nip39Npub: NPUB_B,
-        nip39XId: '11348282',
-        nip39Date: 100,
       }),
     ).toEqual({
       state: 'verified',
@@ -77,49 +72,21 @@ describe('evaluateXIdentityRow', () => {
     })
   })
 
-  it('does not follow a 10011 that has no bio or linking post', () => {
+  it('does not treat a self-bind as a hop when bio and post are absent', () => {
     expect(
       evaluateXIdentityRow({
         twitterId: '11348282',
-        nip39Npub: NPUB_A,
-        nip39XId: '11348282',
-        nip39Date: 100,
       }),
     ).toEqual({ state: 'unverified' })
   })
 
-  it('confirms only when the bio npub matches the 10011 for this X id', () => {
-    expect(
-      isNostrConfirmed({
-        twitterId: '11348282',
-        xNpub: NPUB_A,
-        nip39Npub: NPUB_A,
-        nip39XId: '11348282',
-      }),
-    ).toBe(true)
-    expect(
-      isNostrConfirmed({
-        twitterId: '11348282',
-        xNpub: NPUB_A,
-        nip39Npub: NPUB_B,
-        nip39XId: '11348282',
-      }),
-    ).toBe(false)
-    expect(
-      isNostrConfirmed({
-        twitterId: '11348282',
-        nip39Npub: NPUB_A,
-        nip39XId: '11348282',
-      }),
-    ).toBe(false)
-    expect(
-      isNostrConfirmed({
-        twitterId: '11348282',
-        xNpub: NPUB_A,
-        nip39Npub: NPUB_A,
-        nip39XId: '999',
-      }),
-    ).toBe(false)
+  it('confirms when the bio npub matches the self-bind pubkey', () => {
+    const hex = getPublicKey(generateSecretKey())
+    const npub = nip19.npubEncode(hex)
+    const other = getPublicKey(generateSecretKey())
+    expect(isNostrConfirmed({ xNpub: npub }, hex)).toBe(true)
+    expect(isNostrConfirmed({ xNpub: npub }, other)).toBe(false)
+    expect(isNostrConfirmed({ xNpub: npub })).toBe(false)
   })
 
   it('uses 32009 only when no higher-source npub exists', () => {
@@ -148,13 +115,10 @@ describe('evaluateXIdentityRow', () => {
     })
   })
 
-  it('ignores nip39 when twitter_id does not match the row', () => {
+  it('stays unverified without bio or a linking post', () => {
     expect(
       evaluateXIdentityRow({
         twitterId: '11348282',
-        nip39Npub: NPUB_A,
-        nip39XId: '999',
-        nip39Date: 100,
       }),
     ).toEqual({ state: 'unverified' })
   })

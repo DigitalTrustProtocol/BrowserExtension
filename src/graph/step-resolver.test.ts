@@ -170,7 +170,6 @@ describe('StepResolver', () => {
     const seen = new Set<string>()
     const missed: Score[] = []
     const found: Score[] = []
-
     for (const subjectId of subjectIds) {
       const path = indexResolver.resolve(root, subjectId, shared)
       if (path.length === 0 || path[0]?.count === 0) {
@@ -184,13 +183,16 @@ describe('StepResolver', () => {
         found.push(score)
       }
     }
-
     const scores = new StepResolver().resolveMulti(root, subjectIds, shared)
     const singleLength = subjectIds.reduce(
       (count, subjectId) => count + indexResolver.resolve(root, subjectId, shared).length,
       0,
     )
-    expect(scores.map(scoreView)).toEqual([...missed, ...found].map(scoreView))
+    const bySlot = (row: Record<string, unknown>) =>
+      `${String(row.subjectIndex)}:${String(row.kind)}`
+    expect(scores.map(scoreView).sort((a, b) => bySlot(a).localeCompare(bySlot(b)))).toEqual(
+      [...missed, ...found].map(scoreView).sort((a, b) => bySlot(a).localeCompare(bySlot(b))),
+    )
     expect(scores.filter((score) => score.subject === 'post:id:f')).toHaveLength(1)
     expect(scores.length).toBeLessThan(singleLength)
   })

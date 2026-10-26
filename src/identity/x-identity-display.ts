@@ -43,9 +43,8 @@ export function xIdentityDisplayFromRow(
     | 'affiliationBadgePath'
     | 'affiliationLabel'
     | 'xNpub'
-    | 'nip39Npub'
-    | 'nip39XId'
   >,
+  selfBindPubkey?: string,
 ): XIdentityDisplay {
   const handle = row.postHandle ?? (row.handle || undefined)
   return compactXIdentityDisplay({
@@ -54,7 +53,7 @@ export function xIdentityDisplayFromRow(
     ...(handle ? { handle } : {}),
     ...(row.iconPath ? { iconPath: row.iconPath } : {}),
     ...pickXVerifiedChrome(row),
-    ...(isNostrConfirmed(row) ? { nostrConfirmed: true } : {}),
+    ...(isNostrConfirmed(row, selfBindPubkey) ? { nostrConfirmed: true } : {}),
   })
 }
 

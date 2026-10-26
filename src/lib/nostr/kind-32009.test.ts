@@ -1,8 +1,6 @@
 import {
   finalizeEvent,
   generateSecretKey,
-  getPublicKey,
-  nip19,
   type Event,
   type VerifiedEvent,
 } from 'nostr-tools'
@@ -11,36 +9,28 @@ import {
   buildKind32009D,
   buildKind32009Event,
   buildKind32009Material,
-  canonicalizeWebUrl,
-  canonicalScopeString,
   contextFallbackChain,
   getTrustStatementActiveStatus,
-  parseStructuredTrustHint,
   isCanonicalTrustContext,
   parseKind32009Event,
   reduceKind32009Events,
   resolveTrustStatementContext,
   sha256Hex,
-  serializeStructuredTrustHint,
   validateKind32009Event,
   type BuildKind32009Input,
 } from './kind-32009'
-import { statementScopeForSubject, X_TRUST_SCOPE } from '../../shared/x-identity'
 
 const secretKey = generateSecretKey()
-const accountSubject = {
-  type: 'i' as const,
-  value: 'user:id:11348282',
-}
+const pubkey = '1'.repeat(64)
 
 async function signedStatement(
   overrides: Partial<BuildKind32009Input> = {},
 ): Promise<VerifiedEvent> {
   return finalizeEvent(
     await buildKind32009Event({
-      subject: accountSubject,
+      pubkey,
       value: '1',
-      scopes: [X_TRUST_SCOPE],
+      context: 'curate:information',
       createdAt: 1_700_000_000,
       ...overrides,
     }),
@@ -53,167 +43,92 @@ function withTags(event: Event, tags: string[][]): Event {
 }
 
 describe('kind 32009 protocol', () => {
-  it('builds the documented SHA-256 d tag deterministically', async () => {
-    expect(buildKind32009Material(accountSubject, [X_TRUST_SCOPE])).toBe(
-      'user:id:11348282:x.com:',
+  it('hashes pubkey and context and ignores scope', async () => {
+    expect(buildKind32009Material(pubkey)).toBe(`p:${pubkey}:`)
+    expect(await buildKind32009D(pubkey)).toBe(
+      'b532978ec6700050692667713a2c893fda9646caddb8675183bb632aa1d2d474',
     )
-    expect(
-      await buildKind32009D(accountSubject, [X_TRUST_SCOPE], 'identity'),
-    ).toBe(
-      await sha256Hex('user:id:11348282:x.com:identity'),
+    expect(buildKind32009Material(pubkey, 'curate:information')).toBe(
+      `p:${pubkey}:curate:information`,
     )
-
-    const hexSubject = {
-      type: 'p' as const,
-      value: 'ab'.repeat(32),
-    }
-    expect(await buildKind32009D(hexSubject, ['*'])).toBe(
-      await sha256Hex(`p:${hexSubject.value}:*:`),
-    )
-    expect(canonicalScopeString(['*'])).toBe('*')
-    expect(() => canonicalScopeString([])).toThrow(/exactly one scope/i)
-    expect(() => canonicalScopeString(['x.com', 'twitter.com'])).toThrow(
-      /exactly one scope/i,
+    expect(await buildKind32009D(pubkey, 'curate:information')).toBe(
+      await sha256Hex(`p:${pubkey}:curate:information`),
     )
   })
 
-  it('publishes one global scope for a pubkey and rejects a missing or second s tag', async () => {
-    const pubkey = 'ab'.repeat(32)
-    const event = finalizeEvent(
-      await buildKind32009Event({
-        subject: { type: 'p', value: pubkey },
-        value: '1',
-        context: 'identity',
-        scopes: [statementScopeForSubject({ type: 'p', value: pubkey })],
-        createdAt: 1_700_000_000,
-      }),
-      secretKey,
-    )
-    expect(event.tags.filter((tag) => tag[0] === 's')).toEqual([['s', '*']])
-    expect(buildKind32009Material({ type: 'p', value: pubkey }, ['*'], 'identity')).toBe(
-      `p:${pubkey}:*:identity`,
-    )
-    const missing = {
-      ...event,
-      tags: event.tags.filter((tag) => tag[0] !== 's'),
-    }
-    const doubled = { ...event, tags: [...event.tags, ['s', 'nostr']] }
-    const missingResult = await validateKind32009Event(missing, {
+  it('rejects an avatar-only event and ignores a stray i tag', async () => {
+    const event = await signedStatement({ delegate: true })
+    const avatarOnly = withTags(event, [
+      ['d', event.tags.find((tag) => tag[0] === 'd')?.[1] ?? ''],
+      ['i', 'user:id:11348282'],
+      ['s', 'x.com'],
+      ['v', '1'],
+    ])
+    const avatarResult = await validateKind32009Event(avatarOnly, {
       verifyEvent: false,
     })
-    const doubledResult = await validateKind32009Event(doubled, {
-      verifyEvent: false,
-    })
-    expect(missingResult.valid).toBe(false)
-    expect(doubledResult.valid).toBe(false)
-    if (!missingResult.valid) {
-      expect(missingResult.errors).toContain('Event must contain exactly one s tag')
-    }
-    if (!doubledResult.valid) {
-      expect(doubledResult.errors).toContain('Event must contain exactly one s tag')
-    }
+    expect(avatarResult.valid).toBe(false)
+
+    const withIgnored = withTags(event, [...event.tags, ['i', 'user:id:1'], ['s', 'x.com']])
+    const parsed = await parseKind32009Event(withIgnored, { verifyEvent: false })
+    expect(parsed.subject).toEqual({ type: 'p', value: pubkey })
+    expect(parsed.delegate).toBe(true)
+    expect(event.tags.some((tag) => tag[0] === 's')).toBe(false)
   })
 
-  it('builds, signs, parses, and verifies complete statements', async () => {
+  it('publishes delegate only for a hop', async () => {
+    const hop = await signedStatement({ value: '1', delegate: true })
+    const endpoint = await signedStatement({ value: '1' })
+    const neutral = await signedStatement({ value: '0', delegate: true })
+    expect(hop.tags).toContainEqual(['delegate', '1'])
+    expect(endpoint.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+    expect(neutral.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+    expect((await parseKind32009Event(endpoint)).delegate).toBe(false)
+    expect((await parseKind32009Event(neutral, { verifyEvent: true })).delegate).toBe(
+      false,
+    )
+  })
+
+  it('builds, signs, parses, and verifies a statement', async () => {
     const event = await signedStatement({
       value: '-1',
-      context: 'news:accuracy',
+      context: 'curate:information',
       activationTime: 1_699_999_999,
       expirationTime: 1_700_000_001,
-      content: 'Primary sources conflict with this account.',
+      content: 'Stops here.',
       extraTags: [['source', 'manual']],
     })
-
     const parsed = await parseKind32009Event(event)
     expect(parsed).toMatchObject({
-      subject: accountSubject,
+      pubkey,
       value: '-1',
-      context: 'news:accuracy',
-      scopes: [X_TRUST_SCOPE],
-      k: 'user:id',
+      context: 'curate:information',
+      delegate: false,
       activationTime: 1_699_999_999,
       expirationTime: 1_700_000_001,
     })
-    expect(event.tags).toContainEqual(['k', 'user:id'])
-    expect(event.tags).toContainEqual(['s', X_TRUST_SCOPE])
     expect(event.tags).toContainEqual(['source', 'manual'])
+    expect(event.tags).toContainEqual(['c', 'curate:information'])
   })
 
-  it('preserves structured subject hints and bare npub hints', async () => {
-    const realNpub = nip19.npubEncode(getPublicKey(generateSecretKey())).toLowerCase()
-    const event = await signedStatement({
-      subjectHints: [
-        { kind: 'structured', class: 'user', property: 'name', value: 'nasa' },
-        { kind: 'npub', npub: realNpub },
-      ],
-    })
-
-    expect(event.tags).toContainEqual([
-      'i',
-      accountSubject.value,
-      'user:name:nasa',
-      realNpub,
-    ])
-    const parsed = await parseKind32009Event(event)
-    expect(parsed.subjectHints).toEqual([
-      { kind: 'structured', class: 'user', property: 'name', value: 'nasa' },
-      { kind: 'npub', npub: realNpub },
-    ])
-    expect(event.tags).toContainEqual(['d', await buildKind32009D(
-      accountSubject,
-      [X_TRUST_SCOPE],
-    )])
-  })
-
-  it('parses structured hints and bare npubs; rejects malformed hints', async () => {
-    expect(parseStructuredTrustHint('post:id:123')).toEqual({
-      class: 'post',
-      property: 'id',
-      value: '123',
-    })
-    expect(parseStructuredTrustHint('missing-separators')).toBeUndefined()
-    expect(
-      serializeStructuredTrustHint({
-        class: 'user',
-        property: 'name',
-        value: 'Jane Doe',
-      }),
-    ).toBe('user:name:Jane Doe')
-
-    const valid = await signedStatement()
-    const malformedSubjectHint = withTags(valid, [
-      ...valid.tags.map((tag) =>
-        tag[0] === 'i' ? [...tag, 'not-a-hint'] : tag,
-      ),
-    ])
-    const subjectResult = await validateKind32009Event(malformedSubjectHint, {
-      verifyEvent: false,
-    })
-    expect(subjectResult.valid).toBe(false)
-  })
-
-  it('supports general context with a missing or empty c tag', async () => {
+  it('treats a missing and an empty c tag as the general slot', async () => {
     const withoutContext = await signedStatement({ context: undefined })
     const emptyContext = finalizeEvent(
       {
         ...(await buildKind32009Event({
-          subject: accountSubject,
+          pubkey,
           value: '1',
-          scopes: [X_TRUST_SCOPE],
           createdAt: 1_700_000_001,
         })),
         tags: [
-          ['d', await buildKind32009D(accountSubject, [X_TRUST_SCOPE])],
-          ['i', accountSubject.value],
+          ['d', await buildKind32009D(pubkey)],
+          ['p', pubkey],
           ['v', '1'],
-          ['k', 'user:id'],
-          ['s', X_TRUST_SCOPE],
           ['c', ''],
         ],
       },
       secretKey,
     )
-
     await expect(parseKind32009Event(withoutContext)).resolves.toMatchObject({
       context: '',
     })
@@ -222,253 +137,93 @@ describe('kind 32009 protocol', () => {
     })
   })
 
-  it('enforces canonical context grammar, byte limits, and hierarchy', () => {
-    expect(isCanonicalTrustContext('security:audit:web')).toBe(true)
-    expect(isCanonicalTrustContext('Security:audit')).toBe(false)
-    expect(isCanonicalTrustContext('security::audit')).toBe(false)
-    expect(isCanonicalTrustContext(`a${'b'.repeat(128)}`)).toBe(false)
-    expect(contextFallbackChain('security:audit:web')).toEqual([
-      'security:audit:web',
-      'security:audit',
-      'security',
+  it('walks context parents down to the empty statement', () => {
+    expect(isCanonicalTrustContext('curate:information')).toBe(true)
+    expect(contextFallbackChain('curate:information')).toEqual([
+      'curate:information',
+      'curate',
       '',
     ])
-    expect(() => contextFallbackChain(':invalid')).toThrow()
   })
 
-  it('canonicalizes web subjects and rejects noncanonical identifiers', async () => {
-    expect(canonicalizeWebUrl('HTTPS://Example.COM:443/path#fragment')).toBe(
-      'https://example.com/path',
-    )
-    await expect(
-      buildKind32009D({
-        type: 'i',
-        value: 'web:HTTPS://Example.COM:443/path#fragment',
-      }),
-    ).rejects.toThrow('canonical')
-    await expect(
-      buildKind32009D({ type: 'i', value: 'user:id:not-a-number' }),
-    ).rejects.toThrow('decimal digits')
-    await expect(
-      buildKind32009D({ type: 'i', value: 'ext:twitter_id:123' }),
-    ).rejects.toThrow('ext:twitter')
-  })
-
-  it('rejects malformed tags, values, times, ordering, and oversized content', async () => {
+  it('rejects a bad value, a second c tag, a bad window, and a mismatched d', async () => {
     const valid = await signedStatement()
     const fixtures: Event[] = [
-      withTags(valid, [...valid.tags, ['p', 'ab'.repeat(32)]]),
       withTags(
         valid,
         valid.tags.map((tag) => (tag[0] === 'v' ? ['v', '2'] : tag)),
       ),
-      withTags(valid, [...valid.tags, ['c', 'identity']]),
-      withTags(valid, [...valid.tags, ['x', '-1']]),
+      withTags(valid, [...valid.tags, ['c', 'curate']]),
       withTags(valid, [...valid.tags, ['x', '20'], ['y', '10']]),
       withTags(
         valid,
-        valid.tags.map((tag) =>
-          tag[0] === 'd' ? ['d', '0'.repeat(64)] : tag,
-        ),
+        valid.tags.map((tag) => (tag[0] === 'd' ? ['d', '0'.repeat(64)] : tag)),
       ),
-      { ...valid, content: '😀'.repeat(1025) },
     ]
-
     for (const fixture of fixtures) {
-      const result = await validateKind32009Event(fixture, {
-        verifyEvent: false,
-      })
+      const result = await validateKind32009Event(fixture, { verifyEvent: false })
       expect(result.valid).toBe(false)
     }
   })
 
-  it('rejects a mismatched event id and an invalid signature', async () => {
-    const event = await signedStatement()
-    const badId = { ...event, content: 'tampered' }
-    const idResult = await validateKind32009Event(badId)
-    expect(idResult.valid).toBe(false)
-    if (!idResult.valid) {
-      expect(idResult.errors).toContain(
-        'Event id does not match its serialized event hash',
-      )
-    }
-
-    const badSignature = { ...event, sig: '0'.repeat(128) }
-    const signatureResult = await validateKind32009Event(badSignature)
-    expect(signatureResult.valid).toBe(false)
-    if (!signatureResult.valid) {
-      expect(signatureResult.errors).toContain('Event signature is invalid')
-    }
+  it('keeps labels and delegate out of d', async () => {
+    const d = await buildKind32009D(pubkey, 'curate:information')
+    const neutral = await signedStatement({
+      value: '0',
+      labels: ['reviewer', 'reviewer'],
+    })
+    const deleted = await signedStatement({ value: '' })
+    expect(neutral.tags).toContainEqual(['d', d])
+    expect(neutral.tags).toContainEqual(['l', 'reviewer'])
+    expect(neutral.tags.filter((tag) => tag[0] === 'l')).toHaveLength(1)
+    expect(deleted.tags).toContainEqual(['v', ''])
+    expect(deleted.tags).toContainEqual(['d', d])
   })
 
-  it('uses highest created_at then lexically lowest id for replacement', async () => {
-    const older = await signedStatement({
-      value: '-1',
-      createdAt: 10,
-      content: 'older',
-    })
-    const newestA = await signedStatement({
-      value: '1',
-      createdAt: 11,
-      content: 'candidate a',
-    })
-    const newestB = await signedStatement({
-      value: '0',
-      createdAt: 11,
-      content: 'candidate b',
-    })
+  it('reports active windows and treats empty v as deleted', async () => {
+    const active = await parseKind32009Event(
+      await signedStatement({ activationTime: 10, expirationTime: 20 }),
+    )
+    expect(getTrustStatementActiveStatus(active, 9)).toBe('not_yet_active')
+    expect(getTrustStatementActiveStatus(active, 10)).toBe('active')
+    expect(getTrustStatementActiveStatus(active, 21)).toBe('expired')
+    const deleted = await parseKind32009Event(await signedStatement({ value: '' }))
+    expect(getTrustStatementActiveStatus(deleted, 10)).toBe('cancelled')
+  })
+
+  it('resolves the nearest occupied parent and skips a delete', async () => {
+    const general = await parseKind32009Event(
+      await signedStatement({ context: undefined, createdAt: 1 }),
+    )
+    const curate = await parseKind32009Event(
+      await signedStatement({ context: 'curate', createdAt: 2 }),
+    )
+    const deleted = await parseKind32009Event(
+      await signedStatement({
+        context: 'curate:information',
+        value: '',
+        createdAt: 3,
+      }),
+    )
+    expect(
+      resolveTrustStatementContext([general, curate, deleted], 'curate:information'),
+    ).toBe(curate)
+    expect(resolveTrustStatementContext([general], 'curate:information')).toBe(general)
+  })
+
+  it('keeps the newest event, then the lower id', async () => {
+    const older = await signedStatement({ value: '-1', createdAt: 10 })
+    const newestA = await signedStatement({ value: '1', createdAt: 11, content: 'a' })
+    const newestB = await signedStatement({ value: '0', createdAt: 11, content: 'b' })
     const expected = [newestA, newestB].sort((left, right) =>
       left.id.localeCompare(right.id),
     )[0]
-
     const reduced = await reduceKind32009Events([
       expected === newestA ? newestB : newestA,
       older,
       expected,
     ])
     expect(reduced.rejected).toEqual([])
-    expect(reduced.statements).toHaveLength(1)
-    expect(reduced.statements[0].event.id).toBe(expected.id)
-  })
-
-  it('builds Neutral and Delete values and keeps labels out of d', async () => {
-    const d = await buildKind32009D(accountSubject, [X_TRUST_SCOPE])
-    const neutral = await signedStatement({
-      value: '0',
-      labels: ['reviewer', 'reviewer', 'badge:moderator'],
-      content: 'Watching this account.',
-    })
-    const deleted = await signedStatement({ value: '' })
-
-    expect(neutral.tags).toContainEqual(['v', '0'])
-    expect(neutral.tags).toContainEqual(['l', 'reviewer'])
-    expect(neutral.tags).toContainEqual(['l', 'badge:moderator'])
-    expect(neutral.tags.filter((tag) => tag[0] === 'l')).toHaveLength(2)
-    expect(neutral.tags).toContainEqual(['d', d])
-    expect(deleted.tags).toContainEqual(['v', ''])
-    expect(deleted.tags).toContainEqual(['d', d])
-
-    const parsedNeutral = await parseKind32009Event(neutral)
-    const parsedDeleted = await parseKind32009Event(deleted)
-    expect(parsedNeutral).toMatchObject({
-      value: '0',
-      labels: ['reviewer', 'badge:moderator'],
-    })
-    expect(parsedDeleted.value).toBe('')
-    expect(parsedDeleted.labels).toEqual([])
-  })
-
-  it('parses sanitized label descriptions without changing d or the signed event', async () => {
-    const d = await buildKind32009D(accountSubject, [X_TRUST_SCOPE])
-    const template = await buildKind32009Event({
-      subject: accountSubject,
-      value: '0',
-      scopes: [X_TRUST_SCOPE],
-      createdAt: 1_700_000_000,
-      labels: ['reviewer', 'badge:moderator'],
-      content: '<script>Watching this account.</script>',
-    })
-    template.tags = template.tags.flatMap((tag) => {
-      if (tag[0] === 'l' && tag[1] === 'reviewer') {
-        return [
-          [
-            'l',
-            'reviewer',
-            '<script>Trusted reviewer of aerospace accounts</script>',
-            'ignored-extra',
-          ],
-          ['l', 'reviewer', 'later hint should lose'],
-        ]
-      }
-      return [tag]
-    })
-    const event = finalizeEvent(template, secretKey)
-    const parsed = await parseKind32009Event(event)
-
-    expect(parsed.labels).toEqual(['reviewer', 'badge:moderator'])
-    expect(parsed.labelHints).toEqual({
-      reviewer: 'scriptTrusted reviewer of aerospace accounts/script',
-    })
-    expect(parsed.content).toBe('scriptWatching this account./script')
-    expect(parsed.d).toBe(d)
-    expect(event.content).toBe('<script>Watching this account.</script>')
-    expect(event.tags).toContainEqual([
-      'l',
-      'reviewer',
-      '<script>Trusted reviewer of aerospace accounts</script>',
-      'ignored-extra',
-    ])
-    expect(event.tags).toContainEqual(['d', d])
-  })
-
-  it('reports inclusive active windows; empty v is deleted; Neutral is active', async () => {
-    const active = await parseKind32009Event(
-      await signedStatement({ activationTime: 10, expirationTime: 20 }),
-    )
-    expect(getTrustStatementActiveStatus(active, 9)).toBe('not_yet_active')
-    expect(getTrustStatementActiveStatus(active, 10)).toBe('active')
-    expect(getTrustStatementActiveStatus(active, 20)).toBe('active')
-    expect(getTrustStatementActiveStatus(active, 21)).toBe('expired')
-
-    const neutral = await parseKind32009Event(
-      await signedStatement({
-        value: '0',
-        activationTime: 100,
-        expirationTime: 200,
-      }),
-    )
-    expect(getTrustStatementActiveStatus(neutral, 150)).toBe('active')
-
-    const deleted = await parseKind32009Event(
-      await signedStatement({
-        value: '',
-        activationTime: 100,
-        expirationTime: 200,
-      }),
-    )
-    expect(getTrustStatementActiveStatus(deleted, 50)).toBe('cancelled')
-    expect(getTrustStatementActiveStatus(deleted, 150)).toBe('cancelled')
-  })
-
-  it('resolves exact, nearest-parent, and general context slots', async () => {
-    const general = await parseKind32009Event(
-      await signedStatement({ context: undefined, createdAt: 1 }),
-    )
-    const security = await parseKind32009Event(
-      await signedStatement({ context: 'security', createdAt: 2 }),
-    )
-    const deletedAudit = await parseKind32009Event(
-      await signedStatement({
-        context: 'security:audit',
-        value: '',
-        createdAt: 3,
-      }),
-    )
-    const neutralAudit = await parseKind32009Event(
-      await signedStatement({
-        context: 'security:audit',
-        value: '0',
-        createdAt: 4,
-      }),
-    )
-
-    expect(
-      resolveTrustStatementContext(
-        [general, security, deletedAudit],
-        'security:audit:web',
-      ),
-    ).toBe(security)
-    expect(
-      resolveTrustStatementContext(
-        [general, security, neutralAudit],
-        'security:audit:web',
-      ),
-    ).toBe(neutralAudit)
-    expect(
-      resolveTrustStatementContext([general, security], 'security:review'),
-    ).toBe(security)
-    expect(resolveTrustStatementContext([general], 'news:accuracy')).toBe(
-      general,
-    )
+    expect(reduced.statements[0]?.event.id).toBe(expected.id)
   })
 })

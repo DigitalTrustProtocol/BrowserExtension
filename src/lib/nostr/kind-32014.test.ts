@@ -5,7 +5,7 @@ import {
   type VerifiedEvent,
 } from 'nostr-tools'
 import { describe, expect, it } from 'vitest'
-import { buildKind32009D, buildKind32009Material } from './kind-32009'
+import { ratingD, ratingMaterial } from './addressable-tags'
 import {
   buildKind32014Event,
   canonicalizeRatingScore,
@@ -87,8 +87,8 @@ describe('kind 32014 protocol', () => {
     ).rejects.toThrow(/exactly one scope/i)
   })
 
-  it('reuses kind 32009 d material (labels and score are not in d)', async () => {
-    expect(buildKind32009Material(postSubject, [X_TRUST_SCOPE])).toBe(
+  it('hashes subject, scope, and context (labels and score are not in d)', async () => {
+    expect(ratingMaterial(postSubject, X_TRUST_SCOPE, '')).toBe(
       'post:id:2080659774136291424:x.com:',
     )
     const event = await signedRating({
@@ -97,12 +97,12 @@ describe('kind 32014 protocol', () => {
     })
     expect(event.tags).toContainEqual([
       'd',
-      await buildKind32009D(postSubject, [X_TRUST_SCOPE]),
+      await ratingD(postSubject, X_TRUST_SCOPE, ''),
     ])
     const cancelled = await signedRating({ score: '', createdAt: 1_700_000_001 })
     expect(cancelled.tags).toContainEqual([
       'd',
-      await buildKind32009D(postSubject, [X_TRUST_SCOPE]),
+      await ratingD(postSubject, X_TRUST_SCOPE, ''),
     ])
     const withContext = await signedRating({
       context: 'product',
@@ -110,7 +110,7 @@ describe('kind 32014 protocol', () => {
     })
     expect(withContext.tags).toContainEqual([
       'd',
-      await buildKind32009D(postSubject, [X_TRUST_SCOPE], 'product'),
+      await ratingD(postSubject, X_TRUST_SCOPE, 'product'),
     ])
   })
 
@@ -138,7 +138,7 @@ describe('kind 32014 protocol', () => {
   })
 
   it('parses sanitized label descriptions without changing d or the signed event', async () => {
-    const d = await buildKind32009D(postSubject, [X_TRUST_SCOPE])
+    const d = await ratingD(postSubject, X_TRUST_SCOPE, '')
     const template = await buildKind32014Event({
       subject: postSubject,
       score: '80',

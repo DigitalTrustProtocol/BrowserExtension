@@ -208,6 +208,8 @@
   "settings.dataSync.stop": "Stop",
   "settings.dataSync.externalProfiles": "Eksterne Nostr-profiler",
   "settings.dataSync.externalProfilesDesc": "Hent kun kind 0-navne og billeder for umappede Nostr-brugere når de vises. X-profiler er autoritative. Din egen kind 0 synkes altid.",
+  "settings.dataSync.autoSelfBind": "Udgiv selv-binding",
+  "settings.dataSync.autoSelfBindDesc": "Når din X-bio matcher din aktive nøgle, udgives en kind 32011-selvbinding for denne konto.",
   "settings.dataSync.kindStat": "Kind {kind}: {received} modtaget, {stored} gemt",
   "settings.storage.title": "Lager",
   "settings.storage.loading": "Måler lokalt lager…",

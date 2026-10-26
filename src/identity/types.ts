@@ -1,7 +1,7 @@
 export type IdentityProvenance =
   | 'observation'
   | 'profile-jsonld'
-  | 'verified-nip39'
+  | 'verified-self-bind'
 
 export interface ResolvedXIdentity {
   state: 'resolved'

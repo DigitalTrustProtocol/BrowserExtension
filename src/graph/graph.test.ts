@@ -154,7 +154,7 @@ describe('context resolution', () => {
   })
 })
 
-describe('IndexResolver early-stop', () => {
+describe('StepResolver early-stop', () => {
   it('follows only active positive p edges; ignores distrust/cancel/terminal peers', () => {
     const graph = new HeapTrustHarness([
       statement('to-alice', root, pubkey('alice'), 1),
@@ -702,6 +702,59 @@ describe('neighborhood', () => {
       content: 'Watching this purpose.',
     })
     expect(result.resolution).toBe('none')
+    expect(result.trust).toBe(0)
+  })
+
+  it('keeps that Neutral when the parent trust would also enqueue the pubkey', () => {
+    const bob = pubkey('bob')
+    const graph = new HeapTrustHarness([
+      statement('general', root, bob, 1),
+      statement('neutral', root, bob, 0, {
+        context: 'security:audit',
+        content: 'Watching this purpose.',
+      }),
+    ])
+
+    const result = graph.query({
+      rootPubkey: root,
+      subject: bob,
+      context: 'security:audit',
+      now: 10,
+      format: 'path',
+    })
+
+    expect(result.direct).toMatchObject({
+      eventId: 'neutral',
+      value: 0,
+    })
+    expect(result.resolution).toBe('none')
+    expect(result.trust).toBe(0)
+    expect(result.neutral).toBe(1)
+  })
+
+  it('counts one direct Neutral once', () => {
+    const bob = pubkey('bob')
+    const graph = new HeapTrustHarness([statement('once', root, bob, 0)])
+    const result = graph.query({
+      rootPubkey: root,
+      subject: bob,
+      now: 10,
+    })
+    expect(result.neutral).toBe(1)
+    expect(result.connected).toBe(false)
+    expect(result.statements).toHaveLength(1)
+  })
+
+  it('does not count a self-loop as evidence', () => {
+    const graph = new HeapTrustHarness([
+      statement('self', root, pubkey(root), 1),
+    ])
+    const result = graph.query({
+      rootPubkey: root,
+      subject: pubkey(root),
+      now: 10,
+    })
+    expect(result.connected).toBe(false)
     expect(result.trust).toBe(0)
   })
 

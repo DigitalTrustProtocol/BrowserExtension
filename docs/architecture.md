@@ -683,7 +683,7 @@ whether the live picture is complete.
 
 `src/graph/trust` is locked for a reason (DigitalTrustProtocol/Trust; fragile
 under AI interference). **Do not write compensation code around it.** If the
-heap, `IndexResolver`, `pathStrategyJson`, or `Graph` is missing a capability
+heap, `StepResolver`, or `Graph` is missing a capability
 the product needs, **stop and ask permission** to change Trust. State what is
 missing, why Attention wrappers cannot do it, and which Trust file would
 change. Wrappers (`src/graph/graph.ts`, `adapter.ts`, `query.ts`,
@@ -692,11 +692,11 @@ heap/`Score[]` onto Attention DTOs, attach chrome caches on the Graph
 instance, and compose one round-trip payloads. They are not a second graph.
 
 **Do not invent a Trust Graph resolver outside `src/graph/trust`.**
-`IndexResolver` is the walk. It is complex and special on purpose. When scores
-or hops look wrong, the fix is in Trust — a custom resolver outside that
-folder cannot be diagnosed or repaired as the heap. Mapping `Score[]` to
-`TrustQueryResult` in `query.ts` is allowed; cloning IndexResolver (including
-growing `identity-index-resolver.ts`) is not.
+`StepResolver` is the walk, including path backtrack. It is complex and special
+on purpose. When scores or hops look wrong, the fix is in Trust — a custom
+resolver outside that folder cannot be diagnosed or repaired as the heap.
+Mapping `Score[]` to `TrustQueryResult` in `query.ts` is allowed; cloning
+StepResolver (including growing `identity-index-resolver.ts`) is not.
 
 Identity maps and chrome caches belong **on the Graph instance** (the same
 place `bindIdentity` already keeps twitterId/`user:id` ↔ npub). Prefer
@@ -760,12 +760,11 @@ Derived query memos (if any) belong in GraphManager and must invalidate on
 
 ### How surfaces read the heap
 
-[`IndexResolver`](../src/graph/trust/IndexResolver.ts) and
-[`pathStrategyJson`](../src/graph/trust/pathStrategyJson.ts) provide the data
+[`StepResolver`](../src/graph/trust/StepResolver.ts) provides the data
 needed to **resolve a trust score** for users and posts — timeline chips and
 WoT Path View. Attention `query.ts` maps `Score[]` onto `TrustQueryResult`.
 If resolve is incomplete (for example self-path or identity hops), ask to
-change IndexResolver — do not add a second walk.
+change StepResolver — do not add a second walk.
 
 The **User/Post panel** and **WoT Graph View** walk the heap for relations
 (`Graph.out` / `Graph.in`, neighborhood). They decorate from the

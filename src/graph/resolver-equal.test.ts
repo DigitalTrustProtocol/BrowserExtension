@@ -1,5 +1,5 @@
 /**
- * Extension IndexResolver is the oracle for TrustGraph/corpus/resolver/equal.json.
+ * Extension StepResolver is the oracle for TrustGraph/corpus/resolver/equal.json.
  * RESOLVER_CORPUS_WRITE=1 rewrites the file from this resolver.
  */
 

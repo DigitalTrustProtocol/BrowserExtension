@@ -52,6 +52,7 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | Kind 32010 avatar trust | [docs/NIP-32010.md](docs/NIP-32010.md) |
 | Kind 32011 avatar bind | [docs/NIP-32011.md](docs/NIP-32011.md) |
 | Avatar ↔ npub inside the asker's WoT | [docs/wot-bindings.md](docs/wot-bindings.md) |
+| Binding resolution by degree | [docs/binding-resolution.md](docs/binding-resolution.md) |
 | Demo WoT seed / Elon chain | [docs/demo-wot.md](docs/demo-wot.md) |
 | Local Nostr test relay | [docs/test-relay.md](docs/test-relay.md) |
 | Kind 32014 ratings | [docs/NIP-32014.md](docs/NIP-32014.md) |
@@ -98,7 +99,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
 | `x-identity.mdc` | `src/identity/**`, `src/storage/**`, identity backend adapters | `xIdentities` columns, NIP-39 merge, status sync |
 | `content-page-world.mdc` | `src/content/**`, `src/page-world/**` | Shadow DOM panel, SPA scan, page↔content bridge |
 | `vault-nip07.mdc` | `src/vault/**`, `src/lib/nostr/nip07/**` | Key vault and in-extension signing |
-| `graph-wot.mdc` | `src/graph/**`, `src/relay/**` | Heap is runtime truth; GraphManager facade; IndexResolver only (ask to change Trust; no compensation resolvers) |
+| `graph-wot.mdc` | `src/graph/**`, `src/relay/**` | Heap is runtime truth; GraphManager facade; StepResolver only (ask to change Trust; no compensation resolvers) |
 | `extension-build.mdc` | `vite*.ts`, `public/manifest.json`, `package.json` | Multi-Vite MV3 build and manifest alignment |
 | `chrome-extension.mdc` | background, content, page-world, UI, manifest | MV3 coding: isolated runtimes, SW lifetime, permissions, messaging, CSP |
 | `typescript-extension.mdc` | `src/**/*.{ts,tsx}` | TS conventions, messaging contracts, tests |
@@ -133,7 +134,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
   app gets slow, nothing else matters — see
   [docs/architecture.md § Timeline CPU](docs/architecture.md#timeline-cpu-and-responsiveness-product-rule).
 - Trust results are subjective evidence, not objective scores.
-- **`src/graph/trust` freeze:** locked. If IndexResolver/Graph cannot do the job, ask permission and state what you need — do not compensate with a second resolver or hop walk outside the folder. `query.ts` maps `Score[]` only. See [`src/graph/trust/README.md`](src/graph/trust/README.md).
+- **`src/graph/trust` freeze:** locked. If StepResolver/Graph cannot do the job, ask permission and state what you need — do not compensate with a second resolver or hop walk outside the folder. `query.ts` maps `Score[]` only. See [`src/graph/trust/README.md`](src/graph/trust/README.md).
 - **Graph heap is runtime truth:** no trust-event lists or identity/chrome catalogs beside `Graph`. Writes update IndexedDB and the heap together; reads look at the Graph first (IndexedDB on miss). Backend asks GraphManager; GraphManager returns one payload for UI/content. Current user / panel director is operational, not Graph data. See [docs/architecture.md § Trust graph heap](docs/architecture.md#trust-graph-heap-runtime-source-of-truth).
 - **Minimal disk and memory:** keep only data required for current trust,
   identity, sync, and publish. Do not retain superseded addressable events or

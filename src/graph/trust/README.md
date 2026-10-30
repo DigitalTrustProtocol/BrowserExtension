@@ -3,14 +3,14 @@
 This directory is the vendored Trust heap graph
 (DigitalTrustProtocol/Trust).
 
-**Do not modify these files without explicit permission.** If Graph,
-IndexResolver, or `pathStrategyJson` cannot do what Attention needs, **ask**
-and state the missing capability. Do not write compensation code or a second
-resolver outside this folder.
+**Do not modify these files without explicit permission.** If Graph or
+StepResolver cannot do what Attention needs, **ask** and state the missing
+capability. Do not write compensation code or a second resolver outside this
+folder.
 
-`IndexResolver` is the trust walk. Attention `query.ts` maps `Score[]` to
-DTOs only. Do not add another `IResolveStrategy` (do not grow
-`identity-index-resolver.ts`).
+`StepResolver` is the trust walk, including path backtrack. Attention
+`query.ts` maps `Score[]` to DTOs only. Do not add another `IResolveStrategy`
+(do not grow `identity-index-resolver.ts`).
 
 Wrappers that may attach chrome/identity caches on the Graph instance and
 compose GraphManager payloads:

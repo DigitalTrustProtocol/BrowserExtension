@@ -60,12 +60,10 @@ export {
 } from './ratings/ArtifactRatingResolver'
 export {
   Graph,
-  IndexResolver,
   RatingScore,
   Score,
   StepResolver,
   TrustScore,
-  indexResolver,
   stepResolver,
   type IResolveStrategy,
   type IResolveStrategyOptions,

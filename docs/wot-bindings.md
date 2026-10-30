@@ -108,7 +108,7 @@ The test is `element exists and element.degree < current`.
 | --- | --- |
 | Extension | Up front, for the asking user, out to the degree the client keeps. |
 | Personal server | Up front, on that user's graph. |
-| Global server | In parallel with IndexResolver. Each degree records its elements as the walk reaches that degree. |
+| Global server | In parallel with StepResolver. Each degree records its elements as the walk reaches that degree. |
 
 An element is visible at degree D when its degree is D or lower. A list
 built up front still answers that way, so a degree-5 element stays unused
@@ -126,7 +126,7 @@ no binding.
 
 ## Identifying a pair
 
-During IndexResolver, resolve one avatar at the current degree. The nearest
+During StepResolver, resolve one avatar at the current degree. The nearest
 degree is the lowest degree among elements for that avatar with degree ≤
 current.
 
@@ -212,7 +212,7 @@ are one subject. They do not choose that hop.
 
 ## In this repository
 
-The pair check sits in `IndexResolver`, on the degree loop, beside the
+The pair check sits in `StepResolver`, on the degree loop, beside the
 node's score. Verified list first, then the vote count. The tally is part
 of the score.
 

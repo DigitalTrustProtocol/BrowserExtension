@@ -4,7 +4,7 @@ import {
 } from '../shared/wot-max-degree'
 import type { GraphBounds, ResolveBounds } from './types'
 
-/** Defaults for IndexResolver / QUERY_TRUST (fan-out caps do not apply). */
+/** Defaults for StepResolver / QUERY_TRUST (fan-out caps do not apply). */
 export const DEFAULT_RESOLVE_BOUNDS: Readonly<ResolveBounds> = Object.freeze({
   maxDepth: WOT_MAX_DEGREE_DEFAULT,
 })

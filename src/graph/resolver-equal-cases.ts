@@ -1,6 +1,6 @@
 /**
  * Graphs for the resolver-equality corpus. Numbers are filled by the
- * extension IndexResolver, not by hand.
+ * extension StepResolver, not by hand.
  */
 
 import type { FixtureCase, FixtureQuery, FixtureRecord } from './resolver-equal'

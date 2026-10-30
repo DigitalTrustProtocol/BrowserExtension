@@ -7,7 +7,7 @@ import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import type { EventRecord } from '../storage/types'
 import { normalizeResolveBounds } from './bounds'
 import { executeTrustQuery } from './query'
-import { indexResolver } from './trust'
+import { stepResolver } from './trust'
 import { artifactRatingResolver } from './ratings/ArtifactRatingResolver'
 import { Graph } from './trust/Graph'
 import type { IResolveStrategy } from './trust/IResolveStrategy'
@@ -114,12 +114,12 @@ export class HeapTrustHarness {
   readonly graph = new Graph()
   graphVersion = 0
   readonly defaultBounds: Readonly<ResolveBounds>
-  #resolver: IResolveStrategy = indexResolver
+  #resolver: IResolveStrategy = stepResolver
 
   constructor(
     statements: Iterable<EventRecord> = [],
     defaultBounds: Partial<ResolveBounds> = {},
-    resolver: IResolveStrategy = indexResolver,
+    resolver: IResolveStrategy = stepResolver,
   ) {
     this.defaultBounds = normalizeResolveBounds({
       maxDepth: WOT_MAX_DEGREE_DEFAULT,

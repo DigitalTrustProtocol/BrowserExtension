@@ -1,12 +1,12 @@
 /**
- * Direct IndexResolver tests: scoreKind 32009 / 32014, degrees 0–5.
+ * Direct StepResolver tests: scoreKind 32009 / 32014, degrees 0–5.
  * Product resolve max is 4 (`WOT_MAX_DEGREE_DEFAULT`); degree 5 must miss.
  * Only +1 identity hops may trust or rate the terminal subject.
  */
 import { describe, expect, it } from 'vitest'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, ratingRecord, trustRecord } from './heap-test-harness'
-import { indexResolver } from './trust'
+import { stepResolver } from './trust'
 import { RatingScore, TrustScore, type Score } from './trust/Score'
 import type { Graph } from './trust/Graph'
 import type { TrustSubject, TrustValue } from './types'
@@ -75,7 +75,7 @@ function resolve(
   subjectId: string,
   scoreKind: 32009 | 32014,
 ): Score {
-  const scores = indexResolver.resolve(root, subjectId, {
+  const scores = stepResolver.resolve(root, subjectId, {
     graph: heap,
     format: 'default',
     followTrustThreshold: 1,
@@ -86,7 +86,7 @@ function resolve(
     scoreContext: 'identity',
   })
   const hit = scores.find((row) => row.subject === subjectId) ?? scores[0]
-  if (!hit) throw new Error(`IndexResolver returned no score for ${subjectId}`)
+  if (!hit) throw new Error(`StepResolver returned no score for ${subjectId}`)
   return hit
 }
 
@@ -102,7 +102,7 @@ const ladder: ReadonlyArray<{
   { degree: 5, hops: 4, yields: false },
 ]
 
-describe('IndexResolver degree 0', () => {
+describe('StepResolver degree 0', () => {
   it('32009: author is the subject with no incoming is disconnected', () => {
     const h = new HeapTrustHarness([
       trustRecord('root-alice', root, pubkey('alice'), 1),
@@ -148,7 +148,7 @@ describe('IndexResolver degree 0', () => {
   })
 })
 
-describe('IndexResolver 32009 degrees 1–5 (maxDepth 4)', () => {
+describe('StepResolver 32009 degrees 1–5 (maxDepth 4)', () => {
   it.each(ladder)(
     'degree $degree (hops=$hops) yields=$yields; foe/skip/stranger ignored',
     ({ degree, hops, yields }) => {
@@ -174,7 +174,7 @@ describe('IndexResolver 32009 degrees 1–5 (maxDepth 4)', () => {
   )
 })
 
-describe('IndexResolver 32014 degrees 1–5 (maxDepth 4)', () => {
+describe('StepResolver 32014 degrees 1–5 (maxDepth 4)', () => {
   it.each(ladder)(
     'degree $degree (hops=$hops) yields=$yields; foe/skip/stranger ignored',
     ({ degree, hops, yields }) => {
@@ -199,7 +199,7 @@ describe('IndexResolver 32014 degrees 1–5 (maxDepth 4)', () => {
   )
 })
 
-describe('IndexResolver only trusted identities speak', () => {
+describe('StepResolver only trusted identities speak', () => {
   it('32009: two trusted hop-1 issuers both count; distrusted does not', () => {
     const h = new HeapTrustHarness([
       trustRecord('root-d1', root, pubkey(hopId(1)), 1),
@@ -324,7 +324,7 @@ describe('IndexResolver only trusted identities speak', () => {
       ...trustedChain(1),
       terminalRating(hopId(1), 40),
     ])
-    const scores = indexResolver.resolve(root, post.value, {
+    const scores = stepResolver.resolve(root, post.value, {
       graph: h.graph,
       format: 'path',
       followTrustThreshold: 1,
@@ -339,7 +339,7 @@ describe('IndexResolver only trusted identities speak', () => {
   })
 })
 
-describe('IndexResolver kind-prefixed context vs applyTrustEvent', () => {
+describe('StepResolver kind-prefixed context vs applyTrustEvent', () => {
   const user: TrustSubject = { type: 'i', value: 'user:id:44196397' }
 
   it('walks identity p-hops onto identity user:id evidence (X timeline)', () => {
@@ -359,7 +359,7 @@ describe('IndexResolver kind-prefixed context vs applyTrustEvent', () => {
     expect(alice).not.toBeNull()
     expect([...alice!.getOut(hopIndexes)]).toHaveLength(1)
 
-    const scores = indexResolver.resolve(root, user.value, {
+    const scores = stepResolver.resolve(root, user.value, {
       graph: h.graph,
       format: 'default',
       followTrustThreshold: 75,
@@ -380,7 +380,7 @@ describe('IndexResolver kind-prefixed context vs applyTrustEvent', () => {
       trustRecord('root-alice', root, pubkey('alice'), 1),
       trustRecord('alice-user', 'alice', user, 1),
     ])
-    const scores = indexResolver.resolve(root, user.value, {
+    const scores = stepResolver.resolve(root, user.value, {
       graph: h.graph,
       format: 'default',
       followTrustThreshold: 75,
@@ -417,7 +417,7 @@ describe('IndexResolver kind-prefixed context vs applyTrustEvent', () => {
   })
 })
 
-describe('IndexResolver followTrustThreshold', () => {
+describe('StepResolver followTrustThreshold', () => {
   const mixedPeer = [
     trustRecord('root-a', root, pubkey('a'), 1),
     trustRecord('root-b', root, pubkey('b'), 1),
@@ -428,7 +428,7 @@ describe('IndexResolver followTrustThreshold', () => {
 
   function resolveAt(threshold: number): Score {
     const h = new HeapTrustHarness(mixedPeer)
-    const scores = indexResolver.resolve(root, post.value, {
+    const scores = stepResolver.resolve(root, post.value, {
       graph: h.graph,
       format: 'default',
       followTrustThreshold: threshold,
@@ -437,7 +437,7 @@ describe('IndexResolver followTrustThreshold', () => {
       maxDepth: WOT_MAX_DEGREE_DEFAULT,
     })
     const hit = scores.find((row) => row.subject === post.value) ?? scores[0]
-    if (!hit) throw new Error('IndexResolver returned no score for the post')
+    if (!hit) throw new Error('StepResolver returned no score for the post')
     return hit
   }
 
@@ -454,7 +454,7 @@ describe('IndexResolver followTrustThreshold', () => {
   })
 })
 
-describe('IndexResolver scopes', () => {
+describe('StepResolver scopes', () => {
   function scoped(record: EventRecord, scope: string): EventRecord {
     return { ...record, scope, tags: [['s', scope]] }
   }
@@ -468,7 +468,7 @@ describe('IndexResolver scopes', () => {
       scoped(terminalTrust(alice, 1), 'x.com'),
       scoped(terminalTrust(bob, 1), 'github.com'),
     ])
-    const scores = indexResolver.resolve(root, post.value, {
+    const scores = stepResolver.resolve(root, post.value, {
       graph: h.graph,
       format: 'default',
       followTrustThreshold: 1,
@@ -479,7 +479,7 @@ describe('IndexResolver scopes', () => {
     })
     const hit = scores[0]
     if (!hit || !(hit instanceof TrustScore)) {
-      throw new Error('IndexResolver returned no trust score')
+      throw new Error('StepResolver returned no trust score')
     }
     return hit
   }

@@ -1,5 +1,5 @@
 /**
- * Shared resolver-equality fixtures. The extension IndexResolver is the
+ * Shared resolver-equality fixtures. The extension StepResolver is the
  * oracle: expects in TrustGraph/corpus/resolver/equal.json are its scores.
  *
  * Load rules (every runner, before resolve):
@@ -16,7 +16,7 @@
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Graph } from './trust/Graph'
-import { indexResolver } from './trust'
+import { stepResolver } from './trust'
 import { RatingScore, TrustScore, type Score } from './trust/Score'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import type { EventRecord } from '../storage/types'
@@ -296,7 +296,7 @@ export function runQuery(
 ): QueryExpect {
   const timeStop: { truncated?: 'time' } = {}
   const kind = query.kind ?? TRUST_STATEMENT_KIND
-  const scores = indexResolver.resolve(query.root, query.subject, {
+  const scores = stepResolver.resolve(query.root, query.subject, {
     graph,
     format: query.format ?? 'default',
     kind,

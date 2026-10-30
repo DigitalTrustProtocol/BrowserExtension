@@ -1,5 +1,5 @@
 /**
- * Artifact ratings (kind 32014): map IndexResolver RatingScore onto
+ * Artifact ratings (kind 32014): map StepResolver RatingScore onto
  * Attention DTOs. Never a traversal edge.
  */
 

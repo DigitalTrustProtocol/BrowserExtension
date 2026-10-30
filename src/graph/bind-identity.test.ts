@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { HeapTrustHarness, trustRecord } from './heap-test-harness'
-import { indexResolver } from './trust'
+import { stepResolver } from './trust'
 import { Graph } from './trust/Graph'
 import type { ITrustEvent } from './trust/types'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
@@ -55,7 +55,7 @@ describe('Graph i↔p identity map', () => {
       stmt('root-neve', ROOT, iUser('16224'), 1),
       stmt('neve-archive', NEVE_PK, iUser('999'), 1),
     ])
-    const scores = indexResolver.resolve(ROOT, ARCHIVE_PK, {
+    const scores = stepResolver.resolve(ROOT, ARCHIVE_PK, {
       graph: heap,
       format: 'path',
       followTrustThreshold: 1,
@@ -138,7 +138,7 @@ describe('Graph i↔p identity map', () => {
     expect(betaAfter.direct).toMatchObject({ value: -1, eventId: 'root-x-down' })
   })
 
-  it('IndexResolver hops leftover native p +1 even when identity is −1', () => {
+  it('StepResolver hops leftover native p +1 even when identity is −1', () => {
     const harness = new HeapTrustHarness()
     harness.bindIdentity('user:id:16224', NEVE_PK)
     harness.bindIdentity('user:id:999', ARCHIVE_PK)

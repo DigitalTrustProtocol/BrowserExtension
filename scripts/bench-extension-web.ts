@@ -1,5 +1,5 @@
 /**
- * Same degree 1–4 web as the Rust bench, on the extension IndexResolver.
+ * Same degree 1–4 web as the Rust bench, on the extension StepResolver.
  * One default search per degree. The search is stopped if it runs past 10s.
  *
  * Run: npx tsx scripts/bench-extension-web.ts
@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import { Graph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/IndexResolver.ts'
+import extensionResolver from '../src/graph/trust/StepResolver.ts'
 
 const LAYER_NODES = [10, 100, 1_000, 100_000] as const
 const LAST_HOP_EDGES = 10_000_000
@@ -73,7 +73,7 @@ function search(graph: Graph, root: string, subject: string, maxDepth: number) {
 }
 
 function runLayers(): void {
-  console.log('extension IndexResolver, one default search per degree, stop a search after 10s')
+  console.log('extension StepResolver, one default search per degree, stop a search after 10s')
   console.log('degree  layer_nodes  edges_into_layer  search_ms  connected  found  trust')
   const graph = new Graph()
   const root = hex(0)
@@ -128,7 +128,7 @@ if (process.argv.includes('--run')) {
   child.on('message', (message: { type?: string; degree?: number }) => {
     if (message.type === 'search') {
       timer = setTimeout(() => {
-        console.log(`degree ${message.degree} search exceeded ${SEARCH_LIMIT_MS / 1000}s, stopping IndexResolver`)
+        console.log(`degree ${message.degree} search exceeded ${SEARCH_LIMIT_MS / 1000}s, stopping StepResolver`)
         child.kill()
       }, SEARCH_LIMIT_MS)
     } else if (message.type === 'done') {

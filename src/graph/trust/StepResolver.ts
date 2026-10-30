@@ -1,6 +1,5 @@
 /**
- * Vendored from DigitalTrustProtocol/Trust (IndexResolver.ts).
- * Attention: returns Score[] (no ApiEnvelope); default followTrustThreshold = 75.
+ * Trust walk. Returns Score[] (no ApiEnvelope). Default followTrustThreshold = 75.
  *
  * Iterator over the resolveMulti walk. `start` loads one observer and any
  * number of subjects. `next` runs one degree. `found` is set when any subject
@@ -15,6 +14,7 @@ import type { IResolveStrategy, IResolveStrategyOptions, ScoreKind } from './IRe
 import {
   IndexScoreMap,
   ScoreFactory,
+  TrustScore,
   type IScore,
   type ITrustScore,
   type Score,
@@ -25,6 +25,8 @@ import { meetsFollowTrustGreen } from '../../shared/trust-score'
 import { FOLLOW_TRUST_GREEN_DEFAULT } from '../../shared/wot-follow-trust-threshold'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import { Node } from './Node'
+import { BindingGraph } from './Bindings2'
+import { AVATAR_TRUST_KIND } from '@lib/nostr'
 
 const MAX_DEPTH = WOT_MAX_DEGREE_HARD_CAP
 
@@ -60,6 +62,9 @@ export class StepResolver implements IResolveStrategy {
   /** Undefined means no scope filter. An empty list matches no scoped edge. */
   private scopes: readonly string[] | undefined
   /** Scores already emitted by the path backtrack. Shared across subjects. */
+  private bindings: BindingGraph | undefined
+  /** Nearest Neutral-only pass. Restored when no later degree scores trust or distrust. */
+  private neutralHold = new Map<IScore, { neutral: number; edges?: number[] }>()
 
   resolve(
     observerId: string,
@@ -100,6 +105,7 @@ export class StepResolver implements IResolveStrategy {
     this.queue = []
     this.subjects = []
     this.subjectsToProcess = []
+    this.neutralHold = new Map()
     this.scoreMap = new IndexScoreMap()
     this.graph = undefined
     this.options = options
@@ -110,6 +116,8 @@ export class StepResolver implements IResolveStrategy {
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
     this.graph = graph
+    this.bindings = new BindingGraph(this.graph)
+
 
     this.time = options.now ?? Math.floor(Date.now() / 1000)
     observerId = observerId.toLowerCase().trim()
@@ -123,7 +131,7 @@ export class StepResolver implements IResolveStrategy {
     observerTrustScore.visited = true
 
     this.maxDepth = Math.min(options.maxDepth ?? MAX_DEPTH, MAX_DEPTH)
-    this.trustContextIndexes = graph.getContextIndexes(options.trustContext ?? '', TRUST_STATEMENT_KIND)
+    this.trustContextIndexes = graph.getAllContextIndexes(options.trustContext ?? '', [TRUST_STATEMENT_KIND, AVATAR_TRUST_KIND])
     const scoreContextIndexes = graph.getContextIndexes(options.scoreContext ?? '', this.scoreKind) // in the future, it should graph.getContextIndexes(context, scoreKind)
 
     for (const rawSubjectId of subjectIds) {
@@ -148,7 +156,6 @@ export class StepResolver implements IResolveStrategy {
         this.scoreKind,
         this.time,
         scoreContextIndexes,
-        options.scopes,
       )
       subject.incomingEdges = subjectIncomingEdges
       this.subjects.push(subject)
@@ -188,6 +195,9 @@ export class StepResolver implements IResolveStrategy {
       this.finished = true
       return true
     }
+
+
+    this.loadBindings()
     this.expandFrontier()
     return true
   }
@@ -202,7 +212,10 @@ export class StepResolver implements IResolveStrategy {
     this.degreeLength = this.queue.length
     this.degree++
 
-    for (const subject of this.subjectsToProcess) subject.reset()
+    for (const subject of this.subjectsToProcess) {
+      this.holdNeutral(subject)
+      subject.reset()
+    }
     return true
   }
 
@@ -232,34 +245,46 @@ export class StepResolver implements IResolveStrategy {
     return this.subjectsToProcess.length === 0
   }
 
+  private loadBindings(): void {
+    if (!this.bindings) return
+    let counter = this.nodeCounter
+    while (counter < this.degreeLength) {
+      const nodeIndex = this.queue[counter++]!
+      this.bindings.addNode(nodeIndex, this.degree)
+    }
+  }
+
   /** Breadth-first expansion of the frontier opened for this degree. */
   private expandFrontier(): void {
-    const graph = this.graph
-    if (!graph) return
+    const graph = this.graph!
+
+    const nodes = new Set<number>() 
 
     while (this.nodeCounter < this.degreeLength) {
+      
       const nodeIndex = this.queue[this.nodeCounter++]!
       const score = this.scoreMap.getTrust(nodeIndex)!
-      //if (!score) continue // If the trust score is not found, continue, should never happen
+
       if (!this.meetsThreshold(this.observerIndex, nodeIndex, score, this.options)) continue // If the observer is not the node and the trust score does not meet the threshold, continue
 
       const node = graph.nodesList[nodeIndex]
       if (!node) continue // If the node is not found, continue, should never happen
 
       // Check all the outgoing edges of the node against the subject
-      for (const [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 edges are considered
-
+      for (const [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 and avatar trust 32010 edges are considered
         const edge = graph.edgesList[edgeIndex]!
         if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
         if (!this.allowsScope(edge)) continue
 
-        // 
-        
+        // Kind 32010 is not a score kind. The trust slot is 32009, so an
+        // avatar edge cannot be passed to the score map.
+        if (edge.kind !== TRUST_STATEMENT_KIND) continue
 
+        // Posts stay terminal. Only pubkey nodes are hops.
         const peerNode = graph.nodesList[peerIndex]
-        if (!peerNode || peerNode.type !== 'p') continue // If the peer node is not found or the type is not 'p', continue
+        if (!peerNode || peerNode.type !== 'p') continue
 
-        const peerScore = this.scoreMap.ensure(peerIndex, this.degree, edge.kind as ScoreKind, this.isPath)
+        const peerScore = this.scoreMap.ensure(peerIndex, this.degree, TRUST_STATEMENT_KIND, this.isPath)
         if (peerScore.degree && peerScore.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
 
         if (peerScore.authorIndex === nodeIndex) continue // Prevent double counting, multiple edges of same kind to same target but different contexts!
@@ -267,15 +292,25 @@ export class StepResolver implements IResolveStrategy {
         if (!peerScore.add(edge)) continue  // If the edge is not added for different reasons, continue next edge
         peerScore.authorIndex = nodeIndex
 
-        if (edge.kind !== TRUST_STATEMENT_KIND) continue // If the edge is not a trust statement, continue next edge
-        if (trustEdgeValue(edge) !== 1) continue // If the edge value is not 1, continue
+        // Only add the node to the queue if the edge value is 1
+        if (trustEdgeValue(edge) !== 1) continue // If the edge value is not 1, continue next edge
 
-        if (!peerScore.visited) { // subjectScore.count === 0 should not be checked here, as it was zero before entering the loop
-          this.queue.push(peerIndex)
-          peerScore.visited = true
-        }
+        nodes.add(peerIndex) // Add the index to a set of nodes to be filtered later
+
       }
     }
+
+    const filteredNodes: number[] = []
+    for (const nodeIndex of nodes) {
+      const score = this.scoreMap.getTrust(nodeIndex)!
+      if (score.visited) continue
+      if (!this.meetsThreshold(this.observerIndex, nodeIndex, score, this.options)) continue
+
+      score.visited = true
+      filteredNodes.push(nodeIndex)
+    }
+
+    this.queue.push(...filteredNodes)
   }
 
   /**
@@ -284,10 +319,12 @@ export class StepResolver implements IResolveStrategy {
  */
   result(): Score[] {
     this.finished = true
+    this.restoreNeutralOnly()
 
     if (!this.isPath || !this.started || !this.graph) {
       const scores = [] as Score[]
       for (const subject of this.subjects) {
+        subject.connected = subject.count > 0
         if (subject.count === 0) subject.degree = 0
         scores.push(subject)
       }
@@ -297,6 +334,27 @@ export class StepResolver implements IResolveStrategy {
     return this.generatePathScores()
   }
 
+  /** A later degree resets the score. Keep the first Neutral-only pass. */
+  private holdNeutral(subject: IScore): void {
+    if (this.neutralHold.has(subject)) return
+    if (subject.count !== 0 || !(subject instanceof TrustScore) || subject.neutral === 0) return
+    this.neutralHold.set(subject, {
+      neutral: subject.neutral,
+      edges: subject.edges ? [...subject.edges] : undefined,
+    })
+  }
+
+  /** Put that Neutral back when the walk never scored trust or distrust. */
+  private restoreNeutralOnly(): void {
+    for (const subject of this.subjects) {
+      if (subject.count > 0 || !(subject instanceof TrustScore)) continue
+      const held = this.neutralHold.get(subject)
+      if (!held) continue
+      subject.neutral = held.neutral
+      subject.edges = held.edges
+    }
+  }
+
   /**
    * Place each found subject onto the hop map and walk predecessors.
    * Unfound subjects stay as their own score, same as a miss on one subject.
@@ -304,6 +362,7 @@ export class StepResolver implements IResolveStrategy {
   private generatePathScores(): Score[] {
     const pathScores = new IndexScoreMap()
     for (const subject of this.subjects) {
+      subject.connected = subject.count > 0
       if (subject.count === 0 || subject.subjectIndex === undefined) {
         if (subject.count === 0) subject.degree = 0
         if (subject.subjectIndex === undefined) continue // If the subject index is undefined, continue, should never happen
@@ -365,7 +424,6 @@ export class StepResolver implements IResolveStrategy {
     scoreKind: number,
     time: number,
     contextIndexes: number[],
-    scopes: readonly string[] | undefined,
   ): Map<number, IEdge> {
     const subjectIncomingEdges = new Map<number, IEdge>()
     for (const ctxIdx of contextIndexes) {

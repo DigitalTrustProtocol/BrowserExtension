@@ -10,7 +10,7 @@ export interface TrustSummary {
   direct?: 1 | 0 | -1
   /** Slot context of the operator's own statement (legacy global is ''). */
   directContext?: string
-  /** Hitting degree from IndexResolver (Me=0, direct=1). */
+  /** Hitting degree from StepResolver (Me=0, direct=1). */
   degree?: number
   trustCount: number
   distrustCount: number

@@ -1,9 +1,9 @@
 /**
- * Fixture tests for IndexResolver + PathStrategyJson.
+ * Fixture tests for StepResolver paths.
  *
  * Graphs use plain string node ids (not Nostr keys). Each scenario is a
- * known edge list; tests assert the subject Score (format default) and the
- * predecessor walk (format path → PathStrategyJson).
+ * known edge list; tests assert the subject Score and the predecessor walk
+ * (`format: 'path'`). One case drives PathStrategyJson on a hand-built map.
  *
  * `statements` keeps edge indexes on the subject score. Hop scores store
  * indexes only when format is path. `default` stores none.
@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import { scoresToPathView } from './path-view'
 import { trustScoreCounts } from './score-read'
-import { IndexScoreMap, indexResolver, pathStrategyJson } from './trust'
+import { IndexScoreMap, stepResolver, pathStrategyJson } from './trust'
 import { trustEdgeValue } from './trust/Edge'
 import type { Graph } from './trust/Graph'
 import { TrustScore, type Score } from './trust/Score'
@@ -71,19 +71,19 @@ function summarizeScore(heap: Graph, score: Score) {
 
 /** Subject evidence indexes. Format `default` would omit them. */
 function resolveDefault(heap: Graph, root: string, subject: string): Score {
-  const scores = indexResolver.resolve(root, subject, {
+  const scores = stepResolver.resolve(root, subject, {
     graph: heap,
     format: 'statements',
     followTrustThreshold: 1,
     now: NOW,
   })
   const hit = scores.find((row) => row.subject === subject) ?? scores[0]
-  if (!hit) throw new Error(`IndexResolver returned no score for ${subject}`)
+  if (!hit) throw new Error(`StepResolver returned no score for ${subject}`)
   return hit
 }
 
 function resolvePath(heap: Graph, root: string, subject: string): Score[] {
-  return indexResolver.resolve(root, subject, {
+  return stepResolver.resolve(root, subject, {
     graph: heap,
     format: 'path',
     followTrustThreshold: 1,
@@ -120,7 +120,7 @@ function sortedNodes(heap: Graph, scores: readonly Score[]) {
     .sort((a, b) => a.id.localeCompare(b.id))
 }
 
-describe('IndexResolver + PathStrategyJson fixtures', () => {
+describe('StepResolver path fixtures', () => {
   describe('direct edges', () => {
     it('records a direct trust on the subject and walks root ← subject', () => {
       // root --(+1)--> alice

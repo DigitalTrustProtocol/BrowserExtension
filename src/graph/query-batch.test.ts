@@ -9,7 +9,7 @@ import {
   executeRatingQuery,
   executeRatingQueryBatch,
 } from './ratings/ArtifactRatingResolver'
-import { indexResolver } from './trust'
+import { stepResolver } from './trust'
 import type { IResolveStrategy } from './trust/IResolveStrategy'
 import type { RatingQuery, TrustQuery, TrustSubject } from './types'
 
@@ -28,14 +28,14 @@ function countingResolver(): {
   return {
     calls,
     resolver: {
-      name: indexResolver.name,
+      name: stepResolver.name,
       resolve: (observer, subject, options) => {
         calls.single += 1
-        return indexResolver.resolve(observer, subject, options)
+        return stepResolver.resolve(observer, subject, options)
       },
       resolveMulti: (observer, subjects, options) => {
         calls.multi += 1
-        return indexResolver.resolveMulti(observer, subjects, options)
+        return stepResolver.resolveMulti(observer, subjects, options)
       },
     },
   }
@@ -90,7 +90,7 @@ describe('executeTrustQueryBatch', () => {
 
     const pathQueries = queries.map((query) => ({ ...query, format: 'path' as const }))
     const singles = pathQueries.map((query) =>
-      executeTrustQuery(harness.graph, indexResolver, query, harness.graphVersion),
+      executeTrustQuery(harness.graph, stepResolver, query, harness.graphVersion),
     )
     const batch = executeTrustQueryBatch(
       harness.graph,
@@ -148,7 +148,7 @@ describe('executeRatingQueryBatch', () => {
     const singles = queries.map((query) =>
       executeRatingQuery(
         harness.graph,
-        indexResolver,
+        stepResolver,
         query,
         harness.graphVersion,
         harness.defaultBounds,

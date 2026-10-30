@@ -32,7 +32,7 @@ describe('summarizeTrust', () => {
     expect(summarizeTrust(result())).toEqual(emptyTrustSummary())
   })
 
-  it('uses score counts and degree from IndexResolver result', () => {
+  it('uses score counts and degree from StepResolver result', () => {
     const summary = summarizeTrust(
       result({
         resolution: 'mixed',

@@ -1,6 +1,6 @@
 /**
- * Extension IndexResolver only: 20 subjects in one resolveMulti versus
- * 20 separate resolve calls. Path format is not supported on resolveMulti.
+ * Extension StepResolver only: 20 subjects in one resolveMulti versus
+ * 20 separate resolve calls. The bench uses the default format, not path.
  *
  * direct — root trusts each post. Both stop at degree 1.
  * far    — same web, each post is degree 3. Singles repeat the walk.
@@ -10,7 +10,7 @@
 
 import { performance } from 'node:perf_hooks'
 import { Graph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/IndexResolver.ts'
+import extensionResolver from '../src/graph/trust/StepResolver.ts'
 import { TrustScore, type Score } from '../src/graph/trust/Score.ts'
 
 const MIDS = 100
@@ -197,7 +197,7 @@ function bench(
 
 const loaded = load()
 console.log(
-  `extension IndexResolver, ${SUBJECTS} subjects, default format, no path`,
+  `extension StepResolver, ${SUBJECTS} subjects, default format, no path`,
 )
 console.log(
   `graph: 1 root, ${MIDS} mids, ${MIDS * FANOUT} leaves (${loaded.hopEdges} hop edges), load ${loaded.loadMs.toFixed(0)} ms`,

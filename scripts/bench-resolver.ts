@@ -1,5 +1,5 @@
 /**
- * Heap load and IndexResolver timing.
+ * Heap load and StepResolver timing.
  *
  * Same graph for the extension heap and @dtp/trust-graph:
  * root → 1,000 nodes → 1,000,000 leaves, then one subject under the last
@@ -10,7 +10,7 @@
 
 import { performance } from 'node:perf_hooks'
 import { Graph as ExtensionGraph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/IndexResolver.ts'
+import extensionResolver from '../src/graph/trust/StepResolver.ts'
 import { Graph as LibraryGraph, indexResolver as libraryResolver } from '../../TrustGraph/packages/trust-graph/dist/main.js'
 
 const MIDS = 1_000

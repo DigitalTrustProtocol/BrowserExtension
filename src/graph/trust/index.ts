@@ -21,8 +21,6 @@ export type {
   ResolveFormat,
   ScoreKind,
 } from './IResolveStrategy'
-export { IndexResolver } from './IndexResolver'
-export { default as indexResolver } from './IndexResolver'
 export { StepResolver } from './StepResolver'
 export { default as stepResolver } from './StepResolver'
 export { Node } from './Node'

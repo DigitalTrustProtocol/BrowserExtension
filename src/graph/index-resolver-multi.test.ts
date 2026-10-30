@@ -1,6 +1,6 @@
 /**
- * resolveMulti matches one IndexResolver.resolve per subject on the same graph.
- * Path format is not supported on resolveMulti and is not compared here.
+ * resolveMulti matches one StepResolver.resolve per subject on the same graph.
+ * A multi-subject path merges predecessors, so path format is not compared here.
  */
 import { describe, expect, it } from 'vitest'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
@@ -8,7 +8,7 @@ import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import type { EventRecord } from '../storage/types'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, ratingRecord, trustRecord } from './heap-test-harness'
-import { indexResolver } from './trust'
+import { stepResolver } from './trust'
 import type { Graph } from './trust/Graph'
 import type { ResolveFormat, ScoreKind } from './trust/IResolveStrategy'
 import { RatingScore, TrustScore, type Score } from './trust/Score'
@@ -17,7 +17,7 @@ import type { TrustSubject, TrustValue } from './types'
 const NOW = 10
 const root = 'root'
 
-/** `path` is single-resolve only. */
+/** Multi-subject path merges hops, so this file compares non-path formats only. */
 type BatchFormat = Exclude<ResolveFormat, 'path'>
 
 function pubkey(id: string): TrustSubject {
@@ -169,14 +169,14 @@ function expectResolveMultiMatchesSingles(
 ): Record<string, unknown>[] {
   const shared = batchOptions(graph, options)
   const singles = subjectIds.flatMap((subjectId) =>
-    indexResolver.resolve(root, subjectId, shared).map(scoreView),
+    stepResolver.resolve(root, subjectId, shared).map(scoreView),
   )
-  const multi = indexResolver.resolveMulti(root, [...subjectIds], shared).map(scoreView)
+  const multi = stepResolver.resolveMulti(root, [...subjectIds], shared).map(scoreView)
   expect(multi).toEqual(singles)
   return singles
 }
 
-describe('IndexResolver.resolveMulti matches single resolve', () => {
+describe('StepResolver.resolveMulti matches single resolve', () => {
   it('32009: one batch equals a resolve per subject across degrees', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
     const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
@@ -253,11 +253,11 @@ describe('IndexResolver.resolveMulti matches single resolve', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
     const shared = batchOptions(graph, { kind: TRUST_STATEMENT_KIND })
     const missingObserver = depthSubjects.flatMap((subjectId) =>
-      indexResolver.resolve('nobody', subjectId, shared).map(scoreView),
+      stepResolver.resolve('nobody', subjectId, shared).map(scoreView),
     )
     expect(
-      indexResolver.resolveMulti('nobody', [...depthSubjects], shared).map(scoreView),
+      stepResolver.resolveMulti('nobody', [...depthSubjects], shared).map(scoreView),
     ).toEqual(missingObserver)
-    expect(indexResolver.resolveMulti(root, [], shared)).toEqual([])
+    expect(stepResolver.resolveMulti(root, [], shared)).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
 /**
- * Maps IndexResolver / PathStrategyJson Score[] onto heap-index Graph View.
+ * Maps StepResolver Score[] onto heap-index Graph View.
  */
 
 import { classifyTrustSubject, heapIndexId } from './adapter'

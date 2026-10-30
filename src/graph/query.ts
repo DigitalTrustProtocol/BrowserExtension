@@ -1,5 +1,5 @@
 /**
- * Maps IndexResolver Score[] → Attention TrustQueryResult.
+ * Maps StepResolver Score[] → Attention TrustQueryResult.
  */
 
 import { graphSubjectId } from './adapter'
@@ -323,7 +323,7 @@ export function alignSubjectScores(
 }
 
 /**
- * Runs the injected IResolveStrategy (default IndexResolver) and maps to TrustQueryResult.
+ * Runs the injected IResolveStrategy (StepResolver) and maps to TrustQueryResult.
  */
 export function executeTrustQuery(
   graph: Graph,
@@ -341,7 +341,8 @@ export function executeTrustQuery(
 
 /**
  * One shared walk for subjects that use the same root, depth, threshold, and
- * time. Path stays on resolve — resolveMulti does not build a path.
+ * time. Path format stays on resolve: a multi-subject path merges
+ * predecessors and cannot be lined up per subject.
  */
 export function executeTrustQueryBatch(
   graph: Graph,

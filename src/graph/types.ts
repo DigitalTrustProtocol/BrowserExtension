@@ -117,17 +117,17 @@ export interface TrustQueryResult {
 }
 
 /**
- * Bounds for IndexResolver / QUERY_TRUST.
+ * Bounds for StepResolver / QUERY_TRUST.
  * Fan-out caps are not applied on the heap resolve path.
  */
 export interface ResolveBounds {
-  /** Maximum hops from root to target (IndexResolver hard-caps at 7). */
+  /** Maximum hops from root to target (StepResolver hard-caps at 7). */
   maxDepth: number
 }
 
 /**
  * Bounds for WoT relay sync expansion (START_WOT_SYNC).
- * Not used by IndexResolver.
+ * Not used by StepResolver.
  */
 export interface GraphBounds {
   maxDepth: number

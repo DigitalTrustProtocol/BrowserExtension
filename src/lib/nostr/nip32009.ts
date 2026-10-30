@@ -168,6 +168,11 @@ function fillKind32010Columns(
   const contextTags = tagsNamed(event.tags, 'c')
   if (contextTags.length > 1) return undefined
   const context = contextTags[0]?.[1] ?? ''
+  const delegateTags = tagsNamed(event.tags, 'delegate')
+  const delegate =
+    rawValue === '1' &&
+    delegateTags.length === 1 &&
+    delegateTags[0]?.[1] === '1'
   const activate = parseUnixSeconds(tagsNamed(event.tags, 'x')[0])
   const expire = parseUnixSeconds(tagsNamed(event.tags, 'y')[0])
 
@@ -177,6 +182,7 @@ function fillKind32010Columns(
     c_tag: context,
     scope,
     ...(live ? { nValue: Number(rawValue) } : {}),
+    ...(delegate ? { delegate: true } : {}),
     ...(activate === undefined ? {} : { activate }),
     ...(expire === undefined ? {} : { expire }),
     ...labelColumns(event.tags, isCanonicalTrustLabel),

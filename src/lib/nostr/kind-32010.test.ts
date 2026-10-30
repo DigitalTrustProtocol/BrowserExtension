@@ -41,9 +41,59 @@ describe('kind 32010 protocol', () => {
       scope: 'x.com',
       value: '1',
       context: 'curate:information',
+      delegate: false,
       k: 'user:id',
     })
     expect(event.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+  })
+
+  it('publishes delegate only for a hop and keeps it out of d', async () => {
+    const d = await buildKind32010D(subject, 'x.com', 'curate:information')
+    const hop = finalizeEvent(
+      await buildKind32010Event({
+        subject,
+        scope: 'x.com',
+        value: '1',
+        delegate: true,
+        context: 'curate:information',
+        createdAt: 1_700_000_000,
+      }),
+      secretKey,
+    )
+    const endpoint = finalizeEvent(
+      await buildKind32010Event({
+        subject,
+        scope: 'x.com',
+        value: '1',
+        context: 'curate:information',
+        createdAt: 1_700_000_000,
+      }),
+      secretKey,
+    )
+    const neutral = finalizeEvent(
+      await buildKind32010Event({
+        subject,
+        scope: 'x.com',
+        value: '0',
+        delegate: true,
+        context: 'curate:information',
+        createdAt: 1_700_000_000,
+      }),
+      secretKey,
+    )
+    expect(hop.tags).toContainEqual(['d', d])
+    expect(hop.tags).toContainEqual(['delegate', '1'])
+    expect(endpoint.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+    expect(neutral.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+    expect((await parseKind32010Event(hop)).delegate).toBe(true)
+    expect((await parseKind32010Event(endpoint)).delegate).toBe(false)
+    expect((await parseKind32010Event(neutral)).delegate).toBe(false)
+    const duplicate = {
+      ...hop,
+      tags: [...hop.tags, ['delegate', '1']],
+    }
+    const rejected = await validateKind32010Event(duplicate, { verifyEvent: false })
+    expect(rejected.valid).toBe(false)
   })
 
   it('clears the same slot with an empty v', async () => {

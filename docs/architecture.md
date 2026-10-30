@@ -826,8 +826,9 @@ fields when External Nostr profiles is on.
 
 Ingest writes the slot winner to IndexedDB and applies it to the heap in the
 same pass. The graph performs deterministic bounded breadth-first traversal.
-`p` subjects are traversable, while X account/post `i` subjects remain terminal
-evidence.
+`p` subjects are traversable. An avatar is traversable only as the pubkey
+that author's kind `32011` names when the kind `32010` delegates. Post `i`
+subjects remain terminal evidence.
 
 ## Server mode
 

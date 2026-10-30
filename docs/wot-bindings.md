@@ -205,9 +205,10 @@ both rows, so the client can show that Y was also claimed.
 ## Relation to kind 32010
 
 Kind [32010](NIP-32010.md) still applies an author's own kind `32011` when
-that author's avatar trust falls through to a pubkey. The lists here answer
-the asker's question during the walk: which avatar and which npub are one
-subject.
+that author's avatar trust falls through to a pubkey. An active kind `32010`
+with `delegate="1"` uses that same bind as the hop target. The lists here
+answer the asker's question during the walk: which avatar and which npub
+are one subject. They do not choose that hop.
 
 ## In this repository
 
@@ -225,3 +226,4 @@ not the verified list or the unverified list.
 - [NIP-32009](NIP-32009.md) — trust of the npub. The walk expands here.
 - [context.md](context.md) — `c` is a duty. A bind is not a duty.
 - [wot-questions.md](wot-questions.md) — trust and rating stay separate questions.
+- [binding-resolution.md](binding-resolution.md) — the degree procedure and the scenarios.

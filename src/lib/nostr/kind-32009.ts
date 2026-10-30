@@ -210,7 +210,11 @@ export async function buildKind32009Event(
   }
 }
 
-function readDelegate(tags: string[][], value: string | undefined, errors: string[]): boolean {
+export function readDelegate(
+  tags: string[][],
+  value: string | undefined,
+  errors: string[],
+): boolean {
   const delegateTags = tagsNamed(tags, 'delegate')
   if (delegateTags.length > 1) {
     errors.push('Event must contain at most one delegate tag')

@@ -31,6 +31,7 @@ export { IndexScoreMap, RatingScore, Score, TrustScore, type IScore, type IRatin
 export type {
   ExtractedSubject,
   HeapEventFields,
+  IBindingEvent,
   ITrustEvent,
   Identity,
   SubjectType,

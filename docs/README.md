@@ -14,6 +14,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Implement or review kind `32010` avatar trust | [NIP-32010.md](NIP-32010.md) |
 | Implement or review kind `32011` avatar bind | [NIP-32011.md](NIP-32011.md) |
 | Resolve an avatar ↔ npub pair inside the asker's WoT | [wot-bindings.md](wot-bindings.md) |
+| Identify bindings by degree (scenarios and the procedure) | [binding-resolution.md](binding-resolution.md) |
 | Understand trust vs rating (the two questions) | [wot-questions.md](wot-questions.md) |
 | Implement or review kind `32014` ratings | [NIP-32014.md](NIP-32014.md) |
 | Attention `s` rules on x.com (`*` and `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
@@ -46,6 +47,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust and the layer rule |
 | [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |
 | [wot-bindings.md](wot-bindings.md) | Asker's verified and unverified avatar ↔ npub lists inside a WoT walk |
+| [binding-resolution.md](binding-resolution.md) | Per-avatar binding resolution by degree, with scenarios |
 | [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (wire format unchanged) |
 | [wot-questions.md](wot-questions.md) | Trust vs rating: the two questions |
 | [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |

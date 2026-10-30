@@ -26,7 +26,7 @@ export interface EventRecord extends SignedNostrEvent {
   /** Single `s` tag value. Empty when the tag is missing or repeated. */
   scope?: string
   nValue?: number
-  /** Kind 32009 hop flag. True only when `v` is `"1"` and `delegate` is `"1"`. */
+  /** Kind 32009 and 32010 hop flag. True only when `v` is `"1"` and `delegate` is `"1"`. */
   delegate?: boolean
   /** Kind 32011 bound pubkey. Omitted when the bind is cleared. */
   boundPubkey?: string

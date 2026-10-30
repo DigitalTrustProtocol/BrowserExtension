@@ -97,6 +97,7 @@ export async function trustEvent(input: {
             scope: 'x.com',
             value: input.value,
             context,
+            delegate: input.value === '1',
             content: input.content ?? '',
             createdAt: input.createdAt,
           })

@@ -5,7 +5,7 @@
 
 import { isValidAt, trustEdgeValue, type IEdge } from './Edge'
 import { eachPeerEdge, removePeerEdge, Node } from './Node'
-import type { ITrustEvent, SubjectType } from './types'
+import type { IBindingEvent, ITrustEvent, SubjectType } from './types'
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
 import { BINDING_STATEMENT_KIND } from '../../lib/nostr/kind-32011'
@@ -51,9 +51,9 @@ export interface GraphTrustConnectionOptions {
 
 export interface IGraph {
   applyTrustEvent(trust: ITrustEvent): boolean
-  applyBinding(trust: ITrustEvent): boolean
+  applyBinding(binding: IBindingEvent): boolean
   removeTrustEvent(trust: ITrustEvent): boolean
-  removeBinding(trust: ITrustEvent): boolean
+  removeBinding(binding: IBindingEvent): boolean
   getContextIndexes(context: string, kind: number): number[]
   getAllContextIndexes(context: string, kinds: number[]): number[]
   out(
@@ -71,7 +71,7 @@ export interface IGraph {
   readonly nodesList: Array<Node | null>
   readonly edgesList: Array<IEdge | null>
   readonly bindingsIndex: Map<string, number>
-  readonly bindingsList: Array<ITrustEvent | null>
+  readonly bindingsList: Array<IBindingEvent | null>
   //readonly verifiedBindings: Map<number, string> // Map of binding indexes to pubkeys
 }
 
@@ -93,8 +93,8 @@ function contextKey(kind: number, context: string): string {
 }
 
 function shouldReplaceEdge(
-  existing: IEdge,
-  incoming: ITrustEvent,
+  existing: { id: string; created_at: number },
+  incoming: { id: string; created_at: number },
 ): 'keep' | 'replace' | 'ignore' {
   if (existing.created_at > incoming.created_at) return 'ignore'
   if (existing.created_at < incoming.created_at) return 'replace'
@@ -113,7 +113,7 @@ export class Graph implements IGraph {
   edgesIndex: Map<string, number> = new Map()
   edgesList: Array<IEdge | null> = []
   bindingsIndex: Map<string, number> = new Map()
-  bindingsList: Array<ITrustEvent | null> = []
+  bindingsList: Array<IBindingEvent | null> = []
 
   /** Canonical i-subject (`user:id:<digits>`) → pubkey. */
   iToP: Map<string, string> = new Map()
@@ -248,29 +248,29 @@ export class Graph implements IGraph {
    * Kind 32011. The author `p` node indexes the slot. An empty `boundPubkey`
    * keeps the tombstone and drops the index. Does not alias the avatar onto a pubkey.
    */
-  applyBinding(trust: ITrustEvent): boolean {
-    if (trust.kind !== BINDING_STATEMENT_KIND) return false
-    if (!trust.subject || trust.subjectType !== 'i' || !trust.addressKey) {
+  applyBinding(binding: IBindingEvent): boolean {
+    if (binding.kind !== BINDING_STATEMENT_KIND) return false
+    if (!binding.subject || binding.subjectType !== 'i' || !binding.addressKey) {
       return false
     }
-    const authorNode = this.addNode(trust.pubkey, 'p')
-    const index = this.addBinding(trust)
+    const authorNode = this.addNode(binding.pubkey, 'p')
+    const index = this.addBinding(binding)
     if (index === null) return false
     if (!authorNode.bindings) authorNode.bindings = new Set()
-    if (trust.boundPubkey) authorNode.bindings.add(index)
+    if (binding.boundPubkey) authorNode.bindings.add(index)
     else authorNode.bindings.delete(index)
     this.eventAddedSinceLastSave++
     return true
   }
 
-  removeBinding(trust: ITrustEvent): boolean {
-    if (!trust.addressKey) return false
-    const index = this.bindingsIndex.get(trust.addressKey)
+  removeBinding(binding: IBindingEvent): boolean {
+    if (!binding.addressKey) return false
+    const index = this.bindingsIndex.get(binding.addressKey)
     if (index === undefined) return false
-    const author = this.getNode(trust.pubkey)
+    const author = this.getNode(binding.pubkey)
     author?.bindings?.delete(index)
     this.bindingsList[index] = null
-    this.bindingsIndex.delete(trust.addressKey)
+    this.bindingsIndex.delete(binding.addressKey)
     this.eventRemovedSinceLastSave++
     return true
   }
@@ -499,20 +499,20 @@ export class Graph implements IGraph {
     return index
   }
 
-  addBinding(trust: ITrustEvent): number | null {
-    if (!trust.addressKey) return null
-    const key = trust.addressKey
+  addBinding(binding: IBindingEvent): number | null {
+    if (!binding.addressKey) return null
+    const key = binding.addressKey
     let index = this.bindingsIndex.get(key)
     if (index !== undefined) {
       const existing = this.bindingsList[index]
       if (!existing) return null
-      if (shouldReplaceEdge(existing, trust) === 'ignore') return null
-      this.bindingsList[index] = trust
+      if (shouldReplaceEdge(existing, binding) === 'ignore') return null
+      this.bindingsList[index] = binding
     } else {
-      index = this.bindingsList.push(trust) - 1
+      index = this.bindingsList.push(binding) - 1
       this.bindingsIndex.set(key, index)
     }
-    trust.index = index
+    binding.index = index
     return index
   }
 

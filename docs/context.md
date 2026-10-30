@@ -71,6 +71,10 @@ fit in one chain.
 
 ## Delegation
 
+Kind `32009` and kind `32010` both carry `delegate`. On kind `32010` the
+walk enters the pubkey that author's kind `32011` names for the avatar.
+Without that bind the statement is an endpoint.
+
 `delegate` is not part of `d`. Changing it replaces the same slot. Read it
 only when `v` is `"1"`. Otherwise ignore it. A missing tag means the same
 as `"0"`.

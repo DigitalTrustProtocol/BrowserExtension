@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { fillEventRecordColumns, KIND_TRUST } from './nip32009'
 import type { EventRecord } from '../../storage/types'
+import { AVATAR_TRUST_KIND } from './kind-32010'
 import { RATING_STATEMENT_KIND } from './kind-32014'
 
 function record(
@@ -125,5 +126,41 @@ describe('fillEventRecordColumns', () => {
     expect(rating?.scope).toBe('x.com')
     expect(repeated?.scope).toBeUndefined()
     expect(upper?.scope).toBeUndefined()
+  })
+
+  it('stores delegate on a kind 32010 hop and ignores it otherwise', () => {
+    const hop = fillEventRecordColumns(
+      record({
+        kind: AVATAR_TRUST_KIND,
+        tags: [
+          ['d', 'ff'.repeat(32)],
+          ['i', 'user:id:11348282'],
+          ['s', 'x.com'],
+          ['v', '1'],
+          ['delegate', '1'],
+        ],
+      }),
+    )
+    const neutral = fillEventRecordColumns(
+      record({
+        kind: AVATAR_TRUST_KIND,
+        tags: [
+          ['d', 'ff'.repeat(32)],
+          ['i', 'user:id:11348282'],
+          ['s', 'x.com'],
+          ['v', '0'],
+          ['delegate', '1'],
+        ],
+      }),
+    )
+    expect(hop).toMatchObject({
+      subject: 'user:id:11348282',
+      subjectType: 'i',
+      scope: 'x.com',
+      nValue: 1,
+      delegate: true,
+    })
+    expect(neutral?.delegate).toBeUndefined()
+    expect(neutral?.nValue).toBe(0)
   })
 })

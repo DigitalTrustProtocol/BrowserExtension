@@ -169,7 +169,8 @@ export class GraphManager {
       }
       if (!checkState(record)) return
       stripHeapRecord(record)
-      this.#ctx.graph.applyTrustEvent(record)
+      //this.#ctx.graph.applyTrustEvent(record)
+      this.#applyRecordNoBump(record)
     }
 
     await this.#ctx.repository.iterateEventsByKinds(

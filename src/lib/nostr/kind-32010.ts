@@ -1,5 +1,7 @@
 /**
- * Kind 32010 — trust of one platform avatar (`i` + `s`). Not a hop.
+ * Kind 32010 — trust of one platform avatar (`i` + `s`).
+ * A hop when `v` is `"1"`, `delegate` is `"1"`, and this author's kind 32011
+ * names the pubkey. Otherwise an endpoint.
  */
 
 import type { Event, EventTemplate } from 'nostr-tools'
@@ -28,11 +30,11 @@ import {
   tagsNamed,
   type AddressableActiveStatus,
 } from './addressable-tags'
-import { isTrustValue, type TrustValue } from './kind-32009'
+import { isTrustValue, readDelegate, type TrustValue } from './kind-32009'
 
 export const AVATAR_TRUST_KIND = 32010
 
-const RESERVED_TAGS = new Set(['d', 'i', 's', 'v', 'k', 'c', 'l', 'x', 'y'])
+const RESERVED_TAGS = new Set(['d', 'i', 's', 'v', 'k', 'c', 'delegate', 'l', 'x', 'y'])
 
 export type AvatarTrustActiveStatus = AddressableActiveStatus
 
@@ -42,6 +44,8 @@ export interface BuildKind32010Input {
   scope: string
   value: TrustValue
   context?: string
+  /** Published only when `value` is `"1"`. Omitted means the walk stops. */
+  delegate?: boolean
   k?: string
   labels?: string[]
   activationTime?: number
@@ -58,6 +62,8 @@ export interface ParsedKind32010 {
   scope: string
   value: TrustValue
   context: string
+  /** True only when `v` is `"1"` and `delegate` is `"1"`. */
+  delegate: boolean
   labels: string[]
   labelHints?: Record<string, string>
   k?: string
@@ -155,6 +161,9 @@ export async function buildKind32010Event(
     ['s', input.scope],
     ['v', input.value],
   ]
+  if (input.value === '1' && input.delegate === true) {
+    tags.push(['delegate', '1'])
+  }
   if (k !== undefined) tags.push(['k', k])
   if (context !== '') tags.push(['c', context])
   const seen = new Set<string>()
@@ -205,6 +214,7 @@ async function inspectKind32010(
   if (value !== undefined && !isTrustValue(value)) {
     errors.push('Trust value must be 1, 0, -1, or empty')
   }
+  const delegate = readDelegate(event.tags, value, errors)
   const contextTags = tagsNamed(event.tags, 'c')
   const context = singleTagValue(contextTags, 'c', errors, 'optional') ?? ''
   if (contextTags.length <= 1 && !isCanonicalTrustContext(context)) {
@@ -259,6 +269,7 @@ async function inspectKind32010(
         scope,
         value: value as TrustValue,
         context,
+        delegate,
         labels,
         ...(labelHints !== undefined ? { labelHints } : {}),
         ...(k !== undefined ? { k } : {}),

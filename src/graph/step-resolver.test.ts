@@ -10,7 +10,7 @@ import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import type { Graph } from './trust/Graph'
 import type { IResolveStrategyOptions } from './trust/IResolveStrategy'
-import { RatingScore, TrustScore, type Score } from './trust/Score'
+import { RatingScore, SignerScore, type Score } from './trust/Score'
 import { StepResolver } from './trust/StepResolver'
 import type { TrustSubject, TrustValue } from './types'
 
@@ -64,7 +64,7 @@ function options(graph: Graph, extra: Partial<IResolveStrategyOptions> = {}): IR
 
 function scoreView(score: Score): Record<string, unknown> {
   const view: Record<string, unknown> = {
-    type: score instanceof TrustScore
+    type: score instanceof SignerScore
       ? 'trust'
       : score instanceof RatingScore
         ? 'rating'
@@ -75,7 +75,7 @@ function scoreView(score: Score): Record<string, unknown> {
     count: score.count,
     degree: score.degree,
   }
-  if (score instanceof TrustScore) {
+  if (score instanceof SignerScore) {
     view.trust = score.trust
     view.distrust = score.distrust
     view.neutral = score.neutral
@@ -119,7 +119,7 @@ describe('StepResolver', () => {
       options(graph, { format: 'statements' }),
     )
     expect(
-      statements.find((score) => score.subject === 'post:id:a')?.edges?.length,
+      statements.find((score) => score.subject === 'post:id:a')?.edges?.size,
     ).toBeGreaterThan(0)
     expect(statements.find((score) => score.subject === 'post:id:e')?.edges).toBeUndefined()
   })

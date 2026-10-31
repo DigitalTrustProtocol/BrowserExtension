@@ -48,7 +48,7 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | X.com page chrome (UserHero / Author / Row / Rail) | [docs/x-page-chrome.md](docs/x-page-chrome.md) — atoms shared, **mount slots per X name/handle layout** (Who to follow ≠ timeline) |
 | Product intent and phases | [docs/design.md](docs/design.md) |
 | Context path (`verb:realm:object:part`) | [docs/context.md](docs/context.md) |
-| Kind 32009 global npub trust | [docs/NIP-32009.md](docs/NIP-32009.md) |
+| Kind 32009 Signer trust | [docs/NIP-32009.md](docs/NIP-32009.md) |
 | Kind 32010 avatar trust | [docs/NIP-32010.md](docs/NIP-32010.md) |
 | Kind 32011 avatar bind | [docs/NIP-32011.md](docs/NIP-32011.md) |
 | Avatar ↔ npub inside the asker's WoT | [docs/wot-bindings.md](docs/wot-bindings.md) |

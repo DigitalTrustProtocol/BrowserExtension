@@ -15,7 +15,7 @@ import { trustScoreCounts } from './score-read'
 import { IndexScoreMap, stepResolver, pathStrategyJson } from './trust'
 import { trustEdgeValue } from './trust/Edge'
 import type { Graph } from './trust/Graph'
-import { TrustScore, type Score } from './trust/Score'
+import { SignerScore, type Score } from './trust/Score'
 import type { TrustValue } from './types'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 
@@ -51,7 +51,7 @@ function scoreEdges(
   score: Score,
 ): Array<{ from: string; to: string; value: TrustValue }> {
   const to = nodeId(heap, score)
-  return (score.edges ?? []).flatMap((index) => {
+  return [...(score.edges ?? [])].flatMap((index) => {
     const edge = heap.edgesList[index]
     if (!edge) return []
     return [{ from: edge.pubkey, to, value: trustEdgeValue(edge) ?? 0 }]
@@ -106,10 +106,10 @@ function trustScoreAt(
   scores: IndexScoreMap,
   subjectIndex: number,
   degree: number,
-): TrustScore {
-  const score = scores.ensure(subjectIndex, degree, TRUST_STATEMENT_KIND, false)
-  if (!(score instanceof TrustScore)) {
-    throw new Error('expected TrustScore')
+): SignerScore {
+  const score = scores.ensure(TRUST_STATEMENT_KIND, subjectIndex, degree, false)
+  if (!(score instanceof SignerScore)) {
+    throw new Error('expected SignerScore')
   }
   return score
 }
@@ -532,6 +532,22 @@ describe('StepResolver path fixtures', () => {
       expect(score.count).toBe(1)
       expect(score.edges).toBeUndefined()
     })
+
+    it('records the same edge index once', () => {
+      const { heap } = buildGraph([
+        { id: 'root-alice', from: 'root', to: 'alice', value: 1 },
+      ])
+      const edge = heap.edgesList.find((row) => row?.id === 'root-alice')
+      const aliceIndex = heap.nodesIndex.get('alice')
+      if (!edge || aliceIndex === undefined) throw new Error('missing alice edge')
+      const score = trustScoreAt(new IndexScoreMap(), aliceIndex, 1)
+      score.keepEdges = true
+      expect(score.add(edge)).toBe(true)
+      expect(score.add(edge)).toBe(false)
+      expect(score.edges?.size).toBe(1)
+      expect(score.trust).toBe(1)
+      expect(score.count).toBe(1)
+    })
   })
 
   describe('PathStrategyJson walk', () => {
@@ -595,7 +611,7 @@ describe('StepResolver path fixtures', () => {
       aliceScore.trust = 1
       aliceScore.trustValue = 1
       aliceScore.count = 1
-      aliceScore.edges = [rootAliceIndex]
+      aliceScore.edges = new Set([rootAliceIndex])
 
       const bobScore = trustScoreAt(scores, bobIndex, 2)
       bobScore.subject = 'bob'
@@ -603,7 +619,7 @@ describe('StepResolver path fixtures', () => {
       bobScore.trustValue = -1
       bobScore.count = 1
       bobScore.connected = true
-      bobScore.edges = [aliceBobIndex]
+      bobScore.edges = new Set([aliceBobIndex])
 
       const walked = pathStrategyJson.resolve(
         rootIndex,

@@ -171,7 +171,7 @@ function ratingResultFromScores(
     !(subjectScore instanceof RatingScore) ||
     subjectScore.count === 0 ||
     !subjectScore.edges ||
-    subjectScore.edges.length === 0
+    subjectScore.edges.size === 0
   ) {
     return emptyRatingResult(
       prepared.query,

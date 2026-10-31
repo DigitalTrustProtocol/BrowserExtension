@@ -17,7 +17,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Graph } from './trust/Graph'
 import { stepResolver } from './trust'
-import { RatingScore, TrustScore, type Score } from './trust/Score'
+import { RatingScore, SignerScore, type Score } from './trust/Score'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import type { EventRecord } from '../storage/types'
 
@@ -265,7 +265,7 @@ export function summarizeScores(
   reverse: Map<string, string>,
 ): ScoreExpect[] {
   const rows = scores.map((score) => {
-    const eventIds = (score.edges ?? [])
+    const eventIds = [...(score.edges ?? [])]
       .map((index) => eventName(graph, index, reverse))
       .filter((id): id is string => id !== undefined)
       .sort()
@@ -276,7 +276,7 @@ export function summarizeScores(
       count: score.count,
       eventIds,
     }
-    if (score instanceof TrustScore) {
+    if (score instanceof SignerScore) {
       row.trust = score.trust
       row.distrust = score.distrust
       row.neutral = score.neutral

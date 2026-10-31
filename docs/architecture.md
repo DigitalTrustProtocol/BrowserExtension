@@ -307,7 +307,7 @@ not query it. It does not apply on x.com.
 
 **What counts on x.com**
 
-- Kind `32009` pubkey trust. It has no `s` tag.
+- Kind `32009` Signer trust. It has no `s` tag.
 - Kind `32010` avatar trust with `s=x.com` and `i=user:id:<digits>`.
 - Kind `32011` avatar bind with the same `i` and `s`. A self-bind is `p` equal to the author.
 - Kind `32014` ratings with `s=x.com`. `e` subjects stay on this kind.

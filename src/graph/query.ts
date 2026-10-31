@@ -23,7 +23,7 @@ import type {
   IResolveStrategy,
   IResolveStrategyOptions,
 } from './trust/IResolveStrategy'
-import { TrustScore, type Score } from './trust/Score'
+import { SignerScore, type Score } from './trust/Score'
 import type {
   ResolvedStatement,
   TrustQuery,
@@ -220,9 +220,9 @@ function trustResultFromScores(
   const subjectScore =
     scores.find(
       (score) =>
-        score instanceof TrustScore && score.subject === prepared.subjectId,
+        score instanceof SignerScore && score.subject === prepared.subjectId,
     ) ??
-    scores.find((score) => score instanceof TrustScore) ??
+    scores.find((score) => score instanceof SignerScore) ??
     scores[0]!
 
   const { trust, distrust, trustValue, neutral } = trustScoreCounts(subjectScore)

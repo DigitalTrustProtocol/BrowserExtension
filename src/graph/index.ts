@@ -63,7 +63,7 @@ export {
   RatingScore,
   Score,
   StepResolver,
-  TrustScore,
+  SignerScore,
   stepResolver,
   type IResolveStrategy,
   type IResolveStrategyOptions,

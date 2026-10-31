@@ -25,7 +25,7 @@ export { StepResolver } from './StepResolver'
 export { default as stepResolver } from './StepResolver'
 export { Node } from './Node'
 export { default as pathStrategyJson } from './pathStrategyJson'
-export { IndexScoreMap, RatingScore, Score, TrustScore, type IScore, type IRatingScore, type ITrustScore } from './Score'
+export { IndexScoreMap, RatingScore, Score, SignerScore, type IScore, type IRatingScore, type ISignerScore } from './Score'
 export type {
   ExtractedSubject,
   HeapEventFields,

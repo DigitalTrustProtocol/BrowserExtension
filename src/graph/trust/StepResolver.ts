@@ -14,9 +14,9 @@ import type { IResolveStrategy, IResolveStrategyOptions, ScoreKind } from './IRe
 import {
   IndexScoreMap,
   ScoreFactory,
-  TrustScore,
+  SignerScore,
   type IScore,
-  type ITrustScore,
+  type ISignerScore,
   type Score,
 } from './Score'
 
@@ -25,7 +25,7 @@ import { meetsFollowTrustGreen } from '../../shared/trust-score'
 import { FOLLOW_TRUST_GREEN_DEFAULT } from '../../shared/wot-follow-trust-threshold'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import { Node } from './Node'
-import { BindingGraph } from './Bindings2'
+import { Bindings } from './Bindings'
 import { AVATAR_TRUST_KIND } from '@lib/nostr'
 
 const MAX_DEPTH = WOT_MAX_DEGREE_HARD_CAP
@@ -62,9 +62,9 @@ export class StepResolver implements IResolveStrategy {
   /** Undefined means no scope filter. An empty list matches no scoped edge. */
   private scopes: readonly string[] | undefined
   /** Scores already emitted by the path backtrack. Shared across subjects. */
-  private bindings: BindingGraph | undefined
+  private bindings: Bindings | undefined
   /** Nearest Neutral-only pass. Restored when no later degree scores trust or distrust. */
-  private neutralHold = new Map<IScore, { neutral: number; edges?: number[] }>()
+  private neutralHold = new Map<IScore, { neutral: number; edges?: Set<number> }>()
 
   resolve(
     observerId: string,
@@ -116,7 +116,7 @@ export class StepResolver implements IResolveStrategy {
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
     this.graph = graph
-    this.bindings = new BindingGraph(this.graph)
+    this.bindings = new Bindings(this.graph)
 
 
     this.time = options.now ?? Math.floor(Date.now() / 1000)
@@ -127,8 +127,13 @@ export class StepResolver implements IResolveStrategy {
 
     this.observerIndex = observerNode.index
     this.scoreKind = options.kind ?? TRUST_STATEMENT_KIND as ScoreKind
-    const observerTrustScore = this.scoreMap.ensure(this.observerIndex, 0, TRUST_STATEMENT_KIND, this.isPath) // Initialize the observer trust score
-    observerTrustScore.visited = true
+    const observerSignerScore = this.scoreMap.ensure(
+      TRUST_STATEMENT_KIND,
+      this.observerIndex,
+      0,
+      this.isPath,
+    ) // Initialize the observer signer score
+    observerSignerScore.visited = true
 
     this.maxDepth = Math.min(options.maxDepth ?? MAX_DEPTH, MAX_DEPTH)
     this.trustContextIndexes = graph.getAllContextIndexes(options.trustContext ?? '', [TRUST_STATEMENT_KIND, AVATAR_TRUST_KIND])
@@ -141,8 +146,8 @@ export class StepResolver implements IResolveStrategy {
       if (!subjectNode) continue
 
       // Keep the result off the hop map. A person subject is also a traversal
-      // node; sharing that TrustScore would reset or double-count it.
-      const subject = ScoreFactory({
+      // node; sharing that SignerScore would reset or double-count it.
+      const subject = ScoreFactory(this.scoreKind, {
         subjectIndex: subjectNode.index,
         degree: 0,
         kind: this.scoreKind,
@@ -228,8 +233,8 @@ export class StepResolver implements IResolveStrategy {
         const edge = subject.incomingEdges?.get(queueNodeIndex)
         if (!edge) continue // If the edge is not found connecting the current node to the subject, continue
 
-        const queueNodeScore = this.scoreMap.getTrust(queueNodeIndex) // Get the trust score of the current node in the queue
-        if (!queueNodeScore) continue // If the trust score is not found, continue, should never happen
+        const queueNodeScore = this.scoreMap.getSigner(queueNodeIndex) // Signer score of the current node in the queue
+        if (!queueNodeScore) continue // Signer score missing, should never happen
         if (!this.meetsThreshold(this.observerIndex, queueNodeIndex, queueNodeScore, this.options)) continue
 
         subject.add(edge) // Connection found, add the edge to the subject score
@@ -252,6 +257,7 @@ export class StepResolver implements IResolveStrategy {
       const nodeIndex = this.queue[counter++]!
       this.bindings.addNode(nodeIndex, this.degree)
     }
+
   }
 
   /** Breadth-first expansion of the frontier opened for this degree. */
@@ -263,46 +269,59 @@ export class StepResolver implements IResolveStrategy {
     while (this.nodeCounter < this.degreeLength) {
       
       const nodeIndex = this.queue[this.nodeCounter++]!
-      const score = this.scoreMap.getTrust(nodeIndex)!
+      const score = this.scoreMap.getSigner(nodeIndex)!
 
       if (!this.meetsThreshold(this.observerIndex, nodeIndex, score, this.options)) continue // If the observer is not the node and the trust score does not meet the threshold, continue
 
       const node = graph.nodesList[nodeIndex]
       if (!node) continue // If the node is not found, continue, should never happen
 
+      // One author, many contexts: count a single edge per pubkey from this node.
+      const countedPeers = new Set<number>()
+
       // Check all the outgoing edges of the node against the subject
-      for (const [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 and avatar trust 32010 edges are considered
+      for (let [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 and avatar trust 32010 edges are considered
+
+
         const edge = graph.edgesList[edgeIndex]!
         if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
         if (!this.allowsScope(edge)) continue
+        let trustKind = edge.kind // Possible trust kind is 32009 or 32010
 
-        // Kind 32010 is not a score kind. The trust slot is 32009, so an
-        // avatar edge cannot be passed to the score map.
-        if (edge.kind !== TRUST_STATEMENT_KIND) continue
 
-        // Posts stay terminal. Only pubkey nodes are hops.
+        if (edge.kind === AVATAR_TRUST_KIND) {
+          const binding = this.bindings?.find(peerIndex)
+          if (!binding) continue // The score map indexes 32009. An avatar hop is that bound npub.
+          peerIndex = binding.pIndex // swap out the avatar index for the binding npub pIndex
+          trustKind = TRUST_STATEMENT_KIND // The trust kind is now 32009, so the score map should be indexed with 32009
+        }
+
+        // Posts and other i subjects stay terminal. A bound avatar is already its npub.
         const peerNode = graph.nodesList[peerIndex]
         if (!peerNode || peerNode.type !== 'p') continue
+        if (countedPeers.has(peerIndex)) continue
 
-        const peerScore = this.scoreMap.ensure(peerIndex, this.degree, TRUST_STATEMENT_KIND, this.isPath)
+        const peerScore = this.scoreMap.ensure(
+          trustKind,
+          peerIndex,
+          this.degree,
+          this.isPath,
+        )
         if (peerScore.degree && peerScore.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
 
-        if (peerScore.authorIndex === nodeIndex) continue // Prevent double counting, multiple edges of same kind to same target but different contexts!
-
-        if (!peerScore.add(edge)) continue  // If the edge is not added for different reasons, continue next edge
-        peerScore.authorIndex = nodeIndex
+        if (!peerScore.add(edge)) continue
+        countedPeers.add(peerIndex)
 
         // Only add the node to the queue if the edge value is 1
         if (trustEdgeValue(edge) !== 1) continue // If the edge value is not 1, continue next edge
 
         nodes.add(peerIndex) // Add the index to a set of nodes to be filtered later
-
       }
     }
 
     const filteredNodes: number[] = []
     for (const nodeIndex of nodes) {
-      const score = this.scoreMap.getTrust(nodeIndex)!
+      const score = this.scoreMap.getSigner(nodeIndex)!
       if (score.visited) continue
       if (!this.meetsThreshold(this.observerIndex, nodeIndex, score, this.options)) continue
 
@@ -337,17 +356,17 @@ export class StepResolver implements IResolveStrategy {
   /** A later degree resets the score. Keep the first Neutral-only pass. */
   private holdNeutral(subject: IScore): void {
     if (this.neutralHold.has(subject)) return
-    if (subject.count !== 0 || !(subject instanceof TrustScore) || subject.neutral === 0) return
+    if (subject.count !== 0 || !(subject instanceof SignerScore) || subject.neutral === 0) return
     this.neutralHold.set(subject, {
       neutral: subject.neutral,
-      edges: subject.edges ? [...subject.edges] : undefined,
+      edges: subject.edges ? new Set(subject.edges) : undefined,
     })
   }
 
   /** Put that Neutral back when the walk never scored trust or distrust. */
   private restoreNeutralOnly(): void {
     for (const subject of this.subjects) {
-      if (subject.count > 0 || !(subject instanceof TrustScore)) continue
+      if (subject.count > 0 || !(subject instanceof SignerScore)) continue
       const held = this.neutralHold.get(subject)
       if (!held) continue
       subject.neutral = held.neutral
@@ -392,7 +411,7 @@ export class StepResolver implements IResolveStrategy {
     pathScores.set(pathScores.getScoreIndex(nodeIndex, kind), score)
 
     if (nodeIndex === this.observerIndex) return
-    if (!score.edges || score.edges.length === 0) return
+    if (!score.edges || score.edges.size === 0) return
 
     for (const edgeIndex of score.edges) {
       const edge = this.graph!.edgesList[edgeIndex]
@@ -411,7 +430,7 @@ export class StepResolver implements IResolveStrategy {
     return false
   }
 
-  private meetsThreshold(observerIndex: number, currentIndex: number, score: ITrustScore, options: IResolveStrategyOptions): boolean {
+  private meetsThreshold(observerIndex: number, currentIndex: number, score: ISignerScore, options: IResolveStrategyOptions): boolean {
     if (observerIndex === currentIndex) return true // Self is always trusted
     const threshold = options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
     return meetsFollowTrustGreen(score.trust, score.distrust, threshold)

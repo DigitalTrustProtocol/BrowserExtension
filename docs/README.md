@@ -10,7 +10,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Understand product goals, phases, and UX intent | [design.md](design.md) |
 | Hide nsec for casual users; Chrome Sync / later cloud lockers + passkeys | [easy-account-roaming.md](easy-account-roaming.md) |
 | Name a trust duty (`verb:realm:object:part`) | [context.md](context.md) |
-| Implement or review kind `32009` global npub trust | [NIP-32009.md](NIP-32009.md) |
+| Implement or review kind `32009` Signer trust | [NIP-32009.md](NIP-32009.md) |
 | Implement or review kind `32010` avatar trust | [NIP-32010.md](NIP-32010.md) |
 | Implement or review kind `32011` avatar bind | [NIP-32011.md](NIP-32011.md) |
 | Resolve an avatar ↔ npub pair inside the asker's WoT | [wot-bindings.md](wot-bindings.md) |
@@ -43,7 +43,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [design.md](design.md) | Full design narrative, identity model, reducer, relay sync, open questions |
 | [easy-account-roaming.md](easy-account-roaming.md) | Easy onboarding + sealed key roaming (Chrome Sync; later lockers + passkeys) |
 | [context.md](context.md) | Context path: `verb:realm:object:part`, walk, delegation, examples |
-| [NIP-32009.md](NIP-32009.md) | Kind `32009` global npub trust |
+| [NIP-32009.md](NIP-32009.md) | Kind `32009` Signer trust |
 | [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust and the layer rule |
 | [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |
 | [wot-bindings.md](wot-bindings.md) | Asker's verified and unverified avatar ↔ npub lists inside a WoT walk |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
-import { BindingGraph } from './trust/Bindings2'
+import { Bindings } from './trust/Bindings'
 import { Graph } from './trust/Graph'
 import type { IBindingEvent } from './trust/types'
 
@@ -14,7 +14,7 @@ function avatar(n: number): string {
 
 function claim(
   graph: Graph,
-  bindings: BindingGraph,
+  bindings: Bindings,
   author: number,
   avatarId: string,
   npub: string,
@@ -40,7 +40,7 @@ function claim(
 
 function claims(
   graph: Graph,
-  bindings: BindingGraph,
+  bindings: Bindings,
   count: number,
   avatarId: string,
   npub: string,
@@ -56,7 +56,7 @@ function claims(
 describe('Bindings2 avatar to npub', () => {
   it('sorts the avatar list and the npub list independently', () => {
     const graph = new Graph()
-    const bindings = new BindingGraph(graph)
+    const bindings = new Bindings(graph)
     const i1 = avatar(1)
     const i2 = avatar(2)
     const p1 = hex(1)
@@ -89,7 +89,7 @@ describe('Bindings2 avatar to npub', () => {
 
   it('resolves the asker at degree 0', () => {
     const graph = new Graph()
-    const bindings = new BindingGraph(graph)
+    const bindings = new Bindings(graph)
     const avatarId = avatar(1)
     const npub = hex(1)
     claim(graph, bindings, 1, avatarId, npub, 0)
@@ -99,7 +99,7 @@ describe('Bindings2 avatar to npub', () => {
 
   it('records every binding on one author', () => {
     const graph = new Graph()
-    const bindings = new BindingGraph(graph)
+    const bindings = new Bindings(graph)
     const author = hex(50)
     const first = avatar(1)
     const second = avatar(2)
@@ -132,7 +132,7 @@ describe('Bindings2 avatar to npub', () => {
 
   it('keeps a degree 0 avatar when a later degree names another npub', () => {
     const graph = new Graph()
-    const bindings = new BindingGraph(graph)
+    const bindings = new Bindings(graph)
     const near = avatar(1)
     const far = avatar(2)
     const nearPubkey = hex(1)
@@ -148,7 +148,7 @@ describe('Bindings2 avatar to npub', () => {
 
   it('returns the first equal link when two npubs tie', () => {
     const graph = new Graph()
-    const bindings = new BindingGraph(graph)
+    const bindings = new Bindings(graph)
     const avatarId = avatar(1)
     const left = hex(1)
     const right = hex(2)

@@ -27,7 +27,7 @@ class PathStrategyJson {
 
       result.push(score)
       if (nodeIndex === authorIndex) return
-      if (!score.edges || score.edges.length === 0) return
+      if (!score.edges || score.edges.size === 0) return
 
       for (const edgeIndex of score.edges) {
         const edge = graph.edgesList[edgeIndex]

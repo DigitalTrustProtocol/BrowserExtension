@@ -11,7 +11,7 @@
 import { performance } from 'node:perf_hooks'
 import { Graph } from '../src/graph/trust/Graph.ts'
 import extensionResolver from '../src/graph/trust/StepResolver.ts'
-import { TrustScore, type Score } from '../src/graph/trust/Score.ts'
+import { SignerScore, type Score } from '../src/graph/trust/Score.ts'
 
 const MIDS = 100
 const FANOUT = 100
@@ -118,8 +118,8 @@ function options(graph: Graph) {
 }
 
 function view(score: Score | undefined): string {
-  const trust = score instanceof TrustScore ? score.trust : -1
-  const distrust = score instanceof TrustScore ? score.distrust : -1
+  const trust = score instanceof SignerScore ? score.trust : -1
+  const distrust = score instanceof SignerScore ? score.distrust : -1
   return [
     score?.subject ?? '',
     score?.connected === true,

@@ -27,7 +27,7 @@ Normalize mapped `p:` → `user:id` at the backend selection boundary.
 Full `XIdentityRecord` / post record for the focused entity;
 `XIdentityDisplay` for lists and graph chrome.
 
-Kind `32009` is pubkey trust. Kind `32010` is X avatar trust (`s=x.com`). Kind `32011` is the avatar bind. Kind `32014` ratings are `s=x.com`. Product trust context is `curate:information`.
+Kind `32009` is Signer trust. Kind `32010` is X avatar trust (`s=x.com`). Kind `32011` is the avatar bind. Kind `32014` ratings are `s=x.com`. Product trust context is `curate:information`.
 
 Connection UI key is `events.addressKey` (`kind:pubkey:d`), exposed as
 `connectionKey`. Do not use `src/graph/trust` `Edge.addressableId`. Do not

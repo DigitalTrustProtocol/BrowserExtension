@@ -6,7 +6,7 @@ person.
 Kind [32011](NIP-32011.md) is one author's acceptance that an avatar is an
 npub. This document is how those events are gathered for the user who is
 asking. The wire format stays in [NIP-32011](NIP-32011.md). Trust of the
-npub stays kind [32009](NIP-32009.md). Trust of the avatar stays kind
+Signer stays kind [32009](NIP-32009.md). Trust of the avatar stays kind
 [32010](NIP-32010.md).
 
 ## Rule
@@ -223,7 +223,7 @@ not the verified list or the unverified list.
 
 - [NIP-32011](NIP-32011.md) — the bind event. No `c`, no `v`, not a hop.
 - [NIP-32010](NIP-32010.md) — one author's avatar trust and the layer rule.
-- [NIP-32009](NIP-32009.md) — trust of the npub. The walk expands here.
+- [NIP-32009](NIP-32009.md) — trust of the Signer. The walk expands here.
 - [context.md](context.md) — `c` is a duty. A bind is not a duty.
 - [wot-questions.md](wot-questions.md) — trust and rating stay separate questions.
 - [binding-resolution.md](binding-resolution.md) — the degree procedure and the scenarios.

@@ -99,7 +99,7 @@ class DegreeMap {
     }
 }
 
-export class BindingGraph {
+export class Bindings {
     degreeMap: DegreeMap[]
 
     graph: Graph
@@ -118,16 +118,17 @@ export class BindingGraph {
 
         let node = this.graph.nodesList[nodeIndex]
         if (!node) return // should never happen
+        
         let degreeMap = this.ensureDegreeMap(degree)
 
         for (const bindingIndex of node.bindings ?? []) {
             let binding = this.graph.bindingsList[bindingIndex]
             if (!binding) continue // should never happen, but just in case
-            this.addBinding(binding, degree, degreeMap)
+            this.add(binding, degree, degreeMap)
         }
     }
 
-    addBinding(binding: IBindingEvent, degree: number, degreeMap: DegreeMap | undefined) {
+    add(binding: IBindingEvent, degree: number, degreeMap: DegreeMap | undefined) {
         if(degreeMap === undefined) degreeMap = this.ensureDegreeMap(degree)
         
         let pIndex = this.graph.nodesIndex.get(binding.boundPubkey!)

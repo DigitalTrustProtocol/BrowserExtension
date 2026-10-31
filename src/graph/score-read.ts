@@ -2,7 +2,7 @@
  * Read 32009 counts from a resolver score. RatingScore has none of these.
  */
 
-import { TrustScore, type Score } from './trust/Score'
+import { SignerScore, type Score } from './trust/Score'
 
 export function trustScoreCounts(score: Score): {
   trust: number
@@ -11,7 +11,7 @@ export function trustScoreCounts(score: Score): {
   /** Hitting-degree Neutral edges. Not in `count` / percent. */
   neutral: number
 } {
-  if (score instanceof TrustScore) {
+  if (score instanceof SignerScore) {
     return {
       trust: score.trust,
       distrust: score.distrust,

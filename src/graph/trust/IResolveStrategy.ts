@@ -37,6 +37,11 @@ export interface IResolveStrategyOptions {
   deadline?: number
   /** Set when `deadline` stops the walk before a degree. */
   timeStop?: { truncated?: 'time' }
+  bindings?: {
+    expand?: {
+      sideways?: number
+    } 
+  }
 }
 
 export interface IResolveStrategy {

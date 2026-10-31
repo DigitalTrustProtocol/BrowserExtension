@@ -51,7 +51,7 @@ payloads.
 
 - Trust results are subjective evidence for the local root, context, and bounds — never an objective or universal score.
 - Preserve direct evidence, paths, source event IDs, graph version, and truncation state in query results.
-- Kind `32009` is pubkey trust (`p`). Kind `32010` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and that author's kind `32011` names the pubkey. Kind `32011` is the avatar bind. Kind `32014` is ratings, including `e`, and is never a hop. Product trust context is `curate:information`.
+- Kind `32009` is Signer trust (`p`). Kind `32010` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and that author's kind `32011` names the pubkey. Kind `32011` is the avatar bind. Kind `32014` is ratings, including `e`, and is never a hop. Product trust context is `curate:information`.
 - Scope (`s`) is **not** part of graph slot identity or resolve. Exactly one `s` is required on the wire. Handle it at publish, relay filter, and ingest eligibility. See [docs/architecture.md § Scope policy](../../docs/architecture.md#scope-policy-attention-on-xcom).
 
 ## Hot path vs durable state

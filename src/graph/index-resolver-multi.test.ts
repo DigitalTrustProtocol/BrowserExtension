@@ -11,7 +11,7 @@ import { HeapTrustHarness, ratingRecord, trustRecord } from './heap-test-harness
 import { stepResolver } from './trust'
 import type { Graph } from './trust/Graph'
 import type { ResolveFormat, ScoreKind } from './trust/IResolveStrategy'
-import { RatingScore, TrustScore, type Score } from './trust/Score'
+import { RatingScore, SignerScore, type Score } from './trust/Score'
 import type { TrustSubject, TrustValue } from './types'
 
 const NOW = 10
@@ -139,7 +139,7 @@ function batchOptions(graph: Graph, options: BatchOptions) {
 
 function scoreView(score: Score): Record<string, unknown> {
   const view: Record<string, unknown> = {
-    type: score instanceof TrustScore
+    type: score instanceof SignerScore
       ? 'trust'
       : score instanceof RatingScore
         ? 'rating'
@@ -150,7 +150,7 @@ function scoreView(score: Score): Record<string, unknown> {
     degree: score.degree,
     connected: score.connected,
   }
-  if (score instanceof TrustScore) {
+  if (score instanceof SignerScore) {
     view.trust = score.trust
     view.distrust = score.distrust
     view.neutral = score.neutral

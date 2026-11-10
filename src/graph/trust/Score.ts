@@ -182,8 +182,8 @@ class TrustScore extends Score implements ITrustScore {
   }
 
   meetsThreshold(threshold: number): boolean {
-    const scored = this.trust + this.distrust // this.neutral is not scored
-    const value =  Math.round((this.trust * 100) / scored);
+    const scored = this._trust + this._distrust // this.neutral is not scored
+    const value =  Math.round((this._trust * 100) / scored);
     return value >= threshold
   }
 }
@@ -198,35 +198,32 @@ export class AvatarScore extends TrustScore implements ITrustScore {
   signerScore: ISignerScore | undefined // The score of the Signer
   
   get trust() : number {
-    if (!this.signerScore) return super.trust;
-    return this.signerScore.trust + super.trust
+    if (!this.signerScore) return this._trust
+    return this.signerScore.trust + this._trust
   }
 
   get distrust() : number {
-    if (!this.signerScore) return super.distrust;
-    return this.signerScore.distrust + super.distrust
+    if (!this.signerScore) return this._distrust
+    return this.signerScore.distrust + this._distrust
   }
 
   get delegated() : number {
-    if (!this.signerScore) return super.delegated;
-    return this.signerScore.delegated + super.delegated
+    if (!this.signerScore) return this._delegated
+    return this.signerScore.delegated + this._delegated
   }
 
-  get degree() : number {
-    return Math.min(this.degree, this.signerScore?.degree ?? Infinity);
+  get degree(): number {
+    // `this.degree` is this getter. Read the stored hop so a signer link cannot recurse.
+    if (!this.signerScore) return this._degree
+    return Math.min(this._degree, this.signerScore.degree)
   }
 
   meetsThreshold(threshold: number): boolean {
-
-    // If the signer score is not found, use the super method to check the threshold
     if (!this.signerScore) return super.meetsThreshold(threshold)
-
-    const scored = (this.trust + this.signerScore.trust)  + (this.signerScore.distrust + this.distrust) // this.neutral is not scored
-    const value =  Math.round(((this.trust + this.signerScore.trust) * 100) / scored);
+    const scored = this._trust + this.signerScore.trust + this.distrust + this.signerScore.distrust // this.neutral is not scored
+    const value =  Math.round(((this._trust + this.signerScore.trust) * 100) / scored);
     return value >= threshold
   }
-
-
 }
 
 export class RatingScore extends Score implements IRatingScore {
@@ -269,23 +266,6 @@ export class IndexScoreMap extends Map<number, IScore> {
     kind: number = TRUST_STATEMENT_KIND,
   ): IScore | undefined {
     return super.get(this.getScoreIndex(nodeIndex, kind))
-  }
-
-  ensure(
-    kind: number,
-    nodeIndex: number,
-    degree: number,
-    keepEdges: boolean = false,
-  ): IScore {
-    const index = this.getScoreIndex(nodeIndex, kind)
-    let score = super.get(index)
-    if (!score) {
-      score = ScoreFactory({ nodeIndex, degree, kind, keepEdges })
-      this.set(index, score)
-    } else if (keepEdges) {
-      score.keepEdges = true
-    }
-    return score as IScore
   }
 
   getOrCreate(params: scoreFactoryParams): IScore {

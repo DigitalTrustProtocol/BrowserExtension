@@ -69,7 +69,8 @@ export class ScoreResolver implements IResolveStrategy {
   /** Nearest Neutral-only pass. Restored when no later degree scores trust or distrust. */
   private neutralHold = new Map<IScore, { neutral: number; edges?: Set<number> }>()
   private followTrustThreshold = FOLLOW_TRUST_GREEN_DEFAULT
-  
+  private layer: LayerMap = new Map()
+
 
   resolve(
     observerId: string,
@@ -88,6 +89,8 @@ export class ScoreResolver implements IResolveStrategy {
     while (this.next()) {
       // One degree per call. The loop is the same walk as a single next() series.
     }
+    this.finished = true
+
     return this.result()
   }
 
@@ -106,9 +109,6 @@ export class ScoreResolver implements IResolveStrategy {
     this.degree = 0
     this.nodeCounter = 0
     this.degreeStarts = 0
-    this.degreeLength = 0
-    this.queue = []
-    this.degreeQueue = new Map()
     this.subjects = []
     this.subjectsToProcess = []
     this.neutralHold = new Map()
@@ -119,12 +119,12 @@ export class ScoreResolver implements IResolveStrategy {
     this.isPath = options.format === 'path'
     this.includeStatements = this.isPath || options.format === 'statements'
     this.followTrustThreshold = this.options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
+    this.layer = new Map()
 
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
     this.graph = graph
     this.bindings = new Bindings(this.graph)
-
 
     this.time = options.now ?? Math.floor(Date.now() / 1000)
     observerId = observerId.toLowerCase().trim()
@@ -134,12 +134,9 @@ export class ScoreResolver implements IResolveStrategy {
 
     this.observerIndex = observerNode.index
     this.scoreKind = options.kind ?? TRUST_STATEMENT_KIND as ScoreKind
-    const observerSignerScore = this.scoreMap.ensure(
-      TRUST_STATEMENT_KIND,
-      this.observerIndex,
-      0,
-      this.isPath,
-    ) // Initialize the observer signer score
+    const observerSignerScore = this.scoreMap.getOrCreate(
+      { kind: TRUST_STATEMENT_KIND, nodeIndex: this.observerIndex, degree: 0, keepEdges: this.isPath }
+    ) as ISignerScore
     observerSignerScore.visited = true
 
     this.maxDepth = Math.min(options.maxDepth ?? MAX_DEPTH, MAX_DEPTH)
@@ -154,7 +151,7 @@ export class ScoreResolver implements IResolveStrategy {
 
       // Keep the result off the hop map. A person subject is also a traversal
       // node; sharing that SignerScore would reset or double-count it.
-      const subjectScore = this.scoreMap.getOrCreate({kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements}) as ISignerScore
+      const subjectScore = this.scoreMap.getOrCreate({ kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements }) as ISignerScore
       subjectScore.subject = subjectId
 
       const subjectIncomingEdges = this.buildIncomingEdges(
@@ -173,7 +170,12 @@ export class ScoreResolver implements IResolveStrategy {
 
     if (this.subjects.length === 0) return false
 
-    this.queue = [this.observerIndex]
+    // Initialize the observer signer score in the layer
+    this.layer = new Map()
+    this.layer.set(TRUST_STATEMENT_KIND, new Map())
+    this.layer.set(AVATAR_TRUST_KIND, new Map())
+    this.layer.get(TRUST_STATEMENT_KIND)!.set(this.observerIndex, observerSignerScore) // Initialize the observer signer score in the layer
+
     if (options.timeStop) options.timeStop.truncated = undefined
     this.started = true
     return true
@@ -183,44 +185,44 @@ export class ScoreResolver implements IResolveStrategy {
    * Run one degree of the search.
    * Returns false when the walk cannot take another step.
    */
-  next(layer: LayerMap): boolean {
-    if (!this.started || this.finished) return false
-    if (
-      this.queue.length <= this.nodeCounter ||
-      this.degree >= this.maxDepth ||
-      this.subjectsToProcess.length === 0
-    ) {
-      this.finished = true
-      return false
-    }
-    if (!this.openDegree()) {
-      this.finished = true
-      return false
-    }
+  next(): boolean {
+
+    let layer = this.layer
+
+    if (!this.openDegree(layer)) return false
 
     this.loadBindings(layer)
     this.bindAvatars(layer)
     this.meetsThreshold(layer) // Filter out scores that do not meet the threshold
-    
+
     this.matchSubjects(layer)
 
-    if (this.releaseFoundSubjects()) {
-      this.finished = true
-      return true
-    }
+    if (this.releaseFoundSubjects()) return true
 
-    layer = this.expandFrontier(layer)
+    this.layer = this.expandFrontier(layer)
+
     return true // Not finished, continue the walk
   }
 
   /** Deadline, then open this degree and clear evidence found on earlier hops. */
-  private openDegree(): boolean {
+  private openDegree(layer: LayerMap): boolean {
+    if (!this.started || this.finished) return false
+
+    this.nodeCounter += (layer.get(TRUST_STATEMENT_KIND)?.size ?? 0) + (layer.get(AVATAR_TRUST_KIND)?.size ?? 0)
+
+    if (
+      this.degree >= this.maxDepth ||
+      this.subjectsToProcess.length === 0
+    ) {
+      return false
+    }
+
     this.degreeStarts += 1
     if (this.options.deadline !== undefined && this.degreeStarts > this.options.deadline) {
       if (this.options.timeStop) this.options.timeStop.truncated = 'time'
       return false
     }
-    this.degreeLength = this.queue.length
+
     this.degree++
 
     for (const subject of this.subjectsToProcess) {
@@ -247,11 +249,11 @@ export class ScoreResolver implements IResolveStrategy {
       }
     }
 
-    for(let [nodeIndex, score] of avatarLayer.entries()) {
+    for (let [nodeIndex, score] of avatarLayer.entries()) {
       matchSubject(score as IAvatarScore)
     }
 
-    for(let [nodeIndex, score] of signerLayer.entries()) {
+    for (let [nodeIndex, score] of signerLayer.entries()) {
       matchSubject(score as ISignerScore)
     }
   }
@@ -263,51 +265,58 @@ export class ScoreResolver implements IResolveStrategy {
   }
 
   private meetsThreshold(layer: LayerMap): void {
-    const avatarLayer = layer.get(AVATAR_TRUST_KIND)
-    if (avatarLayer) {
-      for(let [nodeIndex, score] of avatarLayer?.entries() ?? []) {
-        if (!this.meetsThreshold(score as IAvatarScore)) avatarLayer.delete(nodeIndex)
-      }
-    }
+    this.meetsThresholdAvatar(layer.get(AVATAR_TRUST_KIND) ?? new Map())
+    this.meetsThresholdSigner(layer.get(TRUST_STATEMENT_KIND) ?? new Map())
+  }
 
-    const signerLayer = layer.get(TRUST_STATEMENT_KIND)
-    if (signerLayer) {
-      for(let [nodeIndex, score] of signerLayer?.entries() ?? []) {
-        
-        if (!score.meetsThreshold(this.followTrustThreshold)) signerLayer.delete(nodeIndex)
-      }
+  private meetsThresholdAvatar(avatarScores: Map<number, IAvatarScore>): void {
+    let arr = Array.from(avatarScores.values())
+    for (let score of arr) {
+      if (this.observerIndex === score.subjectIndex) continue // Self is always trusted
+      if (score.meetsThreshold(this.followTrustThreshold)) continue // If the score meets the threshold, continue
+      if (score.delegated) continue // If the score is delegated, continue
+      avatarScores.delete(score.subjectIndex) // If the score does not meet the threshold and is not delegated, delete the score
     }
   }
 
-  
+  private meetsThresholdSigner(signerScores: Map<number, ISignerScore>): void {
+    let arr = Array.from(signerScores.values())
+    for (let score of arr) {
+      if (this.observerIndex === score.subjectIndex) continue // Self is always trusted
+      if (score.meetsThreshold(this.followTrustThreshold)) continue // If the score meets the threshold, continue
+      if (score.delegated) continue // If the score is delegated, continue
+      signerScores.delete(score.subjectIndex) // Delete the score if it does not meet the threshold and is not delegated
+    }
+  }
+
   // Load bindings for the given layer
   private loadBindings(layer: LayerMap): void {
     if (!this.bindings) return
 
     const avatarLayer = layer.get(TRUST_STATEMENT_KIND)
-    
-    for(let [nodeIndex, score] of avatarLayer?.entries() ?? []) {
+
+    for (let [nodeIndex, score] of avatarLayer?.entries() ?? []) {
       if (!(score as IAvatarScore).signerLink) continue // Avatar cannot issue trust or distrust without a signer 
       nodeIndex = (score as IAvatarScore).signerLink!.pIndex
       this.bindings.addNode(nodeIndex, this.degree)
     }
 
     const signerLayer = layer.get(TRUST_STATEMENT_KIND)
-    
-    for(let [nodeIndex, score] of signerLayer?.entries() ?? []) {
+
+    for (let [nodeIndex, score] of signerLayer?.entries() ?? []) {
       this.bindings.addNode(nodeIndex, this.degree)
     }
   }
 
 
   // Bind avatars sideways to signers. Returns a set of signer indexes that are not bound to any avatars.
-  private bindAvatars(layer: LayerMap) : void {
+  private bindAvatars(layer: LayerMap): void {
     if (!this.bindings) return undefined
 
     const avatarLayer = layer.get(AVATAR_TRUST_KIND)
     if (!avatarLayer) return
 
-    for(let [nodeIndex, score] of avatarLayer.entries()) {
+    for (let [nodeIndex, score] of avatarLayer.entries()) {
 
       let avatarScore = score as IAvatarScore
       if (avatarScore.signerLink) continue // If the avatar score already has a signer link, continue next node
@@ -324,7 +333,7 @@ export class ScoreResolver implements IResolveStrategy {
     }
   }
 
-  
+
 
   /** Breadth-first expansion of the frontier opened for this degree. */
   private expandFrontier(layer: LayerMap): LayerMap {
@@ -333,8 +342,11 @@ export class ScoreResolver implements IResolveStrategy {
     result.set(AVATAR_TRUST_KIND, new Map())
     result.set(TRUST_STATEMENT_KIND, new Map())
 
-    const expandLayer = (layer: Map<number, ITrustScore>, result: Map<number, ITrustScore>): void => {
-      for(const [nodeIndex, subjectScore] of layer.entries()) {
+    const expandLayer = (layer: Map<number, ITrustScore>, result: LayerMap): void => {
+      let avatarResult = result.get(AVATAR_TRUST_KIND)
+      let signerResult = result.get(TRUST_STATEMENT_KIND)
+
+      for (const [nodeIndex, subjectScore] of layer.entries()) {
 
         const node = this.graph!.nodesList[nodeIndex]
         if (!node) continue // If the node is not found, continue, should never happen
@@ -342,11 +354,11 @@ export class ScoreResolver implements IResolveStrategy {
         // Check all the outgoing edges of the node against the subject
         for (let [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 and avatar trust 32010 edges are considered
 
-          const edge =  this.graph!.edgesList[edgeIndex]!
+          const edge = this.graph!.edgesList[edgeIndex]!
           if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
           if (!this.allowsScope(edge)) continue
 
-          let score = result.get(peerIndex) ?? this.scoreMap.getOrCreate({kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath}) as ITrustScore
+          let score = this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
 
           if (edge.kind === AVATAR_TRUST_KIND) {
             const link = this.bindings?.findSigner(peerIndex)
@@ -355,25 +367,28 @@ export class ScoreResolver implements IResolveStrategy {
               avatarScore.signerLink = link
               avatarScore.signerScore = this.scoreMap.getSigner(link.pIndex)! as ISignerScore
             }
-          } 
-          
+          }
+
           if (score.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
 
-          if (!score.add(edge)) continue
+          if (!score.add(edge)) continue // If the edge is not added to the score, continue next edge
 
-          // Only add the node to the queue if the edge value is 1
           if (trustEdgeValue(edge) !== 1) continue // If the edge value is not 1, continue next edge
 
-          result.set(peerIndex, score)
+          if(edge.kind === AVATAR_TRUST_KIND) 
+            avatarResult!.set(peerIndex, score as IAvatarScore)
+          else 
+            signerResult!.set(peerIndex, score as ISignerScore)
+          
         }
       }
     }
 
     const avatarLayer = layer.get(AVATAR_TRUST_KIND)
-    if (avatarLayer) expandLayer(avatarLayer, result.get(AVATAR_TRUST_KIND)!)
+    if (avatarLayer) expandLayer(avatarLayer, result)
 
     const trustLayer = layer.get(TRUST_STATEMENT_KIND)
-    if (trustLayer) expandLayer(trustLayer, result.get(TRUST_STATEMENT_KIND)!)
+    if (trustLayer) expandLayer(trustLayer, result)
 
     return result
   }
@@ -391,7 +406,7 @@ export class ScoreResolver implements IResolveStrategy {
       for (const subject of this.subjects) {
         subject.connected = subject.count > 0
         if (subject.count === 0) subject.degree = 0
-        scores.push(subject)
+        scores.push(subject as Score)
       }
       return scores
     }
@@ -441,7 +456,7 @@ export class ScoreResolver implements IResolveStrategy {
       this.scoreMap.set(slot, subject)
       this.backtrack(subject.subjectIndex, this.scoreKind, pathScores)
     }
-    return [...pathScores.values()]
+    return [...pathScores.values()] as Score[]
   }
 
   /**
@@ -475,24 +490,6 @@ export class ScoreResolver implements IResolveStrategy {
     if (edge.scope) return this.scopes.includes(edge.scope)
     return false
   }
-
-  private meetsThreshold(score: ISignerScore | IAvatarScore): boolean {
-    let options = this.options
-    if (this.observerIndex === score.subjectIndex) return true // Self is always trusted
-    const threshold = options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
-    return meetsFollowTrustGreen(score.trust, score.distrust, threshold)
-  }
-
-  private meetsThresholdAvatar(avatarScore: IAvatarScore, signerScore?: ISignerScore): boolean {
-    if (this.observerIndex === avatarScore.subjectIndex) return true // Self is always trusted
-    const threshold = this.options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
-    signerScore = signerScore ?? this.scoreMap.getSigner(avatarScore.signerLink!.pIndex)!
-
-    const trust = avatarScore.trust + signerScore.trust
-    const distrust = avatarScore.distrust + signerScore.distrust
-    return meetsFollowTrustGreen(trust, distrust, threshold)
-  }
-
 
   private buildIncomingEdges(
     subjectNode: Node,

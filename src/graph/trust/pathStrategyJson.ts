@@ -25,7 +25,7 @@ class PathStrategyJson {
       const score = scores.peek(nodeIndex, kind)
       if (!score) return // If the score is not found, return, should never happen
 
-      result.push(score)
+      result.push(score as Score)
       if (nodeIndex === authorIndex) return
       if (!score.edges || score.edges.size === 0) return
 

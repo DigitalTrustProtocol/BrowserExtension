@@ -71,8 +71,8 @@ describe('Bindings2 avatar to npub', () => {
     const i2Index = graph.getNode(i2)!.index
     const p1Index = graph.getNode(p1)!.index
 
-    expect(bindings.find(i1Index)?.pIndex).toBe(p1Index)
-    expect(bindings.find(i2Index)?.pIndex).toBe(p1Index)
+    expect(bindings.findSigner(i1Index)?.pIndex).toBe(p1Index)
+    expect(bindings.findSigner(i2Index)?.pIndex).toBe(p1Index)
 
     const i1Links = bindings.degreeMap[1]!.i.get(i1Index)!
     expect(i1Links.top?.pIndex).toBe(p1Index)
@@ -90,7 +90,7 @@ describe('Bindings2 avatar to npub', () => {
     const npub = hex(1)
     claim(graph, bindings, 1, avatarId, npub, 0)
 
-    expect(bindings.find(graph.getNode(avatarId)!.index)?.pIndex).toBe(graph.getNode(npub)!.index)
+    expect(bindings.findSigner(graph.getNode(avatarId)!.index)?.pIndex).toBe(graph.getNode(npub)!.index)
   })
 
   it('records every binding on one author', () => {
@@ -122,8 +122,8 @@ describe('Bindings2 avatar to npub', () => {
     }
     bindings.addNode(graph.getNode(author)!.index, 0)
 
-    expect(bindings.find(graph.getNode(first)!.index)?.pIndex).toBe(graph.getNode(npub)!.index)
-    expect(bindings.find(graph.getNode(second)!.index)?.pIndex).toBe(graph.getNode(npub)!.index)
+    expect(bindings.findSigner(graph.getNode(first)!.index)?.pIndex).toBe(graph.getNode(npub)!.index)
+    expect(bindings.findSigner(graph.getNode(second)!.index)?.pIndex).toBe(graph.getNode(npub)!.index)
   })
 
   it('keeps a degree 0 avatar when a later degree names another npub', () => {
@@ -138,8 +138,8 @@ describe('Bindings2 avatar to npub', () => {
     claims(graph, bindings, 8, near, farPubkey, 2, author)
     claims(graph, bindings, 8, far, nearPubkey, 2, author)
 
-    expect(bindings.find(graph.getNode(near)!.index)?.pIndex).toBe(graph.getNode(nearPubkey)!.index)
-    expect(bindings.find(graph.getNode(far)!.index)?.pIndex).toBe(graph.getNode(nearPubkey)!.index)
+    expect(bindings.findSigner(graph.getNode(near)!.index)?.pIndex).toBe(graph.getNode(nearPubkey)!.index)
+    expect(bindings.findSigner(graph.getNode(far)!.index)?.pIndex).toBe(graph.getNode(nearPubkey)!.index)
   })
 
   it('returns the first equal link when two npubs tie', () => {
@@ -153,7 +153,7 @@ describe('Bindings2 avatar to npub', () => {
     claims(graph, bindings, 2, avatarId, right, 1, author)
 
     const avatarIndex = graph.getNode(avatarId)!.index
-    expect(bindings.find(avatarIndex)?.pIndex).toBe(graph.getNode(left)!.index)
+    expect(bindings.findSigner(avatarIndex)?.pIndex).toBe(graph.getNode(left)!.index)
     expect(bindings.degreeMap[1]!.i.get(avatarIndex)!.top?.votedCount).toBe(2)
   })
 })

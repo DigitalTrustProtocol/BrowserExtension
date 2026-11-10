@@ -107,7 +107,7 @@ function trustScoreAt(
   subjectIndex: number,
   degree: number,
 ): SignerScore {
-  const score = scores.ensure(TRUST_STATEMENT_KIND, subjectIndex, degree, false)
+  const score = scores.getOrCreate({ nodeIndex: subjectIndex, degree, kind: TRUST_STATEMENT_KIND, keepEdges: false })
   if (!(score instanceof SignerScore)) {
     throw new Error('expected SignerScore')
   }

@@ -367,17 +367,16 @@ export class ScoreResolver implements IResolveStrategy {
           let score = resultKind!.get(peerIndex) ?? this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
 
           if (edge.kind === AVATAR_TRUST_KIND) {
-            const link = this.bindings?.findSigner(peerIndex)
             const avatarScore = score as IAvatarScore
-            if (link) {
-              avatarScore.signerLink = link
-              const signerScore = this.scoreMap.getSigner(link.pIndex)
-              if (signerScore) avatarScore.signerScore = signerScore
-            } else if (this.avatarExpandSideways <= 0) {
-              continue
+            if(!avatarScore.signerLink) {
+             
+              const link = this.bindings?.findSigner(peerIndex)
+              if (link) {
+                avatarScore.signerLink = link
+                avatarScore.signerScore = this.scoreMap.getOrCreate({ kind: TRUST_STATEMENT_KIND, nodeIndex: link.pIndex, degree: this.degree, keepEdges: this.isPath }) as ISignerScore
+              } else 
+                if (this.avatarExpandSideways <= 0) continue // If the avatar expand sideways is not set, continue next edge, as the avatar is not bound to a signer
             }
-            // Sideways keeps an unbound avatar in this result. The next bind
-            // can link it from a sibling signer expanded alongside it.
           }
 
           if (score.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge

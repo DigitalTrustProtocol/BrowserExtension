@@ -6,6 +6,7 @@ import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
 import { trustEdgeValue, type IEdge } from './Edge'
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
+import { Link } from './Bindings'
 
 const SIGNER_SCORE_SLOT = 1
 const AVATAR_SCORE_SLOT = 2
@@ -13,7 +14,7 @@ const RATING_SCORE_SLOT = 3
 const SCORE_KIND_STRIDE = 10
 
 type scoreFactoryParams = {
-  subjectIndex: number
+  nodeIndex: number
   degree: number
   kind: number
   /** When false, `add` updates counts and skips the edge-index set. */
@@ -21,7 +22,7 @@ type scoreFactoryParams = {
 }
 
 export interface IScore {
-  subjectIndex?: number
+  subjectIndex: number
   subject?: string
   count: number
   degree: number
@@ -36,18 +37,26 @@ export interface IScore {
   reset(): void
 }
 
-export interface ISignerScore extends IScore {
-
+export interface ITrustScore extends IScore {
   trustValue: number
   trust: number
   neutral: number
   distrust: number
 
   delegated: number // Number of edges that are value 1 and delegated is true
+
+  meetsThreshold(threshold: number): boolean
 }
 
-export interface IAvatarScore extends ISignerScore {
-  delegatedTo?: number // The index of the node that the trust score is delegated to
+export interface ISignerScore extends ITrustScore {
+  avatars?: Set<Link> // Set of links to Avatars that are delegated to this Signer
+}
+
+export interface IAvatarScore extends ITrustScore {
+  signerLink: Link | undefined // The link to a Signer 
+  signerScore: ISignerScore | undefined // The score of the Signer
+
+  meetsThreshold(threshold: number): boolean
 }
 
 export interface IRatingScore extends IScore {
@@ -56,9 +65,9 @@ export interface IRatingScore extends IScore {
 
 export class Score implements IScore {
   subject?: string
-  subjectIndex?: number
+  subjectIndex: number
   count = 0
-  degree = 0
+  _degree = 0
   connected = false
   visited = false
   kind?: number
@@ -68,11 +77,20 @@ export class Score implements IScore {
   incomingEdges?: Map<number, IEdge> 
 
   constructor(options: scoreFactoryParams) {
-    this.subjectIndex = options.subjectIndex
+    this.subjectIndex = options.nodeIndex
     this.degree = options.degree
     this.kind = options.kind
     this.keepEdges = options.keepEdges
   }
+
+  get degree() : number {
+    return this._degree
+  }
+  set degree(value: number) {
+    this._degree = value
+  }
+
+
 
   add(edge: IEdge): boolean {
     const index = edge.index
@@ -96,18 +114,40 @@ export class Score implements IScore {
 
 
 
-export class SignerScore extends Score implements ISignerScore {
+class TrustScore extends Score implements ITrustScore {
   _trustValue = 0
-  trust = 0
+  _trust = 0
   neutral = 0
-  distrust = 0
-  delegated = 0
+  _distrust = 0
+  _delegated = 0
 
   get trustValue(): number {
     return this._trustValue
   }
   set trustValue(value: number) {
     this._trustValue = value
+  }
+
+  get trust() : number {
+    return this._trust
+  }
+
+  set trust(value: number) {
+    this._trust = value
+  }
+
+  get distrust() : number {
+    return this._distrust
+  }
+  set distrust(value: number) {
+    this._distrust = value
+  }
+
+  get delegated() : number {
+    return this._delegated
+  }
+  set delegated(value: number) {
+    this._delegated = value
   }
 
   add(edge: IEdge): boolean {
@@ -140,11 +180,52 @@ export class SignerScore extends Score implements ISignerScore {
     this.trustValue = 0
     super.reset()
   }
+
+  meetsThreshold(threshold: number): boolean {
+    const scored = this.trust + this.distrust // this.neutral is not scored
+    const value =  Math.round((this.trust * 100) / scored);
+    return value >= threshold
+  }
+}
+
+export class SignerScore extends TrustScore implements ISignerScore {
+  avatars?: Set<Link> // Set of links to Avatars that are delegated to this Signer
 }
 
 // Avatar score has the same properties as SignerScore, with a different kind.
-export class AvatarScore extends SignerScore implements IAvatarScore {
-  delegatedTo?: number // The index of the node that the avatar trust score is delegated to
+export class AvatarScore extends TrustScore implements ITrustScore {
+  signerLink: Link | undefined // The link to a Signer 
+  signerScore: ISignerScore | undefined // The score of the Signer
+  
+  get trust() : number {
+    if (!this.signerScore) return super.trust;
+    return this.signerScore.trust + super.trust
+  }
+
+  get distrust() : number {
+    if (!this.signerScore) return super.distrust;
+    return this.signerScore.distrust + super.distrust
+  }
+
+  get delegated() : number {
+    if (!this.signerScore) return super.delegated;
+    return this.signerScore.delegated + super.delegated
+  }
+
+  get degree() : number {
+    return Math.min(this.degree, this.signerScore?.degree ?? Infinity);
+  }
+
+  meetsThreshold(threshold: number): boolean {
+
+    // If the signer score is not found, use the super method to check the threshold
+    if (!this.signerScore) return super.meetsThreshold(threshold)
+
+    const scored = (this.trust + this.signerScore.trust)  + (this.signerScore.distrust + this.distrust) // this.neutral is not scored
+    const value =  Math.round(((this.trust + this.signerScore.trust) * 100) / scored);
+    return value >= threshold
+  }
+
 
 }
 
@@ -199,12 +280,22 @@ export class IndexScoreMap extends Map<number, IScore> {
     const index = this.getScoreIndex(nodeIndex, kind)
     let score = super.get(index)
     if (!score) {
-      score = ScoreFactory(kind, { subjectIndex: nodeIndex, degree, kind, keepEdges })
+      score = ScoreFactory({ nodeIndex, degree, kind, keepEdges })
       this.set(index, score)
     } else if (keepEdges) {
       score.keepEdges = true
     }
-    return score
+    return score as IScore
+  }
+
+  getOrCreate(params: scoreFactoryParams): IScore {
+    const index = this.getScoreIndex(params.nodeIndex, params.kind)
+    let score = super.get(index)
+    if (!score) {
+      score = ScoreFactory(params)
+      this.set(index, score)
+    }
+    return score as IScore
   }
 
   // Returns the signer score for a given node index, kind 32009.
@@ -212,6 +303,12 @@ export class IndexScoreMap extends Map<number, IScore> {
     const score = this.peek(nodeIndex, TRUST_STATEMENT_KIND)
     if (!score || !(score instanceof SignerScore)) return undefined
     return score
+  }
+
+  getAvatar(nodeIndex: number): IAvatarScore | undefined {
+    const score = this.peek(nodeIndex, AVATAR_TRUST_KIND)
+    if (!score || !(score instanceof AvatarScore)) return undefined
+    return score as unknown as IAvatarScore  
   }
 
   // Returns the rating score for a given node index, as score object based on the RATING kind 32014
@@ -226,14 +323,15 @@ export class IndexScoreMap extends Map<number, IScore> {
   }
 }
 
-export function ScoreFactory(kind: number, options: scoreFactoryParams): IScore {
+export function ScoreFactory(params: scoreFactoryParams): ISignerScore | IRatingScore | IAvatarScore {
+  const {kind} = params
   switch (kind) {
     case TRUST_STATEMENT_KIND:
-      return new SignerScore(options)
+      return new SignerScore(params)
     case RATING_STATEMENT_KIND:
-      return new RatingScore(options)
+      return new RatingScore(params)
     case AVATAR_TRUST_KIND:
-      return new AvatarScore(options)
+      return new AvatarScore(params)
     default:
       throw new Error(`Invalid kind: ${kind}`)
   }

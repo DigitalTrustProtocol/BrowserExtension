@@ -11,7 +11,7 @@ import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import type { Graph } from './trust/Graph'
 import type { IResolveStrategyOptions } from './trust/IResolveStrategy'
 import { RatingScore, SignerScore, type Score } from './trust/Score'
-import { StepResolver } from './trust/StepResolver'
+import { StepResolver } from './trust/ScoreResolver'
 import type { TrustSubject, TrustValue } from './types'
 
 const NOW = 10

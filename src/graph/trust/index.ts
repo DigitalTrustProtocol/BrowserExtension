@@ -21,8 +21,8 @@ export type {
   ResolveFormat,
   ScoreKind,
 } from './IResolveStrategy'
-export { StepResolver } from './StepResolver'
-export { default as stepResolver } from './StepResolver'
+export { StepResolver } from './ScoreResolver'
+export { default as stepResolver } from './ScoreResolver'
 export { Node } from './Node'
 export { default as pathStrategyJson } from './pathStrategyJson'
 export { IndexScoreMap, RatingScore, Score, SignerScore, type IScore, type IRatingScore, type ISignerScore } from './Score'

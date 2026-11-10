@@ -12,8 +12,8 @@ import { IEdge, isValidAt, trustEdgeValue } from './Edge'
 import type { Graph } from './Graph'
 import type { IResolveStrategy, IResolveStrategyOptions, ScoreKind } from './IResolveStrategy'
 import {
+  IAvatarScore,
   IndexScoreMap,
-  ScoreFactory,
   SignerScore,
   type IScore,
   type ISignerScore,
@@ -147,13 +147,8 @@ export class StepResolver implements IResolveStrategy {
 
       // Keep the result off the hop map. A person subject is also a traversal
       // node; sharing that SignerScore would reset or double-count it.
-      const subject = ScoreFactory(this.scoreKind, {
-        subjectIndex: subjectNode.index,
-        degree: 0,
-        kind: this.scoreKind,
-        keepEdges: this.includeStatements,
-      })
-      subject.subject = subjectId
+      const subjectScore = this.scoreMap.getOrCreate({kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements}) as ISignerScore
+      subjectScore.subject = subjectId
 
       const subjectIncomingEdges = this.buildIncomingEdges(
         subjectNode,
@@ -162,11 +157,11 @@ export class StepResolver implements IResolveStrategy {
         this.time,
         scoreContextIndexes,
       )
-      subject.incomingEdges = subjectIncomingEdges
-      this.subjects.push(subject)
+      subjectScore.incomingEdges = subjectIncomingEdges
+      this.subjects.push(subjectScore)
       if (subjectIncomingEdges.size === 0) continue
 
-      this.subjectsToProcess.push(subject)
+      this.subjectsToProcess.push(subjectScore)
     }
 
     if (this.subjects.length === 0) return false
@@ -235,7 +230,7 @@ export class StepResolver implements IResolveStrategy {
 
         const queueNodeScore = this.scoreMap.getSigner(queueNodeIndex) // Signer score of the current node in the queue
         if (!queueNodeScore) continue // Signer score missing, should never happen
-        if (!this.meetsThreshold(this.observerIndex, queueNodeIndex, queueNodeScore, this.options)) continue
+        if (!this.meetsThreshold(queueNodeIndex, queueNodeScore)) continue
 
         subject.add(edge) // Connection found, add the edge to the subject score
         subject.degree = this.degree
@@ -257,8 +252,52 @@ export class StepResolver implements IResolveStrategy {
       const nodeIndex = this.queue[counter++]!
       this.bindings.addNode(nodeIndex, this.degree)
     }
-
   }
+
+
+  // Bind avatars sideways to signers. Returns a set of signer indexes that are not bound to any avatars.
+  private bindAvatersSideways() :  Set<number> | undefined {
+    if (!this.bindings) return undefined
+    let nodeSet = new Set<number>()
+    let counter = this.nodeCounter
+
+    while (counter < this.degreeLength) {
+      const nodeIndex = this.queue[counter++]!
+      let node = this.graph!.nodesList[nodeIndex]
+      if (!node) continue // If the node is not found, continue, should never happen
+    
+      if (node.type === 'p') {
+        nodeSet.add(nodeIndex)
+        continue // do nothing more for p nodes
+      } 
+
+      if (node.type === 'i') {
+        let avatarScore = this.scoreMap.peek(nodeIndex, AVATAR_TRUST_KIND) as IAvatarScore
+      
+        if(avatarScore.signerLink) {
+          if(avatarScore.delegated === 1) nodeSet.add(nodeIndex)
+          continue // If the avatar score has a signer link, add the node to the set and continue
+        }
+
+        let link = this.bindings.findSigner(nodeIndex)
+        if (!link) { 
+          // If the link is not found, do not add the node to the set, as it is not bound to any signer
+          continue // If the link is not found, continue
+        }
+
+        // The avatar score is already created in the score map, so we can just get it
+        avatarScore.signerLink = link
+
+        if(avatarScore.delegated === 1) {
+          nodeSet.add(nodeIndex)
+        }
+      }
+    }
+
+    return nodeSet
+  }
+
+  
 
   /** Breadth-first expansion of the frontier opened for this degree. */
   private expandFrontier(): void {
@@ -271,7 +310,7 @@ export class StepResolver implements IResolveStrategy {
       const nodeIndex = this.queue[this.nodeCounter++]!
       const score = this.scoreMap.getSigner(nodeIndex)!
 
-      if (!this.meetsThreshold(this.observerIndex, nodeIndex, score, this.options)) continue // If the observer is not the node and the trust score does not meet the threshold, continue
+      if (!this.meetsThreshold(nodeIndex, score)) continue // If the observer is not the node and the trust score does not meet the threshold, continue
 
       const node = graph.nodesList[nodeIndex]
       if (!node) continue // If the node is not found, continue, should never happen
@@ -290,7 +329,7 @@ export class StepResolver implements IResolveStrategy {
 
 
         if (edge.kind === AVATAR_TRUST_KIND) {
-          const binding = this.bindings?.find(peerIndex)
+          const binding = this.bindings?.findSigner(peerIndex)
           if (!binding) continue // The score map indexes 32009. An avatar hop is that bound npub.
           peerIndex = binding.pIndex // swap out the avatar index for the binding npub pIndex
           trustKind = TRUST_STATEMENT_KIND // The trust kind is now 32009, so the score map should be indexed with 32009
@@ -301,12 +340,7 @@ export class StepResolver implements IResolveStrategy {
         if (!peerNode || peerNode.type !== 'p') continue
         if (countedPeers.has(peerIndex)) continue
 
-        const peerScore = this.scoreMap.ensure(
-          trustKind,
-          peerIndex,
-          this.degree,
-          this.isPath,
-        )
+        const peerScore = this.scoreMap.getOrCreate({kind: trustKind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath}) as ISignerScore
         if (peerScore.degree && peerScore.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
 
         if (!peerScore.add(edge)) continue
@@ -323,7 +357,7 @@ export class StepResolver implements IResolveStrategy {
     for (const nodeIndex of nodes) {
       const score = this.scoreMap.getSigner(nodeIndex)!
       if (score.visited) continue
-      if (!this.meetsThreshold(this.observerIndex, nodeIndex, score, this.options)) continue
+      if (!this.meetsThreshold(nodeIndex, score)) continue
 
       score.visited = true
       filteredNodes.push(nodeIndex)
@@ -430,8 +464,9 @@ export class StepResolver implements IResolveStrategy {
     return false
   }
 
-  private meetsThreshold(observerIndex: number, currentIndex: number, score: ISignerScore, options: IResolveStrategyOptions): boolean {
-    if (observerIndex === currentIndex) return true // Self is always trusted
+  private meetsThreshold(currentIndex: number, score: ISignerScore): boolean {
+    let options = this.options
+    if (this.observerIndex === currentIndex) return true // Self is always trusted
     const threshold = options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
     return meetsFollowTrustGreen(score.trust, score.distrust, threshold)
   }

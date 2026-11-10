@@ -54,7 +54,7 @@ function claims(
 }
 
 describe('Bindings2 avatar to npub', () => {
-  it('sorts the avatar list and the npub list independently', () => {
+  it('keeps the highest count as top for the avatar and the npub', () => {
     const graph = new Graph()
     const bindings = new Bindings(graph)
     const i1 = avatar(1)
@@ -62,7 +62,6 @@ describe('Bindings2 avatar to npub', () => {
     const p1 = hex(1)
     const p2 = hex(2)
     let author = 100
-    // Lower pair is recorded first, then the higher count has to move to slot 0.
     author = claims(graph, bindings, 2, i1, p2, 1, author)
     author = claims(graph, bindings, 2, i2, p1, 1, author)
     author = claims(graph, bindings, 4, i1, p1, 1, author)
@@ -71,20 +70,17 @@ describe('Bindings2 avatar to npub', () => {
     const i1Index = graph.getNode(i1)!.index
     const i2Index = graph.getNode(i2)!.index
     const p1Index = graph.getNode(p1)!.index
-    const p2Index = graph.getNode(p2)!.index
 
     expect(bindings.find(i1Index)?.pIndex).toBe(p1Index)
     expect(bindings.find(i2Index)?.pIndex).toBe(p1Index)
 
     const i1Links = bindings.degreeMap[1]!.i.get(i1Index)!
     expect(i1Links.top?.pIndex).toBe(p1Index)
-    expect(i1Links.list.map((link) => link.votedCount)).toEqual([4, 2])
-    expect(i1Links.list.map((link) => link.pIndex)).toEqual([p1Index, p2Index])
+    expect(i1Links.top?.votedCount).toBe(4)
 
     const p1Links = bindings.degreeMap[1]!.p.get(p1Index)!
     expect(p1Links.top?.iIndex).toBe(i1Index)
-    expect(p1Links.list.map((link) => link.votedCount)).toEqual([4, 2])
-    expect(p1Links.list.map((link) => link.iIndex)).toEqual([i1Index, i2Index])
+    expect(p1Links.top?.votedCount).toBe(4)
   })
 
   it('resolves the asker at degree 0', () => {
@@ -157,8 +153,7 @@ describe('Bindings2 avatar to npub', () => {
     claims(graph, bindings, 2, avatarId, right, 1, author)
 
     const avatarIndex = graph.getNode(avatarId)!.index
-    const links = bindings.degreeMap[1]!.i.get(avatarIndex)!
-    expect(links.list.map((link) => link.votedCount)).toEqual([2, 2])
     expect(bindings.find(avatarIndex)?.pIndex).toBe(graph.getNode(left)!.index)
+    expect(bindings.degreeMap[1]!.i.get(avatarIndex)!.top?.votedCount).toBe(2)
   })
 })

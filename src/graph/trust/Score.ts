@@ -201,21 +201,33 @@ export class AvatarScore extends TrustScore implements ITrustScore {
     if (!this.signerScore) return this._trust
     return this.signerScore.trust + this._trust
   }
+  set trust(value: number) {
+    this._trust = value
+  }
 
   get distrust() : number {
     if (!this.signerScore) return this._distrust
     return this.signerScore.distrust + this._distrust
+  }
+  set distrust(value: number) {
+    this._distrust = value
   }
 
   get delegated() : number {
     if (!this.signerScore) return this._delegated
     return this.signerScore.delegated + this._delegated
   }
+  set delegated(value: number) {
+    this._delegated = value
+  }
 
   get degree(): number {
     // `this.degree` is this getter. Read the stored hop so a signer link cannot recurse.
     if (!this.signerScore) return this._degree
     return Math.min(this._degree, this.signerScore.degree)
+  }
+  set degree(value: number) {
+    this._degree = value
   }
 
   meetsThreshold(threshold: number): boolean {

@@ -15,6 +15,7 @@ import {
   IAvatarScore,
   IndexScoreMap,
   ITrustScore,
+  ScoreFactory,
   SignerScore,
   type IScore,
   type ISignerScore,
@@ -22,7 +23,6 @@ import {
 } from './Score'
 
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
-import { meetsFollowTrustGreen } from '../../shared/trust-score'
 import { FOLLOW_TRUST_GREEN_DEFAULT } from '../../shared/wot-follow-trust-threshold'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import { Node } from './Node'
@@ -70,29 +70,8 @@ export class ScoreResolver implements IResolveStrategy {
   private neutralHold = new Map<IScore, { neutral: number; edges?: Set<number> }>()
   private followTrustThreshold = FOLLOW_TRUST_GREEN_DEFAULT
   private layer: LayerMap = new Map()
+  private avatarExpandSideways = 0
 
-
-  resolve(
-    observerId: string,
-    subjectId: string,
-    options: IResolveStrategyOptions = {},
-  ): Score[] {
-    return this.resolveMulti(observerId, [subjectId], options)
-  }
-
-  resolveMulti(
-    observerId: string,
-    subjectIds: string[],
-    options: IResolveStrategyOptions = {},
-  ): Score[] {
-    this.start(observerId, subjectIds, options)
-    while (this.next()) {
-      // One degree per call. The loop is the same walk as a single next() series.
-    }
-    this.finished = true
-
-    return this.result()
-  }
 
   /**
    * Load the walk. Returns false when there is nothing to search
@@ -120,6 +99,7 @@ export class ScoreResolver implements IResolveStrategy {
     this.includeStatements = this.isPath || options.format === 'statements'
     this.followTrustThreshold = this.options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
     this.layer = new Map()
+    this.avatarExpandSideways = options.bindings?.expand?.sideways ?? 0
 
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
@@ -180,6 +160,29 @@ export class ScoreResolver implements IResolveStrategy {
     this.started = true
     return true
   }
+
+  resolve(
+    observerId: string,
+    subjectId: string,
+    options: IResolveStrategyOptions = {},
+  ): Score[] {
+    return this.resolveMulti(observerId, [subjectId], options)
+  }
+
+  resolveMulti(
+    observerId: string,
+    subjectIds: string[],
+    options: IResolveStrategyOptions = {},
+  ): Score[] {
+    this.start(observerId, subjectIds, options)
+    while (this.next()) {
+      // One degree per call. The loop is the same walk as a single next() series.
+    }
+    this.finished = true
+
+    return this.result()
+  }
+
 
   /**
    * Run one degree of the search.
@@ -293,7 +296,7 @@ export class ScoreResolver implements IResolveStrategy {
   private loadBindings(layer: LayerMap): void {
     if (!this.bindings) return
 
-    const avatarLayer = layer.get(TRUST_STATEMENT_KIND)
+    const avatarLayer = layer.get(AVATAR_TRUST_KIND)
 
     for (let [nodeIndex, score] of avatarLayer?.entries() ?? []) {
       if (!(score as IAvatarScore).signerLink) continue // Avatar cannot issue trust or distrust without a signer 
@@ -324,9 +327,10 @@ export class ScoreResolver implements IResolveStrategy {
 
       let signerLink = this.bindings.findSigner(nodeIndex)
       if (!signerLink) continue // If the signer link is not found, continue next node
-      let signerScore = this.scoreMap.getSigner(signerLink.pIndex)! as ISignerScore
+      let signerScore = this.scoreMap.getSigner(signerLink.pIndex)
       if (!signerScore) continue // If the signer score is not found, continue next node
-      if (signerScore.degree && signerScore.degree < this.degree) continue // If the signer score's degree is less than the current degree, continue next node
+      // openDegree already advanced. Sibling signers were expanded with this layer.
+      if (signerScore.degree > 0 && signerScore.degree < this.degree - 1) continue
 
       avatarScore.signerLink = signerLink
       avatarScore.signerScore = signerScore
@@ -358,15 +362,22 @@ export class ScoreResolver implements IResolveStrategy {
           if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
           if (!this.allowsScope(edge)) continue
 
-          let score = this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
+          let resultKind = edge.kind === AVATAR_TRUST_KIND ? avatarResult : signerResult // Get the result kind based on the edge kind
+
+          let score = resultKind!.get(peerIndex) ?? this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
 
           if (edge.kind === AVATAR_TRUST_KIND) {
             const link = this.bindings?.findSigner(peerIndex)
+            const avatarScore = score as IAvatarScore
             if (link) {
-              let avatarScore = score as IAvatarScore;
               avatarScore.signerLink = link
-              avatarScore.signerScore = this.scoreMap.getSigner(link.pIndex)! as ISignerScore
+              const signerScore = this.scoreMap.getSigner(link.pIndex)
+              if (signerScore) avatarScore.signerScore = signerScore
+            } else if (this.avatarExpandSideways <= 0) {
+              continue
             }
+            // Sideways keeps an unbound avatar in this result. The next bind
+            // can link it from a sibling signer expanded alongside it.
           }
 
           if (score.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
@@ -375,11 +386,7 @@ export class ScoreResolver implements IResolveStrategy {
 
           if (trustEdgeValue(edge) !== 1) continue // If the edge value is not 1, continue next edge
 
-          if(edge.kind === AVATAR_TRUST_KIND) 
-            avatarResult!.set(peerIndex, score as IAvatarScore)
-          else 
-            signerResult!.set(peerIndex, score as ISignerScore)
-          
+          resultKind!.set(peerIndex, score)
         }
       }
     }
@@ -519,3 +526,4 @@ export class ScoreResolver implements IResolveStrategy {
 
 const scoreResolver = new ScoreResolver()
 export default scoreResolver
+export { ScoreResolver as StepResolver }

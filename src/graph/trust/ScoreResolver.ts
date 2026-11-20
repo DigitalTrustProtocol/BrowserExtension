@@ -358,7 +358,7 @@ export class ScoreResolver implements IResolveStrategy {
         let score = resultKind.get(peerIndex) ?? this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
         if (score.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
 
-        if (!score.add(edge)) continue // If the edge is not added to the score, continue next edge
+        score.add(edge) // Add the edge to the score
 
         resultKind.set(peerIndex, score)
       }
@@ -453,7 +453,7 @@ export class ScoreResolver implements IResolveStrategy {
       // backtrack starts from that score, then follows hop predecessors.
       const slot = this.scoreMap.getScoreIndex(subject.subjectIndex, this.scoreKind)
       this.scoreMap.set(slot, subject)
-      this.backtrack(subject.subjectIndex, this.scoreKind, pathScores)
+      this.backtrack(subject.subjectIndex, this.scoreKind, pathScores, subject.subjectIndex)
     }
     return [...pathScores.values()] as Score[]
   }
@@ -462,12 +462,19 @@ export class ScoreResolver implements IResolveStrategy {
    * Walk predecessors of one score. Stops at the observer, when the score has
    * no edges, or when the score was already recorded for an earlier subject.
    */
-  private backtrack(nodeIndex: number, kind: number, pathScores: IndexScoreMap): void {
+  private backtrack(
+    nodeIndex: number,
+    kind: number,
+    pathScores: IndexScoreMap,
+    originIndex: number,
+  ): void {
 
     if (pathScores.peek(nodeIndex, kind)) return // Path back to the observer is already recorded
 
     const score = this.scoreMap.peek(nodeIndex, kind)
     if (!score) return // If the score is not found, return, should never happen
+    // A later subject shares this hop score. The first path records it without that label.
+    if (nodeIndex !== originIndex) score.subject = undefined
     pathScores.set(pathScores.getScoreIndex(nodeIndex, kind), score)
 
     if (nodeIndex === this.observerIndex) return
@@ -479,7 +486,7 @@ export class ScoreResolver implements IResolveStrategy {
 
       const authorNodeIndex = this.graph!.nodesIndex.get(edge.pubkey.toLowerCase())
       if (authorNodeIndex === undefined) continue
-      this.backtrack(authorNodeIndex, TRUST_STATEMENT_KIND, pathScores)
+      this.backtrack(authorNodeIndex, TRUST_STATEMENT_KIND, pathScores, originIndex)
     }
   }
 

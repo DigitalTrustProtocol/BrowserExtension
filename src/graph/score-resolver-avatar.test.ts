@@ -178,8 +178,8 @@ describe('ScoreResolver avatars with no binding', () => {
 })
 
 describe('ScoreResolver avatar binding pulls a signer down', () => {
-  // alice is already in the walk and publishes the bind, so the avatar
-  // learns bob while alice is expanded. bob is not reached any other way.
+  // Alice publishes the bind. The avatar binds to Bob in the degree it is
+  // opened, so Bob's target is degree 3. The link is not an extra hop.
   const fromVisitedAuthor = graphOf(
     [
       signerEdge('root-alice', ROOT, 'alice', 1),
@@ -192,12 +192,12 @@ describe('ScoreResolver avatar binding pulls a signer down', () => {
   it.each([0, 1])(
     'sideways %i expands bob when the visited author already bound the avatar',
     (sideways) => {
-      expectReach(fromVisitedAuthor, 'target', sideways, true, 4)
+      expectReach(fromVisitedAuthor, 'target', sideways, true, 3)
     },
   )
 
-  // Alice and the avatar land in the same layer. Her bind is loaded, and the
-  // avatar is linked, before that layer is expanded.
+  // Alice and the avatar arrive together. The bind is applied in that degree,
+  // so Bob's target is degree 2.
   const fromSibling = graphOf(
     [
       signerEdge('root-alice', ROOT, 'alice', 1),
@@ -210,12 +210,12 @@ describe('ScoreResolver avatar binding pulls a signer down', () => {
   it.each([0, 1])(
     'sideways %i binds a sibling signer before the next hop',
     (sideways) => {
-      expectReach(fromSibling, 'target', sideways, true, 3)
+      expectReach(fromSibling, 'target', sideways, true, 2)
     },
   )
 
-  // Carol is one hop past Alice and is the one who binds the avatar. The
-  // avatar waits in that later layer and binds before the layer is expanded.
+  // Carol is one signer hop past Alice and publishes the bind. The target is
+  // scored in the degree the avatar binds to Bob, which is degree 3.
   const fromLaterAuthor = graphOf(
     [
       signerEdge('root-alice', ROOT, 'alice', 1),
@@ -229,7 +229,7 @@ describe('ScoreResolver avatar binding pulls a signer down', () => {
   it.each([0, 1])(
     'sideways %i waits for the later author, then pulls bob',
     (sideways) => {
-      expectReach(fromLaterAuthor, 'target', sideways, true, 4)
+      expectReach(fromLaterAuthor, 'target', sideways, true, 3)
     },
   )
 
@@ -301,7 +301,7 @@ describe('ScoreResolver mixed avatar and signer hops', () => {
         ],
         [binding('alice', 'user:id:bound', 'bob')],
       )
-      expectReach(graph, 'bound-target', sideways, true, 4)
+      expectReach(graph, 'bound-target', sideways, true, 3)
       expectReach(graph, 'free-target', sideways, false)
     },
   )

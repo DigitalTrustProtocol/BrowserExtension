@@ -358,7 +358,7 @@ export class ScoreResolver implements IResolveStrategy {
         let score = resultKind.get(peerIndex) ?? this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
         if (score.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
 
-        score.add(edge) // Add the edge to the score
+        if (!score.incomingEdges) score.add(edge) // Add the edge to the score if it is not already added and is not a self-loop
 
         resultKind.set(peerIndex, score)
       }

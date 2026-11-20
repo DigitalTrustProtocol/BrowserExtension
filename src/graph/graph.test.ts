@@ -163,7 +163,7 @@ describe('StepResolver early-stop', () => {
       statement('bob-evidence', 'bob', target, -1),
       statement('cancel-carol', root, pubkey('carol'), 0),
       statement('carol-evidence', 'carol', target, -1),
-      statement('terminal-i', root, { type: 'i', value: 'dave' }, 1),
+      statement('terminal-i', root, { type: 'i', value: 'user:id:dave' }, 1),
       statement('dave-evidence', 'dave', target, -1),
     ])
 
@@ -234,7 +234,7 @@ describe('StepResolver early-stop', () => {
 
   it('never traverses an i subject as a linked pubkey identity', () => {
     const graph = new HeapTrustHarness([
-      statement('x-account', root, { type: 'i', value: 'alice' }, 1),
+      statement('x-account', root, { type: 'i', value: 'user:id:alice' }, 1),
       statement('alice-target', 'alice', target, -1),
     ])
 

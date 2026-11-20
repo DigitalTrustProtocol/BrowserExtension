@@ -364,30 +364,35 @@ export class ScoreResolver implements IResolveStrategy {
       }
     }
 
-    const expandSigners = (layer: Map<number, ITrustScore>, result: LayerMap): void => {
-      for (let [nodeIndex, score] of layer.entries()) {
-        if (score.visited) continue // If the score has been visited, continue next node
-        score.visited = true
-        expandNode(nodeIndex, result)
-      }
-    }
-
     const expandAvatars = (layer: Map<number, IAvatarScore>, result: LayerMap): void => {
       for (let [nodeIndex, score] of layer.entries()) {
         if (!score.signerScore) continue // Avatar cannot issue trust or distrust without a signer 
         if (score.visited || score.signerScore!.visited) continue // If the score has been visited, continue next node
-        score.visited = true
-        score.signerScore!.visited = true
 
         nodeIndex = (score as IAvatarScore).signerLink!.pIndex  
-
         expandNode(nodeIndex, result)
+
+        score.visited = true
+        score.signerScore!.visited = true
       }
     }
 
+    const expandSigners = (layer: Map<number, ITrustScore>, result: LayerMap): void => {
+      for (let [nodeIndex, score] of layer.entries()) {
+        if (score.visited) continue // If the score has been visited, continue next node
+
+        expandNode(nodeIndex, result)
+
+        score.visited = true
+      }
+    }
+
+    // Expand the avatars first
+    expandAvatars(avatarLayer, result)
+
+    // Expand the signers second
     expandSigners(signerLayer, result)
     
-    expandAvatars(avatarLayer, result)
 
     return result
   }
@@ -401,6 +406,11 @@ export class ScoreResolver implements IResolveStrategy {
     this.restoreNeutralOnly()
 
     if (!this.isPath || !this.started || !this.graph) {
+      // The walk keeps edge indexes so the same edge is not counted twice.
+      // A default result does not list them. Path and statements do.
+      if (!this.includeStatements) {
+        for (const subject of this.subjects) subject.edges = undefined
+      }
       const scores = [] as Score[]
       for (const subject of this.subjects) {
         subject.connected = subject.count > 0

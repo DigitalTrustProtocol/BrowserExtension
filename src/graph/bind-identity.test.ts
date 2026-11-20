@@ -138,7 +138,7 @@ describe('Graph i↔p identity map', () => {
     expect(betaAfter.direct).toMatchObject({ value: -1, eventId: 'root-x-down' })
   })
 
-  it('StepResolver hops leftover native p +1 even when identity is −1', () => {
+  it('does not walk past Neve when your signer +1 and bound identity −1 share her node', () => {
     const harness = new HeapTrustHarness()
     harness.bindIdentity('user:id:16224', NEVE_PK)
     harness.bindIdentity('user:id:999', ARCHIVE_PK)
@@ -153,6 +153,15 @@ describe('Graph i↔p identity map', () => {
           edge.nValue === 1,
       ),
     ).toBe(true)
+    const neve = harness.query({
+      rootPubkey: ROOT,
+      subject: iUser('16224'),
+      context: 'curate:information',
+      now: 10,
+      format: 'path',
+    })
+    expect(neve.trust).toBe(1)
+    expect(neve.distrust).toBe(0)
     const archive = harness.query({
       rootPubkey: ROOT,
       subject: iUser('999'),
@@ -160,7 +169,7 @@ describe('Graph i↔p identity map', () => {
       now: 10,
       format: 'path',
     })
-    expect(archive.connected).toBe(true)
+    expect(archive.connected).toBe(false)
   })
 
   it('queries bound own user:id as disconnected when nobody issued onto You', () => {

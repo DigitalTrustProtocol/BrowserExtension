@@ -226,6 +226,7 @@ export function recordToEvent(record: FixtureRecord): EventRecord & { hintPubkey
     c_tag: record.context ?? 'identity',
     addressableId: slot,
     ...(record.delete === true ? {} : { nValue: record.value ?? 0 }),
+    ...(record.value === 1 && kind === TRUST_STATEMENT_KIND ? { delegate: true } : {}),
     ...(record.activate !== undefined ? { activate: record.activate } : {}),
     ...(record.expire !== undefined ? { expire: record.expire } : {}),
     ...(record.hint !== undefined ? { hintPubkey: record.hint } : {}),

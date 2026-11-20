@@ -10,7 +10,7 @@
 
 import { performance } from 'node:perf_hooks'
 import { Graph as ExtensionGraph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/StepResolver.ts'
+import extensionResolver from '../src/graph/trust/ScoreResolver.ts'
 import { Graph as LibraryGraph, indexResolver as libraryResolver } from '../../TrustGraph/packages/trust-graph/dist/main.js'
 
 const MIDS = 1_000

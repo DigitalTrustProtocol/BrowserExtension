@@ -9,7 +9,7 @@ import { spawn } from 'node:child_process'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import { Graph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/StepResolver.ts'
+import extensionResolver from '../src/graph/trust/ScoreResolver.ts'
 
 const LAYER_NODES = [10, 100, 1_000, 100_000] as const
 const LAST_HOP_EDGES = 10_000_000

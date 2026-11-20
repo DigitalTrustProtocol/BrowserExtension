@@ -10,7 +10,7 @@
 
 import { performance } from 'node:perf_hooks'
 import { Graph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/StepResolver.ts'
+import extensionResolver from '../src/graph/trust/ScoreResolver.ts'
 import { SignerScore, type Score } from '../src/graph/trust/Score.ts'
 
 const MIDS = 100

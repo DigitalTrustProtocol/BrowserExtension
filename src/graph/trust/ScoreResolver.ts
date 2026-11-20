@@ -96,7 +96,7 @@ export class ScoreResolver implements IResolveStrategy {
     this.options = options
     this.scopes = options.scopes
     this.isPath = options.format === 'path'
-    this.includeStatements = this.isPath || options.format === 'statements'
+    this.includeStatements = this.isPath || options.format === 'statements' // Keep the edges for the path format by default for subjects, currently only used for subjects and is obsolete
     this.followTrustThreshold = this.options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
     this.layer = new Map()
     this.avatarExpandSideways = options.bindings?.expand?.sideways ?? 0
@@ -128,10 +128,9 @@ export class ScoreResolver implements IResolveStrategy {
       const subjectNode = graph.getNode(subjectId)
       if (!subjectNode) continue
 
-      // Keep the result off the hop map. A person subject is also a traversal
-      // node; sharing that SignerScore would reset or double-count it.
+
       const subjectScore = this.scoreMap.getOrCreate({ kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements }) as ISignerScore
-      if (this.includeStatements) subjectScore.keepEdges = true
+      subjectScore.keepEdges = true // Keep the edges for subjects by default, avoid double counting of delegated edges
       subjectScore.subject = subjectId
 
       const subjectIncomingEdges = this.buildIncomingEdges(
@@ -313,10 +312,13 @@ export class ScoreResolver implements IResolveStrategy {
 
     let arr = Array.from(avatars.values()).filter((score) => !score.signerLink)
     let length = 0
+    let sidewaysCount = 0
     // Continue binding avatars until no left over avatars are found or the length of the array is the same as the old length (no new avatars were bound)
     while (arr.length > 0 && arr.length !== length) {
       length = arr.length // Save old length
       arr = iteration(arr) // Bind avatars and return left over avatars
+      sidewaysCount += 1
+      if (sidewaysCount > this.avatarExpandSideways) break // If the sideways count is greater than the expand sideways count, break the loop
     }
   }
 

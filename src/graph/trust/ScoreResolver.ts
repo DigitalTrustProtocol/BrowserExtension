@@ -117,7 +117,6 @@ export class ScoreResolver implements IResolveStrategy {
     const observerSignerScore = this.scoreMap.getOrCreate(
       { kind: TRUST_STATEMENT_KIND, nodeIndex: this.observerIndex, degree: 0, keepEdges: this.isPath }
     ) as ISignerScore
-    observerSignerScore.visited = true
 
     this.maxDepth = Math.min(options.maxDepth ?? MAX_DEPTH, MAX_DEPTH)
     this.trustContextIndexes = graph.getAllContextIndexes(options.trustContext ?? '', [TRUST_STATEMENT_KIND, AVATAR_TRUST_KIND])
@@ -132,6 +131,7 @@ export class ScoreResolver implements IResolveStrategy {
       // Keep the result off the hop map. A person subject is also a traversal
       // node; sharing that SignerScore would reset or double-count it.
       const subjectScore = this.scoreMap.getOrCreate({ kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements }) as ISignerScore
+      if (this.includeStatements) subjectScore.keepEdges = true
       subjectScore.subject = subjectId
 
       const subjectIncomingEdges = this.buildIncomingEdges(
@@ -292,13 +292,17 @@ export class ScoreResolver implements IResolveStrategy {
       for (let score of arr) {
         let nodeIndex = score.subjectIndex
 
-        if (!bindAvatar(nodeIndex, score)) leftOver.push(score) // If the avatar score is not bound to a signer, continue next node
+        if (!bindAvatar(nodeIndex, score)) {
+          leftOver.push(score) // Still no signer. A later pass may bind it.
+          continue
+        }
 
         let validDegree = score.signerScore!.degree >= score.degree
         let meetsThreshold = score.meetsThreshold(this.followTrustThreshold)
 
         if (validDegree && meetsThreshold && score.delegated) {
-          this.bindings!.addNode(nodeIndex, this.degree)
+          // The bound signer's own bindings may name another avatar still in this layer.
+          this.bindings!.addNode(score.signerLink!.pIndex, this.degree)
         } else {
           score.visited = true // If the avatar score do not meet the threshold, mark it as visited
         }
@@ -322,7 +326,6 @@ export class ScoreResolver implements IResolveStrategy {
       if (this.observerIndex === score.subjectIndex) continue // Self is always trusted
       if (score.meetsThreshold(this.followTrustThreshold) && score.delegated) continue // If the score meets the threshold, continue
       score.visited = true
-      //signers.delete(score.subjectIndex) // If the score does not meet the threshold and is not delegated, delete the score
     }
     return filtered
   }
@@ -364,15 +367,18 @@ export class ScoreResolver implements IResolveStrategy {
     const expandSigners = (layer: Map<number, ITrustScore>, result: LayerMap): void => {
       for (let [nodeIndex, score] of layer.entries()) {
         if (score.visited) continue // If the score has been visited, continue next node
+        score.visited = true
         expandNode(nodeIndex, result)
       }
     }
 
     const expandAvatars = (layer: Map<number, IAvatarScore>, result: LayerMap): void => {
       for (let [nodeIndex, score] of layer.entries()) {
-        if (!score.signerLink) continue // Avatar cannot issue trust or distrust without a signer 
-        if (score.visited) continue // If the score has been visited, continue next node
-
+        if (!score.signerScore) continue // Avatar cannot issue trust or distrust without a signer 
+        if (score.visited || score.signerScore!.visited) continue // If the score has been visited, continue next node
+        score.visited = true
+        score.signerScore!.visited = true
+        
         nodeIndex = (score as IAvatarScore).signerLink!.pIndex  
 
         expandNode(nodeIndex, result)

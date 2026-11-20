@@ -1,7 +1,8 @@
 /**
  * ScoreResolver walk: signers, avatars with no binding, and avatars whose
- * kind 32011 pulls a signer. `bindings.expand.sideways` keeps an avatar that
- * has no signer yet so the next degree can bind it from a sibling signer.
+ * kind 32011 pulls a signer. Binding runs in the current degree, before the
+ * next hop is expanded, and repeats while a newly bound signer names another
+ * avatar still in this layer.
  */
 import { describe, expect, it } from 'vitest'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
@@ -194,9 +195,8 @@ describe('ScoreResolver avatar binding pulls a signer down', () => {
     },
   )
 
-  // The bind author is a sibling discovered in the same expand as the avatar.
-  // The bind is not loaded until the next degree, so the avatar has to stay
-  // in the frontier (sideways) or the pull never happens.
+  // Alice and the avatar land in the same layer. Her bind is loaded, and the
+  // avatar is linked, before that layer is expanded.
   const fromSibling = graphOf(
     [
       signerEdge('root-alice', ROOT, 'alice', 1),
@@ -206,16 +206,15 @@ describe('ScoreResolver avatar binding pulls a signer down', () => {
     [binding('alice', 'user:id:avatar', 'bob')],
   )
 
-  it('sideways off drops the unbound avatar before the sibling bind is loaded', () => {
-    expectReach(fromSibling, 'target', 0, false)
-  })
+  it.each([0, 1])(
+    'sideways %i binds a sibling signer before the next hop',
+    (sideways) => {
+      expectReach(fromSibling, 'target', sideways, true, 3)
+    },
+  )
 
-  it('sideways on keeps the avatar and the next bind pulls bob', () => {
-    expectReach(fromSibling, 'target', 1, true, 3)
-  })
-
-  // carol, further along, is the one who binds the avatar. She has to be
-  // reached on her own, and the avatar has to still be in the frontier.
+  // Carol is one hop past Alice and is the one who binds the avatar. The
+  // avatar waits in that later layer and binds before the layer is expanded.
   const fromLaterAuthor = graphOf(
     [
       signerEdge('root-alice', ROOT, 'alice', 1),
@@ -226,13 +225,12 @@ describe('ScoreResolver avatar binding pulls a signer down', () => {
     [binding('carol', 'user:id:avatar', 'bob')],
   )
 
-  it('sideways off never sees the later author bind', () => {
-    expectReach(fromLaterAuthor, 'target', 0, false)
-  })
-
-  it('sideways on waits for the later author, then pulls bob', () => {
-    expectReach(fromLaterAuthor, 'target', 1, true, 4)
-  })
+  it.each([0, 1])(
+    'sideways %i waits for the later author, then pulls bob',
+    (sideways) => {
+      expectReach(fromLaterAuthor, 'target', sideways, true, 4)
+    },
+  )
 
   it('a self-bind by bob pulls bob once bob is visited, with or without sideways', () => {
     const graph = graphOf(

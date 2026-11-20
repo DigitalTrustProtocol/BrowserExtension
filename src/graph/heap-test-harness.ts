@@ -59,6 +59,7 @@ export function trustRecord(
     subjectType: subject.type,
     c_tag: context,
     nValue: value,
+    ...(value === 1 ? { delegate: true } : {}),
     addressableId: slotAddressableId(author, subject, context),
     ...(options.activeFrom !== undefined ? { activate: options.activeFrom } : {}),
     ...(options.activeUntil !== undefined ? { expire: options.activeUntil } : {}),

@@ -38,6 +38,7 @@ function signerEdge(
     subjectType: 'p',
     c_tag: '',
     nValue: value,
+    ...(value === 1 ? { delegate: true } : {}),
   }
 }
 

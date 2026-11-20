@@ -197,7 +197,7 @@ export class ScoreResolver implements IResolveStrategy {
     let signerLayer = layer.get(TRUST_STATEMENT_KIND) ?? new Map()
     const avatarLayer = layer.get(AVATAR_TRUST_KIND) ?? new Map()
 
-    signerLayer = this.filterSigners(signerLayer) // Filter out scores that do not meet the threshold
+    this.filterSigners(signerLayer) // Filter out scores that do not meet the threshold by setting the visited flag to true
     this.loadSignerBindings(signerLayer)
 
     // Iterate over the avatar layer and bind avatars to signers until no left over avatars can be bound
@@ -320,14 +320,12 @@ export class ScoreResolver implements IResolveStrategy {
     }
   }
 
-  private filterSigners(signers: Map<number, ISignerScore>): Map<number, ISignerScore> {
-    let filtered = new Map<number, ISignerScore>()
+  private filterSigners(signers: Map<number, ISignerScore>): void {
     for (let score of signers.values()) {
       if (this.observerIndex === score.subjectIndex) continue // Self is always trusted
       if (score.meetsThreshold(this.followTrustThreshold) && score.delegated) continue // If the score meets the threshold, continue
       score.visited = true
     }
-    return filtered
   }
 
    private loadSignerBindings(signers: Map<number, ISignerScore>): void {
@@ -378,7 +376,7 @@ export class ScoreResolver implements IResolveStrategy {
         if (score.visited || score.signerScore!.visited) continue // If the score has been visited, continue next node
         score.visited = true
         score.signerScore!.visited = true
-        
+
         nodeIndex = (score as IAvatarScore).signerLink!.pIndex  
 
         expandNode(nodeIndex, result)

@@ -4,6 +4,8 @@ This list is the gap between the running extension and
 [design.md](design.md). The product rules stay in that document. Change these
 in order. Each item is its own increment.
 
+The running code is inspiration. Use a current function when it already matches the design, such as a Dexie `each` stream, a kind builder, or the outbox hold. Do not copy a path because it exists. When the code and [design.md](design.md) disagree, the design wins.
+
 `src/graph/trust` stays locked. If the binding payload cannot be answered from
 the heap, ask before editing that folder. Do not add a second resolver.
 
@@ -57,7 +59,20 @@ Rewrite:
 
 The demo seed writes `nEvents` rows with the columns already filled, plus `avatars`, `signers`, and `posts`. Include three avatars the panels can open: `identityLink` set and no kind `32011` from that signer, a verified pair, and an avatar with an empty `identityLink` whose signer is the tally winner. `SEED_DEMO_WOT` still clears and reloads the local demo. It does not publish to relays.
 
-## 3. Publish target and Delegate
+## 3. Remove code the new data path does not call
+
+After steps 1 and 2, delete data code that no longer has a caller. Do not keep the old store, the old row shape, or a shim that writes both.
+
+Remove, once nothing in `src/` or `scripts/` still calls them:
+
+- The `events`, `xIdentities`, and `xPosts` tables and their record types, replaced by `nEvents`, `avatars`, `signers`, and `posts`.
+- `postNpub`, `eventNpub`, `proofSource`, and the other proof columns. `evaluateXIdentityRow` no longer picks a winner from bio, post proof, and kind `32009`.
+- `getAllXIdentities` / `getAllXPosts` on the graph load path, and any loader that `toArray`s a domain table and then walks it again.
+- Identity ingest that still treats `REPORT_X_PROOF_CANDIDATES` as a source for `identityLink`.
+
+Confirm with a search that each symbol is unused before deleting it. Leave a function that publish or the panels still call until the increment that replaces that function, and delete it in that same increment. Do not edit `src/graph/trust` in this cleanup.
+
+## 4. Publish target and Delegate
 
 [design.md § Trust popup](design.md#45-trust-popup).
 
@@ -74,7 +89,7 @@ A `user:id` subject publishes kind `32010`. A `p` subject publishes kind
 `32009`. Trust sends `delegate` only when the checkbox is on. The default for
 Trust is on.
 
-## 4. Avatar scores on the query result
+## 5. Avatar scores on the query result
 
 [design.md § Trust query](design.md#66-trust-query).
 
@@ -87,7 +102,7 @@ Map the avatar counts from the score the walk already produced. Add the role
 and the resolved signer or bound avatars on the result. Do not add a second
 walk.
 
-## 5. Split the side panel
+## 6. Split the side panel
 
 [design.md § Product surfaces](design.md#4-product-surfaces).
 
@@ -102,7 +117,7 @@ An `i` of `user:id` is the Avatar panel. A `p` is the Signer panel, with kind
 panel. On-page mounts in [docs/x-page-chrome.md](x-page-chrome.md) open the
 Avatar panel.
 
-## 6. Binding panel payload
+## 7. Binding panel payload
 
 [design.md § Binding panel](design.md#43-binding-panel) and
 [§ Trust query](design.md#66-trust-query).
@@ -120,7 +135,7 @@ The Binding panel needs the strict winner, the tally, the operator's kind
 `32011`, and the other claims, from events already on the heap. If the heap
 cannot return that, ask before changing `src/graph/trust`.
 
-## 7. Graph projection and node labels
+## 8. Graph projection and node labels
 
 [design.md § Graph](design.md#46-graph).
 
@@ -133,7 +148,7 @@ pubkey as an external trusted user. The root stays the vault pubkey.
 Label nodes Avatar, Signer, or Post. Apply the display filter from the design.
 An avatar click opens the Avatar panel. A signer click opens the Signer panel.
 
-## 8. Cockpit kind labels
+## 9. Cockpit kind labels
 
 After the panels exist, cockpit event lists still print raw kind numbers for
 `32010` and `32011`.

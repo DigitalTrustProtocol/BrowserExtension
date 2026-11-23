@@ -825,10 +825,13 @@ association is not part of this design. The identity link in
 
 ## 11. What the running code still owes this specification
 
-The behavior in this document is the specification. The order of the work is:
+The behavior in this document is the specification. The current code is inspiration for the rewrite. Read it for a pattern that already does what this document says, and keep that pattern. Where the current code disagrees with this document, follow this document. A function, column, or screen survives only when it still fits.
+
+The order of the work is:
 
 1. **Data architecture.** Replace the stores, fill the `nEvents` columns before insert, and stream rows into the heap. This is [panel-rewrite.md](panel-rewrite.md) step 1.
 2. **Test data and demo data.** After that schema is in place, and before any panel or graph UI work, rewrite the fixtures and the Demo seed so they use `nEvents`, `avatars`, `signers`, and `posts`. The demo must be loadable in Demo mode and must include an avatar with `identityLink` only, a verified pair, and an avatar whose signer comes from the kind `32011` tally. That is the data the UI is built against.
-3. **Panels and graph labels.** Avatar, Signer, Binding, Post, and the graph filter. They start only after the rewritten demo loads.
+3. **Remove unused code.** Once the new stores are the ones tests and the demo call, delete the old data path. No compatibility shim and no second writer. `src/graph/trust` stays locked.
+4. **Panels and graph labels.** Avatar, Signer, Binding, Post, and the graph filter. They start only after the rewritten demo loads. Each of those increments deletes the screen or branch it replaces.
 
 Modules that still implement the previous schema, the single user panel, or the previous publish routing are listed in [panel-rewrite.md](panel-rewrite.md), in that order. Live X and live relay behavior still need manual verification. Passing automated tests do not establish that.

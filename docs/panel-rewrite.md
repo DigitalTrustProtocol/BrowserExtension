@@ -4,8 +4,8 @@ This list is the gap between the running extension and
 [design.md](design.md). The product rules stay in that document. Change these
 in order. Each item is its own increment.
 
-`src/graph/trust` stays locked. If item 5 cannot be answered from the heap,
-ask before editing that folder. Do not add a second resolver.
+`src/graph/trust` stays locked. If the binding payload cannot be answered from
+the heap, ask before editing that folder. Do not add a second resolver.
 
 ## 1. Database and the stream into the heap
 
@@ -41,10 +41,23 @@ as data. Do not tally it in GraphManager. The three rules in
 [design.md § Identity link](design.md#35-identity-link) are the verified list
 inside `src/graph/trust`, and that edit waits for an explicit yes.
 
-[docs/demo-wot.md](demo-wot.md) still names `xIdentities`, `xPosts`, and the
-current event store. Update it with this increment.
+## 2. Test data and demo data
 
-## 2. Publish target and Delegate
+[design.md § What the running code still owes](design.md#11-what-the-running-code-still-owes-this-specification).
+
+Do this after step 1 and before any panel or graph UI work. The UI is built
+by looking at a loaded demo, so the seed and the fixtures have to match the
+new tables first.
+
+Rewrite:
+
+- [docs/demo-wot.md](demo-wot.md), [src/shared/demo-wot.ts](../src/shared/demo-wot.ts), [src/shared/demo-wot.test.ts](../src/shared/demo-wot.test.ts), [src/background/demo-wot-grow.ts](../src/background/demo-wot-grow.ts), and the `#seedDemoWot` path in [src/background/backend.ts](../src/background/backend.ts).
+- Event and identity fixtures under `src/**/*.test.ts` that still build `xIdentities`, `xPosts`, or event rows with `subject` / `nValue` / `delegate` / `boundPubkey`.
+- [scripts/test-relay/sim/events.ts](../scripts/test-relay/sim/events.ts).
+
+The demo seed writes `nEvents` rows with the columns already filled, plus `avatars`, `signers`, and `posts`. Include three avatars the panels can open: `identityLink` set and no kind `32011` from that signer, a verified pair, and an avatar with an empty `identityLink` whose signer is the tally winner. `SEED_DEMO_WOT` still clears and reloads the local demo. It does not publish to relays.
+
+## 3. Publish target and Delegate
 
 [design.md § Trust popup](design.md#45-trust-popup).
 
@@ -61,7 +74,7 @@ A `user:id` subject publishes kind `32010`. A `p` subject publishes kind
 `32009`. Trust sends `delegate` only when the checkbox is on. The default for
 Trust is on.
 
-## 3. Avatar scores on the query result
+## 4. Avatar scores on the query result
 
 [design.md § Trust query](design.md#66-trust-query).
 
@@ -74,7 +87,7 @@ Map the avatar counts from the score the walk already produced. Add the role
 and the resolved signer or bound avatars on the result. Do not add a second
 walk.
 
-## 4. Split the side panel
+## 5. Split the side panel
 
 [design.md § Product surfaces](design.md#4-product-surfaces).
 
@@ -89,7 +102,7 @@ An `i` of `user:id` is the Avatar panel. A `p` is the Signer panel, with kind
 panel. On-page mounts in [docs/x-page-chrome.md](x-page-chrome.md) open the
 Avatar panel.
 
-## 5. Binding panel payload
+## 6. Binding panel payload
 
 [design.md § Binding panel](design.md#43-binding-panel) and
 [§ Trust query](design.md#66-trust-query).
@@ -107,7 +120,7 @@ The Binding panel needs the strict winner, the tally, the operator's kind
 `32011`, and the other claims, from events already on the heap. If the heap
 cannot return that, ask before changing `src/graph/trust`.
 
-## 6. Graph projection and node labels
+## 7. Graph projection and node labels
 
 [design.md § Graph](design.md#46-graph).
 
@@ -120,7 +133,7 @@ pubkey as an external trusted user. The root stays the vault pubkey.
 Label nodes Avatar, Signer, or Post. Apply the display filter from the design.
 An avatar click opens the Avatar panel. A signer click opens the Signer panel.
 
-## 7. Cockpit kind labels
+## 8. Cockpit kind labels
 
 After the panels exist, cockpit event lists still print raw kind numbers for
 `32010` and `32011`.

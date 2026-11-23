@@ -1,5 +1,10 @@
 # Demo WoT data construction
 
+This seed is rewritten after the data architecture in
+[design.md § Database](design.md#5-database) and before any panel or graph UI
+work. See [panel-rewrite.md](panel-rewrite.md) step 2. Until that rewrite, the
+pipeline below still names the current stores.
+
 Local **Demo** mode seeds a bounded Web-of-Trust graph for Panel, StatementScan,
 and Application Graph — without publishing to relays. This document is the
 contract for how that data must be built. Implementation lives in

@@ -1,8 +1,8 @@
 # Data layers and X-ID identity
 
 Page-facing identifiers, selection, and caches for content, the side panel, and
-Application. This is discipline around existing stores — not a new IndexedDB
-schema.
+Application. The durable tables are specified in
+[design.md § Database](design.md#5-database).
 
 See also [architecture.md](architecture.md) (storage, X content first,
 [Digital Trust Protocol](architecture.md#digital-trust-protocol)) and
@@ -17,7 +17,7 @@ See also [architecture.md](architecture.md) (storage, X content first,
   X id (`twitterId` / `postId`).
 - **Trusts and ratings** are connections. Their protocol slot is the `d` tag.
   Because `d` is not globally unique, the application key is
-  `addressKey` = `kind:pubkey:d` (`eventAddress` / `events.addressKey`).
+  `addressKey` = `kind:pubkey:d` (`eventAddress` / `nEvents.addressKey`).
 
 `d` is the SHA-256 defined in that kind's NIP. Kind `32009` hashes the
 Signer and context. Kind `32010`, kind `32011`, and kind `32014` include
@@ -31,11 +31,12 @@ npub, hex, or handle as the entity id.
 
 | Kind | Page / React key | Backend |
 |------|------------------|---------|
-| User (entity) | `twitterId` | PK on `xIdentities`; `npubForTwitterId` / `twitterIdForNpub` when a binding exists |
-| Post (entity) | `postId` | PK on `xPosts` |
-| Trust / rating (connection) | `connectionKey` (= `events.addressKey`) | `d` tag = slot; winning `eventId` is occupant only |
-| Handle | display only | secondary index |
-| npub / hex | optional **field** on the full user record; hop node id when unbound | wire identity; never a user/post React key |
+| Avatar (entity) | `twitterId` | PK on `avatars`. Resolved signer comes from the heap |
+| Signer (entity) | pubkey hex | PK on `signers` when kind 0 chrome exists. The signed kind 0 row is in `nEvents` |
+| Post (entity) | `postId` | PK on `posts` |
+| Trust / rating / bind (connection) | `connectionKey` (= `nEvents.addressKey`) | `d` tag = slot; winning `eventId` is occupant only |
+| Handle | display only | secondary index on `avatars` |
+| npub / hex | Signer key | wire identity. An avatar React key stays `twitterId` |
 
 Protocol subjects: a Signer is a pubkey on kind `32009`. An avatar is
 `user:id:<digits>` with `s=x.com` on kind `32010`. A post is
@@ -46,7 +47,7 @@ Until a numeric id is known, content may target DOM by handle but must not
 publish selection, persist, or query trust.
 
 Do **not** use `src/graph/trust` `Edge.addressableId` as `connectionKey`. That
-internal slot string is `author|type:value|context`, not `events.addressKey`.
+internal slot string is `author|type:value|context`, not `nEvents.addressKey`.
 Do **not** modify [`src/graph/trust/`](../src/graph/trust/) without asking.
 If ScoreResolver cannot walk a case, ask to change Trust — do not add a
 resolver outside that folder. Mapping and chrome stay in Attention wrappers.
@@ -65,25 +66,30 @@ SelectedSubject bus  (SELECT_SUBJECT / OPEN_SIDE_PANEL / SELECTED_SUBJECT_CHANGE
         ▼
 AttentionXBackend
         │
-        ├── AttentionXRepository → IndexedDB (durable: xIdentities / xPosts / events)
+        ├── AttentionXRepository → IndexedDB (durable: nEvents / avatars / signers / posts)
         └── GraphManager → Graph heap (runtime truth: edges, binds, chrome caches)
 ```
 
 - **Storage:** [`AttentionXRepository`](../src/storage/repository.ts) is the
-  only IndexedDB access. No `UserStorage` wrapper, no new object stores, no
-  identity catalog beside the Graph. If a RAM list of `xIdentities` / `xPosts`
-  is needed, it lives **on the Graph instance** (see
+  only IndexedDB access. No identity catalog beside the Graph. If a RAM list
+  of `avatars` / `signers` / `posts` is needed, it lives **on the Graph
+  instance** (see
   [architecture.md § Trust graph heap](architecture.md#trust-graph-heap-runtime-source-of-truth)).
+  Rows stream into that instance with Dexie `each`. The load does not
+  deserialize event `tags`. See [design.md § Load path](design.md#53-load-path).
 - **Translation:** GraphManager / backend only. Pages never call npub ↔ X id.
-  twitterId ↔ npub lookups live on the Graph (`bindIdentity`), not a sibling map.
-- **List/graph chrome:** [`XIdentityDisplay`](../src/shared/contracts.ts).
-  Full [`XIdentityRecord`](../src/storage/types.ts) only for the focused
-  identity. **Operator chrome** (popup AccountBar, Bindings rows, permissions /
-  activity labels) is the **current signed-in X user** (`xIdentities`
-  displayName / handle / iconPath) — not kind 0 `name` / `picture`. Kind 0 is
-  not mapped-user chrome. The header is not a Nostr switcher; Nostr Keys vs Bindings
-  in Settings manage keys and X pairing. Avatar completeness (bio / kind 0 /
-  10011) is derived from `xIdentities` plus kind 0.
+  twitterId ↔ npub lookups live on the Graph, from kind `32011`, not a sibling
+  map and not a column on `avatars`.
+- **List/graph chrome:** avatar display for lists, full avatar row for the
+  focused avatar, signer display from `signers`. **Operator chrome** (popup
+  AccountBar, Settings Bindings rows, permissions / activity labels) is the
+  **current signed-in X user** (`avatars` displayName / handle / iconPath).
+  The Signer panel is the surface that shows kind 0 name and picture. The
+  header is not a Nostr switcher. Settings **Nostr Keys** lists keys. Settings
+  **Bindings** lists operator X pairing. The public Binding panel is specified
+  **Bindings** lists operator X pairing. The public Binding panel is specified
+  in [design.md](design.md). Operator completeness (bio / kind 0 / 10011) is
+  the identity link on `avatars`, the `signers` row, and the kind `10011` event.
 - **Selection:** keep [`SelectedSubject`](../src/shared/selected-subject.ts)
   and [`GRAPH_FOCUS`](../src/shared/graph-deeplink.ts). Do not dual-slot
   `{userId, postId}`.
@@ -92,24 +98,30 @@ AttentionXBackend
 
 ## Backend identity translation
 
-Not a page RPC. Backend (and repository helpers) resolve either direction when
-a binding exists:
+Not a page RPC. The heap answers either direction after the avatar stream and
+the kind `32011` stream are applied.
+[design.md § Identity link](design.md#35-identity-link) is the rule:
+
+- `avatars.identityLink` is set. That pubkey is the signer, even
+  when no binding event from that signer is in memory, and even when other
+  claims score higher.
+- `identityLink` is set and a kind `32011` from that signer to this avatar is in
+  memory. The pair is verified. Other bindings for this avatar are ignored.
+- `identityLink` is empty. The winner is the current tally in
+  [binding-resolution.md](binding-resolution.md). A tie names no signer.
 
 ```ts
 npubForTwitterId(twitterId: string): Promise<string | undefined>
 twitterIdForNpub(npub: string): Promise<string | undefined>
 ```
 
-- Winning binding from [`evaluateXIdentityRow`](../src/identity/x-identity-row.ts)
-  (bio / post / 32009). Kind 10011 confirms the bio npub and is not a hop.
-  Hex and bech32 normalize to the same lookup.
-- Miss → `undefined`. Never invent an X id for unbound hops.
-- `twitterIdForNpub` matches the **winning** npub, not every stale source
-  column. The service worker keeps a small `npub/hex → twitterId` map rebuilt
-  on identity/graph rehydrate and identity status updates. **No new object
-  store.**
-- `GET_X_IDENTITY_DISPLAYS_FOR_PUBKEYS` stays for graph/list chrome. React
-  still keys by `twitterId` after that map.
+- Hex and bech32 normalize to the same lookup. Kind `10011` confirms a
+  verified pair and is not a hop.
+- Miss → `undefined`. Never invent an X id for a signer that no avatar
+  resolved to.
+- `GET_X_IDENTITY_DISPLAYS_FOR_PUBKEYS` stays for list chrome when an avatar
+  resolved to that pubkey. React still keys that avatar by `twitterId`. A
+  signer with no resolved avatar is keyed by pubkey.
 
 ## Selection
 
@@ -120,17 +132,18 @@ selected-subject GET RPC.
 **Graph → panel:** canvas clicks keep `OPEN_SIDE_PANEL` (commit + broadcast +
 open/update the panel). `SELECT_SUBJECT` remains for selection without opening.
 
-| Node | Subject committed |
-|------|-------------------|
-| Known or stub X user | `{ type:'i', value:'user:id:<twitterId>' }` |
-| X post | `{ type:'i', value:'post:id:<postId>' }` |
-| Unidentified hop (no X id) | `{ type:'p', value:'<hex>' }` — never invented as a twitterId |
+| Subject | What the click opens |
+|---------|----------------------|
+| Avatar | `{ type:'i', value:'user:id:<twitterId>' }` opens the Avatar panel |
+| Signer | `{ type:'p', value:'<hex>' }` opens the Signer panel |
+| Post | `{ type:'i', value:'post:id:<postId>' }` opens the Post panel |
 
-At the **backend** boundary, normalize a mapped `p:` to `user:id`; preserve
-an unmapped `p:`. GraphPage / NeighborhoodView must not invent an X id for
-unbound hops. After xIdentities chrome is known, bound `p:` hops may be
-**drawn** as `i:user:id:` so Path and Graph do not show two copies of one
-X identity. Root stays `p:<vault>` labeled You.
+A pubkey that an avatar resolves to is not given an invented `twitterId`.
+The graph draws that pair as the Avatar node and omits the Signer node. Each
+resolved avatar of one signer is its own node, and that signer's edges are
+drawn on each of them. A signer with no resolved avatar stays a Signer node.
+When the signed-in X avatar resolves to the vault key, that avatar is the
+**You** node. See [design.md § Graph](design.md#46-graph).
 
 **Panel → graph:** `GRAPH_FOCUS` opens/centers the canvas. Do not live-mirror
 every timeline chip into the graph.
@@ -145,28 +158,29 @@ Query is unchanged. The canvas and panel **draw** two unidentified cases
 (both selectable). Do not drop them from `QUERY_TRUST`. Do not scrape X to
 fill chrome.
 
-1. **Has X id, no `xIdentities` chrome** — Unknown stub. User-initiated
-   `https://x.com/i/user/<twitterId>`. Copy: trusted, but the X profile is
-   **not identified yet**.
-2. **No X id, npub/`p:` only** — show available Nostr relay name/avatar plus
-   *“An external trusted user, X profile not identified.”* No x.com link.
-   Statements still load from Nostr. Never present Nostr name/avatar as X
-   chrome.
+1. **Has X id, no `avatars` chrome** — Unknown stub on the Avatar panel.
+   User-initiated `https://x.com/i/user/<twitterId>`. Copy: trusted, and the
+   X profile is not identified yet.
+2. **Pubkey with no resolved avatar** — Signer panel. Kind 0 name and picture
+   when the `signers` row exists. Otherwise the npub. No x.com link. Kind 0
+   chrome is never drawn as that avatar's X chrome.
 
-When chrome later arrives (`X_IDENTITY_UPDATED`), upgrade Unknown stubs in
-place.
+When avatar chrome later arrives (`X_IDENTITY_UPDATED`), upgrade Unknown stubs
+in place.
 
-**Trusted By list:** `QUERY_INCOMING_TRUST` — every local 1-hop inbound
-statement (`Graph.in`), including Neutral and distrust, whether or not the
-author is on the operator's last-degree WoT path. `QUERY_TRUST` remains the
-WoT resolve (scores, last-degree evidence, Path). When resolve is empty,
-`QUERY_TRUST.statements` still fills from the same inbound edges so chips
-can show network evidence.
+**Trusted by:** `QUERY_INCOMING_TRUST` — every local 1-hop inbound statement
+(`Graph.in`), including Neutral and distrust, whether or not the author is on
+the operator's last-degree WoT path. On the Avatar panel these are kind
+`32010` statements about that account. On the Signer panel these are kind
+`32009` statements about that key. `QUERY_TRUST` remains the WoT resolve
+(scores, last-degree evidence, Path). When resolve is empty,
+`QUERY_TRUST.statements` still fills from the same inbound edges so chips can
+show network evidence.
 
-**Trusts list:** `QUERY_OUTGOING_TRUST` when an author pubkey is available
-(`p:` directly, or a binding for `user:id`). If an id-only user has no npub
-binding, mark the outgoing list **unavailable** — do not show a misleading
-empty list.
+**Trusts:** `QUERY_OUTGOING_TRUST` on the Signer panel, for the statements
+that key authored. The Avatar panel does not show this list. An avatar does
+not author trust. The binding list on the Avatar panel is the kind `32011`
+claims for that avatar.
 
 ## Page keyed cache
 
@@ -216,20 +230,21 @@ preserves the key and changes `eventId`.
 
 A hosted, somewhat-trusted **verified X user ↔ npub** list is planned. When it
 exists, the extension may resolve identities **off X** for people who appear
-in Nostr events but are missing from local `xIdentities`.
+in Nostr events but are missing from local `avatars`.
 
 - Lookups: npub → twitterId and twitterId → npub (and enough chrome to leave
   Unknown), keyed from event authors/subjects the operator has not scrolled
   into on X.
-- Does **not** replace local `xIdentities` / `xPosts` as the store of
+- Does **not** replace local `avatars` / `posts` as the store of
   *observed* timeline chrome. Directory results need explicit remote
   provenance and must not be written as locally observed X chrome without a
   later schema decision.
 - Still never GraphQL/oEmbed-scrape X to grow the graph. User-initiated
   `x.com/i/user/<id>` stays allowed.
-- Unknown / external-unidentified UI stays until the directory ships.
-- Distinct from **Identity Link** (mutual npub↔npub), which remains out of
-  scope.
+- Unknown stubs stay until chrome arrives.
+- Distinct from a mutual npub-to-npub association, which remains out of
+  scope. The identity link in this extension is the pubkey column on
+  `avatars`.
 
 Hook (not implemented): `resolveRemoteXIdentity({ npub?, twitterId? })`
 behind the backend — never called from page-world, never a secret/token leak.

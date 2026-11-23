@@ -8,6 +8,13 @@ the procedure and the scenarios.
 
 Resolve one avatar at a time.
 
+The identity-link column on `avatars` is checked first. The three cases are
+in [design.md § Identity link](design.md#35-identity-link) and
+[wot-bindings.md](wot-bindings.md). When that column is set, return that npub.
+A kind `32011` from that signer to this avatar makes the pair verified, and
+other claims for this avatar are not part of the contest. When the column is
+empty, the procedure below is the winner.
+
 One npub may have many avatars. Each avatar has its own tally. The winner
 of avatar i1 does not change the tally of avatar i2, and it does not remove
 that npub from any other tally.
@@ -58,8 +65,10 @@ and each index can be larger than 32 bits. `slots[avatar].get(npub)`.
 
 ```text
 resolve(avatar):
-  if verified names avatar:
-    return that npub
+  if identityLink(avatar) is set:
+    return that pubkey
+    # A kind 32011 from that signer to this avatar marks the pair verified.
+    # Other claims for this avatar are then ignored.
   slots = slots[avatar]
   if slots is empty:
     return none

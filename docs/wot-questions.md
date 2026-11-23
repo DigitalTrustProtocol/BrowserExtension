@@ -13,9 +13,8 @@ pretend to be trust, or trust that pretends to score a post.
 Kind `32011` does not ask a fourth question. A binding element joins an
 avatar to a Signer. It is not a degree. See
 [wot-bindings.md](wot-bindings.md) and
-[binding-resolution.md](binding-resolution.md). A later UI plan shows those
-elements on the Avatar and Signer panels. This page does not describe that
-layout.
+[binding-resolution.md](binding-resolution.md). The Avatar, Signer, and
+Binding panels are specified in [design.md](design.md).
 
 Answer **trust first** (Signer and Avatar). Then consume ratings only from
 people who passed. Without that walk, a rating is a crowd score (platform
@@ -52,15 +51,16 @@ judgments you read. A four-star review must never do either. Product trust
 on X uses `c=curate:information`. Publishing trust and a rating about
 related subjects is allowed; they mean different things.
 
-## Agents vs artifacts
+## Who signs
 
-- **Signer and Avatar** can issue statements. Binding elements belong with
-  these two subjects.
-- **Post** is an artifact: a post, product, or page. It cannot issue trust.
+A Signer signs every statement. An avatar is a subject. The walk expands an
+avatar only through the signer that author's kind `32011` names. A post is an
+artifact: a post, product, or page. It cannot issue trust.
 
-A rating may target a Signer or an Avatar as a statement. It still does not
-expand the graph. For people, the default action remains Trust / Distrust.
-Rating a person is a soft review, not “I will consume their trust.”
+Binding elements belong with the Avatar and the Signer. A rating may target a
+Signer or an Avatar as a statement. It still does not expand the graph. For
+people, the default action remains Trust / Distrust. Rating a person is a
+soft review of whether to give them time.
 
 ## One scroll indicator
 

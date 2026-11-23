@@ -1,4 +1,9 @@
-# Attention backend specification
+# Attention design
+
+Product surfaces, trust behavior, and the local database. Wire formats stay in
+the NIP drafts. Runtime boundaries stay in
+[architecture.md](architecture.md). The code that still implements the previous
+schema and panels is listed in [panel-rewrite.md](panel-rewrite.md).
 
 ## 1. Purpose
 
@@ -6,36 +11,34 @@ Attention is a TypeScript Chrome Manifest V3 extension that adds a
 decentralized trust and context layer to X timelines, profiles, search results,
 and post pages.
 
-**Product analogy:** Attention is a *decentralized Community Report* — people
+**Product analogy:** Attention is a decentralized Community Report. People
 mark accounts and posts they trust or distrust, optionally with a short human
-reason, and others see that evidence through their own web of trust. Like
-Community Notes–style crowdsourced context, the goal is shared judgment on
-what deserves attention; unlike a platform-run notes system, there is no
-central scorer or bridge ranking. Each user roots the filter in their Nostr
-identity, signed Signer, Avatar, and Post events travel on public relays,
-and X is the bootstrap surface (stable avatar and post subjects plus NIP-39
-links), not the authority.
+reason, and others see that evidence through their own web of trust. Each
+user roots the filter in their Nostr identity. Signed Signer, Avatar, and
+Post events travel on public relays. X is the bootstrap surface (stable
+avatar and post subjects, plus the identity link on each avatar and kind `10011`), and X is not
+the authority.
 
 The backend is responsible for:
 
 - Nostr identity and signing;
 - relay synchronization and publishing;
 - stable X account and post identification;
-- NIP-39 identity-proof verification;
+- kind `10011` verification;
 - kind `32009`, `32010`, `32011`, and `32014` validation and replacement;
 - durable local event storage;
 - construction and bounded traversal of a local Web-of-Trust (WoT) graph;
 - fast query results for the content-page UI.
 
 A standing product constraint: take as little CPU as possible so X's timeline
-stays responsive. New work must be checked for timeline cost; if the feed
+stays responsive. New work must be checked for timeline cost. If the feed
 gets slow, nothing else matters. See
 [architecture.md § Timeline CPU](architecture.md#timeline-cpu-and-responsiveness-product-rule).
 
-The initial system is local-first. Nostr relays provide public transport and
-storage, while IndexedDB provides the local event database. No central
-Attention service is required. A specialized service may be added later, but
-its output must remain independently verifiable from signed source events.
+The system is local-first. Nostr relays provide public transport and storage.
+IndexedDB provides the local event database. No central Attention service is
+required. A specialized service may be added later, and its output must remain
+independently verifiable from signed source events.
 
 ## 2. Architectural boundaries
 
@@ -47,30 +50,30 @@ X is an untrusted and frequently changing host page.
   values that X uses to render the current page.
 - The observer clones responses for identity extraction. It does not modify X
   requests. The only intentional response rewrite is the timeline JSON trust
-  filter (hide-only on allowlisted home/timeline GraphQL)
-  so filtered items never mount — required for timeline render performance.
+  filter (hide-only on allowlisted home/timeline GraphQL) so filtered items
+  never mount. That path exists for timeline render performance.
 - Only normalized identity observations are forwarded to the isolated content
   script. Raw response bodies, request headers, cookies, authorization tokens,
   and unrelated fields are never forwarded or stored.
 - Interception is an extraction adapter, not a protocol dependency. X response
-  shapes and operation names are undocumented, so semantic DOM, public profile
-  JSON-LD, verified NIP-39 mappings, and unresolved states remain required
-  fallbacks.
+  shapes and operation names are undocumented, so semantic DOM already on the
+  page and unresolved states remain required fallbacks.
 - The extension does not fetch public X profile pages or call the X API.
   A kind `10011` claim is taken from its tags. The npub is read from a bio
-  already present in a loaded timeline. A post-id proof is deprecated.
-- Linking an X account uses the bio. Attention does not open X's compose
-  window to publish a proof post.
+  already present in a loaded timeline.
+- Linking an X account uses the bio, kind `10011`, and kind `32011`. Attention
+  does not open X's compose window to publish a proof post.
 - The Nostr secret key never enters the content script or page context.
 - Signing, relay access, storage, identity verification, and graph computation
   run in the background service worker.
 - The service worker can be suspended at any time. Durable state belongs in
-  IndexedDB; the in-memory graph is a rebuildable cache.
+  IndexedDB. The in-memory graph is rebuilt from that store by the load path
+  in [§ Load path](#load-path).
 
 Although X account IDs and public posts are public identifiers, intercepted
 responses can also contain personalized, protected, or unrelated data. The
-implementation therefore uses operation and field allowlists and immediately
-discards everything except the minimum public identity tuple.
+implementation uses operation and field allowlists and immediately discards
+everything except the minimum public identity tuple.
 
 ## 3. Protocols and identifiers
 
@@ -80,7 +83,8 @@ Attention uses these Nostr kinds:
 
 | Kind | Role |
 |------|------|
-| `10011` | NIP-39 X ↔ Nostr identity claim (`x_id` or `twitter_id`; handle is display). Not a hop. |
+| `0` | Signer display profile (name, picture, banner). Cached on `signers`. |
+| `10011` | NIP-39 X claim (`x_id` or `twitter_id`; handle is display). Not a hop. |
 | `32009` | Signer trust (`p`). Neutral, distrust, and Delete. A hop only when `delegate` is `"1"`. |
 | `32010` | Avatar trust (`i` + `s`). On X, `user:id` and `s=x.com`. |
 | `32011` | Avatar bind. Joins an avatar to a Signer. Not a hop. |
@@ -100,67 +104,51 @@ See [NIP-32009.md](NIP-32009.md), [NIP-32010.md](NIP-32010.md),
 The extension uses a Nostr public key as its local identity. Secret keys live
 in an encrypted vault (AES-256-GCM, PBKDF2 210k iterations) in
 `chrome.storage.local`. Keys are decrypted only in the background service
-worker while the vault is unlocked; content and page-context code never receive
-them. Supported account types include BIP-39 generated keys, imported nsec /
-mnemonic / ncryptsec, watch-only npub, and NIP-46 bunker. Attention does not
-expose `window.nostr` to other sites. Legacy unencrypted
-`secretKeyHex` settings are migrated into the vault on startup.
+worker while the vault is unlocked. Content and page-context code never
+receive them. Supported account types include BIP-39 generated keys, imported
+nsec / mnemonic / ncryptsec, watch-only npub, and NIP-46 bunker. Attention
+does not expose `window.nostr` to other sites.
 
 Planned Easy onboarding (“Use this browser account”) hides key handling for
-casual users and mirrors a sealed vault blob via Chrome Sync (later optional
-third-party lockers and passkey unlock). Advanced wizard methods stay available.
-See [easy-account-roaming.md](easy-account-roaming.md).
+casual users and mirrors a sealed vault blob via Chrome Sync. Advanced wizard
+methods stay available. See
+[easy-account-roaming.md](easy-account-roaming.md).
 
 ### 3.2 X accounts
 
-An X handle is mutable and must never be the canonical identity of an account.
-The canonical X account identifier is the decimal numeric user ID, written
-`x_id:<id>` or `twitter_id:<id>` (same digits, either name):
-
-```text
-x_id:11348282
-twitter_id:11348282
-```
-
-The normalized avatar subject for an X account is kind `32010`:
+An X handle is mutable and is never the canonical identity of an account.
+The canonical X account identifier is the decimal numeric user ID:
 
 ```text
 i = user:id:11348282
 s = x.com
 ```
 
-Publishers use `c=curate:information`. Signer trust is kind `32009` on a
-pubkey and has no `s`. A post rating is kind `32014` with `s=x.com` and
-omits `c`.
+That pair is the avatar subject for kind `32010` and kind `32011`. Publishers
+use `c=curate:information` on kind `32010`. Signer trust is kind `32009` on a
+pubkey and has no `s`. A post rating is kind `32014` with `s=x.com` and omits
+`c`.
 
 Rules:
 
 - Accept only non-empty decimal digits.
-- Preserve the decimal string exactly; do not convert it to a JavaScript
+- Preserve the decimal string exactly. Do not convert it to a JavaScript
   `number`.
-- Store the current lowercase handle only as a mutable display / URL value on
-  the `xIdentities` row (keyed by `twitterId`).
-- A handle change updates that column but not the canonical subject.
-- If the numeric ID cannot be resolved, profile trust publishing is disabled.
-  Attention must not publish a durable profile statement keyed only by handle.
+- Store the current lowercase handle only as a mutable display value on the
+  `avatars` row (keyed by `twitterId`).
+- A handle change updates that column and leaves the canonical subject unchanged.
+- If the numeric ID cannot be resolved, avatar trust publishing is disabled.
+  Attention does not publish a durable profile statement keyed only by handle.
 
-Resolution order:
-
-1. Numeric ID already present in local `xIdentities` (lookup by `twitterId`).
-2. A sanitized observation from an allowlisted X JSON response containing both
-   `rest_id` and the corresponding username.
-3. Semantic metadata in the rendered page, when present.
-4. Public profile JSON-LD at `https://x.com/<handle>`; read
-   `mainEntity.identifier`.
-5. A verified NIP-39 mapping whose id tag is `x_id` or `twitter_id`. The
-   handle tag is not required.
-6. Otherwise return an unresolved state and retry with backoff.
-
-Timeline post DOM normally contains the handle and post ID, but not the numeric
-user ID. Avatar asset IDs, React IDs, generated classes, and accessibility IDs
-must not be treated as account IDs. An intercepted `rest_id` is accepted only
-when it occurs in a recognized user object together with the matching
-username.
+The numeric id comes from an `avatars` row already stored, or from a sanitized
+observation in an allowlisted response that contains both `rest_id` and the
+username, or from semantic metadata already rendered on the page. Timeline
+post DOM normally contains the handle and post ID, and it does not contain the
+numeric user ID. Avatar asset IDs, React IDs, generated classes, and
+accessibility IDs are not account IDs. An intercepted `rest_id` is accepted
+only when it occurs in a recognized user object together with the matching
+username. A missing id stays unresolved. Kind `10011` does not create the
+avatar row.
 
 ### 3.3 X posts
 
@@ -172,79 +160,69 @@ i = post:id:2080659774136291424
 s = x.com
 ```
 
-Publishers omit `c`. A post rating is not a hop.
+Publishers omit `c`. A post rating is not a hop. The canonical link is
+`https://x.com/i/status/<postId>`.
 
-The canonical display/link URL is handle-independent:
+### 3.4 Operator binding and kind 10011
 
-```text
-https://x.com/i/web/status/2080659774136291424
-```
+Local operator binding is 1 X → 1 Nostr. One Nostr key may bind many X
+accounts. The cap of 10 counts distinct `twitterId`s per browser profile.
+Settings **Nostr Keys** lists vault keys. Settings **Bindings** lists the
+operator's X accounts and the three setup steps: recovery phrase saved, the
+X bio contains this npub, and kind `10011` claims this X. That settings
+surface is the operator's own setup. The public Binding panel in
+[§ Binding panel](#binding-panel) is a different screen.
 
-### 3.4 NIP-39 identity links
+Kind `10011` is specified in [NIP-39.md](NIP-39.md). Attention publishes a
+location hint of `bio`, not a post id. `twitter:<handle>` is optional display.
+A post id in the hint slot is deprecated. Publishing a replacement preserves
+unrelated provider tags and replaces the X tags for that account.
 
-NIP-39 uses replaceable kind `10011`, not kind `10111`. The wire is specified
-in [NIP-39.md](NIP-39.md). The account is the numeric id (`x_id` or
-`twitter_id`), because the handle can change. Attention publishes a location
-hint, not a post id:
+Kind `10011` confirms the bio when the event author equals the bio npub and
+the id tag is that account. The event does not open a trust hop and does not
+create an avatar row by itself. The operator publishes it explicitly.
 
-```json
-{
-  "kind": 10011,
-  "tags": [
-    ["i", "x_id:11348282", "bio"],
-    ["i", "twitter:nasa", "bio"]
-  ],
-  "content": ""
-}
-```
+### 3.5 Identity link
 
-`twitter_id:11348282` is the same account key. `bio` means the npub is in the
-X profile description, which arrives with accounts already on a timeline.
-`twitter:<handle>` is optional display. A post id in the hint slot is
-deprecated.
+`avatars.identityLink` is the signer pubkey read from that X account's bio.
+It is 64 lowercase hex, or empty when the bio has no npub.
+`avatars.identityLinkAt` is the time that value was observed. Kind `32011`
+stays in `nEvents`. One avatar resolves to one signer. One signer can resolve
+to many avatars.
 
-The first implementation supports one primary X account per Nostr key (aligned
-with local vault `boundTwitterId` operator binding — see architecture). When
-publishing an updated kind `10011` event, it:
+A newer bio observation replaces an older one. When a later bio no longer
+contains the stored pubkey, both fields clear. Several npubs in one bio keep
+the current `identityLink` when that pubkey is still in the bio. Otherwise
+the column stores the first parsed npub. One column, one pubkey.
 
-1. queries the author's current kind `10011`;
-2. preserves unrelated provider tags;
-3. replaces the existing `x_id`, `twitter_id`, and `twitter` tags, keeping
-   the same numeric id and hint `bio`;
-4. signs and publishes the complete replacement event.
+The same ingest that records a bio npub writes `identityLink`. `postNpub`,
+`eventNpub`, and `proofSource` are not columns on `avatars`.
 
-### 3.5 NIP-39 proof
+`identityLink` is the verified list in
+[wot-bindings.md](wot-bindings.md). Applying the three rules below is a change
+inside [`src/graph/trust`](../src/graph/trust). That change waits for an
+explicit yes. Until then, a schema increment stores the column and streams it
+onto the heap as data. GraphManager does not tally these claims again, and it
+does not pick a second winner beside ScoreResolver.
 
-The X-side pointer is the profile bio (`npub1… (nostr)`), seen passively in
-a timeline or profile payload already loaded. Attention does not generate a
-proof post, open X compose, search X, or call the X API.
+A binding event is a kind `32011` in memory whose author is that signer and
+whose avatar is this account.
 
-A post-id proof is deprecated. Finding that post is an active search. The
-bio is not. A legacy post id is only a link a person can open. Attention
-does not request it.
+1. `identityLink` is set, and no binding event from that signer to this avatar
+   is in memory. The walk binds this avatar to that signer. That signer is the
+   winner. Other claims do not replace it, whatever their score.
+2. `identityLink` is empty, and binding events exist. The winner is the
+   current binding resolution: nearest degree, a strict higher count, and a
+   tie that names no signer. See
+   [binding-resolution.md](binding-resolution.md).
+3. `identityLink` is set, and a binding event from that signer to this avatar
+   is in memory. The pair is a **verified binding**. That signer is the one
+   used. Every other binding for this avatar is ignored.
 
-Before accepting an X/Nostr link, the verifier checks:
-
-1. the kind `10011` event signature;
-2. an id tag, `x_id` or `twitter_id` (the handle tag is not the account);
-3. for a current event, that hint is `bio`;
-4. the bio npub, when one was already observed, matches the event author and
-   the claimed X id.
-
-Verification states are:
-
-```text
-unresolved | pending | verified | invalid | conflict
-```
-
-A missing bio observation or an unreachable relay produces `pending`, not
-`invalid`. Claims that cannot be checked must not create graph aliases.
-
-Multiple Nostr keys may validly prove control of the same X account over time
-on the network. Attention preserves provenance and does not silently choose one
-key as the account's unique owner. Locally, the extension still enforces one
-operator vault binding per X id (see architecture); future **Identity Link** may
-associate npubs without collapsing X trust subjects.
+Kind `10011` by that same key is an extra signed check on a verified binding.
+It does not choose the signer. The operator publishes, replaces, and clears
+their own kind `32011` from the Binding panel. On the operator's own avatar
+the default pubkey is the vault key.
 
 ### 3.6 Trust statements
 
@@ -252,18 +230,24 @@ Direct trust inputs are kind `32009` (Signer) and kind `32010` (Avatar),
 defined in [NIP-32009.md](NIP-32009.md) and [NIP-32010.md](NIP-32010.md).
 Kind `32011` joins an avatar to a Signer and carries no trust value. Kind
 `32014` rates a Post and is not a hop. Optional `l` labels augment a trust
-or rating statement with further human clarification; they are not hops and
-are not part of `d`.
+or rating statement. They are not hops and they are not part of `d`.
 
 - `v = "1"` means trust. It is a hop only when `delegate` is `"1"`. On kind
   `32010` the hop enters the pubkey in that author's kind `32011`.
 - `v = "0"` means Neutral (active; not a hop; may carry a reason).
 - `v = "-1"` means distrust.
-- empty `v` Deletes the slot.
+- An empty `v` Deletes the slot.
 - `c` optionally scopes trust. Product trust uses `curate:information`.
 - One newest valid event is resolved per `(author pubkey, d)`.
 
-An X account is an avatar, not a kind `32009` subject:
+An X account is an avatar. Trust of that account is kind `32010`, including
+when a signer is already resolved for it. Trust of the key is kind `32009`
+and is published from the Signer panel. The two statements stay independent.
+An active kind `32010` hides that author's kind `32009` for that avatar.
+Asking about the Signer still reads kind `32009`. See
+[architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol).
+
+Avatar trust on X:
 
 ```json
 {
@@ -273,13 +257,14 @@ An X account is an avatar, not a kind `32009` subject:
     ["i", "user:id:11348282"],
     ["s", "x.com"],
     ["v", "1"],
+    ["delegate", "1"],
     ["c", "curate:information"]
   ],
   "content": "Maintains the library and reviews security reports."
 }
 ```
 
-An X post is a rating, not a kind `32009` subject:
+A post rating:
 
 ```json
 {
@@ -297,65 +282,275 @@ An X post is a rating, not a kind `32009` subject:
 Signer trust names a `p` tag and has no `s`. A post does not create a
 traversable edge. An avatar creates a traversable edge only when `v` is
 `"1"`, `delegate` is `"1"`, and that author's kind `32011` names the pubkey.
-The avatar statement and the Signer statement are independent. An active
-kind `32010` hides that author's kind `32009` for that avatar. Do not count
-them as two people. See
-[architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol).
 
-#### Trust statement `content` (human reasons)
+#### Trust statement content (human reasons)
 
-Kind `32009` and kind `32010` `content` is an **optional** human-readable reason. The ternary
-`v` tag remains the only machine-primary trust input. Prose is augmentation for
-humans (and later AI), not structured protocol data and not part of graph
-scoring.
+Kind `32009` and kind `32010` `content` is an optional human-readable reason.
+The `v` tag remains the only machine-primary trust input. Prose is
+augmentation for humans, not structured protocol data, and it is not part of
+graph scoring.
 
-**Product decision (Attention):**
+- Empty `content` is a complete statement.
+- Timeline chips and quick actions show polarity and the evidence summary,
+  not the reason text.
+- Reasons appear in path and detail views. The signed event keeps `content`.
+  The in-memory edge may carry that column. The hot path does not parse tags
+  to find it.
+- Signer and Avatar statements may offer an optional short reason. Post
+  ratings prefer one-tap publish. Post-level reasons overlap X replies.
+- The composer cap is about 144 Unicode characters. Validation may still
+  allow up to 1024 for interop.
+- Plain text only. Trim, normalize whitespace, and strip control characters
+  and injection shapes via `sanitizeTrustContent` before the event is built
+  and signed. Display as escaped text.
 
-- **Optional, never required.** Empty `content` is a complete statement.
-- **Ternary-first UX.** Timeline chips and quick actions show polarity and
-  evidence counts only — not reasons.
-- **Show reasons in path / detail views**, not on every chip. Keep reasons on
-  the signed event in IndexedDB; load them when a detail surface needs them.
-  Do not put free text on the in-memory graph hot path (`ReducedTrustStatement`
-  stays free of `content`).
-- **Signer and Avatar over posts.** Free text is more valuable for trust of
-  a person than for a post rating. Prefer one-tap publish for posts; offer
-  an optional short reason in a confirm dialog for a Signer or an Avatar.
-  Post-level reasons overlap X replies and quote-posts; do not turn trust into
-  a second comment timeline.
-- **Attention write cap ~144 Unicode characters** (SMS-sized). Protocol /
-  validation may still allow up to 1024 for interop; the composer must stay
-  stricter.
-- **Strict plain text only.** No required markup language, no Markdown/HTML
-  rendering. Trim, normalize whitespace, strip control characters and
-  injection shapes (`<>`, `javascript:`, `data:`, `vbscript:`, `on*=`) via
-  `sanitizeTrustContent` **before** the event is built and signed (content
-  script + authoritative service-worker pass). Display as escaped text /
-  React text children only — never `innerHTML`. Machine meaning belongs in
-  tags (`c`, subject type), not in prose dialects.
+After local store, relay publish waits about 5 minutes (`OUTBOX_HOLD_MS`) so
+the user can replace or remove the event from the Outbox. The local graph
+updates immediately. A replaced addressable winner drops the prior outbox row.
 
-**Relay regret hold:** after local store, relay publish waits about 5 minutes
-(`OUTBOX_HOLD_MS`) so the user can replace or remove the event from the
-Outbox Manager. The local graph updates immediately; superseded addressable
-winners drop the prior outbox row so replaced events are never published.
+## 4. Product surfaces
 
-**Why this shape:** As a decentralized Community Report, Attention needs a
-portable filter that is not centrally controlled. It bootstraps on X by
-publishing Signer and Avatar trust, and Post ratings, on stable subjects (plus NIP-39
-identity links). Bootstrap stays cheap when publish is a tap; optional short
-reasons are the human “note” layer on top of the machine edge, without
-slowing publish or bloating the hot graph.
+Four surfaces. The side panel picks one from the selected subject.
 
-## 4. Backend components
+```mermaid
+flowchart LR
+  xChrome[X user chrome] --> avatarPanel[Avatar panel]
+  avatarPanel --> bindingPanel[Binding panel]
+  bindingPanel --> signerPanel[Signer panel]
+  signerPanel --> avatarPanel
+  postPanel[Post panel] --> avatarPanel
+```
 
-### 4.1 Page-world observer and content adapter
+Avatar is the primary trust target. An X user is `user:id:<digits>` with
+`s=x.com`. Chrome is the X name, photo, and banner. An avatar has no key and
+cannot author events. A Signer is a Nostr pubkey. Its chrome is kind 0 name,
+picture, and banner. Trust of a signer is a visit to the Signer panel. A Post
+is a rating subject. Binding is not a fourth trust question.
+
+On-page mounts (UserHero, UserAuthor, UserRow, UserRail, UserHover) present
+the Avatar. They open the Avatar panel. The trust dialog on those mounts
+publishes kind `32010`. The timeline shows one avatar indicator. See
+[x-page-chrome.md](x-page-chrome.md).
+
+Operator chrome (AccountBar, Settings) stays the signed-in X user. The header
+is not a Nostr switcher. The Signer panel is the place a pubkey is shown as
+kind 0.
+
+### 4.1 Avatar panel
+
+The subject is `user:id:<digits>`. The header is X chrome: banner, round
+photo, display name, @handle, and the word **Avatar**.
+
+- **Trusted by** lists incoming kind `32010` statements about this account.
+- The list under that is the **binding list**. When the identity link is empty,
+  it shows the operator's own kind `32011`, then other authors' active claims.
+  When the pair is verified, other claims for this avatar are omitted.
+- One indication shows the resolved signer's kind 0 name and links to the
+  Signer panel. A verified pair is marked verified. A bio pubkey with no
+  binding event from that signer is still the winner. A tie or an empty
+  resolution, and only when the identity link is empty, shows no owner.
+- **Trust this account** publishes kind `32010` only.
+
+Outgoing trust belongs on the Signer panel. The avatar does not author it.
+
+### 4.2 Signer panel
+
+The subject is a pubkey. The header is its own layout: kind 0 banner,
+picture, and display name, the npub on the identity line, and the word
+**Signer**. It has no @handle and no X chrome. A missing kind 0 profile still
+shows the npub inside that Signer frame.
+
+- **Bound avatars** lists every avatar whose resolution is this pubkey. Each
+  row opens that Avatar panel. Losing and contested claims are omitted.
+- **Trusted by** lists incoming kind `32009` statements.
+- **Trusts** lists the statements this key authored.
+- **Trust this key** publishes kind `32009` only.
+
+### 4.3 Binding panel
+
+Opened from the avatar indication and from a bound-avatar row. The layout is
+a document: status, the operator's statement, and other authors' statements.
+It is not a third profile.
+
+- **Resolved status** follows [§ 3.5](#35-identity-link). A verified binding
+  shows that signer and marks the pair verified. A bio pubkey with no binding
+  event from that signer still shows that signer as the winner. An empty
+  identity link shows the tally winner, or contested when the tally ties.
+- **Yours** is the operator's active kind `32011`, with publish, replace, and
+  clear. On the operator's own avatar the default pubkey is the vault key.
+  Accepting another candidate publishes the operator's kind `32011` for that
+  pubkey.
+- **Others** lists other authors' kind `32011` claims when the identity link
+  is empty. When the pair is verified, those other claims are ignored for
+  this avatar.
+
+### 4.4 Post panel
+
+The post panel rates the artifact with kind `32014`. Stars, labels, and an
+optional collapsed note stay as they are. The author control opens the Avatar
+panel of the post's author.
+
+### 4.5 Trust popup
+
+The Avatar panel, the Signer panel, and the x.com trust dialog share one
+popup:
+
+- Polarity is Trust, Neutral, Distrust. Delete is available when a direct
+  statement exists.
+- A **Delegate** checkbox appears only for Trust. The default is on. Checked
+  writes `delegate="1"` (the walk may continue). Unchecked publishes Trust as
+  an endpoint. Neutral, Distrust, and Delete omit the tag.
+- Trust on an X user writes kind `32010`, including when a signer is already
+  resolved. Trust on a Signer panel writes kind `32009`.
+- Trusting an avatar hides that author's kind `32009` for that avatar only.
+  Trusting the signer does not trust the avatar. The two actions stay
+  separate.
+
+`PUBLISH_TRUST_STATEMENT` carries `delegate?: boolean`. When `value` is `"1"`
+and the field is omitted, the publish writes `delegate="1"`.
+
+### 4.6 Graph
+
+The cockpit graph and the path view are the surfaces. Nodes are labeled
+**Avatar**, **Signer**, or **Post**.
+
+```mermaid
+flowchart TD
+  signerNode[Signer] --> resolved{Any avatar resolves to this signer}
+  resolved -->|no| showSigner[Draw the Signer with kind 0 chrome]
+  resolved -->|yes| showAvatars[Draw each resolved Avatar and omit the Signer]
+```
+
+- A signer with one or more resolved avatars is omitted. Each of those
+  avatars is its own node. Edges incident to that signer are drawn on each of
+  those avatars, matching `AvatarScore` adding the signer's counts onto the
+  avatar.
+- A signer with no resolved avatar stays a Signer node, with kind 0 chrome.
+  The label is Signer.
+- When the signed-in X avatar resolves to the vault key, that avatar is the
+  **You** node. The vault pubkey is not a second node.
+- An avatar node opens the Avatar panel. A signer node opens the Signer
+  panel. A post node opens the Post panel.
+
+## 5. Database
+
+Development only. Bump the Dexie version so the existing `attentionx` database
+is deleted and recreated empty. Relays refill events. There is no import of
+the old rows and no row migration.
+
+The graph heap is the runtime source of truth. IndexedDB is the durable copy
+used to rebuild that heap and to paint chrome. Panel and timeline reads do
+not query IndexedDB per row.
+
+### 5.1 Domain tables
+
+**`nEvents`** replaces `events`. One current winner per addressable slot.
+The signed event stays intact: `id`, `pubkey`, `created_at`, `kind`, `tags`,
+`content`, `sig`. The heap load does not read `tags`. Every value that load
+needs is its own column, filled before insert:
+
+| Column | Written at ingest |
+|--------|-------------------|
+| `d`, `p`, `i`, `k`, `s`, `c`, `v` | The tag values. `k` is the optional `k` tag (`class:property`), not the event kind. `p` is the signer subject on kind `32009` and the bound pubkey on kind `32011`. `i` is the avatar or post subject. `v` is `1`, `0`, `-1`, or empty for Delete. |
+| `score` | Kind `32014` score (`0`–`100`, or empty for Delete). That kind has no `v`. |
+| `delegated` | True only when trust is `v = 1` and the `delegate` tag is `"1"`. |
+| `x`, `y` | Activation and expiration. |
+| `l` | Label list. |
+| `addressKey` | `kind:pubkey:d`. |
+| `state` | Local `demo` marker, when set. |
+| `firstSeenAt` | Local bookkeeping. |
+
+Indexes: `id`, `kind`, `pubkey`, `created_at`, unique `addressKey`, `state`.
+Kind `0`, `10011`, `32009`, `32010`, `32011`, and `32014` all live here.
+Kind `0` display fields are copied into `signers` at the same write.
+
+**`avatars`** replaces `xIdentities`. One row per X account, keyed by
+`twitterId`. Display chrome: handle, display name, icon, banner, verification
+badge, affiliation, `lastSeen`, `seenDays`. `identityLink` is the signer
+pubkey from the X bio (64 lowercase hex, empty when the bio has no npub).
+`identityLinkAt` is when that value was observed. See
+[§ 3.5](#35-identity-link) for replace, clear, and several npubs in one bio.
+Kind `32011` and kind `10011` stay in `nEvents`. There is no second binding
+table.
+
+**`signers`** is the kind 0 display cache, keyed by pubkey: name, display
+name, picture, banner, and the kind 0 event id. Written when a kind 0 event
+is stored. The signed event stays in `nEvents`. A pubkey with no kind 0 yet
+has no row. The Signer panel then shows the npub. The signer stream does not
+parse kind 0 `content`.
+
+**`posts`** replaces `xPosts`. Chrome only, keyed by `postId`: author avatar
+id, handle, capped headline, role, parent id, `lastSeen`, `seenDays`,
+`prunedAt`. The rating stays a kind `32014` event. The post row has no score
+column.
+
+There is no binding table. Kind `32011` claims are the winning rows in
+`nEvents`. `i`, `p`, `s`, and `d` are already columns. They stream into the
+heap with the other events. `identityLink` is stored and streamed with the
+avatar row. The walk inside `src/graph/trust` is what applies it as the
+verified list. See [§ 3.5](#35-identity-link).
+
+### 5.2 Operational tables
+
+These stay, under their current jobs. They are not identity or trust tables,
+and they are not part of the graph stream.
+
+| Store | Key | Value |
+|-------|-----|-------|
+| `outbox` | event id | Per-relay publish status and retry state |
+| `syncCursors` | `relayUrl:scopeHash` | `lastSeenCreatedAt`, `lastEoseAt`, retry state |
+| `relayObservations` | `relayUrl:eventId` | `firstSeenAt`, `lastSeenAt` |
+| `relayHealth` | relay URL | Up, down, or unknown, plus last check |
+| `relayErrorLog` | id | Bounded recent relay failures |
+
+`chrome.storage.local` remains the small settings object and the encrypted
+vault. It is not the WoT event database.
+
+### 5.3 Load path
+
+Database rows stream into the Graph heap. The requirement is the smallest CPU
+cost on that path.
+
+Checks run when an event arrives from a relay or from the user, before the
+row is written. That pass validates the signature and the kind, reduces the
+slot to the current winner, fills the columns in [§ 5.1](#51-domain-tables),
+and copies kind 0 display fields onto `signers`. A row that fails does not
+enter the database. An older event for a slot that already has a newer winner
+is discarded.
+
+The load into the heap does not check again. It does not verify a signature,
+re-check the kind schema, walk `tags`, parse JSON, or run the reducer. `tags`
+stays on the row for republish and is not read. The visitor copies columns
+onto the heap. The row is already the winner.
+
+The load is one cursor stream per table: `nEvents`, `avatars`, `signers`,
+`posts`. Dexie `each` hands the row to `applyTrustEvent`, `applyBinding`, or
+the chrome put. The streams do not join tables to build one graph record.
+The rehydrate path does not `toArray` a table and then walk it again. An
+index range is allowed when it selects the stream (`kind`, `state`). The
+avatar stream copies `identityLink` and `identityLinkAt` onto the heap with
+the chrome. Kind `32011` rows arrive on the event stream. The load does not
+join the tables, and it does not choose the winner. ScoreResolver applies
+[§ 3.5](#35-identity-link) when that verified-list change is made inside
+`src/graph/trust`.
+
+After the streams finish, trust, binding, and chrome reads come from the
+heap. A heap miss may read one row by primary key and apply it the same way,
+still with no check. It does not search other tables to invent the missing
+piece.
+
+Outbox, cursors, relay observations, and relay health are not part of these
+streams.
+
+## 6. Backend components
+
+### 6.1 Page-world observer and content adapter
 
 The page-world observer starts before X initializes its network clients. It
 wraps `fetch` and `XMLHttpRequest` only to inspect cloned successful JSON
 responses from an allowlist of X operation names and response content types.
-That allowlist includes timeline feeds and `TweetDetail`, which is how X loads
-post conversations and paginated replies. Original requests and responses
-continue unchanged.
+That allowlist includes timeline feeds and `TweetDetail`. Original requests
+and responses continue unchanged, except the timeline JSON hide filter.
 
 The observer recognizes versioned user-object shapes, including objects that
 carry identity under `core` when `legacy` is null, and reply authors nested in
@@ -372,51 +567,43 @@ interface ObservedXIdentity {
 }
 ```
 
-The isolated content script validates `window.postMessage` source and schema,
-combines observed and rendered post IDs, and forwards bounded sanitized batches
-to the background. The bridge never receives extension secrets or gives page
+The isolated content script validates the bridge source and schema, combines
+observed and rendered post IDs, and forwards bounded sanitized batches to the
+background. The bridge never receives extension secrets and never gives page
 code direct access to extension APIs.
 
-All values received from the page are untrusted and validated again in the
-background. Unknown operations and response shapes are ignored. Parsing has
-strict byte, depth, object-count, and rate limits.
+Values received from the page are untrusted and validated again in the
+background before they are stored. Unknown operations and response shapes are
+ignored. Parsing has strict byte, depth, object-count, and rate limits.
 
-### 4.2 Identity resolver
+### 6.2 Identity records
 
-Responsibilities:
+- Normalize handles for URLs.
+- Ingest sanitized `rest_id` and username observations into `avatars`.
+- Keep one current `handle`, `displayName`, and icon per row.
+- Bump `lastSeen` on ingest. Set `updatedAt` only when row data changes.
+- Store the observed bio npub on the avatar row. Leave kind `32011` and kind
+  `10011` in `nEvents`.
+- Look up avatars by `twitterId`. The handle column is mutable.
 
-- normalize handles for URLs;
-- ingest sanitized `rest_id` and username observations into `xIdentities`
-  (keyed by `twitterId`);
-- keep a singular latest `handle`, `displayName`, and `iconPath` per row;
-- bump `lastSeen` on ingest; set `updatedAt` only when row data changes;
-- query and validate kind `10011` claims from the `x_id` or `twitter_id` tag and the `bio` hint;
-- do not search X for a proof post;
-- expose resolution state and provenance;
-- detect conflicting mappings.
+### 6.3 Event validator and reducer
 
-Backend lookups are always by `twitterId`. The handle column is mutable and
-may change when an account renames; it is not a durable key. Numeric-ID
-mappings and proof records remain durable and retain `verifiedAt` and source
-metadata so they can be rechecked.
+On the way in, before the row is written:
 
-### 4.3 Event validator and reducer
+- verify the Nostr id and signature;
+- enforce kind `32009`, `32010`, `32011`, `32014`, and supported kind `10011`
+  and kind `0` rules;
+- calculate and verify the deterministic `d` tag;
+- resolve addressable replacement by `created_at`, then lexical event id;
+- keep a Delete (empty `v` or empty `score`) or Neutral winner, and do not
+  revive an older event;
+- fill the `nEvents` columns from the tags;
+- preserve the signed `tags` array on the row for republish.
 
-Responsibilities:
+Invalid events may be counted for diagnostics. They never enter `nEvents` or
+the graph.
 
-- verify Nostr IDs and signatures before storage;
-- enforce kind `32009`, `32010`, `32011`, and `32014` validation rules;
-- validate supported kind `10011` tags;
-- calculate and verify deterministic `d` tags;
-- resolve addressable-event replacement using `created_at`, then lexical event
-  ID for ties;
-- retain deleted (empty `v`) and expired newest events without reviving older events;
-- preserve unknown tags in raw events.
-
-Invalid events may be counted for diagnostics but never enter indexes or the
-graph.
-
-### 4.4 Relay synchronizer
+### 6.4 Relay synchronizer
 
 The synchronizer uses user-configured relays and stores relay provenance.
 
@@ -424,27 +611,26 @@ Bootstrap:
 
 1. Start from the user's configured root Nostr pubkey or pubkeys.
 2. Query kind `32009` events authored by the roots. Do not send `#s`.
-3. Validate and store the events.
-4. Follow kind `32009` hops (`v` is `"1"` and `delegate` is `"1"`) up to
+3. Validate, fill columns, and store the events.
+4. Follow kind `32009` hops (`v` is `"1"` and `delegated` is set) up to the
    configured bounds. Kind `32010` expands only through that author's kind
    `32011`.
-5. Query newly discovered authors and repeat. Then pull kind `32010` and
-   kind `32011` for the frozen authors with `#s: ["x.com"]`. Those pulls do
-   not expand the frontier. Then pull kind `32014` with `#s: ["x.com"]`.
-6. Kind `10011` is not part of this pull.
+5. Query newly discovered authors and repeat. Then pull kind `32010` and kind
+   `32011` for the frozen authors with `#s: ["x.com"]`. Those pulls do not
+   expand the frontier. Then pull kind `32014` with `#s: ["x.com"]`.
+6. Kind `10011` is not part of this pull. Kind `0` is fetched for signer
+   chrome, and it does not expand the frontier.
 
 Incremental synchronization:
 
 - Store a cursor per relay and query scope.
 - Use `since = lastSeenCreatedAt - overlapSeconds` to avoid missing events
-  sharing a timestamp or arriving late.
+  that share a timestamp or arrive late.
 - Deduplicate by event ID.
 - Advance a cursor only after end-of-stored-events (EOSE).
 - Periodically re-query current addressable slots to detect replacements.
 - Retry relays independently with exponential backoff and jitter.
-- Never interpret absence from one relay as deletion or distrust.
-
-Bounds are required:
+- Absence from one relay is not deletion and it is not distrust.
 
 ```ts
 interface GraphLimits {
@@ -455,58 +641,13 @@ interface GraphLimits {
 }
 ```
 
-Defaults must be conservative and user-configurable later.
+Defaults stay conservative.
 
-### 4.5 Local event repository
+### 6.5 In-memory graph
 
-IndexedDB is the durable backend store. Attention optimizes for **minimal disk
-and memory**: persist the current winning signed event per addressable /
-replaceable slot, not a local archive of superseded replacements. Relays remain
-the historical source. See
-[architecture.md § Minimal data and memory](architecture.md#minimal-data-and-memory-product-rule).
-
-Store the seven NIP-01 event fields plus `firstSeenAt` (canonical re-serialize
-on publish). Validate on ingest; do not retain losers after a newer winner for
-the same `(kind, pubkey, d)` is accepted. Keep Delete (empty `v`) and Neutral
-(`v=0`) winners.
-
-Required object stores:
-
-```text
-events
-  key: event id
-  value: signed Nostr fields plus firstSeenAt, addressKey (kind:pubkey:d),
-         optional state (e.g. demo)
-  indexes: kind, pubkey, created_at, addressKey (unique), state
-
-relayObservations
-  key: relayUrl:eventId
-  value: firstSeenAt, lastSeenAt
-
-syncCursors
-  key: relayUrl:scopeHash
-  value: lastSeenCreatedAt, lastEoseAt, retry state
-
-xIdentities
-  key: twitterId
-  value: latest handle, displayName, iconPath, NIP-39 / X-proof columns,
-         state, createdAt, updatedAt (data changed), lastSeen (ingest touch)
-
-outbox
-  key: event id
-  value: per-relay publish status and retry state
-```
-
-`chrome.storage.local` remains for the small settings object, relay
-configuration, and the PoC signing key. It is not used as the WoT event
-database.
-
-Database migrations are explicit and versioned. An interrupted migration must
-be restartable.
-
-### 4.6 In-memory graph
-
-The graph is built from reduced local events, not directly from relay results.
+The heap is built by the [load path](#53-load-path), then updated as each
+accepted row is written. Relay results do not enter the heap until they have
+passed the validator and been stored.
 
 Node types:
 
@@ -517,276 +658,175 @@ Node types:
 
 Edge and statement rules:
 
-- a hop is `v = "1"` with `delegate = "1"` on kind `32009`, or the same on
-  kind `32010` through that author's kind `32011`;
+- a hop is `v = "1"` with `delegated` on kind `32009`, or the same on kind
+  `32010` through that author's kind `32011`;
 - `v = "-1"` is evidence about a subject, not a negative traversal edge;
 - `v = "0"` is Neutral: stored in the graph, shown in evidence lists, not a hop;
-- empty `v` or empty `score` Deletes the slot and contributes no active statement;
+- an empty `v` or an empty `score` Deletes the slot and contributes no active
+  statement;
 - kind `32014` never expands traversal;
 - context resolution for trust follows exact context, nearest parent, then
   omitted `c`; an active kind `32010` does not fall through to kind `32009`
   for that avatar;
 - expired or not-yet-active newest events contribute nothing;
 - path depth, fan-out, authors, and total events are capped;
-- every result retains paths and source event IDs for explanation.
+- every result retains source event IDs, and path format retains the path view.
 
-The service worker lazily rebuilds the graph after startup and updates affected
-nodes after event ingestion. No correctness assumption depends on the graph
-remaining in memory.
+The service worker rebuilds the heap from the streams after startup. A write
+updates the heap from the row just stored. Correctness does not assume the
+heap survived in memory across a worker restart.
 
-### 4.7 Trust query engine
+### 6.6 Trust query
 
-The backend returns evidence, not an unexplained universal score:
+The panels read one result. Counts are the hitting-degree edges. An avatar
+result includes the linked signer's counts (`AvatarScore` already adds them).
+The percent is the asker's share of trust among scored statements at that
+degree: `trust / (trust + distrust)`, as a percentage. Neutral is excluded.
+The result is evidence for this asker, this context, and these bounds.
 
 ```ts
 interface TrustQueryResult {
-  subject: string
+  subject: TrustSubject
+  /** Avatar, signer, or the post's author role on a rating query. */
+  subjectRole: 'avatar' | 'signer'
   context: string
   resolution: 'trusted' | 'distrusted' | 'mixed' | 'none'
+  trust: number
+  distrust: number
+  neutral?: number
+  trustValue: number
+  degree: number
+  connected: boolean
+  /** Set when this avatar resolved to one signer. */
+  resolvedSigner?: string
+  /** Avatars whose resolution is this signer. */
+  boundAvatars?: string[]
   direct?: ResolvedStatement
   statements: ResolvedStatement[]
-  paths: TrustPath[]
+  pathView?: GraphPathView
   sourceEventIds: string[]
   computedAt: number
   graphVersion: number
   truncated: boolean
+  followTrustThreshold: number
+  followTrustRed: number
 }
 ```
 
-The initial evaluator may report direct and reachable statements plus graph
-distance. A numerical weighting formula must be specified and tested before
-the UI presents a derived score. A raw count of statements must never be
-labelled a Web-of-Trust score.
+`QUERY_RATING` stays the post result: claims, average score at the nearest
+hitting degree, the operator's own score when present, and degree. A rating
+is never a hop.
 
-### 4.8 Publisher and outbox
+The Binding panel reads one payload for an avatar: the identity-link pubkey,
+whether the pair is verified, the resolved signer, and, when the identity link
+is empty, the tally rows (pubkey, count, whether one claim is a self-bind,
+degree) plus the operator's kind `32011` and the other authors' claims. A tie
+in that tally has no owner. The message is `QUERY_BINDING` with the avatar
+subject. The inverse list on a Signer panel is the avatars whose resolution
+is that pubkey, including avatars whose identity link names it.
+
+### 6.7 Publisher and outbox
 
 Publishing is local-first with a relay regret hold:
 
-1. validate, sanitize optional `content`, and sign in the service worker;
-2. atomically store the event and per-relay outbox entry with
-   `nextAttemptAt = now + OUTBOX_HOLD_MS` (~5 minutes);
-3. update the address winner, reducer, and **local** graph immediately;
-4. after the hold (or Outbox Manager “Publish now”), publish independently to
-   configured relays;
-5. retain per-relay success and retry status; schedule `chrome.alarms` for hold
-   release so delivery is not stuck on the 15-minute maintenance cadence.
+1. validate, fill columns, sanitize optional `content`, and sign in the
+   service worker;
+2. atomically store the event and the per-relay outbox entry with
+   `nextAttemptAt = now + OUTBOX_HOLD_MS` (about 5 minutes);
+3. update the address winner and the local heap immediately;
+4. after the hold, or when Outbox “Publish now” is used, publish independently
+   to the configured relays;
+5. retain per-relay success and retry status. Schedule `chrome.alarms` for
+   hold release so delivery is not stuck on the 15-minute maintenance cadence.
 
 Local success does not imply relay delivery. Replacing an addressable slot
-deletes the superseded event and its outbox row so replaced events are never
-published. The Application **Outbox** tab (`?page=outbox`) lists held/queued
-items, can publish now, or remove (local `deleteEvent` + graph rebuild; does
-not recall already-delivered relay copies).
+deletes the superseded event and its outbox row so the replaced event is not
+published. The Application **Outbox** tab (`?page=outbox`) lists held and
+queued items. It can publish now, or remove the local row. Removal does not
+recall a copy a relay already accepted.
 
-The UI receives the event ID, delivery status, and optional `heldUntil`.
+The UI receives the event id, delivery status, and optional `heldUntil`.
 
-## 5. Background message API
+## 7. Background messages
 
-The frontend depends on background messages rather than relay or IndexedDB
-details. New backend APIs carry schema version `1`; compatibility popup and
-assessment requests remain accepted without a request version, while every
-response identifies version `1`:
+The frontend depends on background messages. It does not read IndexedDB or
+relays itself. Versioned requests use schema version `1`. Responses identify
+version `1`. The groups below are the API. Names match
+[src/shared/contracts.ts](../src/shared/contracts.ts).
 
-```text
-GET_STATE
-GENERATE_IDENTITY
-IMPORT_IDENTITY
-CLEAR_IDENTITY
-SAVE_RELAYS
+| Group | Messages |
+|-------|----------|
+| Session | `GET_PANEL_SESSION`, `GET_STATE`, `SELECT_SUBJECT`, `OPEN_SIDE_PANEL`, `CLOSE_PANEL_NOTES`, `ENSURE_ACTIVE_X_ACCOUNT` |
+| Avatar chrome | `INGEST_X_IDENTITIES`, `GET_X_IDENTITY`, `GET_X_IDENTITY_DISPLAYS`, `REPORT_X_BIO_CANDIDATES`, `PREPARE_X_BIO_EDIT`, `INGEST_SAVED_X_BIO` |
+| Operator setup | `GET_OPERATOR_X_BINDINGS`, `PUBLISH_X_BINDING`, `MARK_X_BINDING_SETUP`, `GET_KIND0_PROFILES` |
+| Trust | `PUBLISH_TRUST_STATEMENT`, `CANCEL_TRUST_STATEMENT`, `QUERY_TRUST`, `QUERY_TRUST_BATCH`, `QUERY_INCOMING_TRUST`, `QUERY_OUTGOING_TRUST` |
+| Ratings | `PUBLISH_RATING_STATEMENT`, `CANCEL_RATING_STATEMENT`, `QUERY_RATING`, `QUERY_RATING_BATCH` |
+| Graph | `GET_GRAPH_SNAPSHOT`, `GET_GRAPH_NEIGHBORHOOD`, `OPEN_GRAPH_PAGE` |
+| Sync and outbox | `START_WOT_SYNC`, `STOP_WOT_SYNC`, `GET_WOT_SYNC_STATUS`, `GET_OUTBOX`, `PUBLISH_OUTBOX_NOW` |
 
-INGEST_X_IDENTITIES
-GET_X_IDENTITY
-GENERATE_X_PROOF
-VERIFY_X_PROOF
-PUBLISH_X_IDENTITY
-REPORT_ACTIVE_X_ACCOUNT
-GET_ACTIVE_X_ACCOUNT
-PREPARE_X_PROOF_COMPOSER
-CONFIRM_X_PROOF_COMPOSER
-GET_PROOF_COMPOSER_SESSION
-CAPTURE_X_PROOF_POST
-CANCEL_PROOF_COMPOSER
+This specification adds two fields the panels require:
 
-PUBLISH_TRUST_STATEMENT
-CANCEL_TRUST_STATEMENT
-QUERY_TRUST
+- `PUBLISH_TRUST_STATEMENT` accepts `delegate?: boolean`, default on for
+  Trust, as in [§ 4.5](#45-trust-popup). A `user:id` subject publishes kind
+  `32010`. A `p` subject publishes kind `32009`.
+- `QUERY_BINDING` returns the Binding panel payload in
+  [§ 6.6](#66-trust-query).
 
-START_WOT_SYNC
-GET_WOT_SYNC_STATUS
-STOP_WOT_SYNC
-```
+Messages carry serializable data. The background rejects other extension
+origins and validates lengths, numeric ids, contexts, and Nostr identifiers.
 
-Messages use serializable data. The background rejects other extension origins
-and validates each newer request's version plus relevant lengths, numeric IDs,
-contexts, and Nostr identifiers.
+## 8. Startup
 
-## 6. Startup and runtime flow
+1. The service worker opens IndexedDB. A version mismatch deletes the
+   development database and creates the empty schema.
+2. It loads settings and the vault metadata. It does not decrypt a secret
+   until unlock.
+3. It streams `nEvents`, `avatars`, `signers`, and `posts` into the heap by
+   the [load path](#53-load-path).
+4. Startup and the 15-minute `chrome.alarms` maintenance run bounded
+   incremental relay synchronization when an identity is configured, and they
+   retry due outbox entries.
+5. The page observer reports sanitized avatar and post observations in
+   batches. Those writes update `avatars`, `posts`, and the heap chrome.
+6. Trust and rating queries read the heap, including truncation and the
+   computation metadata on the result.
 
-1. The service worker opens and migrates IndexedDB.
-2. It loads settings and the configured Nostr root, rebuilds the in-memory
-   graph, and retries due outbox entries.
-3. Startup and 15-minute `chrome.alarms` maintenance runs bounded incremental
-   relay synchronization when an identity is configured.
-4. New valid events update local indexes; the graph is rebuilt after ingestion
-   and synchronization.
-5. The page observer reports sanitized user-ID observations in batches.
-6. The content script associates observations with visible posts.
-7. Trust queries return currently stored evidence immediately, including
-   truncation and computation metadata.
+## 9. Security, privacy, and abuse controls
 
-The current UI shows evidence resolution and truncated/partial state but does
-not yet expose a complete cached-versus-fresh sync lifecycle.
-
-## 7. Security, privacy, and abuse controls
-
-- Treat page messages, relay events, profile HTML, and proof posts as untrusted.
+- Treat page messages, relay events, and profile text as untrusted. Validate
+  them before they are stored.
 - Apply strict size limits before parsing or storing data.
 - Never expose secret-key material to content scripts.
 - Observe only explicitly allowlisted X JSON operations and successful JSON
   responses needed to render public users or posts.
-- Copy only `{twitterId, handle, postIds?, observedAt, sourceOperation}` from
-  intercepted data; discard raw payloads immediately.
+- Copy only the public identity tuple from intercepted data. Discard raw
+  payloads immediately.
 - Never collect request headers, cookies, authorization tokens, direct
   messages, protected-post bodies, or unrelated personalized timeline data.
-- Never modify X requests. Do not modify X responses except the intentional
-  timeline JSON rewrite (hide/filter of the page X already loaded) used to optimize
-  timeline rendering.
-- Proof-post submission requires a preview and a fresh explicit confirmation.
-- Never submit any other X post or account action.
-- Verify the active X account matches the intended numeric account before
-  submitting a proof.
-- Rate-limit identity resolution and cache negative results.
-- Use multiple relays; record provenance and partial failures.
+- Never modify X requests. The only response rewrite is the timeline JSON
+  hide filter.
+- Kind `10011` and kind `32011` are explicit publishes. The bio edit assist
+  shows a preview and waits for the user. Attention does not submit other X
+  posts or account actions.
+- Verify the active X account before publishing a claim for that numeric id.
+- Use multiple relays. Record provenance and partial failures.
 - Preserve evidence for every displayed conclusion.
-- Make clear that trust is subjective to the selected roots and contexts.
-- Provide local deletion/export controls before production release.
+- Trust results are subjective to the selected root and context.
+- Provide local deletion and export controls.
 
-## 8. Optional future services
+## 10. Optional future services
 
-A future Attention service may provide:
+A future Attention service may provide relay aggregation, precomputed graph
+snapshots, and availability for constrained clients. Such a service is an
+optimization. Responses include signed source event ids, graph parameters,
+and enough provenance for local verification. A mutual npub-to-npub
+association is not part of this design. The identity link in
+[§ 3.5](#35-identity-link) is the avatar-to-signer column.
 
-- relay aggregation;
-- precomputed graph snapshots;
-- identity-proof monitoring;
-- abuse and spam heuristics;
-- availability for constrained clients.
+## 11. What the running code still owes this specification
 
-Such a service is an optimization, not an oracle. Responses should include
-signed source event IDs, graph parameters, and enough provenance for local
-verification. A peer-to-peer transport may also be added later without changing
-the event model or local query API.
-
-## 9. Backend implementation phases and status
-
-### Phase A — protocol core: implemented
-
-- kind `32009`, `32010`, `32011`, and `32014` builders, parsers, validators,
-  deterministic `d` calculation, replacement reduction, and
-  activation/expiration handling where the kind defines it;
-- Signer (`p`), Avatar (`user:id` + `s=x.com`), bind, and Post (`post:id` +
-  `s=x.com`) subjects;
-- kind `10011` merge, parse, signature validation, proof verification, and
-  publication;
-- unit tests with valid and adversarial fixtures.
-
-### Phase B — durable local backend: implemented
-
-- versioned IndexedDB schema and restartable atomic upgrades;
-- raw event repository, address and tag indexes, relay provenance, X identity
-  records, and repository-level raw import/export;
-- relay synchronizer with EOSE cursor advancement, overlap windows,
-  deduplication, retry, and conservative graph-sync limits;
-- durable per-relay outbox with retry and partial-delivery state;
-- `chrome.alarms` maintenance for sync and due outbox work.
-
-### Phase C — identity and WoT: implemented, with validation still needed
-
-- allowlisted `MAIN`-world JSON observer and sanitized isolated-world bridge;
-- public X identity resolver (`xIdentities` by `twitterId`) with explicit
-  unresolved, pending, and conflict states;
-- NIP-39 proof generation, verification, `already_proven` handling, and
-  verified-claim persistence;
-- replacement-reduced in-memory graph rebuilt from IndexedDB;
-- deterministic bounded traversal and evidence-preserving trust query API.
-
-These paths have fixture and unit coverage. Large-scale performance
-characterization and manual compatibility verification against live X have not
-been completed or claimed.
-
-### Phase D — frontend integration: implemented for the guarded proof workflow
-
-Implemented:
-
-- visible-post identity observation batches;
-- stable profile and post descriptors with global default context;
-- Signer, Avatar, and Post publishing, Delete, and local evidence
-  display with path counts and truncation hints;
-- centered trust dialog with optional sanitized note (~144 chars), demo notice,
-  and Outbox Manager link;
-- Outbox Manager (Application tab) with 5-minute relay hold, publish-now, and
-  local remove;
-- local-only question state;
-- Shadow DOM mounting, SPA rescanning, accessibility labels, and English/Danish
-  strings;
-- active-account detection and reporting;
-- proof-composer preview, active-account gate, explicit confirmation,
-  `already_proven` refresh, intent-based compose open, session-scoped
-  CreateTweet capture, manual post-ID capture, and kind `10011` publication;
-- popup sync start/stop and proof-linking controls.
-
-Remaining:
-
-- richer context selection UI beyond the default contexts;
-- manual end-to-end testing on current live X layouts and responses.
-
-## 10. Backend definition status
-
-Implemented in source and covered by automated tests:
-
-- canonical X account/post identifiers and default contexts;
-- kind `32009`, `32010`, `32011`, `32014`, and supported kind `10011` validation;
-- durable current-winning events, reducer indexes, cursor state, identity data,
-  and outbox state in IndexedDB (minimal; no superseded addressable history);
-- overlap-based relay synchronization and event-ID deduplication;
-- minimized, bounded identity extraction with no raw page payload persistence;
-- bounded graph expansion reproducible from reduced stored events;
-- evidence results with paths, source event IDs, and truncation state.
-
-The proof-post safety boundary requires preview, explicit confirmation, and
-active-account verification before a proof session can capture a post ID and
-publish kind `10011`. Automated passing status does not establish live-relay or
-live-X compatibility; those require separate manual verification.
-
-## 11. Current implementation gap
-
-The backend described in sections 3 through 7 is now present: kind `32009`,
-`32010`, `32011`, and `32014` publishing and validation, kind `10011` merge
-and verification, IndexedDB raw
-event storage, reducer indexes, cursor synchronization, outbox retry, bounded
-local WoT traversal, identity resolution, and the minimized page-world observer
-are wired into the service worker and content adapter.
-
-The primary remaining gap is live product validation, not the guarded
-proof-post workflow itself. The extension now has preview, active-account
-matching, explicit confirmation, post-ID capture, and identity-linking
-publication paths. It still needs clearer outbox delivery detail and
-manual end-to-end verification against live X and real relay failure modes. No statement in this document should be read as
-evidence that current live-X behavior has been manually verified.
-
-UI and workflow inspiration:
-
-https://github.com/nostr-wot/nostr-wot-extension
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+The behavior in this document is the specification. Modules that still
+implement the previous schema, the single user panel, or the previous publish
+routing are listed in [panel-rewrite.md](panel-rewrite.md), in the order to
+change them. Live X and live relay behavior still need manual verification.
+Passing automated tests do not establish that.

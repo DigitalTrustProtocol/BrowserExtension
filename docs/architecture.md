@@ -26,8 +26,9 @@ relays are untrusted.
   to X), and the optional
   timeline JSON rewrite above. It does not start a SearchTimeline query.
   It discards raw payloads after use and forwards only validated
-  public tuples. `xIdentities` prefers Bio (`xNpub` / `xDate`) over post proof
-  (`postDate`); older observations cannot overwrite newer source dates.
+  public tuples. An `avatars` row stores the identity link: the signer pubkey
+  read from the bio. A newer bio observation replaces an older one. Kind
+  `32011` and kind `10011` stay in `nEvents`.
 - Account and post trust use stable numeric subjects. A mutable handle alone
   cannot be used to publish profile trust.
 - Linking an X account uses the bio workflow. Attention does not open X
@@ -91,7 +92,7 @@ The service worker owns:
   real `score` of `0`), and Delete (empty `v` or empty `score`);
 - kind `32011` avatar binds: building, validation, and replacement;
 - kind `10011` parsing, merge, verification, and publication;
-- public X profile resolution and proof-post verification;
+- public X avatar chrome and the identity-link pubkey on `avatars`;
 - IndexedDB persistence and GraphManager load/apply into the Trust Graph heap;
 - relay queries, overlap cursors, provenance, bounded graph synchronization,
   and durable per-relay outbox retries;
@@ -163,15 +164,15 @@ Local **soft bind** (vault + Sync index, not NIP-39 / Identity Link):
   **Browser Account Roaming**. Vault password / auto-lock live in that nested
   Security screen.
 - Settings **Bindings** lists known operator X users (binding index + easy
-  roaming blobs + the signed-in X — not the timeline `xIdentities` catalog)
+  roaming blobs + the signed-in X — not the timeline `avatars` catalog)
   with X chrome. Each card has a Nostr dropdown, Bind, and a **missing
   summary**. The per-X detail page has three independent setup steps: recovery
   phrase saved, X bio contains this npub (public hint — anyone can put any
   npub in a bio), and kind `10011` claims this X (signed proof of key
   control). Kind `10011` publication uses the bound Nostr key plus the active
   account's numeric X ID; it does not require Bio and does not create an X
-  post. Completeness is derived from vault backup state plus `xIdentities`
-  (`xNpub` / `nip39Npub`). The header avatar shows a check when all three
+  post. Completeness is derived from vault backup state, the `avatars` bio
+  hint, and the kind `10011` event. The header avatar shows a check when all three
   pass, otherwise a warning.
 - Bind / change / unbind is per X. Unbind removes this twitterId only; other X
   on the same key remain.
@@ -179,8 +180,9 @@ Local **soft bind** (vault + Sync index, not NIP-39 / Identity Link):
   blobs (`easyAccountBlobs`). Sync-only evidence is **not** a usable local
   binding: the panel treats it as `remoteOnly` and stays on the unbound gate
   until a local vault/mirror account is bound to that X.
-- NIP-39 / `xIdentities` remain the protocol proof layer — separate from this
-  operator session binding.
+- The identity link on `avatars` and kind `10011` stay separate from this
+  operator session binding. See
+  [design.md § Identity link](design.md#35-identity-link).
 
 ### Panel session machine
 
@@ -261,12 +263,18 @@ initial panel router. Locked-vault compatibility fields (`xBoundAccountId` /
 `needsNostrForX`) use the local account mirror so a timed lock still sees a
 local X binding.
 
-### Identity Link (future)
+### Identity link
 
-**Identity Link** is a deferred concept: a mutual, double-signed npub↔npub
-association (typically the same person controlling two Nostr identities). It
-is not a WoT degree and does not replace 1 X → 1 Nostr operator binding (with
-optional many-X on one key) in the extension. Not implemented yet.
+`avatars.identityLink` is the signer pubkey from that account's bio
+(64 lowercase hex). `identityLinkAt` is when it was observed. The three
+cases are in [design.md § Identity link](design.md#35-identity-link). That
+column is the verified list. ScoreResolver applies it. The edit is inside
+`src/graph/trust` and waits for an explicit yes. GraphManager streams the
+column onto the heap and does not pick a second winner.
+
+A mutual npub-to-npub association is a separate deferred idea. It is not this
+column, it is not a WoT degree, and it does not replace 1 X → 1 Nostr operator
+binding.
 
 The React side panel does not show or export a generated key by default. The raw key
 in browser storage remains a PoC limitation for Advanced paths; Easy mode uses
@@ -291,8 +299,9 @@ the subjects Attention asks about.
 - **Binding element** — kind [`32011`](NIP-32011.md), gathered in
   [wot-bindings.md](wot-bindings.md) and resolved in
   [binding-resolution.md](binding-resolution.md). It joins an avatar to a
-  Signer. It is not a fourth trust question and not a degree. A later UI plan
-  shows these elements on the Avatar and Signer panels.
+  Signer. It is not a fourth trust question and not a degree. The Avatar panel,
+  Signer panel, and Binding panel are specified in
+  [design.md](design.md).
 
 Product trust context for kind `32009` and kind `32010` is
 `curate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
@@ -367,40 +376,41 @@ NIP-39 X links use replaceable kind `10011` with matching `twitter:<handle>` and
 `twitter_id:<id>` tags. Kind `10011` is checked from its signature and
 claimed `twitter_id`. It confirms a bio npub when both name the same key and
 X id. It does not open a hop, and it does not replace the bio.
-Attention stores the Nostr↔X row in IndexedDB `xIdentities` and does not
-auto-create `10011` when a proof is discovered — the user publishes `10011`
-explicitly. Publishing merges the X tags into the current replacement event
-while preserving unrelated provider tags. A relay claim is stored from its
-signature and matching `twitter` / `twitter_id` tags, and is applied to the
-X row only after that key is the bio npub. The identity-row source order is
-not a trust hop. See [§ Digital Trust Protocol](#digital-trust-protocol).
+The identity link lives on the `avatars` row: the signer pubkey from the bio.
+The kind `10011` event lives in `nEvents`. Attention does not auto-create
+`10011` when a bio npub is observed. The user publishes `10011` explicitly.
+Publishing merges the X tags into the current replacement event while
+preserving unrelated provider tags. A relay claim is stored from its
+signature and matching `twitter` / `twitter_id` tags. It confirms the avatar
+when the author equals the identity-link pubkey. The heap winner for that
+avatar follows [design.md § Identity link](design.md#35-identity-link). See
+[§ Digital Trust Protocol](#digital-trust-protocol).
 
 ## Durable storage
 
 `chrome.storage.local` contains only the small `attentionx-state-v1` settings
 object: relay URLs and, when configured, the PoC secret key.
 
-IndexedDB database `attentionx` stores:
+IndexedDB database `attentionx` stores the tables in
+[design.md § Database](design.md#5-database):
 
-- signed Nostr event **fields** (the seven NIP-01 fields plus `firstSeenAt`,
-  `addressKey`, and optional `state`) and kind/pubkey/time/`addressKey`/`state`
-  indexes — not a byte-exact copy of the original wire JSON;
-- relay observations and per-relay/per-scope synchronization cursors;
-- X identity records in `xIdentities` (keyed by `twitterId`; singular latest
-  `handle` / `displayName` / `iconPath`; no handle-alias or observation-cache
-  tables);
-- X post display chrome in `xPosts` (keyed by `postId`; trust-gated with a
-  revalidated NIP-39 proof-post exception and a pruned-skeleton exception —
-  see below);
-- durable outbox entries with per-relay retry and delivery state.
+- `nEvents`: the signed event plus the columns the heap load reads (`d`, `p`,
+  `i`, `k`, `s`, `c`, `v`, `score`, `delegated`, `x`, `y`, `l`, `addressKey`,
+  `state`). `tags` stays on the row for republish and is not read on load;
+- `avatars`: X display chrome and the bio npub hint, keyed by `twitterId`;
+- `signers`: kind 0 display cache, keyed by pubkey;
+- `posts`: post display chrome, keyed by `postId`;
+- operational rows: relay observations, sync cursors, outbox, relay health,
+  and the relay error log.
 
-The database is Dexie `version(1)` (native IndexedDB version 10). Opening an
-older `attentionx` IDB deletes it and recreates empty tables; events resync
-from relays. The encrypted vault in `chrome.storage.local` is not touched.
+A Dexie version mismatch deletes the development database and recreates empty
+tables. Relays refill events. The encrypted vault in `chrome.storage.local`
+is not touched. There is no row migration.
 
-Events can be exported and imported. On startup GraphManager loads identity
-binds and winning kind `32009`, `32010`, `32011`, and `32014` events into
-the Trust Graph heap.
+On startup the service worker streams those four domain tables into the Trust
+Graph heap. The load does not validate or deserialize `tags`. See
+[design.md § Load path](design.md#53-load-path).
+
 **IndexedDB is the durable source of truth** (survives worker death). **The
 Graph heap is the runtime source of truth** for queries and UI — see
 [§ Trust graph heap](#trust-graph-heap-runtime-source-of-truth).
@@ -416,70 +426,70 @@ and related allowlisted surfaces). Display chrome for users and posts is
 captured from that X content path — not by taking an arbitrary Nostr event and
 looking up what it means on x.com. Which **on-page** user/post chrome mounts
 where (UserHero, UserAuthor, UserRow, UserRail, UserHover, PostFeed) is in
-[x-page-chrome.md](x-page-chrome.md). X’s display-name/handle layout differs by
+[x-page-chrome.md](x-page-chrome.md). Those user mounts present the Avatar and
+open the Avatar panel. X’s display-name/handle layout differs by
 surface; each chrome keeps its own mount slot (Who to follow is not timeline
 author chrome).
 
 Principles:
 
-1. **Subjects appear on X first.** `xIdentities` and `xPosts` rows are written
+1. **Subjects appear on X first.** `avatars` and `posts` rows are written
    from timeline / allowlisted GraphQL observations (and DOM headlines for
-   posts) when the subject is in view. The local events DB answers trust
+   posts) when the subject is in view. The local event store answers trust
    *resolution* for those subjects; it is not a catalog that drives reverse
    lookups on X.
 2. **No bulk Event → X fetches.** Do not issue GraphQL, oEmbed, or other X
    backend calls to decorate Application event lists or Graph nodes for unknown
-   subjects. Do not start an X search to discover a linking post. A post proof
-   is accepted only from a post already present in an allowlisted response.
-3. **`xPosts` is trust-gated with two exceptions.** Persist a post
-   chrome row when the post was observed on X **and** local WoT evidence exists
-   for `post:id:<digits>` (resolution not `none`, or a direct statement), or
-   when the post was independently revalidated as an NIP-39 proof post and is
-   referenced by an `xIdentities.postId` (post-proof) or Bio-linked row. A row
-   with `prunedAt` (storage pruning removed its events) stays as a skeleton
-   without evidence: orphan cleanup keeps it (and keeps it while a reload is
-   in flight), ingest drops events for it, and the next sighting on X — a
-   `QUERY_RATING_BATCH` for that post — queues a targeted relay reload. The
-   row loses `prunedAt` only after that reload completes. Do not store every scrolled
-   post or an unvalidated GraphQL candidate. Rows may include a capped
-   `headline`, author id/handle, optional GraphQL `role`
-   (`root` / `reply` / `quote` / `repost`) and `parentPostId`; proof-post rows
-   intentionally do not store proof text. Omit `role` when classification is
-   unknown. Delete rows when neither trust evidence nor a current proof-post
-   reference remains. Bare `post:id` from events is fine when chrome is
-   missing.
+   subjects. Do not start an X search. Linking uses the bio already on a loaded
+   profile, kind `10011`, and kind `32011`.
+3. **`posts` is trust-gated.** Persist a post chrome row when the post was
+   observed on X **and** local WoT evidence exists for `post:id:<digits>`
+   (resolution not `none`, or a direct statement). A row with `prunedAt`
+   (storage pruning removed its events) stays as a skeleton without evidence:
+   orphan cleanup keeps it (and keeps it while a reload is in flight), ingest
+   drops events for it, and the next sighting on X — a `QUERY_RATING_BATCH`
+   for that post — queues a targeted relay reload. The row loses `prunedAt`
+   only after that reload completes. Do not store every scrolled post or an
+   unvalidated GraphQL candidate. Rows may include a capped `headline`, author
+   id/handle, optional GraphQL `role` (`root` / `reply` / `quote` / `repost`)
+   and `parentPostId`. Omit `role` when classification is unknown. Delete rows
+   when trust evidence is gone. A row kept only because an older proof post
+   referenced it is retained data, not a product flow. Bare `post:id` from
+   events is fine when chrome is missing.
 4. **Forward only small normalized fields** across the content boundary — never
    raw GraphQL bodies, cookies, or bearer tokens.
 
 ### The presented user
 
-When an X session exists, **the presented user is the current signed-in X
-user**, not the Nostr kind 0 profile. Popup AccountBar, Home bind
-copy, permissions and activity labels, Settings Bindings rows, cockpit mapped
-nodes, and content SubjectHeader use that X’s `xIdentities` (`displayName`,
-`@handle`, `iconPath` / `bannerPath`).
+Operator chrome shows the current signed-in X user. Popup AccountBar, Home
+bind copy, permissions and activity labels, and Settings Bindings rows use
+that X account’s `avatars` row (`displayName`, `@handle`, `iconPath` /
+`bannerPath`).
 
 - The header is not a Nostr account dropdown. Nostr keys are managed under
-  Settings **Nostr Keys**; pairing is Settings **Bindings**.
-- Nostr is the **signing key**, not the displayed identity, when an X session
-  or a unique binding exists.
+  Settings **Nostr Keys**. Operator pairing is Settings **Bindings**.
+- The Avatar panel uses the same X chrome. The Signer panel is the surface
+  that shows kind 0 name, picture, and banner for a pubkey. See
+  [design.md § Product surfaces](design.md#4-product-surfaces).
 - Off X: if the active account has exactly one bound X, that X’s chrome is
-  fine; if several, do not pick a rival X name — npub / generic until an X
-  session exists.
-- Kind 0 mismatch is **settings-only**, vs the X this key is bound to (the
-  currently signed-in X when several). Nostr Keys → key → Profile offers Create if
-  missing or Sync toward that X (explicit previewed kind 0 publish). Mapping is
-  one-way X → kind 0 (`name` / `display_name` / `picture` / `banner`; `about`
-  only from ephemeral `READ_ACTIVE_X_BIO` at publish time — never persist X bio
-  text). Merge, don’t replace: do not delete nip05 / lud16 / website. A shared
-  key has one kind 0; syncing toward X2 overwrites a profile previously synced
-  from X1.
-- Binding completeness (bio npub + kind 0 + kind `10011`) uses `xIdentities`
-  plus kind 0. The AccountBar avatar shows a check when complete, a warning
-  otherwise; click opens this X user’s Bindings detail.
-- Unidentified hops are unchanged: X id without chrome = Unknown stub; `p:`
-  only = optional kind 0 plus *“An external trusted user, X profile not
-  identified.”* Never present kind 0 as X chrome for a mapped user.
+  the operator chrome. If several are bound, show the npub until an X session
+  exists.
+- Kind 0 editing for the operator’s key stays in Settings. Nostr Keys → key →
+  Profile offers Create if missing, or Sync toward the signed-in X (explicit
+  previewed kind 0 publish). Mapping is one-way X → kind 0 (`name` /
+  `display_name` / `picture` / `banner`; `about` only from ephemeral
+  `READ_ACTIVE_X_BIO` at publish time — the bio text is not persisted). Merge
+  the profile: leave nip05, lud16, and website in place. A shared key has one
+  kind 0; syncing toward a second X overwrites a profile previously synced
+  from the first.
+- Operator completeness (bio npub + kind 0 + kind `10011`) uses the identity
+  link on `avatars`, the kind 0 row, and the kind `10011` event. The AccountBar
+  avatar shows a check when all three pass, and a warning otherwise. The click
+  opens this X user’s Settings Bindings detail.
+- An X id without chrome is an Unknown stub on the Avatar panel. A pubkey
+  with no resolved avatar is a Signer node, with kind 0 chrome when that row
+  exists, and the npub when it does not. Kind 0 chrome is never drawn as X
+  chrome for an avatar.
 
 ### Timeline CPU and responsiveness (product rule)
 
@@ -531,8 +541,8 @@ clients remain the archive for superseded events.
 Guidelines for contributors and AI assistants:
 
 1. **Addressable / replaceable slots keep one winner.** For kinds `32009`,
-   `32010`, `32011`, and `32014` (`kind:pubkey:d`) and kind `10011`
-   (`10011:pubkey:`), persist only the current winning event on the `events`
+   `32010`, `32011`, and `32014` (`kind:pubkey:d`), kind `0`, and kind `10011`
+   (`10011:pubkey:`), persist only the current winning event on the `nEvents`
    row (`addressKey`). When a newer replacement is accepted, delete the
    superseded event and related `relayObservations` / outbox rows.
 2. **Do not store losers for local history.** Local history of replaced
@@ -544,21 +554,23 @@ Guidelines for contributors and AI assistants:
 4. **Ingest older-than-winner events by discarding them.** “Not in the DB”
    must not mean “store again” if an address winner already exists and is
    newer.
-5. **Validate once on write; rebuild fast on read.** Signature and kind-32009
-   validation belong on ingest/publish, which also fill EventRecord graph
-   columns (`subject`, `subjectType`, `c_tag`, `nValue`, `addressableId`).
-   Service-worker rehydrate is one Dexie `each` of stored winners into
-   GraphManager (`applyTrustEvent` on the same EventRecord) without parsing
-   tags, `reduceKind32009Events`, or re-validating signatures. The heap may
-   stamp runtime fields (`index`) on that in-memory object; persist paths
-   omit them — events are written from relay ingest or local publish, not
-   from putting heap objects. Demo loads
-   `state === 'demo'`; live loads kinds 32009, 32010, 32011, and 32014 except
-   demo. Tombstones
-   (empty `v`) never enter the heap. Ingest and publish apply the slot winner
-   into GraphManager without a Dexie rescan; full `load()` runs on worker
-   start, mode flip, wipe, or verified-identity map change. Bound `user:id`
-   nodes convert in place to pubkey nodes (`Graph.bindIdentity`).
+5. **Validate once on write; stream rows into the heap.** Signature and kind
+   validation run when an event arrives from a relay or from the user, before
+   the row is stored. That pass fills `nEvents` columns (`d`, `p`, `i`, `k`,
+   `s`, `c`, `v`, `score`, `delegated`, `x`, `y`, `l`, `addressKey`, `state`).
+   Service-worker rehydrate is one Dexie `each` per domain table
+   (`nEvents`, `avatars`, `signers`, `posts`) into GraphManager. The visitor
+   copies columns. It does not walk `tags`, parse kind 0 JSON, or re-validate
+   signatures. The heap may stamp runtime fields (`index`) on the in-memory
+   object. Persist paths omit them. Events are written from relay ingest or
+   local publish, not from putting heap objects back. Demo loads
+   `state === 'demo'`. Live loads kinds `32009`, `32010`, `32011`, and `32014`
+   except demo, plus kind `0` and kind `10011` on the same stream. Tombstones
+   (empty `v` or empty `score`) are applied as the slot winner. Ingest and
+   publish apply the stored row into GraphManager without a Dexie rescan.
+   Full `load()` runs on worker start, mode flip, or wipe. Kind `32011` rows
+   carry binding claims. An `avatars` row carries chrome and the identity-link
+   pubkey. When that column is set, the heap binds the avatar to that signer.
 6. **Signed fields are enough for re-publish.** Store and relay the seven
    NIP-01 fields; canonical serialization preserves signatures. Do not keep
    raw wire JSON solely for republish fidelity.
@@ -571,7 +583,7 @@ Guidelines for contributors and AI assistants:
 
 Stats and knobs report storage; automatic pruning (off by default) removes
 events only while `navigator.storage.estimate().usage` is above the soft
-budget. `xIdentities` rows are never pruned, and neither are statements
+budget. `avatars` rows are never pruned, and neither are statements
 authored by any local key. A pruned post seen again is reloaded from relays
 with a "rebuilding" indicator (see Reload below).
 
@@ -582,7 +594,7 @@ are prunable:
 
 - **Post events** (toggle *Prune post events*): kind `32014` whose subject
   is a `post:id` not seen on X for `postIdleDays`. These are leaves;
-  dropping them loses evidence about that post only. The `xPosts` row stays
+  dropping them loses evidence about that post only. The `posts` row stays
   as a skeleton with `prunedAt`.
 - **User events** (toggle *Prune user events*): stored winners whose
   **author** cannot be reached through positive trust within Max degree
@@ -646,7 +658,7 @@ without fetching. Users need no reload: their events are pruned by author,
 and that author's deleted cursors make normal sync refetch them when they
 come back into reach.
 
-- **Seen days.** `xPosts.seenDays` and `xIdentities.seenDays` (optional, no
+- **Seen days.** `posts.seenDays` and `avatars.seenDays` (optional, no
   index) count distinct UTC days a subject was observed, next to `lastSeen`.
   They advance only in the two writers that already bump `lastSeen`
   (`upsertXPostChrome`, `buildXIdentityFromObservation`), so repeated scrolls
@@ -717,17 +729,18 @@ decorating that instance from Attention code over a second map on
 
 | Layer | Role |
 | --- | --- |
-| IndexedDB (`events`, `xIdentities`, `xPosts`) | Durable source of truth. Survives service-worker death. Write-through on ingest and publish. |
-| Graph heap | Runtime source of truth. What queries, timeline, Path View, Graph View, and the User/Post panel read. |
+| IndexedDB (`nEvents`, `avatars`, `signers`, `posts`) | Durable source of truth. Survives service-worker death. Write-through on ingest and publish. |
+| Graph heap | Runtime source of truth. What queries, the timeline, Path, Graph, and the Avatar, Signer, and Post panels read. |
 
 **Write path:** a data source updates IndexedDB **and** the heap in real time
 (GraphManager `applyRecord` / identity bind / chrome cache on Graph). Do not
 persist then wait for a full `load()` before the next query can see the change.
 
-**Read path:** look at the Graph heap first. If the information is not there,
-read IndexedDB (or another durable store) and fill the heap. Do not have
-frontend or content-script code query IndexedDB for trust, identity chrome, or
-relations that the heap should already hold.
+**Read path:** look at the Graph heap first. If one row is missing, read that
+row by primary key and apply its columns. Do not join tables to build the
+record, and do not deserialize `tags` on that read. Frontend and content-script
+code do not query IndexedDB for trust, chrome, or relations the heap should
+already hold.
 
 ### What lives on the Graph
 
@@ -735,14 +748,14 @@ relations that the heap should already hold.
   `bindIdentity` / `iToP` / `pToI`).
 - **Person identity is the node index**, not the current `Node.id` string.
   Edges store peer indexes. `iToP` / `nodesIndex` look up `user:id` or pubkey
-  hex → that index. When a verified npub appears, `bindIdentity` rewrites
-  `Node.id` in place (`convertIToP`) and aliases both strings to the same
-  index. Unbound `user:id` stays an `i` node until then. `post:id` and `e`
-  do not bind — those strings are the heap id. In **demo**, `identityBindPubkey`
+  hex → that index. The graph drawing follows
+  [design.md § Graph](design.md#46-graph): a resolved avatar is the node that
+  is shown, and the signer is omitted. `post:id` and `e` stay their own ids.
+  In **demo**, `identityBindPubkey`
   uses `demoActorPubkey(twitterId)` for every row, including the signed-in X
   (unsigned local events). The sentinel is only the viewer root when no X is
   signed in. Production
-  binds a verified real npub and ignores leftover demo-actor `eventNpub`.
+  binds from the kind `32011` stream and ignores a leftover demo-actor key.
 - **No event lists outside the Graph.** Winning kind `32009`, `32010`,
   `32011`, and `32014` rows that are in RAM are the heap edges and binds.
   Do not keep a second array of trust events on Backend, RuntimeContext, or
@@ -750,10 +763,8 @@ relations that the heap should already hold.
 - **twitterId ↔ npub** (and `user:id` ↔ pubkey) on the Graph, as identity bind
   already does. Do not grow a sibling `twitterIdToPubkey` map as the source of
   truth.
-- **`xIdentities` / `xPosts` RAM lists**, when needed, on the Graph instance —
-  the same place as the identity lookup — so Graph View, the User/Post panel,
-  and composed GraphManager replies can decorate nodes without a second
-  catalog.
+- **`avatars` / `signers` / `posts` chrome**, when needed, on the Graph instance
+  so Graph View and the panels can decorate nodes without a second catalog.
 
 ### What may live outside the Graph
 
@@ -777,10 +788,10 @@ timeline chips and WoT Path View. Attention `query.ts` maps `Score[]` onto
 `TrustQueryResult`. If resolve is incomplete, ask to change ScoreResolver —
 do not add a second walk. The rules are in [ResolverRules.md](ResolverRules.md).
 
-The **User/Post panel** and **WoT Graph View** walk the heap for relations
-(`Graph.out` / `Graph.in`, neighborhood). They decorate from the
-`xIdentities` / `xPosts` cache on the Graph when chrome is needed. They do not
-build their own edge lists from IndexedDB.
+The **Avatar, Signer, and Post panels** and **WoT Graph View** walk the heap
+for relations (`Graph.out` / `Graph.in`, neighborhood). They decorate from
+the chrome on the Graph. They do not build their own edge lists from
+IndexedDB.
 
 ### GraphManager is the query facade
 
@@ -790,15 +801,16 @@ Backend does not scrape `edgesList` or IndexedDB to assemble trust views.
 GraphManager returns the object the frontend or content script needs in **one
 round trip**.
 
-Example: trusted users of a subject. GraphManager reads that user’s trusted
-edges from the heap, looks up each subject in the Graph’s `xIdentities` cache,
-and returns `{ edges, identities }` (or the equivalent typed DTO). The UI
-renders from that payload. It does not follow up with N identity RPCs.
+Example: trusted users of a subject. GraphManager reads that subject’s trusted
+edges from the heap, looks up each author in the Graph’s avatar and signer
+chrome, and returns one payload. The UI renders from that payload. It does
+not follow up with N identity RPCs.
 
 Kind `32014` claims stay on the same heap (never hops). Queries still return
 trusted, distrusted, mixed, or no evidence plus direct evidence, paths, source
-event IDs, graph version, computation time, and truncation state. No numerical
-or universal Web-of-Trust score is produced.
+event IDs, graph version, computation time, and truncation state. The percent
+on a panel is the asker’s share of trust among scored statements at the
+hitting degree. It is not a universal score.
 
 ## Local WoT and synchronization
 
@@ -856,7 +868,7 @@ loopback `http`.
 
 While Server mode is on, relay sync, outbox retry, and relay identity fetches
 stay stopped. Stored events are not deleted and are not loaded into the heap.
-`xIdentities` and `xPosts` still decorate server results. A signed judgment is
+`avatars` and `posts` still decorate server results. A signed judgment is
 sent to the resolver with `EVENT` after the regret hold when that server
 allows writes; a read-only server refuses the publish. Withdrawing a statement
 already accepted by the server sends NIP-09 kind `5`.
@@ -875,14 +887,14 @@ scroll must stay an in-memory heap lookup. A slow graph rebuild or per-cell RPC
 makes the timeline unresponsive; if that happens, nothing else matters.
 
 Attention keeps one Graph heap in the service worker, shared by every `x.com`
-tab. IndexedDB holds winning kind `32009`, `32010`, `32011`, and `32014`
-events and identity/post chrome so the heap can rehydrate after a worker
-kill. Kind `32014` ratings sit beside trust edges and are never hops. Kind
-`32011` binds are not hops.
+tab. IndexedDB holds `nEvents`, `avatars`, `signers`, and `posts` so the heap
+can stream back in after a worker kill. The load copies columns and does not
+deserialize `tags`. Kind `32014` ratings sit beside trust edges and are never
+hops. Kind `32011` binds are not hops.
 
 ```text
-IndexedDB          winning 32009/32010/32011/32014 + xIdentities/xPosts   durable
-SW Graph heap      personal WoT + binds + chrome caches                   runtime truth
+IndexedDB          nEvents + avatars + signers + posts                 durable
+SW Graph heap      personal WoT + binds + chrome                       runtime truth
 GraphManager       backend → one payload for UI / content
 Content / panel    batched queries → heap lookup, not IDB
 ```
@@ -912,13 +924,14 @@ alone can take several seconds. Mitigations:
 
 | Store | Role |
 |-------|------|
-| Events | Current winning signed kinds `32009`, `32010`, `32011`, and `32014` — durable |
-| `xIdentities` / `xPosts` | Durable chrome; load onto the Graph instance |
+| `nEvents` | Current winning signed events, with heap columns already filled |
+| `avatars` / `signers` / `posts` | Durable chrome. Stream onto the Graph instance |
 | Snapshot (optional) | Precomputed edges/adjacency for the active npub at sync depth (3–6 hops) |
 
-On worker start: GraphManager rehydrates the Graph (binds, chrome caches, then
-edges) so queries can run from the heap, optionally mark stale, then reconcile
-newer events in the background.
+On worker start: GraphManager streams each domain table into the Graph with
+Dexie `each`. The visitor copies columns and does not deserialize `tags` or
+kind 0 JSON. Queries then run from the heap. Newer events reconcile as they
+are stored.
 
 ### Query path under heavy scroll
 
@@ -926,8 +939,8 @@ newer events in the background.
   cell.
 - Debounce/coalesce with the content-script scan timer (~180 ms).
 - Answer from the Graph heap on the hot path — no IndexedDB reads per lookup.
-- On a heap miss, fill from IndexedDB onto the Graph, then answer. Do not leave
-  chrome or identity in a sidecar cache.
+- On a heap miss, read that one row by primary key, apply the columns, then
+  answer. Do not assemble the row from several tables.
 
 ### What not to use
 
@@ -936,7 +949,7 @@ newer events in the background.
 - Per-tab content-script graph caches — not shared, multiply RAM, inconsistent.
 - Worker memory alone with no durable rehydrate — every kill pays a multi-second
   rebuild.
-- Sidecar event lists, identity maps, or `xIdentities`/`xPosts` catalogs on
+- Sidecar event lists, identity maps, or avatar/post catalogs on
   Backend / RuntimeContext — those belong on the Graph. See
   [§ Trust graph heap](#trust-graph-heap-runtime-source-of-truth).
 
@@ -952,12 +965,11 @@ The backend protocol, IndexedDB repository, reducer, cursor synchronization,
 outbox, bounded graph, identity resolver, page observer, and proof
 generation/verification paths are implemented and covered by automated tests.
 The protocol surface is Signer (kind `32009`), Avatar (kind `32010`), Post
-(kind `32014`), and binding elements (kind `32011`). The side panel still
-presents the previous user/post split until a later UI plan shows Avatar,
-Signer, and Post, with binding elements on the Avatar and Signer panels.
+(kind `32014`), and binding elements (kind `32011`). Panels, the graph
+filter, the `nEvents` columns, and the stream into the heap are specified in
+[design.md](design.md). The modules that still implement the previous schema
+and the single user panel are listed in
+[panel-rewrite.md](panel-rewrite.md).
 
-Phase D now includes the guarded proof-post composer flow: active-account
-detection, preview and confirmation, session-scoped CreateTweet capture or
-manual post-ID entry, `already_proven` handling, cancellation controls, and
-popup sync/linking UI. Manual verification against live X remains outstanding;
-X response and DOM changes remain compatibility risks.
+Manual verification against live X remains outstanding. X response and DOM
+changes remain compatibility risks.

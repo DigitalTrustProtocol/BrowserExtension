@@ -1,51 +1,44 @@
 ---
-description: xIdentities store, NIP-39 linking, and identity status sync
+description: avatars store, identity link, and kind 10011
 globs: src/identity/**,src/storage/**,src/background/backend.ts,src/background/backend.test.ts,src/background/adapters.ts,src/background/adapters.test.ts
 alwaysApply: false
 ---
 
-# X identity and xIdentities
+# Avatar identity
 
-Apply when editing identity resolution, IndexedDB identity rows, or background handlers that read/write `xIdentities`.
+Apply when editing avatar rows, bio ingest, or background handlers that read or write `avatars`. The product rule is [docs/design.md § Identity link](../../docs/design.md#35-identity-link).
 
-## Multi-source verification
+## Identity link
 
-Sources (each with its own npub + date). Winning npub + `proofSource` from `evaluateXIdentityRow`:
+`avatars.identityLink` is one signer pubkey: 64 lowercase hex, or empty. `identityLinkAt` is when that value was observed. It is filled from the X bio.
 
-1. **Bio** (`xNpub` / `xDate`) — public profile description (hint only). Anyone can put any npub in a bio; this is not proof of key control. Observed on the profile or with an author in an allowlisted timeline payload. When present, this npub is the hop. Kind 10011 does not replace it.
-2. **Post proof** (`postNpub` / `postDate`) — secondary; linking post already present in an allowlisted timeline or detail payload. Never overrides Bio. Without Bio, this npub is the hop. Kind 10011 does not replace it. Do not oEmbed or otherwise request the post from X.
-3. **Kind 32011 self-bind** — the key owner's signed claim that this avatar is their npub (`p` equals the author, `i=user:id:<digits>`, `s=x.com`). It confirms the bio npub when they match. It does not open a hop by itself. Kind `10011` is not used.
-4. **Kind 32009** (`eventNpub` / `eventDate`) — fallback only when Bio and Post have no npub. WoT-gated: own issuer always wins among 32009s; others need `meetsFollowTrustGreen` (share percent `>=` the green knob), then lower degree, then higher `v=1` trust count.
+- A newer bio observation replaces an older one.
+- A later bio that no longer contains the stored pubkey clears both fields.
+- Several npubs in one bio keep the current `identityLink` when that pubkey is still present. Otherwise store the first parsed npub.
 
-`proofSource`: `'bio' | 'post' | 'nip39' | 'trust32009'`. Do not use `blockedBy`.
+This column is the verified list. ScoreResolver applies the three cases in the design. Do not re-tally it in GraphManager or in `evaluateXIdentityRow`. Editing `src/graph/trust` to apply the list waits for an explicit yes. Until that yes, stream the column onto the heap as data.
+
+`postNpub`, `eventNpub`, and `proofSource` are not columns. A post proof is not a source. Kind `32009` is not a source. Kind `32011` stays in `nEvents`. Kind `10011` confirms a verified pair and does not choose the signer.
 
 ## Discovery
 
-- Passive allowlisted GraphQL may emit Bio candidates (`REPORT_X_BIO_CANDIDATES`) and post-proof candidates (`REPORT_X_PROOF_CANDIDATES`).
-- Service worker writes `post*` from the passive candidate. Do not request the post from X. Bio writes use `#recordBioSide` with `xDate` = carrying post `created_at` (never let older overwrite newer).
-- Page-world must not start an X search or other X account action to find a linking post. A post proof counts only when the post is already in an allowlisted timeline or detail response (`REPORT_X_PROOF_CANDIDATES`).
-- Forward only validated tuples — never raw bio text, GraphQL bodies, cookies, or bearer tokens — except the ephemeral `READ_ACTIVE_X_BIO` / `PREPARE_X_BIO_EDIT` path, which returns visible bio text to the popup only and must not persist it. `INGEST_SAVED_X_BIO` reads that same saved description, classifies npubs, and writes `xNpub` through the observer ingest path.
-- Primary linking CTA is **Update bio** (`PREPARE_X_BIO_EDIT` with `savedBioOnly`, `confirmReplace: true`): open the X profile, click Edit profile (`OPEN_X_PROFILE_EDIT`), always suggest the bound `npub (nostr)` / bare npub within 160 chars from the saved description, and copy. Completion is the profile observer writing `xNpub`, then `bioOk` / `bioMismatch` from completeness. Overlay **Check again** is a user kick (`INGEST_SAVED_X_BIO`) through that same ingest path — not a poll. A foreign npub is step 3 status, not a confirm gate. Leave `confirmReplace` on `buildSuggestedXBio` / Unlink. Do not auto-edit the X profile. Bio is a public hint, not a requirement for publishing kind `10011`.
-- Do not auto-create kind `10011` when a proof is discovered — the user publishes explicitly. Kind `10011` publication needs the bound Nostr key and the active X ID; it does not wait on Bio.
+- Passive allowlisted GraphQL may emit bio candidates (`REPORT_X_BIO_CANDIDATES`). Bio writes go through the observer ingest path. A newer observation does not lose to an older one.
+- Do not request a post from X, and do not start an X search, to discover an npub. `REPORT_X_PROOF_CANDIDATES` does not write `identityLink`.
+- Forward only validated tuples — never raw bio text, GraphQL bodies, cookies, or bearer tokens — except the ephemeral `READ_ACTIVE_X_BIO` / `PREPARE_X_BIO_EDIT` path, which returns visible bio text to the popup only and must not persist it. `INGEST_SAVED_X_BIO` reads that saved description, classifies npubs, and writes `identityLink` through the same ingest path.
+- Primary linking CTA is **Update bio** (`PREPARE_X_BIO_EDIT` with `savedBioOnly`, `confirmReplace: true`): open the X profile, click Edit profile (`OPEN_X_PROFILE_EDIT`), suggest the bound `npub (nostr)` / bare npub within 160 chars from the saved description, and copy. Completion is the profile observer writing `identityLink`. Overlay **Check again** is a user kick (`INGEST_SAVED_X_BIO`) through that same ingest path. Do not auto-edit the X profile. Bio is not required before publishing kind `10011`.
+- Do not auto-create kind `10011` when a bio npub is observed. The user publishes it explicitly. Kind `10011` needs the bound Nostr key and the active X id.
 
 ## Column ownership
 
-- Bio → `xNpub` / `xDate` / `xObservedAt`
-- Post proof → `postNpub` / `postId` / `postHandle` / `postDate` / `postObservedAt`
-- Kind 10011 → `nip39*` including `nip39Date` (signed `created_at` ms); no `nip39EventId`
-- 32009 projection → `eventNpub` / `eventDate` / `eventId` / `eventIssuer`
+- Bio → `identityLink` / `identityLinkAt`
+- Kind `10011` → the event in `nEvents`, not a column on `avatars`
+- Kind `32011` → the event in `nEvents`
 - Observation chrome → `handle` / `displayName` / `iconPath` / `bannerPath` / `verifiedType` / `affiliationBadgePath` / `affiliationLabel`
-- After every field write → `#syncXIdentityStatus` → `evaluateXIdentityRow` → `proofSource` / `state`
-- Broadcast `X_IDENTITY_UPDATED` with `statusChanged` when `state` or `proofSource` changes
+- After a bio or chrome write → broadcast `X_IDENTITY_UPDATED` when the row's identity link or chrome changed
 
 ## Storage notes
 
-- Single durable table `xIdentities`, keyed by `twitterId`. Dexie `version(1)` column shape (native IDB 10).
-- `updatedAt` = row data changed; `lastSeen` = touch on ingest; `seenDays` =
-  distinct UTC days observed (advanced only by `buildXIdentityFromObservation`,
-  carried by `preserveXIdentityProofFields`).
-- Backend lookups always by `twitterId`. NIP-39 **claims** still require both
-  `twitter` and `twitter_id` tags. Revocation events are signed kind `10011`
-  winners with those tags removed (not claims) — see `docs/NIP-39.md`
-  § Revocation.
-- IndexedDB for identity; chrome.storage only settings/vault.
+- One `avatars` row per `twitterId`. See [docs/design.md § Database](../../docs/design.md#5-database). Development deletes the database on a Dexie version bump. There is no row migration.
+- `updatedAt` = row data changed; `lastSeen` = touch on ingest; `seenDays` = distinct UTC days observed.
+- Backend lookups of an avatar are by `twitterId`. NIP-39 claims still require both `twitter` and `twitter_id` tags. Revocation is a signed kind `10011` winner with those tags removed. See `docs/NIP-39.md` § Revocation.
+- IndexedDB for identity. `chrome.storage` is settings and the vault.

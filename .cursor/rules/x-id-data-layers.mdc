@@ -6,32 +6,18 @@ alwaysApply: false
 
 # X-ID data layers
 
-React user/post controls key by numeric X id (`twitterId` / `postId`) when an
-X id exists. Handle and npub are display or wire fields, never the entity id.
+React avatar and post controls key by numeric X id (`twitterId` / `postId`) when an X id exists. A Signer keys by pubkey hex. Handle and npub are display or wire fields, never the avatar or post id.
 
-Unidentified `p:` hops use panel copy *“An external trusted user, X profile not
-identified.”* — do not invent a `twitterId`. Id-only users without chrome are
-Unknown stubs with a user-initiated `https://x.com/i/user/<twitterId>` link.
-Kind 0 name/avatar may appear on those hops with the external disclaimer; never
-as mapped-user or operator chrome. Operator chrome is the **current signed-in
-X user** (`xIdentities` displayName / handle / iconPath). The header is not a
-Nostr switcher; binding completeness uses `xIdentities` plus kind 0.
+An X id without chrome is an Unknown stub on the Avatar panel, with a user-initiated `https://x.com/i/user/<twitterId>` link. A pubkey with no resolved avatar is a Signer. Kind 0 name and picture are that Signer's chrome. Do not invent a `twitterId` for it, and do not draw kind 0 as an avatar's X chrome. Operator chrome is the **current signed-in X user** (`avatars` displayName / handle / iconPath). The Signer panel is where kind 0 is the identity. The header is not a Nostr switcher.
 
-Translate X id ↔ npub on the backend via `evaluateXIdentityRow` (winning bio /
-post / 32009). Kind 10011 confirms the bio npub and is not a hop. Miss →
-`undefined`. Pages do not call translation.
+Translate X id ↔ pubkey on the backend from the heap. `avatars.identityLink` is the verified list. When it is empty, the winner is the kind `32011` tally in [docs/binding-resolution.md](../../docs/binding-resolution.md). Kind `10011` confirms a verified pair and is not a hop. Miss → `undefined`. Pages do not call translation. Do not re-tally in GraphManager. Applying the list inside ScoreResolver waits for an explicit yes before any edit to `src/graph/trust`.
 
-Keep `SelectedSubject` and `GRAPH_FOCUS`. Graph clicks keep `OPEN_SIDE_PANEL`.
-Normalize mapped `p:` → `user:id` at the backend selection boundary.
+Keep `SelectedSubject` and `GRAPH_FOCUS`. Graph clicks keep `OPEN_SIDE_PANEL`. An avatar click commits `user:id`. A signer click commits `p`. A post click commits `post:id`.
 
-Full `XIdentityRecord` / post record for the focused entity;
-`XIdentityDisplay` for lists and graph chrome.
+Avatar chrome for the focused avatar. Signer chrome from `signers`. Post chrome for the focused post. Lists use the display records.
 
 Kind `32009` is Signer trust. Kind `32010` is X avatar trust (`s=x.com`). Kind `32011` is the avatar bind. Kind `32014` ratings are `s=x.com`. Product trust context is `curate:information`.
 
-Connection UI key is `events.addressKey` (`kind:pubkey:d`), exposed as
-`connectionKey`. Do not use `src/graph/trust` `Edge.addressableId`. Do not
-edit `src/graph/trust` without explicit permission
-(vendored Trust heap; fragile under AI interference).
+Connection UI key is `nEvents.addressKey` (`kind:pubkey:d`), exposed as `connectionKey`. Do not use `src/graph/trust` `Edge.addressableId`. Do not edit `src/graph/trust` without explicit permission (vendored Trust heap; fragile under AI interference).
 
-See [docs/data-layers.md](../../docs/data-layers.md).
+See [docs/data-layers.md](../../docs/data-layers.md) and [docs/design.md](../../docs/design.md).

@@ -1,0 +1,130 @@
+# Code that still differs from the design
+
+This list is the gap between the running extension and
+[design.md](design.md). The product rules stay in that document. Change these
+in order. Each item is its own increment.
+
+`src/graph/trust` stays locked. If item 5 cannot be answered from the heap,
+ask before editing that folder. Do not add a second resolver.
+
+## 1. Database and the stream into the heap
+
+[design.md § Database](design.md#5-database) and
+[§ Load path](design.md#53-load-path).
+
+Today:
+
+- [src/storage/schema.ts](../src/storage/schema.ts) stores `events`,
+  `xIdentities`, and `xPosts`. There is no `signers` table. `XIdentityRecord`
+  keeps the bio npub inside proof columns. It has no identity-link column that
+  the heap treats as the winner. `EventRecord` in
+  [src/storage/types.ts](../src/storage/types.ts) uses `subject`,
+  `subjectType`, `c_tag`, `nValue`, `delegate`, and `boundPubkey` instead of
+  the columns `d`, `p`, `i`, `k`, `s`, `c`, `v`, `score`, `delegated`, `x`,
+  `y`, `l`, `addressKey`, and `state`.
+- [src/storage/repository.ts](../src/storage/repository.ts) already streams
+  events with `iterateEvents`, `iterateEventsByState`, and
+  `iterateEventsByKinds` (`each`). `getAllXIdentities` and `getAllXPosts` use
+  `toArray`.
+- [src/background/graphManager.ts](../src/background/graphManager.ts) `load`
+  streams events by kind into `applyTrustEvent` / `applyBinding`.
+  `loadAllXIdentities` loads every identity with `toArray` and then derives a
+  bind pubkey from the identity row.
+
+Replace the schema with `nEvents`, `avatars`, `signers`, `posts`, and the
+operational tables. `avatars.identityLink` is the 64-hex signer pubkey from
+the bio. `identityLinkAt` is when it was observed. Bump the Dexie version so
+the development database is deleted. Fill the `nEvents` columns before insert.
+Stream `avatars`, `signers`, and `posts` with `each`. The heap load reads
+columns and does not deserialize `tags`. Stream `identityLink` onto the heap
+as data. Do not tally it in GraphManager. The three rules in
+[design.md § Identity link](design.md#35-identity-link) are the verified list
+inside `src/graph/trust`, and that edit waits for an explicit yes.
+
+[docs/demo-wot.md](demo-wot.md) still names `xIdentities`, `xPosts`, and the
+current event store. Update it with this increment.
+
+## 2. Publish target and Delegate
+
+[design.md § Trust popup](design.md#45-trust-popup).
+
+[src/background/backend.ts](../src/background/backend.ts) `#publishTrustStatement`
+(and the second publish site near the demo path) sets `delegate` from
+`value === '1'`. When `#confirmedAvatarPubkey` returns a key, a `user:id`
+subject is published as kind `32009`.
+
+`PUBLISH_TRUST_STATEMENT` in
+[src/shared/contracts.ts](../src/shared/contracts.ts) has no `delegate` field.
+The x.com trust dialog in `src/content` has no Delegate checkbox.
+
+A `user:id` subject publishes kind `32010`. A `p` subject publishes kind
+`32009`. Trust sends `delegate` only when the checkbox is on. The default for
+Trust is on.
+
+## 3. Avatar scores on the query result
+
+[design.md § Trust query](design.md#66-trust-query).
+
+[src/graph/score-read.ts](../src/graph/score-read.ts) `trustScoreCounts` reads
+`SignerScore` and returns zeros for `AvatarScore`.
+[src/graph/query.ts](../src/graph/query.ts) maps that into `TrustQueryResult`.
+The result has no `subjectRole`, `resolvedSigner`, or `boundAvatars`.
+
+Map the avatar counts from the score the walk already produced. Add the role
+and the resolved signer or bound avatars on the result. Do not add a second
+walk.
+
+## 4. Split the side panel
+
+[design.md § Product surfaces](design.md#4-product-surfaces).
+
+[src/popup/components/Home/SubjectNotes.tsx](../src/popup/components/Home/SubjectNotes.tsx)
+`notesPanelKind` returns `user` for both `user:id` and `p`.
+[src/popup/components/Home/SubjectHeader.tsx](../src/popup/components/Home/SubjectHeader.tsx)
+paints X chrome for that user panel. Outgoing trust is
+`QUERY_OUTGOING_TRUST` on the same panel.
+
+An `i` of `user:id` is the Avatar panel. A `p` is the Signer panel, with kind
+0 chrome from `signers`. The author control on the post panel opens the Avatar
+panel. On-page mounts in [docs/x-page-chrome.md](x-page-chrome.md) open the
+Avatar panel.
+
+## 5. Binding panel payload
+
+[design.md § Binding panel](design.md#43-binding-panel) and
+[§ Trust query](design.md#66-trust-query).
+
+There is no `QUERY_BINDING`. Settings
+[src/popup/components/Settings/BindingsSection.tsx](../src/popup/components/Settings/BindingsSection.tsx)
+is the operator setup (recovery, bio, kind `10011`). Kind `32011` self-bind is
+a worker side effect when the bio matches. It is not a panel control.
+
+[src/graph/trust/Bindings.ts](../src/graph/trust/Bindings.ts) `findSigner`
+keeps the first link when the top counts tie. `findAvatars` returns every
+claim, including losers. `Link` keeps a count and one author index.
+
+The Binding panel needs the strict winner, the tally, the operator's kind
+`32011`, and the other claims, from events already on the heap. If the heap
+cannot return that, ask before changing `src/graph/trust`.
+
+## 6. Graph projection and node labels
+
+[design.md § Graph](design.md#46-graph).
+
+[src/graph/adapter.ts](../src/graph/adapter.ts) `classifyTrustSubject` labels
+nodes `pubkey`, `twitter_id`, or `post`.
+[src/cockpit/graph/graph-display.ts](../src/cockpit/graph/graph-display.ts)
+draws a bound pubkey as the X user when `xIdentities` matches, and an unbound
+pubkey as an external trusted user. The root stays the vault pubkey.
+
+Label nodes Avatar, Signer, or Post. Apply the display filter from the design.
+An avatar click opens the Avatar panel. A signer click opens the Signer panel.
+
+## 7. Cockpit kind labels
+
+After the panels exist, cockpit event lists still print raw kind numbers for
+`32010` and `32011`.
+[src/cockpit/pages/EventsPage.tsx](../src/cockpit/pages/EventsPage.tsx) names
+`32009`, `32014`, and `10011` only.
+[src/cockpit/pages/UsersPage.tsx](../src/cockpit/pages/UsersPage.tsx) is one row
+per X identity. A signer with no avatar does not appear there.

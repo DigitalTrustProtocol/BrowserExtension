@@ -4,7 +4,7 @@ Attention injects trust chrome onto **users and posts the reader is already look
 
 X lays out **display name and handle differently by location** (timeline `User-Name` row vs Who to follow vs profile hero vs wide lists). Attention follows that: **atoms** (chip, underline, score/degree, dialog) are shared; **mount slots are not**. Do not reuse Who to follow (UserRail) placement for timeline UserAuthor, or UserAuthor for UserHero, and so on.
 
-On-page chrome is separate from persisted `xIdentities` / `xPosts` display fields and from operator chrome (popup AccountBar). See [architecture.md § X content first](architecture.md#x-content-first-display-chrome).
+On-page chrome is separate from persisted `avatars` / `posts` display fields and from operator chrome (popup AccountBar). These mounts present the **Avatar**: X name, photo, and banner. A click opens the Avatar panel. The trust dialog on a user mount publishes kind `32010`. The timeline keeps one avatar indicator. Signer trust is reached from that panel's binding link. See [design.md § Product surfaces](design.md#4-product-surfaces).
 
 ## X shell
 

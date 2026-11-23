@@ -7,7 +7,8 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | I want to… | Read |
 |------------|------|
 | Understand runtime components, security boundaries, and the four trust kinds | [architecture.md](architecture.md) · [§ Digital Trust Protocol](architecture.md#digital-trust-protocol) |
-| Understand product goals, phases, and UX intent | [design.md](design.md) |
+| Understand product surfaces (Avatar, Signer, Binding, Post), the database, and the heap load | [design.md](design.md) |
+| See which code still implements the previous schema and user panel | [panel-rewrite.md](panel-rewrite.md) |
 | Hide nsec for casual users; Chrome Sync / later cloud lockers + passkeys | [easy-account-roaming.md](easy-account-roaming.md) |
 | Name a trust duty (`verb:realm:object:part`) | [context.md](context.md) |
 | Implement or review kind `32009` Signer trust | [NIP-32009.md](NIP-32009.md) |
@@ -28,8 +29,8 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Treat the Graph heap as runtime source of truth (GraphManager facade) | [architecture.md § Trust graph heap](architecture.md#trust-graph-heap-runtime-source-of-truth) |
 | Design hot-graph / scroll performance for the service worker | [architecture.md § Hot trust graph](architecture.md#hot-trust-graph-and-scroll-performance) |
 | Apply minimal storage / prune replaced addressable events | [architecture.md § Minimal data and memory](architecture.md#minimal-data-and-memory-product-rule) |
-| Understand X-content-first chrome (`xIdentities` / `xPosts`) | [architecture.md § X content first](architecture.md#x-content-first-display-chrome) |
-| See which X.com pages get which user/post chrome | [x-page-chrome.md](x-page-chrome.md) |
+| Understand X-content-first chrome (`avatars` / `posts`) | [architecture.md § X content first](architecture.md#x-content-first-display-chrome) |
+| See which X.com pages get which Avatar and Post chrome | [x-page-chrome.md](x-page-chrome.md) |
 | Operator chrome (presented user), Nostr Keys vs Bindings, and soft-bind (1 X→1 Nostr, many X on one key) | [architecture.md § Operator binding](architecture.md#operator-binding-x--nostr) · [architecture.md § The presented user](architecture.md#the-presented-user) |
 | Identify users/posts/connections across content, panel, and Application | [data-layers.md](data-layers.md) |
 | Build or review Demo mode WoT seed data | [demo-wot.md](demo-wot.md) |
@@ -40,8 +41,9 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 
 | File | Contents |
 |------|----------|
-| [architecture.md](architecture.md) | MV3 components, Digital Trust Protocol (Signer, Avatar, bind, Post), Trust Graph heap, WoT sync, `ScoreResolver`, limitations, timeline CPU |
-| [design.md](design.md) | Full design narrative, identity model, reducer, relay sync, open questions |
+| [architecture.md](architecture.md) | MV3 components, Digital Trust Protocol (Signer, Avatar, bind, Post), Trust Graph heap, stream load, WoT sync, `ScoreResolver`, timeline CPU |
+| [design.md](design.md) | Avatar, Signer, Binding, and Post panels; `nEvents` columns; stream into the heap; trust query |
+| [panel-rewrite.md](panel-rewrite.md) | Code that still implements the previous schema and the single user panel, in change order |
 | [easy-account-roaming.md](easy-account-roaming.md) | Easy onboarding + sealed key roaming (Chrome Sync; later lockers + passkeys) |
 | [context.md](context.md) | Context path: `verb:realm:object:part`, walk, delegation, examples |
 | [NIP-32009.md](NIP-32009.md) | Kind `32009` Signer trust, and why avatar trust is a separate kind |
@@ -54,8 +56,8 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post: the three questions |
 | [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |
 | [nostr-protocol.md](nostr-protocol.md) | Project map of kinds `32009`, `32010`, `32011`, `32014`, and `10011` |
-| [data-layers.md](data-layers.md) | X-ID identifiers, selection bus, page cache, unidentified display; Signer has no `s`; Avatar, bind, and ratings use `s=x.com` |
-| [x-page-chrome.md](x-page-chrome.md) | X.com hosts, reusable User/Post chrome catalog, surface map |
+| [data-layers.md](data-layers.md) | Avatar, Signer, and Post keys; selection bus; page cache; `s=x.com` on Avatar, bind, and ratings |
+| [x-page-chrome.md](x-page-chrome.md) | X.com hosts and mount slots. User mounts present the Avatar |
 | [demo-wot.md](demo-wot.md) | Demo mode WoT planner, author binding, chain degrees, chrome rules |
 | [test-relay.md](test-relay.md) | Local Nostr test relay for load, publish, and live-event tests |
 | [chrome-web-store.md](chrome-web-store.md) | Store listing long description to paste into the dashboard |

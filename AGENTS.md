@@ -68,18 +68,18 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 src/background/   Service worker: signing, messaging, sync, graph orchestration
 src/content/      X DOM discovery, Shadow DOM panel (vanilla TS, not React)
 src/graph/        Bounded local trust graph and evidence queries (`trust/` is vendored — do not edit without permission)
-src/identity/     X identity resolution, NIP-39 proof, xIdentities row logic
+src/identity/     Avatar identity link and kind 10011 confirmation
 src/lib/          Shared libraries (`nostr/` = kinds 32009/32010/32011/32014/10011)
 src/page-world/   MAIN-world passive X JSON observer
 src/relay/        Relay sync cursors, outbox, retry
 src/shared/       Messaging contracts and shared types
-src/storage/      IndexedDB schema and repository (`xIdentities`, `xPosts`, events, …)
+src/storage/      IndexedDB schema and repository (`nEvents`, `avatars`, `signers`, `posts`, …)
 src/popup/        React Chrome Side Panel UI
 src/cockpit/      Application data UI
 public/           Manifest and locale JSON
 ```
 
-Display chrome for X users/posts is **X content first** (timeline-seen, trust-gated for posts) — see [docs/architecture.md § X content first](docs/architecture.md#x-content-first-display-chrome). Operator chrome presents the **current X user**, not kind 0. Soft-bind auto-follows the Nostr key bound to the signed-in X (1 X→1 Nostr; many X on one key allowed; no silent auto-bind). Header avatar opens this X user’s Bindings detail (no Nostr dropdown). Settings **Nostr Keys** lists keys; **Bindings** lists X accounts. Do not reverse-lookup Nostr subjects on x.com for Application lists.
+Display chrome for avatars and posts is **X content first** (timeline-seen, trust-gated for posts) — see [docs/architecture.md § X content first](docs/architecture.md#x-content-first-display-chrome). Operator chrome presents the **current X user**, not kind 0. The Signer panel presents kind 0. Soft-bind auto-follows the Nostr key bound to the signed-in X (1 X→1 Nostr; many X on one key allowed; no silent auto-bind). Header avatar opens this X user’s Settings Bindings detail (no Nostr dropdown). Settings **Nostr Keys** lists keys; **Bindings** lists X accounts. The public Binding panel is specified in [docs/design.md](docs/design.md). Do not reverse-lookup Nostr subjects on x.com for Application lists.
 
 | Concern | Owner |
 |---------|--------|
@@ -96,7 +96,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
 |------|-------|---------|
 | `attentionx-architecture.mdc` | Always | Core architecture, privacy, and timeline CPU |
 | `reuse-before-add.mdc` | Always | Find the existing owner and extend it; name the gap before adding code |
-| `x-identity.mdc` | `src/identity/**`, `src/storage/**`, identity backend adapters | `xIdentities` columns, NIP-39 merge, status sync |
+| `x-identity.mdc` | `src/identity/**`, `src/storage/**`, identity backend adapters | `avatars.identityLink`, kind `10011`, bio ingest |
 | `content-page-world.mdc` | `src/content/**`, `src/page-world/**` | Shadow DOM panel, SPA scan, page↔content bridge |
 | `vault-nip07.mdc` | `src/vault/**`, `src/lib/nostr/nip07/**` | Key vault and in-extension signing |
 | `graph-wot.mdc` | `src/graph/**`, `src/relay/**` | Heap is runtime truth; GraphManager facade; ScoreResolver only (ask to change Trust; no compensation resolvers) |
@@ -142,9 +142,11 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
   [docs/architecture.md § Minimal data and memory](docs/architecture.md#minimal-data-and-memory-product-rule).
   Prefer write-time validation/reduction and fast rehydrate over re-scanning
   and re-validating large event piles on every service-worker start.
-- **X content first:** `xPosts` / `xIdentities` chrome comes from visible X
+- **X content first:** `posts` / `avatars` chrome comes from visible X
   subjects; no Event→X bulk fetches for decoration. Operator chrome is the
-  current X user (not kind 0). Soft-bind: auto-follow the Nostr bound to this
-  X; missing binding offers create or reuse (including a key already bound
-  to another X). Header is not a Nostr switcher — Nostr Keys vs Bindings in
-  Settings; avatar opens this X user’s binding detail.
+  current X user (not kind 0). The Signer panel uses kind 0. Soft-bind:
+  auto-follow the Nostr bound to this X; missing binding offers create or
+  reuse (including a key already bound to another X). Header is not a Nostr
+  switcher — Nostr Keys vs Bindings in Settings; avatar opens this X user’s
+  binding detail. `avatars.identityLink` is the verified list. ScoreResolver
+  applies it. Do not re-tally that column outside `src/graph/trust`.

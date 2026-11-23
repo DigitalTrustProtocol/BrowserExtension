@@ -18,23 +18,19 @@ is checked second.
 
 ## Verified list
 
-The asking user keeps a list of proven bindings. Each entry joins one
-avatar to one npub.
+The verified list is checked first. Attention stores it as
+`avatars.identityLink`, the signer pubkey read from that account's bio.
+The walk does not build this list. Applying it inside ScoreResolver is a
+`src/graph/trust` change and waits for an explicit yes.
 
-The avatar is `i` together with scope `s`. An X account is
-`user:id:<digits>` and `s = x.com`. The npub is `p`.
+When the column is set, that npub is the avatar's pair. Other kind `32011`
+claims do not replace it. When a kind `32011` from that signer to this avatar
+is also in memory, the pair is verified and those other claims are ignored.
+The product rules are in [design.md § Identity link](design.md#35-identity-link).
 
-This list wins over every unverified element. It is global for that user:
-no degree, and the same list at every step of the walk. Extension, personal
-server, and global server all read it the same way. The walk does not build
-it.
-
-How a pair becomes proven is the user's own acceptance. This document does
-not add an event kind for that step.
-
-One npub may have several proven avatars, including several on the same
-scope. One avatar has one proven npub. When the verified list names an
-avatar, that npub is the avatar's pair.
+One npub may have several avatars, including several on the same scope. One
+avatar has one identity-link npub. When the column is empty, this list does
+not name the avatar, and the unverified list below is the resolution.
 
 ## Unverified list
 
@@ -141,7 +137,7 @@ whether one claim is a self-bind. More than one npub in the tally is a
 conflict. The client shows that disagreement when a winner was chosen and
 when the count was tied.
 
-1. The verified list names this avatar. That npub is the result. The tally still travels with the score.
+1. The identity-link column names this avatar's signer. That npub is the result. Other claims do not replace it. When that signer's kind `32011` for this avatar is in memory, the other claims are ignored.
 2. The tally is empty. There is no binding.
 3. One npub has strictly more votes than each other npub. That npub is the result.
 4. Two or more npubs share the highest count. There is no resolution. The avatar joins no npub, and the resolver does not merge scores for it.

@@ -54,3 +54,24 @@ export function contextField(context: string | undefined): {
 } {
   return context ? { context } : {}
 }
+
+/**
+ * Kind 32009 / 32010 hop bit.
+ * Trust writes `delegate="1"` when the field is omitted. `false` is an
+ * endpoint (no tag). Neutral, distrust, and delete omit the tag.
+ */
+export function trustStatementDelegates(
+  value: '1' | '0' | '-1' | '',
+  delegate?: boolean,
+): boolean {
+  return value === '1' && delegate !== false
+}
+
+/** Composer field. Trust sends the checkbox. Other values omit `delegate`. */
+export function trustDelegateField(
+  value: '1' | '0' | '-1' | '',
+  checked: boolean,
+): { delegate?: boolean } {
+  if (value !== '1') return {}
+  return { delegate: checked }
+}

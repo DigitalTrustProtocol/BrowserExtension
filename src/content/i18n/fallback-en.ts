@@ -126,6 +126,9 @@ export const CONTENT_EN: Record<string, string> = {
   'content.dialog.close': 'Close',
   'content.dialog.noteLabel': 'Optional note',
   'content.dialog.notePlaceholder': 'Why do you trust or distrust this? (optional)',
+  'content.dialog.delegate': 'Delegate',
+  'content.dialog.delegateHint':
+    'Also follow the people they trust. Unchecked stops here.',
   'content.dialog.trustUser': 'Trust this user',
   'content.dialog.authorId': 'Account ID {id}',
   'content.dialog.postId': 'Post {id}',

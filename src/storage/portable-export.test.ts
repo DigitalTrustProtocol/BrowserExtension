@@ -7,21 +7,23 @@ import {
   toPortableEvent,
   LOCAL_DATA_EXPORT_FORMAT,
 } from './portable-export'
+import { emptyNEventColumns } from '../lib/nostr/nip32009'
 import type { EventRecord } from './types'
 
 function record(overrides: Partial<EventRecord> = {}): EventRecord {
   return {
+    ...emptyNEventColumns(),
     id: 'ab'.repeat(32),
     pubkey: 'cd'.repeat(32),
     created_at: 100,
     kind: 32009,
-    tags: [['d', 'slot'], ['i', 'user:id:1']],
+    tags: [['d', 'slot'], ['p', 'cd'.repeat(32)]],
     content: '',
     sig: 'ef'.repeat(64),
     firstSeenAt: 1_700_000_000_000,
     addressKey: '32009:cd:slot',
-    subject: 'user:id:1',
-    subjectType: 'i',
+    p: 'cd'.repeat(32),
+    v: '1',
     ...overrides,
   }
 }
@@ -34,7 +36,7 @@ describe('portable event export', () => {
       pubkey: 'cd'.repeat(32),
       created_at: 100,
       kind: 32009,
-      tags: [['d', 'slot'], ['i', 'user:id:1']],
+      tags: [['d', 'slot'], ['p', 'cd'.repeat(32)]],
       content: '',
       sig: 'ef'.repeat(64),
     })
@@ -46,8 +48,8 @@ describe('portable event export', () => {
   it('omits demo rows', () => {
     const tables = portableTables({
       events: [record(), record({ id: '11'.repeat(32), state: DEMO_EVENT_STATE })],
-      xIdentities: [],
-      xPosts: [],
+      avatars: [],
+      posts: [],
     })
     expect(tables.skippedDemo).toBe(1)
     expect(tables.events).toHaveLength(1)
@@ -87,14 +89,14 @@ describe('exported settings', () => {
       exportedAt: 10,
       events: [record()],
       skippedDemo: 2,
-      xIdentities: [],
-      xPosts: [],
+      avatars: [],
+      posts: [],
     })
     expect(manifest).toEqual({
       format: LOCAL_DATA_EXPORT_FORMAT,
-      version: 1,
+      version: 2,
       exportedAt: 10,
-      counts: { events: 1, skippedDemo: 2, xIdentities: 0, xPosts: 0 },
+      counts: { events: 1, skippedDemo: 2, avatars: 0, posts: 0 },
     })
   })
 })

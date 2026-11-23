@@ -19,11 +19,12 @@ import { downloadJson } from '../download-json'
 import styles from '../CockpitApp.module.css'
 
 const STORE_LABELS: Record<string, string> = {
-  events: 'Signed events',
+  nEvents: 'Signed events',
+  avatars: 'X avatar records',
+  signers: 'Signer profiles (kind 0)',
+  posts: 'X post records',
   relayObservations: 'Relay observations',
   syncCursors: 'Sync cursors',
-  xIdentities: 'X identity records',
-  xPosts: 'X post records',
   outbox: 'Outbox jobs',
   relayHealth: 'Relay health',
   relayErrorLog: 'Relay error log',

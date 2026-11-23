@@ -5,12 +5,12 @@
  * Subjects with no evidence stay in the result with degree 0.
  */
 import { describe, expect, it } from 'vitest'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import type { Graph } from './trust/Graph'
 import type { IResolveStrategyOptions } from './trust/IResolveStrategy'
-import { RatingScore, SignerScore, type Score } from './trust/Score'
+import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score'
 import { ScoreResolver } from './trust/ScoreResolver'
 import type { TrustSubject, TrustValue } from './types'
 
@@ -54,7 +54,7 @@ function options(graph: Graph, extra: Partial<IResolveStrategyOptions> = {}): IR
     format: 'default',
     followTrustThreshold: 1,
     now: NOW,
-    kind: TRUST_STATEMENT_KIND,
+    kind: AVATAR_TRUST_KIND,
     maxDepth: WOT_MAX_DEGREE_DEFAULT,
     trustContext: 'identity',
     scoreContext: 'identity',
@@ -64,7 +64,7 @@ function options(graph: Graph, extra: Partial<IResolveStrategyOptions> = {}): IR
 
 function scoreView(score: Score): Record<string, unknown> {
   const view: Record<string, unknown> = {
-    type: score instanceof SignerScore
+    type: score instanceof AvatarScore || score instanceof SignerScore
       ? 'trust'
       : score instanceof RatingScore
         ? 'rating'
@@ -75,7 +75,7 @@ function scoreView(score: Score): Record<string, unknown> {
     count: score.count,
     degree: score.degree,
   }
-  if (score instanceof SignerScore) {
+  if (score instanceof AvatarScore || score instanceof SignerScore) {
     view.trust = score.trust
     view.distrust = score.distrust
     view.neutral = score.neutral
@@ -180,8 +180,9 @@ describe('ScoreResolver', () => {
         return graph.nodesList[score.subjectIndex]?.id ?? '?'
       })
 
-    expect(ids(new ScoreResolver().resolve(root, 'alice', shared))).toEqual(['alice', 'root'])
-    expect(ids(new ScoreResolver().resolve(root, 'bob', shared))).toEqual(['bob', 'alice', 'root'])
+    const signer = options(graph, { format: 'path', kind: 32009 })
+    expect(ids(new ScoreResolver().resolve(root, 'alice', signer))).toEqual(['alice', 'root'])
+    expect(ids(new ScoreResolver().resolve(root, 'bob', signer))).toEqual(['bob', 'alice', 'root'])
     expect(ids(new ScoreResolver().resolve(root, 'post:id:b', shared))).toEqual([
       'post:id:b',
       'alice',

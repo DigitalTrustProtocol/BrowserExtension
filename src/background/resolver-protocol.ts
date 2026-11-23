@@ -7,14 +7,15 @@ import type {
   QueryRatingBatchResult,
   QueryTrustBatchResult,
 } from '../shared/contracts'
-import type {
-  GraphPathViewEdge,
-  GraphPathViewNode,
-  RatingQueryResult,
-  ResolvedStatement,
-  TrustQueryResult,
-  TrustResolution,
-  TrustSubject,
+import {
+  trustSubjectRole,
+  type GraphPathViewEdge,
+  type GraphPathViewNode,
+  type RatingQueryResult,
+  type ResolvedStatement,
+  type TrustQueryResult,
+  type TrustResolution,
+  type TrustSubject,
 } from '../graph/types'
 
 export const REQUIRED_RESOLVER_CAPABILITIES = [
@@ -148,6 +149,7 @@ export function emptyTrustResult(input: {
 }): TrustQueryResult {
   return {
     subject: { ...input.subject },
+    subjectRole: trustSubjectRole(input.subject),
     context: input.context,
     resolution: 'none',
     trust: 0,

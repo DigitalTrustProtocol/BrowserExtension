@@ -6,11 +6,13 @@ import {
   type ExtensionResponse,
   type SerializableTrustSubject,
   type XIdentitiesState,
+  type XIdentityDisplay,
 } from '../../../shared/contracts'
 import type { ViewerState } from '../../../shared/session-actor.ts'
 import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
 import { parseXProfileHandle, parseXStatusPostId } from '../../../shared/x-status-url'
 import type { SelectedSubject, SelectedSubjectSnapshot } from '../../../shared/selected-subject'
+import { npubFromPubkey } from '../../../identity/x-identity-row'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
 import { twitterIdFromSubject } from '../../../shared/selected-ids'
 import { subscribeStateTopic } from '../../../shared/state-topics.ts'
@@ -26,7 +28,9 @@ import { usePanelSession } from '../../context/PanelSessionContext'
 import { useViewer } from '../../context/ViewerContext'
 import Card from '@components/Card/Card'
 import { SectionLabel, SectionHint } from '@components/SectionLabel/SectionLabel'
+import BindingPanel from './BindingPanel'
 import CurationActions from './CurationActions'
+import { loadKind0Chrome } from './kind0Chrome'
 import StatementScan from './StatementScan'
 import SubjectHeader from './SubjectHeader'
 import { impersonateControlState } from './impersonateControl'
@@ -40,23 +44,23 @@ async function axRequest<T>(request: ExtensionRequest): Promise<T> {
   return response.data
 }
 
-export type NotesPanelKind = 'user' | 'post'
+export type NotesPanelKind = 'avatar' | 'signer' | 'post'
 
 /**
- * Notes has two entity panels. `e:` and unknown `i` values are not a third
- * chrome — they fall through to the empty “need a subject” state.
+ * Avatar is `user:id`. Signer is a pubkey. Post stays a post.
+ * `e:` and unknown `i` values are not a panel.
  */
 export function notesPanelKind(
   subject: SerializableTrustSubject,
 ): NotesPanelKind | null {
   switch (subject.type) {
     case 'p':
-      return 'user'
+      return 'signer'
     case 'e':
       return null
     case 'i': {
       const parsed = parseCanonicalTwitterSubject(subject.value)
-      if (parsed?.type === 'account') return 'user'
+      if (parsed?.type === 'account') return 'avatar'
       if (parsed?.type === 'post') return 'post'
       return null
     }
@@ -67,11 +71,12 @@ export function notesPanelKind(
   }
 }
 
-/** User Notes chrome: X `user:id` or a Graph pubkey person. */
+/** Avatar or Signer notes chrome. */
 export function isUserPanelSubject(
   subject: SerializableTrustSubject,
 ): boolean {
-  return notesPanelKind(subject) === 'user'
+  const kind = notesPanelKind(subject)
+  return kind === 'avatar' || kind === 'signer'
 }
 
 /**
@@ -124,6 +129,7 @@ export default function SubjectNotes(props: {
   const [outgoing, setOutgoing] = useState<OutgoingTrustState>({
     status: 'idle',
   })
+  const [bindingAvatar, setBindingAvatar] = useState<string | null>(null)
   const subjectRef = useRef(subject)
   subjectRef.current = subject
 
@@ -179,7 +185,8 @@ export default function SubjectNotes(props: {
           )
           return
         }
-        case 'user': {
+        case 'avatar':
+        case 'signer': {
           setRating(null)
           setTrust(
             await axRequest<TrustQueryResult>({
@@ -208,6 +215,10 @@ export default function SubjectNotes(props: {
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    setBindingAvatar(null)
+  }, [subject?.type, subject?.value])
 
   useEffect(() => {
     const store = getPageEntityStore()
@@ -242,6 +253,14 @@ export default function SubjectNotes(props: {
     }
   }, [load])
 
+  const selectSubject = (next: SerializableTrustSubject): void => {
+    void axRequest({
+      type: 'SELECT_SUBJECT',
+      version: BACKGROUND_API_VERSION,
+      subject: next,
+    }).catch(() => undefined)
+  }
+
   const goHistory = (direction: 'back' | 'forward'): void => {
     void axRequest<SelectedSubjectSnapshot>({
       type: 'SELECT_SUBJECT_HISTORY',
@@ -274,7 +293,7 @@ export default function SubjectNotes(props: {
   }
 
   const waiting =
-    kind === 'user' ? loading && !trust : loading && !rating
+    kind === 'post' ? loading && !rating : loading && !trust
   const subjectTwitterId = twitterIdFromSubject(subject) ?? null
   const control = impersonateControlState({
     demoMode,
@@ -291,6 +310,24 @@ export default function SubjectNotes(props: {
     }).catch((err: unknown) => {
       setError(err instanceof Error ? err.message : t('common.error'))
     })
+  }
+
+  if (bindingAvatar) {
+    return (
+      <div className={styles.root}>
+        <BindingPanel
+          subject={{ type: 'i', value: bindingAvatar }}
+          operatorPubkey={viewer?.pubkey}
+          operatorTwitterId={operatorTwitterId}
+          onClose={() => setBindingAvatar(null)}
+          onOpenSigner={(pubkey) => {
+            setBindingAvatar(null)
+            selectSubject({ type: 'p', value: pubkey })
+          }}
+          onChanged={() => void load()}
+        />
+      </div>
+    )
   }
 
   return (
@@ -334,19 +371,160 @@ export default function SubjectNotes(props: {
       <CurationActions
         panel={kind}
         subject={subject}
-        trust={kind === 'user' ? trust : null}
+        trust={kind === 'post' ? null : trust}
         rating={kind === 'post' ? rating : null}
         onChanged={() => void load()}
       />
-      {kind === 'user' && outgoing.status === 'unavailable' ? (
+      {kind === 'signer' && outgoing.status === 'unavailable' ? (
         <p className={styles.muted}>{t('panel.notes.outgoingUnavailable')}</p>
       ) : null}
-      {kind === 'user' && trust ? (
-        <StatementScan variant="users" trust={trust} />
+      {kind === 'avatar' && trust ? (
+        <AvatarBindingList
+          trust={trust}
+          onOpenBinding={() => setBindingAvatar(subject.value)}
+          onOpenSigner={(pubkey) =>
+            selectSubject({ type: 'p', value: pubkey })
+          }
+        />
+      ) : null}
+      {kind === 'signer' && trust?.boundAvatars ? (
+        <BoundAvatarList
+          avatars={trust.boundAvatars}
+          onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
+          onOpenBinding={(avatar) => setBindingAvatar(avatar)}
+        />
+      ) : null}
+      {kind !== 'post' && trust ? (
+        <StatementScan
+          variant="users"
+          trust={trust}
+          outgoing={kind === 'signer'}
+        />
       ) : null}
       {kind === 'post' && rating ? (
         <StatementScan variant="ratings" rating={rating} />
       ) : null}
     </div>
+  )
+}
+
+function twitterIdOfAvatar(avatar: string): string | undefined {
+  const parsed = parseCanonicalTwitterSubject(avatar)
+  return parsed?.type === 'account' ? parsed.twitterId : undefined
+}
+
+function AvatarBindingList(props: {
+  trust: TrustQueryResult
+  onOpenBinding: () => void
+  onOpenSigner: (pubkey: string) => void
+}) {
+  const signer = props.trust.resolvedSigner
+  const [name, setName] = useState<string | undefined>(undefined)
+  useEffect(() => {
+    if (!signer) {
+      setName(undefined)
+      return
+    }
+    let cancelled = false
+    void loadKind0Chrome(signer)
+      .then((chrome) => {
+        if (!cancelled) setName(chrome.name)
+      })
+      .catch(() => {
+        if (!cancelled) setName(undefined)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [signer])
+  if (!signer) {
+    return (
+      <Card>
+        <SectionLabel>{t('panel.binding.title')}</SectionLabel>
+        <button type="button" className={styles.rowButton} onClick={props.onOpenBinding}>
+          {t('panel.binding.title')}
+        </button>
+      </Card>
+    )
+  }
+  const label = name || (npubFromPubkey(signer) ?? signer)
+  return (
+    <Card>
+      <SectionLabel>{t('panel.role.signer')}</SectionLabel>
+      <button type="button" className={styles.rowButton} onClick={props.onOpenBinding}>
+        <span>{label}</span>
+        <span className={styles.muted}>{npubFromPubkey(signer) ?? signer}</span>
+      </button>
+      <button
+        type="button"
+        className={styles.rowButton}
+        onClick={() => props.onOpenSigner(signer)}
+      >
+        {t('panel.binding.openSigner')}
+      </button>
+    </Card>
+  )
+}
+
+function BoundAvatarList(props: {
+  avatars: readonly string[]
+  onOpenAvatar: (avatar: string) => void
+  onOpenBinding: (avatar: string) => void
+}) {
+  const [displays, setDisplays] = useState<Record<string, XIdentityDisplay>>({})
+  const avatarKey = props.avatars.join('\n')
+  useEffect(() => {
+    const ids = avatarKey
+      .split('\n')
+      .map((avatar) => twitterIdOfAvatar(avatar))
+      .filter((id): id is string => Boolean(id))
+    if (ids.length === 0) return
+    let cancelled = false
+    void axRequest<Record<string, XIdentityDisplay>>({
+      type: 'GET_X_IDENTITY_DISPLAYS',
+      version: BACKGROUND_API_VERSION,
+      twitterIds: ids,
+    })
+      .then((rows) => {
+        if (!cancelled) setDisplays(rows)
+      })
+      .catch(() => {
+        if (!cancelled) setDisplays({})
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [avatarKey])
+  return (
+    <Card>
+      <SectionLabel>{t('panel.binding.boundAvatars')}</SectionLabel>
+      <ul className={styles.rows}>
+        {props.avatars.map((avatar) => {
+          const twitterId = twitterIdOfAvatar(avatar)
+          const display = twitterId ? displays[twitterId] : undefined
+          const title =
+            display?.displayName?.trim() ||
+            (display?.handle ? `@${display.handle.replace(/^@+/u, '')}` : avatar)
+          return (
+            <li key={avatar}>
+              <button
+                type="button"
+                className={styles.rowButton}
+                onClick={() => props.onOpenAvatar(avatar)}
+              >
+                {title}
+              </button>
+              <button
+                type="button"
+                className={styles.rowButton}
+                onClick={() => props.onOpenBinding(avatar)}
+              >
+                {t('panel.binding.title')}
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </Card>
   )
 }

@@ -18,11 +18,11 @@ function edge(
 }
 
 function trustQuery(extra: Partial<FixtureQuery> = {}): FixtureQuery {
+  const subjectType = extra.subjectType ?? 'p'
+  const kind = extra.kind ?? (subjectType === 'i' ? 32010 : 32009)
   return {
     root: '@root',
     subject: '@bob',
-    subjectType: 'p',
-    kind: 32009,
     context: 'identity',
     trustContext: 'identity',
     maxDepth: 4,
@@ -30,6 +30,8 @@ function trustQuery(extra: Partial<FixtureQuery> = {}): FixtureQuery {
     now: 100,
     format: 'default',
     ...extra,
+    subjectType,
+    kind,
   }
 }
 

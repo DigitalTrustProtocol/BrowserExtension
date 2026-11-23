@@ -283,6 +283,8 @@ export interface GraphSnapshot {
   rootPubkey: string
   /** Heap index of the observer pubkey; Path/Graph seed uses `rootIndex`. */
   rootIndex?: number
+  /** Heap identityLinks: `user:id:` → pubkey. */
+  identityLinks?: Record<string, string>
 }
 
 export type GraphNeighborhoodDirection = 'out' | 'in' | 'both'
@@ -299,6 +301,8 @@ export interface GraphNeighborhood {
   identities: Record<string, XIdentityDisplay>
   /** xPosts chrome keyed by postId. */
   posts: Record<string, XPostDisplay>
+  /** Heap identityLinks: `user:id:` → pubkey. */
+  identityLinks?: Record<string, string>
 }
 
 export interface AppRelayHealthRow {
@@ -325,32 +329,20 @@ export interface AppLogsState {
   activityLog: Array<Record<string, unknown>>
 }
 
-export type XIdentityProofState =
-  | 'unverified'
-  | 'pending'
-  | 'verified'
-  | 'expired'
-  | 'revoked'
-
-export type XIdentityProofSource =
-  | 'bio'
-  | 'post'
-  | 'trust32009'
-
 /**
- * Broadcast when an xIdentities row changes.
- * `statusChanged` is true only when derived `state` / `proofSource` changed —
+ * Broadcast when an `avatars` row changes.
+ * `identityLinkChanged` is true only when `identityLink` changed —
  * content-script trust overlays invalidate on that flag alone so Me-profile
  * chrome / lastSeen updates do not flash chip spinners.
  */
 export interface XIdentityUpdatedMessage {
   type: 'X_IDENTITY_UPDATED'
   twitterId: string
-  state: XIdentityProofState
-  proofSource?: XIdentityProofSource
   handle: string
-  /** True when proof status (or proofSource) changed; false for chrome-only. */
-  statusChanged: boolean
+  /** Bio signer pubkey (64 hex), or empty. */
+  identityLink: string
+  /** True when `identityLink` changed; false for chrome-only. */
+  identityLinkChanged: boolean
 }
 
 /** Broadcast when operator kind 0 metadata is written to the local profile cache. */
@@ -361,17 +353,7 @@ export interface ProfileMetadataUpdatedMessage {
   pubkey: string
 }
 
-/** Result of an explicit status re-derive for one xIdentities row. */
-export interface XIdentityStatusSyncResult {
-  twitterId: string
-  previousState: XIdentityProofState
-  previousProofSource?: XIdentityProofSource
-  state: XIdentityProofState
-  proofSource?: XIdentityProofSource
-  changed: boolean
-  identity: XIdentityListRow
-}
-
+/** One `avatars` row for the Application Users list. */
 export interface XIdentityListRow {
   twitterId: string
   handle: string
@@ -381,21 +363,9 @@ export interface XIdentityListRow {
   verifiedType?: XVerifiedType
   affiliationBadgePath?: string
   affiliationLabel?: string
-  xNpub?: string
-  xDate?: number
-  xObservedAt?: number
-  postNpub?: string
-  postId?: string
-  postHandle?: string
-  postDate?: number
-  postObservedAt?: number
-  eventNpub?: string
-  eventDate?: number
-  eventId?: string
-  eventIssuer?: string
-  state: XIdentityProofState
-  proofSource?: XIdentityProofSource
-  verifiedAt?: number
+  /** Bio signer pubkey (64 hex), or empty. */
+  identityLink: string
+  identityLinkAt?: number
   createdAt: number
   updatedAt: number
   lastSeen: number
@@ -404,7 +374,7 @@ export interface XIdentityListRow {
 export type XIdentitySortField =
   | 'username'
   | 'twitterId'
-  | 'proofState'
+  | 'identityLink'
   | 'npub'
   | 'updatedAt'
   | 'lastSeen'
@@ -420,6 +390,16 @@ export interface XIdentitiesState {
   sortBy: XIdentitySortField
   sortDir: XIdentitySortDir
   identities: XIdentityListRow[]
+  /** Signers with no identity-link avatar. Kind 0 chrome, no twitter id. */
+  signers?: UnboundSignerRow[]
+}
+
+/** A pubkey the heap did not resolve to an avatar. */
+export interface UnboundSignerRow {
+  pubkey: string
+  name?: string
+  picture?: string
+  banner?: string
 }
 
 /** Cached IndexedDB event row for the Application Events list. */
@@ -447,7 +427,7 @@ export interface EventListRow {
   subjectId?: string
   /** Human subject summary (raw `i` / `p` / `e` value). */
   subjectSummary?: string
-  /** Enriched subject label from xIdentities / xPosts when known. */
+  /** Enriched subject label from avatars / posts when known. */
   subjectLabel?: string
   subjectKind?: 'pubkey' | 'twitter_id' | 'post' | 'other'
   subjectHandle?: string
@@ -494,13 +474,13 @@ export interface XPostListRow {
   lastSeen: number
 }
 
-/** Compact xPosts chrome for Graph node enrichment. */
+/** Compact `posts` chrome for Graph node enrichment. */
 export interface XPostDisplay {
   headline?: string
   authorHandle?: string
   authorTwitterId?: string
   role?: 'root' | 'reply' | 'quote' | 'repost'
-  /** Events were pruned for storage; see `XPostRecord.prunedAt`. */
+  /** Events were pruned for storage; see `PostRecord.prunedAt`. */
   prunedAt?: number
 }
 
@@ -560,7 +540,7 @@ export interface OutboxState {
   items: OutboxListRow[]
 }
 
-/** Minimal xIdentities profile fields for graph / UI display. */
+/** Minimal `avatars` fields for graph / UI display (the heap avatar chrome). */
 export interface XIdentityDisplay {
   displayName?: string
   handle?: string
@@ -570,8 +550,22 @@ export interface XIdentityDisplay {
   verifiedType?: XVerifiedType
   affiliationBadgePath?: string
   affiliationLabel?: string
-  /** Bio npub matches an active kind 32011 self-bind for this X id. */
+  /** Bio identity link matches an active kind 32011 self-bind for this X id. */
   nostrConfirmed?: boolean
+  /** Bio signer pubkey (64 hex). Omitted when the bio has no npub. */
+  identityLink?: string
+  /** When `identityLink` was observed (ms). */
+  identityLinkAt?: number
+}
+
+/** `signers` kind 0 display columns kept on the heap, keyed by pubkey. */
+export interface SignerDisplay {
+  name?: string
+  displayName?: string
+  picture?: string
+  banner?: string
+  /** Kind 0 event id these columns came from. */
+  eventId: string
 }
 
 /** Operator Bindings page row: a known X user and optional vault Nostr. */
@@ -794,7 +788,7 @@ export type ExtensionRequest =
       observations: ObservedXIdentity[]
     })
   | (VersionedRequest & {
-      /** Passive GraphQL proof candidates — SW revalidates before identity/xPosts writes. */
+      /** Passive GraphQL proof candidates. Never a source for `identityLink`. */
       type: 'REPORT_X_PROOF_CANDIDATES'
       candidates: Array<{
         twitterId: string
@@ -809,10 +803,9 @@ export type ExtensionRequest =
   | (VersionedRequest & {
       /**
        * Passive Bio (primary X) npub candidates from `legacy.description`.
-       * Never carries raw bio text — only the extracted npub and public
-       * observation metadata. Backend `#ingestXBioCandidates` → `#recordBioSide` writes
-       * `xIdentities.xNpub` / `xDate` / `xObservedAt` and re-runs status sync
-       * (see `x-identity.mdc` / `evaluateXIdentityRow` precedence).
+       * Never carries raw bio text — only the extracted npubs and public
+       * observation metadata. Backend `#ingestXBioCandidates` writes
+       * `avatars.identityLink` / `identityLinkAt` (see `x-identity.mdc`).
        */
       type: 'REPORT_X_BIO_CANDIDATES'
       candidates: ObservedXBioCandidate[]
@@ -831,11 +824,6 @@ export type ExtensionRequest =
     })
   | (VersionedRequest & {
       type: 'GET_OPERATOR_X_BINDINGS'
-    })
-  | (VersionedRequest & {
-      /** Re-derive state/proofSource from current xIdentities columns. */
-      type: 'SYNC_X_IDENTITY_STATUS'
-      twitterId: string
     })
   | (VersionedRequest & {
       type: 'CHECK_X_PROOF'
@@ -926,10 +914,8 @@ export type ExtensionRequest =
   | (VersionedRequest & {
       type: 'CLEAR_X_IDENTITY_SIDES'
       twitterId: string
-      /** Clear Bio side columns (xNpub/xDate/xObservedAt). */
+      /** Clear `avatars.identityLink` / `identityLinkAt` locally. */
       bio?: boolean
-      /** Clear Post side columns. */
-      post?: boolean
       /** Publish a kind 32011 unbind (`p=""`) for this X id. */
       selfBind?: boolean
     })
@@ -943,6 +929,11 @@ export type ExtensionRequest =
       expirationTime?: number
       /** Optional X handle hint for one-shot proof discovery on trust. */
       hintHandle?: string
+      /**
+       * Trust hop. Omitted on Trust writes `delegate="1"`.
+       * `false` publishes Trust as an endpoint. Ignored unless value is `"1"`.
+       */
+      delegate?: boolean
     })
   | (VersionedRequest & {
       type: 'CANCEL_TRUST_STATEMENT'
@@ -959,6 +950,23 @@ export type ExtensionRequest =
       bounds?: Partial<ResolveBounds>
       /** default = score only; path = reconstruct paths for graph UI */
       format?: 'default' | 'path'
+    })
+  | (VersionedRequest & {
+      /** Binding panel for an avatar (`user:id`). */
+      type: 'QUERY_BINDING'
+      subject: SerializableTrustSubject
+      rootPubkey?: string
+      now?: number
+      bounds?: Partial<ResolveBounds>
+    })
+  | (VersionedRequest & {
+      /**
+       * Publish, replace, or clear the operator's kind 32011 for this X id.
+       * Empty `pubkey` clears the slot.
+       */
+      type: 'PUBLISH_AVATAR_BIND'
+      twitterId: string
+      pubkey: string
     })
   | (VersionedRequest & {
       type: 'QUERY_TRUST_BATCH'

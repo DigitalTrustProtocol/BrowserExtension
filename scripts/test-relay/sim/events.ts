@@ -9,14 +9,20 @@ import {
   type TrustValue,
 } from '../../../src/lib/nostr/kind-32009.ts'
 import { buildKind32010Event } from '../../../src/lib/nostr/kind-32010.ts'
+import { buildKind32011Event } from '../../../src/lib/nostr/kind-32011.ts'
 import { buildKind32014Event } from '../../../src/lib/nostr/kind-32014.ts'
 import {
+  DEMO_TALLY_WITNESS_IDS,
   DEMO_WOT_CHAIN,
   demoWotAuthorProfile,
   materializeDemoSubject,
+  planDemoIdentity,
   planDemoWotNetwork,
 } from '../../../src/shared/demo-wot.ts'
-import { demoActorSecretKey } from '../../../src/shared/demo-actor-key.ts'
+import {
+  demoActorPubkey,
+  demoActorSecretKey,
+} from '../../../src/shared/demo-actor-key.ts'
 import { statementScopeForSubject } from '../../../src/shared/x-identity.ts'
 import { trustPublishContextForSubject } from '../../../src/shared/trust-context.ts'
 import { mulberry32, type SimSubject, type SimWorld } from './world.ts'
@@ -450,10 +456,56 @@ export async function presetDemoEvents(
       }),
     )
   }
+  const identity = planDemoIdentity()
+  const identityAt = createdAt + plan.statements.length + plan.ratings.length + 2
+  for (let index = 0; index < identity.witnessPubkeys.length; index += 1) {
+    const witnessId = identity.witnessPubkeys[index]!
+    const secret = demoActorSecretKey(DEMO_TALLY_WITNESS_IDS[index] ?? '880001')
+    events.push(
+      await profileEvent(
+        { secret, pubkey: witnessId, nsec: '', npub: '' },
+        `Tally witness ${index + 1}`,
+        identityAt,
+      ),
+    )
+    events.push(
+      await trustEvent({
+        author: operator,
+        subject: { type: 'p', value: witnessId },
+        value: '1',
+        createdAt: identityAt + 1 + index,
+        content: 'Opens this tally witness at the same degree as the others.',
+      }),
+    )
+  }
+  for (let index = 0; index < identity.bindings.length; index += 1) {
+    const row = identity.bindings[index]!
+    const secret = demoActorSecretKey(twitterIdForDemoPubkey(row.authorPubkey))
+    const template = await buildKind32011Event({
+      subject: `user:id:${row.twitterId}`,
+      scope: 'x.com',
+      pubkey: row.pubkey,
+      createdAt: identityAt + 10 + index,
+    })
+    events.push(await signTemplate(template, secret))
+  }
   return {
     events,
-    note: `${events.length} demo-shaped events. Import operator A as the graph root. No demo tag, so testnet ingest keeps them.`,
+    note: `${events.length} demo-shaped events. Avatar trust is kind 32010, signer trust is kind 32009, and the three panel avatars are Elon (bio link only), SpaceX (verified 32011), and NASA (tally). identityLink itself stays in IndexedDB. Import operator A as the graph root. No demo tag, so testnet ingest keeps them.`,
   }
+}
+
+function twitterIdForDemoPubkey(pubkey: string): string {
+  const candidates = [
+    '44196397',
+    '34743251',
+    '13298072',
+    '11348282',
+    ...DEMO_TALLY_WITNESS_IDS,
+  ]
+  const match = candidates.find((id) => demoActorPubkey(id) === pubkey)
+  if (!match) throw new Error('Unknown demo pubkey')
+  return match
 }
 
 function authorKey(

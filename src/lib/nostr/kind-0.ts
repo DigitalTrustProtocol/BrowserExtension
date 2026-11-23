@@ -3,6 +3,7 @@
  */
 
 import { normalizeNip05Identifier } from './nip05'
+import type { SignedNostrEvent, SignerRecord } from '../../storage/types'
 
 export interface Kind0Metadata {
   name?: string
@@ -101,6 +102,36 @@ export function parseKind0Content(
     return parsed as Record<string, unknown>
   } catch {
     return null
+  }
+}
+
+function displayString(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+/**
+ * `signers` row for a stored kind 0 winner. Parses `content` once at ingest.
+ * Undefined for other kinds or content that is not a JSON object.
+ */
+export function signerRecordFromKind0(
+  event: Pick<SignedNostrEvent, 'id' | 'pubkey' | 'kind' | 'content'>,
+): SignerRecord | undefined {
+  if (event.kind !== 0) return undefined
+  const metadata = parseKind0Content(event.content)
+  if (!metadata) return undefined
+  const name = displayString(metadata.name)
+  const displayName = displayString(metadata.display_name)
+  const picture = displayString(metadata.picture)
+  const banner = displayString(metadata.banner)
+  return {
+    pubkey: event.pubkey.toLowerCase(),
+    ...(name ? { name } : {}),
+    ...(displayName ? { displayName } : {}),
+    ...(picture ? { picture } : {}),
+    ...(banner ? { banner } : {}),
+    eventId: event.id,
   }
 }
 

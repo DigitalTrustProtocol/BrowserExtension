@@ -7,7 +7,7 @@ import {
   type XIdentitySortDir,
   type XIdentitySortField,
 } from '../../shared/contracts'
-import { primaryNpubFromRow } from '../../identity/x-identity-row'
+import { npubFromPubkey } from '../../identity/x-identity-row'
 import { subscribeStateTopic } from '../../shared/state-topics'
 import { buildXProfileIconUrl } from '../../shared/x-profile-display'
 import XUserBadges from '@components/XUserBadges/XUserBadges'
@@ -25,7 +25,7 @@ const SORT_COLUMNS: Array<{
 }> = [
   { id: 'username', label: 'Username' },
   { id: 'twitterId', label: 'X ID' },
-  { id: 'proofState', label: 'Proof' },
+  { id: 'identityLink', label: 'Bio link' },
   { id: 'npub', label: 'npub' },
   { id: 'lastSeen', label: 'Last seen' },
   { id: 'updatedAt', label: 'Updated' },
@@ -82,23 +82,7 @@ function rowAvatarUrl(row: XIdentityListRow): string | undefined {
 }
 
 function primaryNpub(row: XIdentityListRow): string | undefined {
-  return primaryNpubFromRow(row)
-}
-
-function proofStatusLabel(row: XIdentityListRow): string {
-  if (row.state !== 'verified' || !row.proofSource) return row.state
-  switch (row.proofSource) {
-    case 'bio':
-      return 'bio'
-    case 'post':
-      return 'post proof'
-    case 'trust32009':
-      return 'trust-derived'
-    default: {
-      const exhaustive: never = row.proofSource
-      return exhaustive
-    }
-  }
+  return npubFromPubkey(row.identityLink)
 }
 
 function formatRowValue(value: unknown): string {
@@ -116,21 +100,8 @@ const RAW_ROW_FIELDS: Array<keyof XIdentityListRow> = [
   'displayName',
   'iconPath',
   'bannerPath',
-  'state',
-  'proofSource',
-  'xNpub',
-  'xDate',
-  'xObservedAt',
-  'postNpub',
-  'postId',
-  'postHandle',
-  'postDate',
-  'postObservedAt',
-  'eventNpub',
-  'eventDate',
-  'eventId',
-  'eventIssuer',
-  'verifiedAt',
+  'identityLink',
+  'identityLinkAt',
   'createdAt',
   'updatedAt',
   'lastSeen',
@@ -469,14 +440,13 @@ export default function UsersPage({
                     <div className={styles.userCell} role="cell">
                       <span
                         className={styles.proofBadge}
-                        data-state={row.state}
                         title={
-                          row.proofSource
-                            ? `proofSource: ${row.proofSource}`
-                            : row.state
+                          row.identityLinkAt !== undefined
+                            ? `identityLinkAt: ${new Date(row.identityLinkAt).toLocaleString()}`
+                            : undefined
                         }
                       >
-                        {proofStatusLabel(row)}
+                        {row.identityLink ? 'bio' : '—'}
                       </span>
                     </div>
                     <div
@@ -529,6 +499,61 @@ export default function UsersPage({
         </Card>
       </section>
 
+      {data?.signers && data.signers.length > 0 ? (
+        <section className={styles.section}>
+          <SectionLabel>Signers</SectionLabel>
+          <Card className={styles.panel}>
+            <div className={styles.userTable} role="table" aria-label="Signers">
+              {data.signers.map((row) => {
+                const npub = npubFromPubkey(row.pubkey)
+                const name = row.name?.trim() || 'Signer'
+                const picture =
+                  row.picture && row.picture.startsWith('https://')
+                    ? row.picture
+                    : undefined
+                return (
+                  <div key={row.pubkey} className={styles.userTableRow} role="row">
+                    <div className={styles.userCell} role="cell">
+                      <span className={styles.userIdentity}>
+                        {picture ? (
+                          <img
+                            className={styles.userAvatar}
+                            src={picture}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                          />
+                        ) : (
+                          <span className={styles.userAvatarFallback} aria-hidden>
+                            {name.charAt(0).toUpperCase()}
+                          </span>
+                        )}
+                        <span className={styles.userIdentityText}>
+                          <span className={styles.userDisplayName}>{name}</span>
+                          <span className={styles.userHandleSub}>Signer</span>
+                        </span>
+                      </span>
+                    </div>
+                    <div className={styles.userCell} role="cell">
+                      —
+                    </div>
+                    <div className={styles.userCell} role="cell">
+                      —
+                    </div>
+                    <div
+                      className={`${styles.userCell} ${styles.mono}`}
+                      role="cell"
+                      title={npub ?? row.pubkey}
+                    >
+                      {npub ?? row.pubkey}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </Card>
+        </section>
+      ) : null}
+
       {hoverRow && hoverAnchor ? (
         <Card
           className={styles.userHoverCard}
@@ -537,7 +562,7 @@ export default function UsersPage({
           onMouseLeave={hideRawRecord}
         >
           <p className={styles.userHoverTitle}>
-            xIdentities · {primaryLabel(hoverRow)}
+            avatars · {primaryLabel(hoverRow)}
             {hoverRow.handle ? ` · ${primaryHandle(hoverRow)}` : ''}
           </p>
           <table className={styles.userHoverTable}>

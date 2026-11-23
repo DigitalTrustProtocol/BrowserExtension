@@ -113,6 +113,7 @@ describe('content trust integration', () => {
   it('adapts graph resolution, evidence, freshness, and truncation', () => {
     const result: TrustQueryResult = {
       subject: { type: 'i', value: 'post:id:123' },
+      subjectRole: 'signer',
       context: '',
       resolution: 'distrusted',
       trust: 0,

@@ -3,20 +3,24 @@
  */
 
 import { xIdentityDisplayFromRow } from '../identity/x-identity-display'
-import type { XIdentityDisplay, XPostDisplay } from '../shared/contracts'
+import type {
+  SignerDisplay,
+  XIdentityDisplay,
+  XPostDisplay,
+} from '../shared/contracts'
 import { parseCanonicalTwitterSubject } from '../shared/x-identity'
-import type { XIdentityRecord, XPostRecord } from '../storage/types'
+import type { AvatarRecord, PostRecord, SignerRecord } from '../storage/types'
 import type { Graph } from './trust/Graph'
 import type { GraphPathViewNode } from './types'
 
-const IDENTITIES = Symbol.for('attentionx.graph.xIdentities')
-const POSTS = Symbol.for('attentionx.graph.xPosts')
+const IDENTITIES = Symbol.for('attentionx.graph.avatars')
+const POSTS = Symbol.for('attentionx.graph.posts')
+const SIGNERS = Symbol.for('attentionx.graph.signers')
 
 type GraphChromeHost = Graph & {
-  xIdentities: Map<string, XIdentityDisplay>
-  xPosts: Map<string, XPostDisplay>
   [IDENTITIES]?: Map<string, XIdentityDisplay>
   [POSTS]?: Map<string, XPostDisplay>
+  [SIGNERS]?: Map<string, SignerDisplay>
 }
 
 function host(graph: Graph): GraphChromeHost {
@@ -25,35 +29,36 @@ function host(graph: Graph): GraphChromeHost {
 
 export function attachGraphChrome(graph: Graph): void {
   const g = host(graph)
-  if (!g[IDENTITIES]) {
-    const identities = new Map<string, XIdentityDisplay>()
-    const posts = new Map<string, XPostDisplay>()
-    g[IDENTITIES] = identities
-    g[POSTS] = posts
-    g.xIdentities = identities
-    g.xPosts = posts
-  }
+  g[IDENTITIES] ??= new Map()
+  g[POSTS] ??= new Map()
+  g[SIGNERS] ??= new Map()
 }
 
 export function resetGraphChrome(graph: Graph): void {
-  attachGraphChrome(graph)
-  host(graph).xIdentities.clear()
-  host(graph).xPosts.clear()
+  graphIdentities(graph).clear()
+  graphPosts(graph).clear()
+  graphSigners(graph).clear()
 }
 
 export function graphIdentities(
   graph: Graph,
 ): Map<string, XIdentityDisplay> {
   attachGraphChrome(graph)
-  return host(graph).xIdentities
+  return host(graph)[IDENTITIES]!
 }
 
 export function graphPosts(graph: Graph): Map<string, XPostDisplay> {
   attachGraphChrome(graph)
-  return host(graph).xPosts
+  return host(graph)[POSTS]!
 }
 
-export function xPostDisplayFromRow(row: XPostRecord): XPostDisplay {
+/** Kind 0 display columns keyed by pubkey hex. */
+export function graphSigners(graph: Graph): Map<string, SignerDisplay> {
+  attachGraphChrome(graph)
+  return host(graph)[SIGNERS]!
+}
+
+export function xPostDisplayFromRow(row: PostRecord): XPostDisplay {
   return {
     ...(row.headline ? { headline: row.headline } : {}),
     ...(row.authorHandle ? { authorHandle: row.authorHandle } : {}),
@@ -63,12 +68,26 @@ export function xPostDisplayFromRow(row: XPostRecord): XPostDisplay {
   }
 }
 
-export function putIdentityChrome(graph: Graph, row: XIdentityRecord): void {
+export function signerDisplayFromRow(row: SignerRecord): SignerDisplay {
+  return {
+    ...(row.name ? { name: row.name } : {}),
+    ...(row.displayName ? { displayName: row.displayName } : {}),
+    ...(row.picture ? { picture: row.picture } : {}),
+    ...(row.banner ? { banner: row.banner } : {}),
+    eventId: row.eventId,
+  }
+}
+
+export function putIdentityChrome(graph: Graph, row: AvatarRecord): void {
   graphIdentities(graph).set(row.twitterId, xIdentityDisplayFromRow(row))
 }
 
-export function putPostChrome(graph: Graph, row: XPostRecord): void {
+export function putPostChrome(graph: Graph, row: PostRecord): void {
   graphPosts(graph).set(row.postId, xPostDisplayFromRow(row))
+}
+
+export function putSignerChrome(graph: Graph, row: SignerRecord): void {
+  graphSigners(graph).set(row.pubkey.toLowerCase(), signerDisplayFromRow(row))
 }
 
 export function twitterIdFromISubject(iSubject: string): string | undefined {

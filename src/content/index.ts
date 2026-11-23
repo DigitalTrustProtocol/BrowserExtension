@@ -514,10 +514,10 @@ async function initializeUi(): Promise<void> {
       onActiveNostrAccountChanged()
     }
     if (message?.type === 'X_IDENTITY_UPDATED') {
-      // Only proof-status transitions change trust overlays. Me-profile chrome
+      // Only identity-link changes touch trust overlays. Me-profile chrome
       // / lastSeen pings must not clear the trust cache (chip spinner flash).
       const updated = message as XIdentityUpdatedMessage
-      if (updated.statusChanged === true) {
+      if (updated.identityLinkChanged === true) {
         redrawTrustChrome()
       }
     }

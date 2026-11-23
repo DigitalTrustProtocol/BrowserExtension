@@ -14,6 +14,17 @@ export type TrustSubject =
   | { type: 'e'; value: string }
   | { type: 'i'; value: string }
 
+/** Avatar panel for `user:id`. Signer panel for a pubkey. Other subjects stay signers. */
+export function trustSubjectRole(subject: TrustSubject): 'avatar' | 'signer' {
+  if (
+    subject.type === 'i' &&
+    subject.value.toLowerCase().startsWith('user:id:')
+  ) {
+    return 'avatar'
+  }
+  return 'signer'
+}
+
 export type ContextMatch = 'exact' | 'parent' | 'general'
 
 export interface ResolvedStatement {
@@ -84,6 +95,8 @@ export type TrustQueryFormat = 'default' | 'path'
 
 export interface TrustQueryResult {
   subject: TrustSubject
+  /** Avatar for `user:id`. Signer for a pubkey. Present even when the walk is empty. */
+  subjectRole: 'avatar' | 'signer'
   context: string
   resolution: TrustResolution
   /** Count of +1 edges at the hitting degree. */
@@ -100,6 +113,10 @@ export interface TrustQueryResult {
   /** Hitting degree (Me=0, direct trust in subject = 1). */
   degree: number
   connected: boolean
+  /** Set when this avatar resolved to one signer. */
+  resolvedSigner?: string
+  /** Avatars whose resolution is this signer. */
+  boundAvatars?: string[]
   direct?: ResolvedStatement
   statements: ResolvedStatement[]
   /** @deprecated Path UI uses `pathView`. Kept empty for RPC compat. */
@@ -114,6 +131,47 @@ export interface TrustQueryResult {
   followTrustThreshold: number
   /** Red/yellow boundary percent used for this resolve. */
   followTrustRed: number
+}
+
+/** One degree-map row from the walk that resolved this avatar. */
+export interface BindingTallyRow {
+  /** Bound pubkey (64 hex). */
+  pubkey: string
+  count: number
+  /** The claim author stored on that link is the bound pubkey. */
+  selfBind: boolean
+  degree: number
+}
+
+/** Another author's kind 32011 claim while the identity link is empty. */
+export interface BindingAuthorClaim {
+  author: string
+  pubkey: string
+  count: number
+  selfBind: boolean
+  degree: number
+}
+
+/** Operator's active kind 32011 for this avatar. */
+export interface BindingOwnStatement {
+  pubkey: string
+  eventId: string
+  createdAt: number
+}
+
+/**
+ * Binding panel payload. `tally` and `others` are present only when
+ * `identityLink` is empty. A tie leaves `resolvedSigner` unset.
+ */
+export interface BindingQueryResult {
+  subject: TrustSubject
+  /** 64 hex, or empty when the avatar has no identity link. */
+  identityLink: string
+  verified: boolean
+  resolvedSigner?: string
+  tally?: BindingTallyRow[]
+  yours?: BindingOwnStatement
+  others?: BindingAuthorClaim[]
 }
 
 /**

@@ -25,9 +25,9 @@ const event: SerializableTrustSubject = {
 }
 
 describe('notesPanelKind', () => {
-  it('routes user:id and Graph pubkeys to the User panel', () => {
-    expect(notesPanelKind(account)).toBe('user')
-    expect(notesPanelKind(pubkey)).toBe('user')
+  it('routes user:id to Avatar and a pubkey to Signer', () => {
+    expect(notesPanelKind(account)).toBe('avatar')
+    expect(notesPanelKind(pubkey)).toBe('signer')
     expect(isUserPanelSubject(account)).toBe(true)
     expect(isUserPanelSubject(pubkey)).toBe(true)
   })

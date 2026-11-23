@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { demoActorPubkey, demoOperatorPubkey } from './demo-actor-key'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { Graph } from '../graph/trust/Graph'
+import { Bindings } from '../graph/trust/Bindings'
+import type { IBindingEvent } from '../graph/trust/types'
 import {
+  DEMO_BIO_AVATAR_ID,
+  DEMO_SPINE_AVATAR_ID,
+  DEMO_TALLY_AVATAR_ID,
+  DEMO_TALLY_WITNESS_IDS,
+  DEMO_VERIFIED_AVATAR_ID,
   DEMO_WOT_AUTHORS_PER_DEGREE,
   DEMO_WOT_CHAIN,
   DEMO_WOT_DEGREE1_CHORUS,
@@ -18,6 +27,7 @@ import {
   isDemoWotChainTwitterId,
   isDemoWotEvent,
   materializeDemoSubject,
+  planDemoIdentity,
   planDemoWotNetwork,
   planDemoWotUserGrow,
 } from './demo-wot'
@@ -599,7 +609,7 @@ describe('planDemoWotNetwork', () => {
     expect(demoWotSubjectDegree(plan, { type: 'user', twitterId: '4' })).toBe(4)
   })
 
-  it('lists chain members missing from xIdentities', () => {
+  it('lists chain members missing from avatars', () => {
     expect(
       demoWotMissingChainMembers([]).map((row) => row.handle),
     ).toEqual(['elonmusk', 'spacex', 'tesla', 'nasa'])
@@ -961,6 +971,116 @@ describe('planDemoWotUserGrow', () => {
     expect(demoWotSubjectDegree(seed, { type: 'user', twitterId: spacex })).toBe(2)
     expect(demoWotSubjectDegree(seed, { type: 'user', twitterId: tesla })).toBe(3)
     expect(demoWotSubjectDegree(seed, { type: 'user', twitterId: nasa })).toBe(4)
+  })
+})
+
+describe('planDemoIdentity', () => {
+  const identity = planDemoIdentity()
+
+  it('names the three panel avatars', () => {
+    expect(identity.bioAvatarId).toBe(DEMO_BIO_AVATAR_ID)
+    expect(identity.verifiedAvatarId).toBe(DEMO_VERIFIED_AVATAR_ID)
+    expect(identity.tallyAvatarId).toBe(DEMO_TALLY_AVATAR_ID)
+    expect(identity.links).toEqual([
+      {
+        twitterId: DEMO_BIO_AVATAR_ID,
+        identityLink: demoActorPubkey(DEMO_BIO_AVATAR_ID),
+      },
+      {
+        twitterId: DEMO_VERIFIED_AVATAR_ID,
+        identityLink: demoActorPubkey(DEMO_VERIFIED_AVATAR_ID),
+      },
+      {
+        twitterId: DEMO_SPINE_AVATAR_ID,
+        identityLink: demoActorPubkey(DEMO_SPINE_AVATAR_ID),
+      },
+      { twitterId: DEMO_TALLY_AVATAR_ID, identityLink: '' },
+    ])
+  })
+
+  it('keeps the bio avatar unbound by its own signer', () => {
+    const signer = demoActorPubkey(DEMO_BIO_AVATAR_ID)
+    expect(
+      identity.bindings.some(
+        (row) =>
+          row.twitterId === DEMO_BIO_AVATAR_ID &&
+          row.authorPubkey === signer &&
+          row.pubkey === signer,
+      ),
+    ).toBe(false)
+  })
+
+  it('self-binds the verified pair and tallies NASA without a tie', () => {
+    const signer = demoActorPubkey(DEMO_VERIFIED_AVATAR_ID)
+    expect(identity.bindings).toContainEqual({
+      authorPubkey: signer,
+      pubkey: signer,
+      twitterId: DEMO_VERIFIED_AVATAR_ID,
+    })
+    const tally = identity.bindings.filter(
+      (row) => row.twitterId === DEMO_TALLY_AVATAR_ID,
+    )
+    expect(tally.filter((row) => row.pubkey === identity.tallyWinnerPubkey)).toHaveLength(
+      2,
+    )
+    expect(tally.filter((row) => row.pubkey === identity.tallyLoserPubkey)).toHaveLength(
+      1,
+    )
+    expect(new Set(tally.map((row) => row.authorPubkey)).size).toBe(3)
+    expect(identity.witnessPubkeys).toHaveLength(DEMO_TALLY_WITNESS_IDS.length)
+    expect(DEMO_TALLY_WITNESS_IDS.every((id) => !isDemoWotChainTwitterId(id))).toBe(
+      true,
+    )
+  })
+
+  it('resolves the three rules on the heap', () => {
+    const graph = new Graph()
+    for (const link of identity.links) {
+      const subject = `user:id:${link.twitterId}`
+      graph.addNode(subject, 'i')
+      if (link.identityLink) graph.setIdentityLink(subject, link.identityLink)
+    }
+    for (const row of identity.bindings) {
+      const event: IBindingEvent = {
+        id: `${row.authorPubkey}:${row.twitterId}:${row.pubkey}`,
+        pubkey: row.authorPubkey,
+        created_at: 1,
+        kind: BINDING_STATEMENT_KIND,
+        addressKey: `${BINDING_STATEMENT_KIND}:${row.authorPubkey}:${row.twitterId}`,
+        i: `user:id:${row.twitterId}`,
+        s: 'x.com',
+        p: row.pubkey,
+      }
+      expect(graph.applyBinding(event)).toBe(true)
+    }
+    const bindings = new Bindings(graph)
+    const signerOf = (twitterId: string) => {
+      const index = graph.getNode(`user:id:${twitterId}`)?.index
+      if (index === undefined) throw new Error(`missing ${twitterId}`)
+      const link = bindings.findSigner(index)
+      if (!link) return undefined
+      return {
+        pubkey: graph.nodesList[link.pIndex]?.id,
+        verified: link.verified,
+      }
+    }
+    expect(signerOf(DEMO_BIO_AVATAR_ID)).toEqual({
+      pubkey: demoActorPubkey(DEMO_BIO_AVATAR_ID),
+      verified: false,
+    })
+    expect(signerOf(DEMO_VERIFIED_AVATAR_ID)).toEqual({
+      pubkey: demoActorPubkey(DEMO_VERIFIED_AVATAR_ID),
+      verified: true,
+    })
+    expect(signerOf(DEMO_TALLY_AVATAR_ID)).toBeUndefined()
+    for (const event of graph.bindingsList) {
+      if (!event || event.i !== `user:id:${DEMO_TALLY_AVATAR_ID}`) continue
+      bindings.add(event, 1, undefined)
+    }
+    expect(signerOf(DEMO_TALLY_AVATAR_ID)).toEqual({
+      pubkey: identity.tallyWinnerPubkey,
+      verified: false,
+    })
   })
 })
 

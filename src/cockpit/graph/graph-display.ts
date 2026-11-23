@@ -1,6 +1,7 @@
 import type { XIdentityDisplay, XPostDisplay } from '../../shared/contracts'
 import type { GraphVisId, TrustSubject } from '../../graph'
 import { visIdRecordKey } from '../../graph'
+import { npubFromPubkey } from '../../identity/x-identity-row'
 import { buildXProfileIconUrl } from '../../shared/x-profile-display'
 import { linkEndpointId, type GraphVizData, type GraphVizLink, type GraphVizNode } from './types'
 
@@ -99,7 +100,6 @@ export function unidentifiedKindForGraphNode(node: {
 }): 'x-id' | 'external' | undefined {
   if (node.isRoot) return undefined
   if (node.kind === 'twitter_id') return 'x-id'
-  if (node.kind === 'pubkey') return 'external'
   return undefined
 }
 
@@ -141,7 +141,7 @@ export function nodeNeedsXProfileEnrichment(
   if (node.kind !== 'twitter_id') return undefined
   const twitterId = twitterIdFromGraphNode(node)
   if (!twitterId) return undefined
-  if (!node.label.startsWith('X · ')) return undefined
+  if (node.label !== 'Avatar' && !node.label.startsWith('X · ')) return undefined
   return twitterId
 }
 
@@ -157,7 +157,9 @@ export function nodeNeedsXPostEnrichment(node: {
   const postId = postIdFromGraphNode(node)
   if (!postId) return undefined
   const hasDefaultLabel =
-    node.label.startsWith('Post · ') || /^[^\s]+ · \d+$/.test(node.label)
+    node.label === 'Post' ||
+    node.label.startsWith('Post · ') ||
+    /^[^\s]+ · \d+$/.test(node.label)
   if (!hasDefaultLabel && node.subtitle?.startsWith('@')) return undefined
   return postId
 }
@@ -259,19 +261,17 @@ export function hydrateGraphNodeChrome<T extends GraphChromeNode>(
   }
   const subject = subjectOfGraphNode(node)
   if (subject?.type !== 'p' || node.isRoot) return node
-  const xDisplay = caches.xByPubkey.get(subject.value)
-  if (xDisplay) return applyXDisplayToGraphNode(node, xDisplay)
   const profile = caches.profileByPubkey.get(subject.value)
-  if (!profile || node.subtitle?.startsWith('@')) return node
-  return {
+  const npub = npubFromPubkey(subject.value)
+  if (!profile && !npub) return node
+  const next = {
     ...node,
-    ...(profile.name ? { label: profile.name } : {}),
-    ...(profile.picture ? { picture: profile.picture } : {}),
-    ...(!node.subtitle
-      ? { subtitle: `${subject.value.slice(0, 8)}…` }
-      : {}),
-    unidentifiedKind: 'external' as const,
+    ...(profile?.name ? { label: profile.name } : {}),
+    ...(profile?.picture ? { picture: profile.picture } : {}),
+    ...(npub && !node.subtitle ? { subtitle: npub } : {}),
   }
+  delete next.unidentifiedKind
+  return next
 }
 
 export function hydrateGraphDataChrome<
@@ -302,166 +302,184 @@ function uniqueIds(ids: readonly GraphVisId[]): GraphVisId[] {
   return out
 }
 
-function twitterIdFromDisplay(
-  display: XIdentityDisplay | undefined,
-): string | undefined {
-  const twitterId = display?.twitterId
-  return twitterId && /^\d{1,24}$/.test(twitterId) ? twitterId : undefined
+export interface ResolvedAvatarIndex {
+  /** Pubkey hex → avatar subjects (`user:id:`) whose resolution is that signer. */
+  avatarsBySigner: ReadonlyMap<string, readonly string[]>
+  /**
+   * Signed-in X avatar. When it resolves to the root pubkey, that avatar is
+   * the You node and the vault pubkey is not drawn beside it.
+   */
+  youAvatar?: string
 }
 
-function rewriteGraphNodeIds(
+export function indexFromIdentityLinks(
+  links: Record<string, string> | undefined,
+): Map<string, string[]> {
+  const map = new Map<string, string[]>()
+  if (!links) return map
+  for (const [avatar, pubkey] of Object.entries(links)) {
+    if (!avatar.startsWith('user:id:')) continue
+    addResolvedAvatar(map, pubkey, avatar)
+  }
+  return map
+}
+
+/** @returns true when the avatar was not already listed for this signer. */
+export function addResolvedAvatar(
+  map: Map<string, string[]>,
+  signer: string,
+  avatar: string,
+): boolean {
+  if (!avatar.startsWith('user:id:')) return false
+  const key = signer.toLowerCase()
+  const list = map.get(key)
+  if (!list) {
+    map.set(key, [avatar])
+    return true
+  }
+  if (list.includes(avatar)) return false
+  list.push(avatar)
+  list.sort()
+  return true
+}
+
+function signerAvatarList(
   node: GraphVizNode,
-  rewrite: (id: GraphVisId) => GraphVisId,
-  originalId: GraphVisId,
-): GraphVizNode {
-  const id = rewrite(node.id)
-  const remapped = id !== originalId
-  const collapsedFromIds = uniqueIds([
-    ...(node.collapsedFromIds ?? []),
-    ...(remapped ? [originalId] : []),
-  ])
-  const expandedFrom = node.expandedFrom
-    ? uniqueIds(node.expandedFrom.map(rewrite))
-    : undefined
-  const aggregateParentId = node.aggregateParentId
-    ? rewrite(node.aggregateParentId)
-    : undefined
-  return {
-    ...node,
-    id,
-    ...(remapped ? { kind: 'twitter_id' as const } : {}),
-    ...(remapped && node.unidentifiedKind === 'external'
-      ? { unidentifiedKind: 'x-id' as const }
-      : {}),
-    ...(collapsedFromIds.length > 0 ? { collapsedFromIds } : {}),
-    ...(expandedFrom && expandedFrom.length > 0 ? { expandedFrom } : {}),
-    ...(aggregateParentId ? { aggregateParentId } : {}),
-  }
+  index: ResolvedAvatarIndex,
+): readonly string[] | undefined {
+  const subject = subjectOfGraphNode(node)
+  if (subject?.type !== 'p') return undefined
+  const list = index.avatarsBySigner.get(subject.value.toLowerCase())
+  if (!list || list.length === 0) return undefined
+  return list
 }
 
-function isStubGraphLabel(label: string): boolean {
-  return (
-    label === 'Unknown' ||
-    label.startsWith('X · ') ||
-    label.startsWith('Post · ')
-  )
-}
-
-function mergeAliasedGraphNodes(
-  existing: GraphVizNode,
-  incoming: GraphVizNode,
-): GraphVizNode {
-  const preferUser =
-    existing.kind === 'twitter_id'
-      ? existing
-      : incoming.kind === 'twitter_id'
-        ? incoming
-        : existing
-  const other = preferUser === existing ? incoming : existing
-  const expandedFrom = uniqueIds([
-    ...(preferUser.expandedFrom ?? []),
-    ...(other.expandedFrom ?? []),
-  ])
-  const collapsedFromIds = uniqueIds([
-    ...(preferUser.collapsedFromIds ?? []),
-    ...(other.collapsedFromIds ?? []),
-  ])
-  const label =
-    isStubGraphLabel(preferUser.label) && !isStubGraphLabel(other.label)
-      ? other.label
-      : preferUser.label
-  const merged: GraphVizNode = {
-    ...preferUser,
-    id: preferUser.id,
-    kind: 'twitter_id',
-    label,
-    depth: Math.min(preferUser.depth, other.depth),
-    ...(preferUser.isFocus || other.isFocus ? { isFocus: true } : {}),
-    ...(preferUser.expanded || other.expanded ? { expanded: true } : {}),
-    ...(preferUser.picture || other.picture
-      ? { picture: preferUser.picture ?? other.picture }
-      : {}),
-    ...(preferUser.subtitle || other.subtitle
-      ? { subtitle: preferUser.subtitle ?? other.subtitle }
-      : {}),
-    ...(preferUser.nostrConfirmed || other.nostrConfirmed
-      ? { nostrConfirmed: true as const }
-      : {}),
-    ...(preferUser.resolution || other.resolution
-      ? { resolution: preferUser.resolution ?? other.resolution }
-      : {}),
-    ...(expandedFrom.length > 0 ? { expandedFrom } : {}),
-    ...(collapsedFromIds.length > 0 ? { collapsedFromIds } : {}),
-  }
-  if (merged.subtitle || !isStubGraphLabel(merged.label)) {
-    delete merged.unidentifiedKind
-  }
-  return merged
+function avatarVisId(subject: string): string {
+  return `avatar:${subject}`
 }
 
 /**
- * Draw bound non-root pubkey hops as the existing `user:id` node when that
- * node is already in the vis. Do not invent `i:user:id:` vis ids.
- * Unbound hops stay on their heap index. Root is unchanged.
+ * Omit a signer that has resolved avatars. Draw each avatar, and draw that
+ * signer's edges on every one of those avatars. A signer with none stays.
+ * When youAvatar resolves to the root pubkey, that avatar is the You node.
  */
-export function collapseBoundPubkeyAliases(
+export function projectResolvedAvatars(
   data: GraphVizData,
-  caches: GraphChromeCaches,
+  index: ResolvedAvatarIndex,
 ): GraphVizData {
-  const userIdByTwitter = new Map<string, GraphVisId>()
-  for (const node of data.nodes) {
-    if (node.kind !== 'twitter_id') continue
-    const twitterId = twitterIdFromGraphNode(node)
-    if (twitterId) userIdByTwitter.set(twitterId, node.id)
-  }
-  const remap = new Map<GraphVisId, GraphVisId>()
-  for (const node of data.nodes) {
-    if (node.isRoot) continue
-    const subject = subjectOfGraphNode(node)
-    if (subject?.type !== 'p') continue
-    const twitterId = twitterIdFromDisplay(caches.xByPubkey.get(subject.value))
-    if (!twitterId) continue
-    const target = userIdByTwitter.get(twitterId)
-    if (!target || target === node.id) continue
-    remap.set(node.id, target)
-  }
-  if (remap.size === 0) return data
+  const needs = data.nodes.some((node) => signerAvatarList(node, index))
+  if (!needs) return data
 
-  const rewrite = (id: GraphVisId): GraphVisId => remap.get(id) ?? id
-  const byId = new Map<GraphVisId, GraphVizNode>()
+  const existingByAvatar = new Map<string, GraphVizNode>()
   for (const node of data.nodes) {
-    const next = rewriteGraphNodeIds(node, rewrite, node.id)
-    const existing = byId.get(next.id)
-    if (!existing) {
-      byId.set(next.id, next)
+    const subject = subjectOfGraphNode(node)
+    if (subject?.type === 'i' && subject.value.startsWith('user:id:')) {
+      existingByAvatar.set(subject.value, node)
+    }
+  }
+
+  const byId = new Map<GraphVisId, GraphVizNode>()
+  const replacements = new Map<GraphVisId, GraphVisId[]>()
+
+  const ensureAvatar = (
+    avatar: string,
+    from: GraphVizNode,
+    asYou: boolean,
+  ): GraphVisId => {
+    const existing = existingByAvatar.get(avatar)
+    if (existing) {
+      const current = byId.get(existing.id) ?? existing
+      const collapsedFromIds = uniqueIds([
+        ...(current.collapsedFromIds ?? []),
+        ...(from.id === existing.id ? [] : [from.id]),
+      ])
+      const nextNode: GraphVizNode = {
+        ...current,
+        depth: Math.min(current.depth, from.depth),
+        ...(asYou ? { isRoot: true, label: 'You' } : {}),
+        ...(from.isFocus || current.isFocus ? { isFocus: true } : {}),
+        ...(collapsedFromIds.length > 0 ? { collapsedFromIds } : {}),
+      }
+      byId.set(existing.id, nextNode)
+      return existing.id
+    }
+    const id = avatarVisId(avatar)
+    const created: GraphVizNode = {
+      id,
+      kind: 'twitter_id',
+      depth: from.depth,
+      label: asYou ? 'You' : 'Avatar',
+      subject: { type: 'i', value: avatar },
+      collapsedFromIds: [from.id],
+      ...(asYou ? { isRoot: true } : {}),
+      ...(from.isFocus ? { isFocus: true } : {}),
+    }
+    byId.set(id, created)
+    existingByAvatar.set(avatar, created)
+    return id
+  }
+
+  for (const node of data.nodes) {
+    const avatars = signerAvatarList(node, index)
+    if (!avatars) {
+      if (!byId.has(node.id)) byId.set(node.id, node)
       continue
     }
-    byId.set(next.id, mergeAliasedGraphNodes(existing, next))
+    const youHere = Boolean(
+      node.isRoot && index.youAvatar && avatars.includes(index.youAvatar),
+    )
+    const targets: GraphVisId[] = []
+    let keptSignerId = false
+    for (const avatar of avatars) {
+      const asYou = youHere && avatar === index.youAvatar
+      if (asYou) {
+        const existing = existingByAvatar.get(avatar)
+        if (existing && existing.id !== node.id) {
+          targets.push(ensureAvatar(avatar, node, true))
+          continue
+        }
+        const youNode: GraphVizNode = {
+          ...node,
+          kind: 'twitter_id',
+          label: 'You',
+          isRoot: true,
+          subject: { type: 'i', value: avatar },
+        }
+        delete youNode.unidentifiedKind
+        byId.set(node.id, youNode)
+        targets.push(node.id)
+        keptSignerId = true
+        continue
+      }
+      targets.push(ensureAvatar(avatar, node, false))
+    }
+    replacements.set(node.id, targets)
+    if (!keptSignerId) byId.delete(node.id)
   }
 
   const links: GraphVizLink[] = []
   const seen = new Set<string>()
   for (const link of data.links) {
-    const source = rewrite(linkEndpointId(link.source))
-    const target = rewrite(linkEndpointId(link.target))
-    if (source === target) continue
-    const expandedFrom = link.expandedFrom
-      ? uniqueIds(link.expandedFrom.map(rewrite))
-      : undefined
-    const next: GraphVizLink = {
-      ...link,
-      source,
-      target,
-      ...(expandedFrom && expandedFrom.length > 0 ? { expandedFrom } : {}),
+    const sources = replacements.get(linkEndpointId(link.source)) ?? [
+      linkEndpointId(link.source),
+    ]
+    const targets = replacements.get(linkEndpointId(link.target)) ?? [
+      linkEndpointId(link.target),
+    ]
+    for (const source of sources) {
+      for (const target of targets) {
+        if (source === target) continue
+        const key = String(link.id) + ':' + String(source) + ':' + String(target)
+        if (seen.has(key)) continue
+        seen.add(key)
+        links.push({ ...link, source, target })
+      }
     }
-    const key = `${next.id}:${source}:${target}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    links.push(next)
   }
 
   return { nodes: [...byId.values()], links }
 }
+
 
 /** Look up a batch result by current node id or a remapped hop's former vis id. */
 export function lookupByGraphNodeId<T>(

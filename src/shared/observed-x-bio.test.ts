@@ -318,6 +318,7 @@ describe('extractXBioCandidateFromTweet', () => {
       twitterId: '2',
       handle: 'nasa',
       npubCount: 2,
+      npubs: [NPUB_A, NPUB_B],
       postId: '1',
       observedAt: 1,
     })

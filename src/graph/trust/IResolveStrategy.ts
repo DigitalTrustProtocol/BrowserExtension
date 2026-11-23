@@ -9,7 +9,7 @@ import type { Score } from './Score'
 /** Output format: default (counts + degree). `path` is handled in query.ts. */
 export type ResolveFormat = 'number' | 'default' | 'path' | 'statements'
 
-export type ScoreKind = 32009 | 32014
+export type ScoreKind = 32009 | 32010 | 32014
 
 export interface IResolveStrategyOptions {
   graph?: IGraph
@@ -22,7 +22,10 @@ export interface IResolveStrategyOptions {
   format?: ResolveFormat // Default: 'default'
   /** Unix seconds for edge activate/expire checks (default: now). */
   now?: number // Default: now
-  /** Evidence kind to score. Default: 32009. Hops always walk 32009 Trust(+1). */
+  /**
+   * Evidence kind to score. `32009` signer, `32010` avatar, `32014` rating.
+   * Default: 32009. One walk; hops still expand signer and avatar edges.
+   */
   kind?: ScoreKind
   /**
    * Keep an edge only when its `s` tag is one of these. Omit for no scope

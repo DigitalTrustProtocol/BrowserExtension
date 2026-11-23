@@ -3,7 +3,7 @@
  */
 
 import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
-import { trustEdgeValue, type IEdge } from './Edge'
+import { ratingEdgeScore, trustEdgeValue, type IEdge } from './Edge'
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
 import { Link } from './Bindings'
@@ -165,7 +165,7 @@ class TrustScore extends Score implements ITrustScore {
     this.trustValue += value
     if (value === 1) {
       this.trust += 1
-      if (edge.delegate) this.delegated += 1
+      if (edge.delegated) this.delegated += 1
     } else {
       this.distrust += 1
     }
@@ -243,7 +243,7 @@ export class RatingScore extends Score implements IRatingScore {
 
   add(edge: IEdge): boolean {
     if (edge.kind !== RATING_STATEMENT_KIND) return false
-    const value = edge.nValue
+    const value = ratingEdgeScore(edge)
     if (value === undefined) return false
     if(!super.add(edge)) return false
 

@@ -83,7 +83,7 @@ async function nameForImportedNpub(pubkeyHex: string): Promise<string> {
         try {
             const fromX = keyTitleFromXIdentities(
                 pubkeyHex,
-                await repository.getAllXIdentities(),
+                await repository.getAllAvatars(),
             )
             if (fromX) return fromX
         } finally {

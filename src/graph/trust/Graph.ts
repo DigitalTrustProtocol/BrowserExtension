@@ -1,9 +1,17 @@
 /**
  * Vendored from DigitalTrustProtocol/Trust (src/lib/trust/graph/Graph.ts).
- * Attention: edges are EventRecord; i↔p identity map converts i-nodes in place.
+ * Attention: edges are 
+Events rows read by column; i↔p identity map converts i-nodes in place.
  */
 
-import { isValidAt, trustEdgeValue, type IEdge } from './Edge'
+import {
+  edgeSubject,
+  isActiveStatement,
+  isValidAt,
+  ratingEdgeScore,
+  trustEdgeValue,
+  type IEdge,
+} from './Edge'
 import { eachPeerEdge, removePeerEdge, Node } from './Node'
 import type { IBindingEvent, ITrustEvent, SubjectType } from './types'
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
@@ -22,7 +30,7 @@ export interface GraphTrustEdgePayload {
   kind: number
   value: -1 | 0 | 1
   /** Kind 32014 numeric score. Trust polarity stays in `value`. */
-  nValue?: number
+  score?: number
   context: string
   createdAt: number
   eventId?: string
@@ -119,6 +127,11 @@ export class Graph implements IGraph {
   iToP: Map<string, string> = new Map()
   /** Pubkey → i-subjects. 1 Nostr → N X. */
   pToI: Map<string, Set<string>> = new Map()
+  /**
+   * Avatar subject (`user:id:<digits>`) → identity-link pubkey.
+   * Data for the walk. Empty clears. Not an i↔p alias.
+   */
+  identityLinks: Map<string, string> = new Map()
 
   eventAddedSinceLastSave = 0
   eventRemovedSinceLastSave = 0
@@ -134,6 +147,7 @@ export class Graph implements IGraph {
     this.bindingsList = []
     this.iToP.clear()
     this.pToI.clear()
+    this.identityLinks.clear()
     this.eventAddedSinceLastSave = 0
     this.eventRemovedSinceLastSave = 0
   }
@@ -183,6 +197,46 @@ export class Graph implements IGraph {
     }
   }
 
+  /** Stream one avatar's identity-link pubkey. Empty string clears it. */
+  setIdentityLink(avatarSubject: string, pubkey: string): void {
+    const key = avatarSubject.toLowerCase()
+    const hex = pubkey.trim().toLowerCase()
+    if (hex.length === 0) {
+      this.identityLinks.delete(key)
+      return
+    }
+    this.identityLinks.set(key, hex)
+  }
+
+  /** Identity-link pubkey for this avatar node, or empty when unset. */
+  identityLinkFor(nodeIndex: number): string {
+    const node = this.nodesList[nodeIndex]
+    if (!node) return ''
+    const direct = this.identityLinks.get(node.id)
+    if (direct) return direct
+    for (const [subject, hex] of this.identityLinks) {
+      if (this.nodesIndex.get(subject) === nodeIndex) return hex
+    }
+    return ''
+  }
+
+  /**
+   * Active kind 32011 whose author is `authorPubkey` and whose avatar is
+   * `avatarSubject`. An empty `p` is an unbind and is not a bind.
+   */
+  authorBindsAvatar(authorPubkey: string, avatarSubject: string): boolean {
+    const author = this.getNode(authorPubkey)
+    if (!author?.bindings) return false
+    const avatar = avatarSubject.toLowerCase()
+    for (const index of author.bindings) {
+      const binding = this.bindingsList[index]
+      if (!binding?.p) continue
+      if (binding.p.toLowerCase() !== authorPubkey.toLowerCase()) continue
+      if (binding.i.toLowerCase() === avatar) return true
+    }
+    return false
+  }
+
   applyTrustEvent(trust: ITrustEvent): boolean {
     if (
       trust.kind !== TRUST_STATEMENT_KIND &&
@@ -191,24 +245,25 @@ export class Graph implements IGraph {
     ) {
       return false
     }
-    if (!trust.subject || !trust.subjectType || !trust.addressKey) {
+    const subject = edgeSubject(trust)
+    if (!subject || !trust.addressKey) {
       return false
     }
 
     const authorNode = this.addNode(trust.pubkey, 'p')
-    const subjectNode = this.addNode(trust.subject, trust.subjectType)
+    const subjectNode = this.addNode(subject.id, subject.type)
     if (!this.preferSpecificScope(authorNode, subjectNode.index, trust)) {
       return false
     }
 
-    const contextIndex = this.applyContext(trust.c_tag ?? '', trust.kind)
+    const contextIndex = this.applyContext(trust.c, trust.kind)
 
     const createdAt = trust.created_at
 
     const edgeIndex = this.addEdge(trust)
     if (edgeIndex === null) return false
 
-    if (trust.nValue !== undefined) {
+    if (isActiveStatement(trust)) {
       authorNode.addOut(contextIndex, subjectNode.index, edgeIndex)
       subjectNode.addIn(contextIndex, authorNode.index, edgeIndex)
     } else {
@@ -245,19 +300,19 @@ export class Graph implements IGraph {
   }
 
   /**
-   * Kind 32011. The author `p` node indexes the slot. An empty `boundPubkey`
+   * Kind 32011. The author `p` node indexes the slot. An empty bound `p`
    * keeps the tombstone and drops the index. Does not alias the avatar onto a pubkey.
    */
   applyBinding(binding: IBindingEvent): boolean {
     if (binding.kind !== BINDING_STATEMENT_KIND) return false
-    if (!binding.subject || binding.subjectType !== 'i' || !binding.addressKey) {
+    if (!binding.i || !binding.addressKey) {
       return false
     }
     const authorNode = this.addNode(binding.pubkey, 'p')
     const index = this.addBinding(binding)
     if (index === null) return false
     if (!authorNode.bindings) authorNode.bindings = new Set()
-    if (binding.boundPubkey) authorNode.bindings.add(index)
+    if (binding.p) authorNode.bindings.add(index)
     else authorNode.bindings.delete(index)
     this.eventAddedSinceLastSave++
     return true
@@ -303,19 +358,16 @@ export class Graph implements IGraph {
     subjectIndex: number,
     trust: ITrustEvent,
   ): boolean {
-    const incoming = trust.scope ?? ''
-    const subject = trust.subject?.toLowerCase()
+    const incoming = trust.s
+    const subject = edgeSubject(trust)?.id.toLowerCase()
     const existing = this.edgesToSubject(author, subjectIndex, trust.kind).filter(
-      (edge) => !subject || edge.subject?.toLowerCase() === subject,
+      (edge) => !subject || edgeSubject(edge)?.id.toLowerCase() === subject,
     )
-    const specific = existing.some((edge) => {
-      const scope = edge.scope ?? ''
-      return scope !== '' && scope !== '*'
-    })
+    const specific = existing.some((edge) => edge.s !== '' && edge.s !== '*')
     if ((incoming === '' || incoming === '*') && specific) return false
-    if (incoming !== '' && incoming !== '*' && trust.nValue !== undefined) {
+    if (incoming !== '' && incoming !== '*' && isActiveStatement(trust)) {
       for (const edge of existing) {
-        if (edge.scope === '*') this.removeTrustEvent(edge)
+        if (edge.s === '*') this.removeTrustEvent(edge)
       }
     }
     return true
@@ -340,20 +392,20 @@ export class Graph implements IGraph {
 
   private edgePayload(edge: IEdge): GraphTrustEdgePayload {
     const trustValue = trustEdgeValue(edge)
+    const score =
+      edge.kind === RATING_STATEMENT_KIND ? ratingEdgeScore(edge) : undefined
     return {
       addressKey: edge.addressKey,
-      dTag: edge.addressableId ?? '',
+      dTag: edge.d,
       author: edge.pubkey,
       kind: edge.kind,
       value: trustValue ?? 0,
-      ...(edge.kind === RATING_STATEMENT_KIND && edge.nValue !== undefined
-        ? { nValue: edge.nValue }
-        : {}),
-      context: edge.c_tag ?? '',
+      ...(score !== undefined ? { score } : {}),
+      context: edge.c,
       createdAt: edge.created_at,
       eventId: edge.id,
-      ...(edge.activate !== undefined ? { activate: edge.activate } : {}),
-      ...(edge.expire !== undefined ? { expire: edge.expire } : {}),
+      ...(edge.x !== undefined ? { activate: edge.x } : {}),
+      ...(edge.y !== undefined ? { expire: edge.y } : {}),
       ...(edge.content !== undefined ? { content: edge.content } : {}),
     }
   }
@@ -388,7 +440,7 @@ export class Graph implements IGraph {
           if (options.value !== undefined && value !== options.value) {
             continue
           }
-        } else if (edge.nValue === undefined) {
+        } else if (!isActiveStatement(edge)) {
           continue
         }
 
@@ -560,7 +612,7 @@ export class Graph implements IGraph {
           for (const edgeIndex of indexes) {
             if (seen.has(edgeIndex)) continue
             const edge = this.edgesList[edgeIndex]
-            if (edge?.subject?.toLowerCase() !== iKey) continue
+            if (!edge || edgeSubject(edge)?.id.toLowerCase() !== iKey) continue
             seen.add(edgeIndex)
             edgeIndexes.push(edgeIndex)
           }
@@ -584,7 +636,7 @@ export class Graph implements IGraph {
     if (!edge) return
     const authorNode = this.getNode(edge.pubkey)
     if (!authorNode) return
-    const contextIndex = this.getContextIndex(edge.c_tag ?? '', edge.kind as ScoreKind)
+    const contextIndex = this.getContextIndex(edge.c, edge.kind as ScoreKind)
     if (contextIndex === undefined) return
 
     const outMap = authorNode.outbound.get(contextIndex)
@@ -682,9 +734,10 @@ export class Graph implements IGraph {
   }
 
   private resolvedSubjectId(edge: IEdge): string | undefined {
-    if (!edge.subject) return undefined
-    const mapped = this.iToP.get(edge.subject)
-    return (mapped ?? edge.subject).toLowerCase()
+    const subject = edgeSubject(edge)?.id
+    if (!subject) return undefined
+    const mapped = this.iToP.get(subject)
+    return (mapped ?? subject).toLowerCase()
   }
 
   private unlinkEdge(index: number): void {
@@ -693,7 +746,7 @@ export class Graph implements IGraph {
     const authorNode = this.getNode(edge.pubkey)
     const subjectId = this.resolvedSubjectId(edge)
     const subjectNode = subjectId ? this.getNode(subjectId) : null
-    const contextIndex = this.getContextIndex(edge.c_tag ?? '', edge.kind as ScoreKind)
+    const contextIndex = this.getContextIndex(edge.c, edge.kind as ScoreKind)
     // if (authorNode && index !== undefined) authorNode.edges.delete(index) // Why did I add this?
     if (!authorNode || !subjectNode || contextIndex === undefined) return
     const outMap = authorNode.outbound.get(contextIndex)

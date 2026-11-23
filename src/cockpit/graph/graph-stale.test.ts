@@ -21,9 +21,9 @@ const VIEWER_PAYLOAD = {
 const IDENTITY_PAYLOAD = {
   type: 'X_IDENTITY_UPDATED',
   twitterId: '44196397',
-  state: 'verified',
   handle: 'elonmusk',
-  statusChanged: false,
+  identityLink: '',
+  identityLinkChanged: false,
 } as const
 
 describe('isTrustGraphUpdatedMessage', () => {

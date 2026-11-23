@@ -16,6 +16,7 @@ export {
   type NeighborhoodValueFilter,
 } from './graph'
 export { executeTrustQuery, executeTrustQueryBatch } from './query'
+export { executeBindingQuery } from './binding-query'
 export {
   MAX_OUTGOING_TRUST_STATEMENTS,
   isOutgoingUserStatement,
@@ -47,12 +48,16 @@ export type {
   TrustQuery,
   TrustQueryFormat,
   TrustQueryResult,
+  BindingAuthorClaim,
+  BindingOwnStatement,
+  BindingQueryResult,
+  BindingTallyRow,
   TrustResolution,
   TrustSubject,
   TrustValue,
 } from './types'
 export { EMPTY_PATH_VIEW, unionPathViews } from './path-view'
-export { resolutionFromCounts } from './types'
+export { resolutionFromCounts, trustSubjectRole } from './types'
 export { isArtifactSubject, isIdentitySubject, parseHeapIndexId, ratingScoreToEdgeValue, visIdRecordKey } from './adapter'
 export {
   ArtifactRatingResolver,

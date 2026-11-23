@@ -115,21 +115,21 @@ export function classifyTrustSubject(subject: TrustSubject): {
     return {
       id: wireNodeId(subject),
       kind: 'pubkey',
-      label: `${subject.value.slice(0, 12)}…`,
+      label: 'Signer',
     }
   }
   if (subject.type === 'i' && subject.value.startsWith('user:id:')) {
     return {
       id: wireNodeId(subject),
       kind: 'twitter_id',
-      label: `X · ${subject.value.slice('user:id:'.length)}`,
+      label: 'Avatar',
     }
   }
   if (subject.type === 'i' && subject.value.startsWith('post:id:')) {
     return {
       id: wireNodeId(subject),
       kind: 'post',
-      label: `Post · ${subject.value.slice('post:id:'.length)}`,
+      label: 'Post',
     }
   }
   if (subject.type === 'e') {

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { XPostRecord } from '../../storage/types'
+import type { PostRecord } from '../../storage/types'
 import type { XPostDisplay } from '../contracts'
 import { getPageEntityStore } from '../page-entity-store'
 
 export function usePost(postId: string | undefined): {
-  post: XPostDisplay | XPostRecord | null | undefined
+  post: XPostDisplay | PostRecord | null | undefined
   loading: boolean
 } {
   const store = getPageEntityStore()

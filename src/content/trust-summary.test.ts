@@ -9,6 +9,7 @@ import {
 function result(overrides: Partial<TrustQueryResult> = {}): TrustQueryResult {
   return {
     subject: { type: 'i', value: 'user:id:11348282' },
+    subjectRole: 'avatar',
     context: '',
     resolution: 'none',
     trust: 0,

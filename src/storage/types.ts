@@ -13,28 +13,47 @@ export interface SignedNostrEvent {
 /** Local-only system marker on an event row (not part of the signed payload). */
 export type EventState = 'demo'
 
-export interface EventRecord extends SignedNostrEvent {
+/**
+ * Columns filled from the tags before an `nEvents` row is written. The heap
+ * load reads these and never the `tags` array. Kinds without a column keep
+ * it empty.
+ */
+export interface NEventColumns {
+  /** `d` tag value. */
+  d: string
+  /** Signer subject on kind 32009. Bound pubkey on kind 32011 (empty = unbind). */
+  p: string
+  /** Avatar or post subject (`user:id:…` / `post:id:…`) on 32010, 32011, 32014. */
+  i: string
+  /** Optional `k` tag (`class:property`). Not the event kind. */
+  k: string
+  /** Single `s` tag value, lowercased. Empty when missing or repeated. */
+  s: string
+  /** `c` context tag value. Empty when omitted. */
+  c: string
+  /** Trust value `"1"`, `"0"`, `"-1"`, or `""` for Delete. Kind 32014 has none. */
+  v: string
+  /** Kind 32014 score `"0"`–`"100"`, or `""` for Delete. `"0"` is a rating. */
+  score: string
+  /** True only when `v` is `"1"` and the `delegate` tag is `"1"`. */
+  delegated: boolean
+  /** Activation (unix seconds). */
+  x?: number
+  /** Expiration (unix seconds). */
+  y?: number
+  /** Label list. */
+  l: string[]
+  /** Free-text hints keyed by label, for display only. */
+  labelHints?: Record<string, string>
+}
+
+/** One `nEvents` row: the signed event intact plus write-time columns. */
+export interface EventRecord extends SignedNostrEvent, NEventColumns {
   firstSeenAt: number
-  /** Addressable slot key: `kind:pubkey:d` (empty d for kind 10011). */
+  /** Addressable slot key: `kind:pubkey:d` (demo rows add a `:demo` suffix). */
   addressKey: string
   /** Optional local system state (e.g. demo WoT). */
   state?: EventState | string
-  /** Graph / 32009/14 columns. Omitted on kind 10011 and other rows. */
-  subject?: string
-  subjectType?: 'p' | 'e' | 'i'
-  c_tag?: string
-  /** Single `s` tag value. Empty when the tag is missing or repeated. */
-  scope?: string
-  nValue?: number
-  /** Kind 32009 and 32010 hop flag. True only when `v` is `"1"` and `delegate` is `"1"`. */
-  delegate?: boolean
-  /** Kind 32011 bound pubkey. Omitted when the bind is cleared. */
-  boundPubkey?: string
-  addressableId?: string
-  activate?: number
-  expire?: number
-  labels?: string[]
-  labelHints?: Record<string, string>
 }
 
 export interface RelayObservationRecord {
@@ -61,28 +80,12 @@ export interface SyncCursorRecord {
   updatedAt: number
 }
 
-export type IdentityProofState =
-  | 'unverified'
-  | 'pending'
-  | 'verified'
-  | 'expired'
-  | 'revoked'
-
 /**
- * Which source currently supplies the winning npub for a verified (or
- * candidate) binding. Replaces the old blockedBy enum for overwrite rules.
+ * `avatars`: one row per X account, keyed by `twitterId`. Display chrome plus
+ * the signer pubkey read from the X bio. Kind 32011 and kind 10011 stay in
+ * `nEvents`.
  */
-export type XIdentityProofSource =
-  | 'bio'
-  | 'post'
-  | 'trust32009'
-
-/**
- * Local verification table: one row per X user.
- * Multi-source npub evidence (Bio, post proof, kind 10011, WoT-gated 32009)
- * with per-source dates. Lookups are always by `twitterId`.
- */
-export interface XIdentityRecord {
+export interface AvatarRecord {
   twitterId: string
   /** Latest observed handle (normalized). Empty when unknown / cleared. */
   handle: string
@@ -101,30 +104,12 @@ export interface XIdentityRecord {
   affiliationBadgePath?: string
   /** Short org name for alt text. */
   affiliationLabel?: string
-  /** Bio (primary X) — npub found in profile description on a timeline post. */
-  xNpub?: string
-  /** Timeline post `created_at` (ms) that carried the bio observation. */
-  xDate?: number
-  xObservedAt?: number
-  /** Post-proof (secondary X) — npub found in a linking post body. */
-  postNpub?: string
-  postId?: string
-  postHandle?: string
-  /** Proof-post creation time (ms). */
-  postDate?: number
-  postObservedAt?: number
-  /** Selected WoT-gated 32009 attestation projection. */
-  eventNpub?: string
-  /** Selected 32009 `created_at` (ms). */
-  eventDate?: number
-  eventId?: string
-  eventIssuer?: string
-  state: IdentityProofState
-  /** Winning source for the current binding npub. */
-  proofSource?: XIdentityProofSource
-  verifiedAt?: number
+  /** Signer pubkey from the X bio: 64 lowercase hex, or empty. */
+  identityLink: string
+  /** When `identityLink` was observed (ms). Absent when the link is empty. */
+  identityLinkAt?: number
   createdAt: number
-  /** Last time row *data* changed (handle, profile, proof, status, …). */
+  /** Last time row *data* changed (handle, profile, identity link, …). */
   updatedAt: number
   /** Last time this X user was observed/ingested (touch). */
   lastSeen: number
@@ -132,15 +117,29 @@ export interface XIdentityRecord {
   seenDays?: number
 }
 
-/** GraphQL-derived post role for X-content-first `xPosts` chrome. */
+/** GraphQL-derived post role for X-content-first `posts` chrome. */
 export type XPostRole = 'root' | 'reply' | 'quote' | 'repost'
 
 /**
- * Local display chrome for an X post seen on X with trust evidence or a
- * revalidated NIP-39 proof reference. Not a full tweet archive — capped
- * headline + optional role/parent only.
+ * `signers`: kind 0 display cache keyed by pubkey. Written when a kind 0
+ * event is stored. A pubkey with no kind 0 has no row.
  */
-export interface XPostRecord {
+export interface SignerRecord {
+  pubkey: string
+  name?: string
+  displayName?: string
+  picture?: string
+  banner?: string
+  /** Kind 0 event id these columns came from. */
+  eventId: string
+}
+
+/**
+ * `posts`: display chrome for an X post seen on X with trust evidence. Not a
+ * full tweet archive — capped headline + optional role/parent only. The
+ * rating stays a kind 32014 event.
+ */
+export interface PostRecord {
   postId: string
   authorTwitterId?: string
   /** Latest observed author handle (normalized). */
@@ -163,7 +162,7 @@ export interface XPostRecord {
   prunedAt?: number
 }
 
-/** Keys of idle `xPosts` / `xIdentities` rows (`lastSeen` below a cutoff). */
+/** Keys of idle `posts` / `avatars` rows (`lastSeen` below a cutoff). */
 export interface IdleSubjectScan {
   ids: string[]
   /** Rows with `seenDays` <= 1; rows written before `seenDays` count as 1. */

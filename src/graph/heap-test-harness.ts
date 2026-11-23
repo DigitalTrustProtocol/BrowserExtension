@@ -1,8 +1,9 @@
 /**
  * Test-only heap driver. Production uses GraphManager.
  */
-import { slotAddressableId } from '../lib/nostr/nip32009'
+import { emptyNEventColumns, slotAddressableId } from '../lib/nostr/nip32009'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import type { EventRecord } from '../storage/types'
 import { normalizeResolveBounds } from './bounds'
@@ -45,25 +46,30 @@ export function trustRecord(
     type: subject.type,
     value: subject.value.toLowerCase(),
   }
+  // A `p` subject is Signer trust (32009). An `i` subject is avatar trust (32010).
+  const kind = subject.type === 'p' ? TRUST_STATEMENT_KIND : AVATAR_TRUST_KIND
+  const d = slotAddressableId(pubkey, normalized, context)
   return {
+    ...emptyNEventColumns(),
     id: eventId,
     pubkey,
     created_at: options.createdAt ?? 1,
-    kind: TRUST_STATEMENT_KIND,
+    kind,
     tags: [],
     content: options.content ?? '',
     sig: '',
     firstSeenAt: 0,
-    addressKey: `${TRUST_STATEMENT_KIND}:${pubkey}:${slotAddressableId(pubkey, normalized, context)}`,
-    subject: normalized.value,
-    subjectType: subject.type,
-    c_tag: context,
-    nValue: value,
-    ...(value === 1 ? { delegate: true } : {}),
-    addressableId: slotAddressableId(author, subject, context),
-    ...(options.activeFrom !== undefined ? { activate: options.activeFrom } : {}),
-    ...(options.activeUntil !== undefined ? { expire: options.activeUntil } : {}),
-    ...(options.labels !== undefined ? { labels: options.labels } : {}),
+    addressKey: `${kind}:${pubkey}:${d}`,
+    d,
+    ...(subject.type === 'p'
+      ? { p: normalized.value }
+      : { i: normalized.value, s: 'x.com' }),
+    c: context,
+    v: String(value),
+    delegated: value === 1,
+    ...(options.activeFrom !== undefined ? { x: options.activeFrom } : {}),
+    ...(options.activeUntil !== undefined ? { y: options.activeUntil } : {}),
+    l: options.labels ?? [],
     ...(options.labelHints !== undefined ? { labelHints: options.labelHints } : {}),
   }
 }
@@ -89,7 +95,9 @@ export function ratingRecord(
     type: subject.type,
     value: subject.value.toLowerCase(),
   }
+  const d = slotAddressableId(pubkey, normalized, context)
   return {
+    ...emptyNEventColumns(),
     id: eventId,
     pubkey,
     created_at: options.createdAt ?? 1,
@@ -98,15 +106,15 @@ export function ratingRecord(
     content: options.content ?? '',
     sig: '',
     firstSeenAt: 0,
-    addressKey: `${RATING_STATEMENT_KIND}:${pubkey}:${slotAddressableId(pubkey, normalized, context)}`,
-    subject: normalized.value,
-    subjectType: subject.type,
-    c_tag: context,
-    nValue: score,
-    addressableId: slotAddressableId(author, subject, context),
-    ...(options.activeFrom !== undefined ? { activate: options.activeFrom } : {}),
-    ...(options.activeUntil !== undefined ? { expire: options.activeUntil } : {}),
-    ...(options.labels !== undefined ? { labels: [...options.labels] } : { labels: [] }),
+    addressKey: `${RATING_STATEMENT_KIND}:${pubkey}:${d}`,
+    d,
+    i: normalized.value,
+    s: 'x.com',
+    c: context,
+    score: String(score),
+    ...(options.activeFrom !== undefined ? { x: options.activeFrom } : {}),
+    ...(options.activeUntil !== undefined ? { y: options.activeUntil } : {}),
+    l: options.labels !== undefined ? [...options.labels] : [],
     ...(options.labelHints !== undefined ? { labelHints: options.labelHints } : {}),
   }
 }

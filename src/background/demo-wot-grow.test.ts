@@ -40,7 +40,7 @@ describe('createDemoWotGrower', () => {
     vi.useRealTimers()
   })
 
-  it('stops when kind 32009 statements are already at the cap', async () => {
+  it('stops when trust statements are already at the cap', async () => {
     const api = port({ statementCount: () => DEMO_WOT_MAX_STATEMENTS })
     const grower = createDemoWotGrower(api, { yieldMs: 0, trailMs: 1_000, maxMs: 2_000 })
     grower.enqueue('555001')

@@ -1,4 +1,5 @@
-import { fillEventRecordColumns } from '../lib/nostr/nip32009'
+import { dTagValue, fillEventRecordColumns } from '../lib/nostr/nip32009'
+import { signerRecordFromKind0 } from '../lib/nostr/kind-0'
 import {
   getEventHash,
   validateEvent,
@@ -31,17 +32,15 @@ import { DAY_MS, nextSeenDays } from './seen-days'
 import { estimateJsonBytes } from '../shared/format/bytes'
 import { STORAGE_IDLE_BUCKET_DAYS } from '../shared/storage-retention'
 import type { StorageIdleBucket } from '../shared/contracts'
-import {
-  npubForIdentityRow,
-  twitterIdFromWinningNpub,
-} from '../shared/npub-lookup'
 import type {
+  AvatarRecord,
   EventIngestion,
   EventRecord,
   IdleSubjectScan,
   OutboxAttemptResult,
   OutboxRecord,
   OutboxRelayState,
+  PostRecord,
   RawEventExport,
   RawEventImportResult,
   RelayErrorLogRecord,
@@ -50,12 +49,11 @@ import type {
   RelayHealthStatus,
   RelayObservationRecord,
   SignedNostrEvent,
+  SignerRecord,
   StoreEventAndEnqueueOptions,
   SyncCursorRecord,
-  XIdentityRecord,
-  XPostRecord,
 } from './types'
-import { Collection, type Table } from 'dexie'
+import type { Table } from 'dexie'
 
 const RAW_EXPORT_VERSION = 1
 const MAX_RELAY_ERROR_LOG = 200
@@ -83,11 +81,12 @@ async function scanIdleRows<T extends { lastSeen: number; seenDays?: number }>(
 }
 
 const ATTENTIONX_STORE_NAMES = [
-  'events',
+  'nEvents',
+  'avatars',
+  'signers',
+  'posts',
   'relayObservations',
   'syncCursors',
-  'xIdentities',
-  'xPosts',
   'outbox',
   'relayHealth',
   'relayErrorLog',
@@ -114,10 +113,7 @@ function syncCursorKey(relayUrl: string, scopeHash: string): string {
 }
 
 function dTagFromEvent(event: SignedNostrEvent): string {
-  const dTags = event.tags.filter((tag) => tag[0] === 'd')
-  return dTags.length === 1 && typeof dTags[0]?.[1] === 'string'
-    ? dTags[0][1]
-    : ''
+  return dTagValue(event.tags)
 }
 
 /** Local-only suffix so demo slots never collide with production addressKeys. */
@@ -161,22 +157,55 @@ function eventRecord(
   options: { state?: string; addressKey?: string } = {},
 ): EventRecord {
   const state = resolveEventState(event, options.state)
-  const columns = fillEventRecordColumns(event)
   return {
-    ...event,
+    id: event.id,
+    pubkey: event.pubkey,
+    created_at: event.created_at,
+    kind: event.kind,
     tags: event.tags.map((tag) => [...tag]),
+    content: event.content,
+    sig: event.sig,
+    ...fillEventRecordColumns(event),
     firstSeenAt,
     addressKey: options.addressKey ?? addressKeyForEvent(event, { state }),
     ...(state !== undefined ? { state } : {}),
-    ...(columns ?? {}),
   }
 }
 
-/** Drop heap-only fields so Dexie never persists Graph runtime stamps. */
+/**
+ * Drop heap-only fields and fill `nEvents` columns from the signed tags.
+ * A put must not store a row whose columns were never filled.
+ */
 function persistableEventRecord(record: EventRecord): EventRecord {
-  if (!('index' in record)) return record
   const { index: _index, ...rest } = record as EventRecord & { index?: number }
-  return rest
+  return {
+    ...rest,
+    ...fillEventRecordColumns(rest),
+  }
+}
+
+/**
+ * Write one slot winner plus the `signers` row a kind 0 carries. Callers run
+ * this inside a transaction over `nEvents` and `signers`.
+ */
+async function putEventWinner(
+  db: AttentionXDB,
+  record: EventRecord,
+): Promise<void> {
+  await db.nEvents.put(persistableEventRecord(record))
+  const signer = signerRecordFromKind0(record)
+  if (signer) await db.signers.put(signer)
+}
+
+/** Drop the `signers` row that came from this kind 0 event. */
+async function deleteSignerForEvent(
+  db: AttentionXDB,
+  record: Pick<EventRecord, 'id' | 'kind' | 'pubkey'>,
+): Promise<void> {
+  if (record.kind !== 0) return
+  const pubkey = record.pubkey.toLowerCase()
+  const signer = await db.signers.get(pubkey)
+  if (signer?.eventId === record.id) await db.signers.delete(pubkey)
 }
 
 function pendingRelayState(now = Date.now()): OutboxRelayState {
@@ -218,14 +247,7 @@ function normalizeImportedEventRecord(record: EventRecord): EventRecord {
       record.addressKey.endsWith(DEMO_ADDRESS_KEY_SUFFIX))
       ? record.addressKey
       : addressKeyForEvent(record, { state })
-  const columns = fillEventRecordColumns(record)
-  return persistableEventRecord({
-    ...record,
-    tags: record.tags.map((tag) => [...tag]),
-    addressKey,
-    ...(state !== undefined ? { state } : {}),
-    ...(columns ?? {}),
-  })
+  return eventRecord(record, record.firstSeenAt, { state, addressKey })
 }
 
 async function isValidSupportedRawEvent(
@@ -299,12 +321,15 @@ export class AttentionXRepository {
     const addressKey = addressKeyForEvent(input.event, { state: input.state })
     return this.db.transaction(
       'rw',
-      this.db.events,
-      this.db.relayObservations,
-      this.db.outbox,
+      [
+        this.db.nEvents,
+        this.db.signers,
+        this.db.relayObservations,
+        this.db.outbox,
+      ],
       async () => {
-        const sameId = await this.db.events.get(input.event.id)
-        const slotWinner = await this.db.events
+        const sameId = await this.db.nEvents.get(input.event.id)
+        const slotWinner = await this.db.nEvents
           .where('addressKey')
           .equals(addressKey)
           .first()
@@ -335,7 +360,7 @@ export class AttentionXRepository {
         }
 
         if (slotWinner !== undefined && slotWinner.id !== input.event.id) {
-          await this.db.events.delete(slotWinner.id)
+          await this.db.nEvents.delete(slotWinner.id)
           await this.db.outbox.delete(slotWinner.id)
           await this.db.relayObservations
             .where('eventId')
@@ -350,7 +375,7 @@ export class AttentionXRepository {
             : Math.min(firstSeenAt, sameId.firstSeenAt),
           { state: input.state, addressKey },
         )
-        await this.db.events.put(persistableEventRecord(record))
+        await putEventWinner(this.db, record)
 
         if (input.relayUrl !== undefined) {
           const key = relayObservationKey(input.relayUrl, input.event.id)
@@ -376,25 +401,25 @@ export class AttentionXRepository {
   }
 
   async getEvent(eventId: string): Promise<EventRecord | undefined> {
-    return this.db.events.get(eventId)
+    return this.db.nEvents.get(eventId)
   }
 
   async hasEvent(eventId: string): Promise<boolean> {
-    return (await this.db.events.get(eventId)) !== undefined
+    return (await this.db.nEvents.get(eventId)) !== undefined
   }
 
   async getAllEvents(): Promise<EventRecord[]> {
-    return this.db.events.toArray()
+    return this.db.nEvents.toArray()
   }
 
-  /** Signed events (demo rows omitted), identity rows, and post chrome. */
+  /** Signed events (demo rows omitted), avatar rows, and post chrome. */
   async readPortableExport(): Promise<PortableTables> {
-    const [events, xIdentities, xPosts] = await Promise.all([
-      this.db.events.toArray(),
-      this.db.xIdentities.toArray(),
-      this.db.xPosts.toArray(),
+    const [events, avatars, posts] = await Promise.all([
+      this.db.nEvents.toArray(),
+      this.db.avatars.toArray(),
+      this.db.posts.toArray(),
     ])
-    return portableTables({ events, xIdentities, xPosts })
+    return portableTables({ events, avatars, posts })
   }
 
   async clearAllStores(): Promise<void> {
@@ -404,8 +429,9 @@ export class AttentionXRepository {
   }
 
   /**
-   * Drop signed events and the sync bookkeeping that points at them.
-   * Identity chrome, posts, outbox, and relay health stay.
+   * Drop signed events, the kind 0 `signers` cache they fill, and the sync
+   * bookkeeping that points at them. Avatars, posts, outbox, and relay
+   * health stay.
    */
   async clearSyncData(): Promise<{
     events: number
@@ -414,17 +440,21 @@ export class AttentionXRepository {
   }> {
     return this.db.transaction(
       'rw',
-      this.db.events,
-      this.db.syncCursors,
-      this.db.relayObservations,
+      [
+        this.db.nEvents,
+        this.db.signers,
+        this.db.syncCursors,
+        this.db.relayObservations,
+      ],
       async () => {
         const [events, cursors, observations] = await Promise.all([
-          this.db.events.count(),
+          this.db.nEvents.count(),
           this.db.syncCursors.count(),
           this.db.relayObservations.count(),
         ])
         await Promise.all([
-          this.db.events.clear(),
+          this.db.nEvents.clear(),
+          this.db.signers.clear(),
           this.db.syncCursors.clear(),
           this.db.relayObservations.clear(),
         ])
@@ -451,10 +481,10 @@ export class AttentionXRepository {
     )
 
     const eventsByKind: Record<string, number> = {}
-    const kinds = await this.db.events.orderBy('kind').uniqueKeys()
+    const kinds = await this.db.nEvents.orderBy('kind').uniqueKeys()
     await Promise.all(
       kinds.map(async (kind) => {
-        eventsByKind[String(kind)] = await this.db.events
+        eventsByKind[String(kind)] = await this.db.nEvents
           .where('kind')
           .equals(kind)
           .count()
@@ -496,8 +526,8 @@ export class AttentionXRepository {
       STORAGE_IDLE_BUCKET_DAYS.map(async (days) => {
         const cutoff = now - days * DAY_MS
         const [posts, users] = await Promise.all([
-          this.db.xPosts.where('lastSeen').below(cutoff).count(),
-          this.db.xIdentities.where('lastSeen').below(cutoff).count(),
+          this.db.posts.where('lastSeen').below(cutoff).count(),
+          this.db.avatars.where('lastSeen').below(cutoff).count(),
         ])
         return { days, posts, users }
       }),
@@ -505,32 +535,32 @@ export class AttentionXRepository {
   }
 
   async #sampleAverageEventBytes(): Promise<number> {
-    const sample = await this.db.events.limit(EVENT_SIZE_SAMPLE).toArray()
+    const sample = await this.db.nEvents.limit(EVENT_SIZE_SAMPLE).toArray()
     if (sample.length === 0) return 0
     const total = sample.reduce((sum, row) => sum + estimateJsonBytes(row), 0)
     return Math.round(total / sample.length)
   }
 
   /** Idle posts that still hold events (`prunedAt` rows are skipped). */
-  scanIdleXPosts(cutoff: number, limit?: number): Promise<IdleSubjectScan> {
-    return scanIdleRows(this.db.xPosts, cutoff, (row) => row.postId, {
+  scanIdlePosts(cutoff: number, limit?: number): Promise<IdleSubjectScan> {
+    return scanIdleRows(this.db.posts, cutoff, (row) => row.postId, {
       skip: (row) => row.prunedAt !== undefined,
       ...(limit !== undefined ? { limit } : {}),
     })
   }
 
   /** Keep rows as skeletons after their events were pruned. */
-  async markXPostsPruned(
+  async markPostsPruned(
     postIds: readonly string[],
     prunedAt: number,
-  ): Promise<XPostRecord[]> {
+  ): Promise<PostRecord[]> {
     if (postIds.length === 0) return []
-    return this.db.transaction('rw', this.db.xPosts, async () => {
-      const rows = await this.db.xPosts.bulkGet([...postIds])
+    return this.db.transaction('rw', this.db.posts, async () => {
+      const rows = await this.db.posts.bulkGet([...postIds])
       const next = rows
-        .filter((row): row is XPostRecord => row !== undefined)
+        .filter((row): row is PostRecord => row !== undefined)
         .map((row) => ({ ...row, prunedAt }))
-      await this.db.xPosts.bulkPut(next)
+      await this.db.posts.bulkPut(next)
       return next
     })
   }
@@ -539,38 +569,38 @@ export class AttentionXRepository {
     kind: number,
     limit?: number,
   ): Promise<EventRecord[]> {
-    const collection = this.db.events.where('kind').equals(kind)
+    const collection = this.db.nEvents.where('kind').equals(kind)
     return limit === undefined
       ? collection.toArray()
       : collection.limit(limit).toArray()
   }
 
   async countEvents(): Promise<number> {
-    return this.db.events.count()
+    return this.db.nEvents.count()
   }
 
   async countEventsByState(state: string): Promise<number> {
-    return this.db.events.where('state').equals(state).count()
+    return this.db.nEvents.where('state').equals(state).count()
   }
 
   async iterateEvents(
     visitor: (record: EventRecord) => void | Promise<void>,
   ): Promise<void> {
-    await this.db.events.each((record) => visitor(record))
+    await this.db.nEvents.each((record) => visitor(record))
   }
 
   async iterateEventsByState(
     state: string,
     visitor: (record: EventRecord) => void | Promise<void>,
   ): Promise<void> {
-    await this.db.events.where('state').equals(state).each((record) => visitor(record))
+    await this.db.nEvents.where('state').equals(state).each((record) => visitor(record))
   }
 
   async iterateEventsByKinds(
     kinds: readonly number[],
     visitor: (record: EventRecord) => void | Promise<void>,
   ): Promise<void> {
-    await this.db.events
+    await this.db.nEvents
       .where('kind')
       .anyOf([...kinds])
       .each((record) => visitor(record))
@@ -580,7 +610,7 @@ export class AttentionXRepository {
     pubkey: string,
     limit?: number,
   ): Promise<EventRecord[]> {
-    const collection = this.db.events.where('pubkey').equals(pubkey)
+    const collection = this.db.nEvents.where('pubkey').equals(pubkey)
     return limit === undefined
       ? collection.toArray()
       : collection.limit(limit).toArray()
@@ -591,7 +621,7 @@ export class AttentionXRepository {
     upper: number,
     limit?: number,
   ): Promise<EventRecord[]> {
-    const collection = this.db.events
+    const collection = this.db.nEvents
       .where('created_at')
       .between(lower, upper, true, true)
     return limit === undefined
@@ -602,13 +632,17 @@ export class AttentionXRepository {
   async deleteEvent(eventId: string): Promise<boolean> {
     return this.db.transaction(
       'rw',
-      this.db.events,
-      this.db.relayObservations,
-      this.db.outbox,
+      [
+        this.db.nEvents,
+        this.db.signers,
+        this.db.relayObservations,
+        this.db.outbox,
+      ],
       async () => {
-        const existed = (await this.db.events.get(eventId)) !== undefined
-        if (!existed) return false
-        await this.db.events.delete(eventId)
+        const existing = await this.db.nEvents.get(eventId)
+        if (existing === undefined) return false
+        await deleteSignerForEvent(this.db, existing)
+        await this.db.nEvents.delete(eventId)
         await this.db.outbox.delete(eventId)
         await this.db.relayObservations.where('eventId').equals(eventId).delete()
         return true
@@ -621,16 +655,20 @@ export class AttentionXRepository {
     if (eventIds.length === 0) return []
     return this.db.transaction(
       'rw',
-      this.db.events,
-      this.db.relayObservations,
-      this.db.outbox,
+      [
+        this.db.nEvents,
+        this.db.signers,
+        this.db.relayObservations,
+        this.db.outbox,
+      ],
       async () => {
-        const rows = await this.db.events.bulkGet([...eventIds])
-        const existing = rows
-          .filter((row): row is EventRecord => row !== undefined)
-          .map((row) => row.id)
+        const rows = (await this.db.nEvents.bulkGet([...eventIds])).filter(
+          (row): row is EventRecord => row !== undefined,
+        )
+        const existing = rows.map((row) => row.id)
         if (existing.length === 0) return []
-        await this.db.events.bulkDelete(existing)
+        for (const row of rows) await deleteSignerForEvent(this.db, row)
+        await this.db.nEvents.bulkDelete(existing)
         await this.db.outbox.bulkDelete(existing)
         await this.db.relayObservations
           .where('eventId')
@@ -644,7 +682,7 @@ export class AttentionXRepository {
   async getEventByAddressKey(
     addressKey: string,
   ): Promise<EventRecord | undefined> {
-    return this.db.events.where('addressKey').equals(addressKey).first()
+    return this.db.nEvents.where('addressKey').equals(addressKey).first()
   }
 
   async getEventIdByAddressKey(
@@ -654,7 +692,7 @@ export class AttentionXRepository {
   }
 
   async getEventIdsByState(state: string): Promise<string[]> {
-    const records = await this.db.events.where('state').equals(state).toArray()
+    const records = await this.db.nEvents.where('state').equals(state).toArray()
     return records.map(({ id }) => id)
   }
 
@@ -663,8 +701,8 @@ export class AttentionXRepository {
    * Safe to run repeatedly; does not touch production slots.
    */
   async ensureDemoAddressKeysNamespaced(): Promise<number> {
-    return this.db.transaction('rw', this.db.events, async () => {
-      const records = await this.db.events
+    return this.db.transaction('rw', this.db.nEvents, async () => {
+      const records = await this.db.nEvents
         .where('state')
         .equals(DEMO_EVENT_STATE)
         .toArray()
@@ -672,7 +710,7 @@ export class AttentionXRepository {
       for (const record of records) {
         const expected = addressKeyForEvent(record, { state: DEMO_EVENT_STATE })
         if (record.addressKey === expected) continue
-        await this.db.events.put(
+        await this.db.nEvents.put(
           persistableEventRecord({ ...record, addressKey: expected }),
         )
         fixed += 1
@@ -749,48 +787,42 @@ export class AttentionXRepository {
       .delete()
   }
 
-  async putXIdentity(identity: XIdentityRecord): Promise<void> {
-    const handle = identity.handle ? normalizeHandle(identity.handle) : ''
-    const record: XIdentityRecord = {
-      ...identity,
-      handle,
-      lastSeen: identity.lastSeen,
-    }
-    await this.db.transaction('rw', this.db.xIdentities, async () => {
+  async putAvatar(avatar: AvatarRecord): Promise<void> {
+    const handle = avatar.handle ? normalizeHandle(avatar.handle) : ''
+    const record: AvatarRecord = { ...avatar, handle }
+    await this.db.transaction('rw', this.db.avatars, async () => {
       if (handle) {
-        const owners = await this.db.xIdentities
+        const owners = await this.db.avatars
           .where('handle')
           .equals(handle)
           .toArray()
         for (const owner of owners) {
           if (owner.twitterId === record.twitterId) continue
-          await this.db.xIdentities.put({
+          await this.db.avatars.put({
             ...owner,
             handle: '',
             updatedAt: Math.max(owner.updatedAt, record.updatedAt),
           })
         }
       }
-      await this.db.xIdentities.put(record)
+      await this.db.avatars.put(record)
     })
   }
 
-  async getXIdentity(
-    twitterId: string,
-  ): Promise<XIdentityRecord | undefined> {
-    return this.db.xIdentities.get(twitterId)
+  async getAvatar(twitterId: string): Promise<AvatarRecord | undefined> {
+    return this.db.avatars.get(twitterId)
   }
 
   /** Keyed gets in one transaction. Does not scan the full store. */
-  async getXIdentities(
+  async getAvatars(
     twitterIds: readonly string[],
-  ): Promise<Map<string, XIdentityRecord>> {
+  ): Promise<Map<string, AvatarRecord>> {
     const unique = [...new Set(twitterIds.filter((id) => id.length > 0))]
-    const result = new Map<string, XIdentityRecord>()
+    const result = new Map<string, AvatarRecord>()
     if (unique.length === 0) return result
-    await this.db.transaction('r', this.db.xIdentities, async () => {
+    await this.db.transaction('r', this.db.avatars, async () => {
       const rows = await Promise.all(
-        unique.map((id) => this.db.xIdentities.get(id)),
+        unique.map((id) => this.db.avatars.get(id)),
       )
       for (const row of rows) {
         if (row) result.set(row.twitterId, row)
@@ -799,95 +831,40 @@ export class AttentionXRepository {
     return result
   }
 
-  async getAllXIdentities(): Promise<XIdentityRecord[]> {
-    return this.db.xIdentities.toArray()
+  /** Cockpit lists only. The graph load streams with `iterateAvatars`. */
+  async getAllAvatars(): Promise<AvatarRecord[]> {
+    return this.db.avatars.toArray()
   }
 
-  async getVerifiedXIdentitiesCollection(): Promise<Collection<XIdentityRecord>> {
-    return this.db.xIdentities.where('state').equals('verified')
+  async iterateAvatars(
+    visitor: (record: AvatarRecord) => void | Promise<void>,
+  ): Promise<void> {
+    await this.db.avatars.each((record) => visitor(record))
   }
 
-  async npubForTwitterId(twitterId: string): Promise<string | undefined> {
-    const row = await this.getXIdentity(twitterId)
-    return row ? npubForIdentityRow(row) : undefined
+  async deleteAvatar(twitterId: string): Promise<void> {
+    await this.db.avatars.delete(twitterId)
   }
 
-  /** Winning binding only (bio / post / 32009). Miss → undefined. */
-  async twitterIdForNpub(npubOrHex: string): Promise<string | undefined> {
-    return twitterIdFromWinningNpub(await this.getAllXIdentities(), npubOrHex)
+  async getSigner(pubkey: string): Promise<SignerRecord | undefined> {
+    return this.db.signers.get(pubkey.toLowerCase())
   }
 
-  /**
-   * Clear Bio-side columns for one twitterId. Caller must run status sync.
-   */
-  async clearBioSide(
-    twitterId: string,
-    updatedAt = Date.now(),
-  ): Promise<boolean> {
-    const identity = await this.getXIdentity(twitterId)
-    if (!identity) return false
-    if (
-      !identity.xNpub &&
-      identity.xDate === undefined &&
-      identity.xObservedAt === undefined
-    ) {
-      return false
-    }
-    const next: XIdentityRecord = {
-      ...identity,
-      updatedAt: Math.max(identity.updatedAt, updatedAt),
-    }
-    delete next.xNpub
-    delete next.xDate
-    delete next.xObservedAt
-    await this.db.xIdentities.put(next)
-    return true
+  async iterateSigners(
+    visitor: (record: SignerRecord) => void | Promise<void>,
+  ): Promise<void> {
+    await this.db.signers.each((record) => visitor(record))
   }
 
-  /**
-   * Clear Post-proof columns for one twitterId. Caller must run status sync.
-   */
-  async clearPostSide(
-    twitterId: string,
-    updatedAt = Date.now(),
-  ): Promise<boolean> {
-    const identity = await this.getXIdentity(twitterId)
-    if (!identity) return false
-    if (
-      !identity.postNpub &&
-      !identity.postId &&
-      !identity.postHandle &&
-      identity.postDate === undefined &&
-      identity.postObservedAt === undefined
-    ) {
-      return false
-    }
-    const next: XIdentityRecord = {
-      ...identity,
-      updatedAt: Math.max(identity.updatedAt, updatedAt),
-    }
-    delete next.postNpub
-    delete next.postId
-    delete next.postHandle
-    delete next.postDate
-    delete next.postObservedAt
-    await this.db.xIdentities.put(next)
-    return true
-  }
-
-  async deleteXIdentity(twitterId: string): Promise<void> {
-    await this.db.xIdentities.delete(twitterId)
-  }
-
-  async putXPost(post: XPostRecord): Promise<void> {
+  async putPost(post: PostRecord): Promise<void> {
     const authorHandle = post.authorHandle
       ? normalizeHandle(post.authorHandle)
       : undefined
-    const record: XPostRecord = {
+    const record: PostRecord = {
       ...post,
       ...(authorHandle ? { authorHandle } : {}),
     }
-    await this.db.xPosts.put(record)
+    await this.db.posts.put(record)
   }
 
   /**
@@ -895,18 +872,18 @@ export class AttentionXRepository {
    * clears `prunedAt`: a sighting ends the pruned state so sync may refill it.
    * Does not apply the trust gate — callers must check evidence first.
    */
-  async upsertXPostChrome(
+  async upsertPostChrome(
     input: {
       postId: string
       authorTwitterId?: string
       authorHandle?: string
       headline?: string
-      role?: XPostRecord['role']
+      role?: PostRecord['role']
       parentPostId?: string
     },
     observedAt = Date.now(),
-  ): Promise<XPostRecord> {
-    const existing = await this.db.xPosts.get(input.postId)
+  ): Promise<PostRecord> {
+    const existing = await this.db.posts.get(input.postId)
     const authorHandle = input.authorHandle
       ? normalizeHandle(input.authorHandle)
       : undefined
@@ -919,7 +896,7 @@ export class AttentionXRepository {
       (input.role !== undefined && input.role !== existing?.role) ||
       (input.parentPostId !== undefined &&
         input.parentPostId !== existing?.parentPostId)
-    const record: XPostRecord = {
+    const record: PostRecord = {
       postId: input.postId,
       ...(input.authorTwitterId || existing?.authorTwitterId
         ? {
@@ -946,37 +923,38 @@ export class AttentionXRepository {
       lastSeen: Math.max(existing?.lastSeen ?? 0, observedAt),
       seenDays: nextSeenDays(existing?.lastSeen, existing?.seenDays, observedAt),
     }
-    await this.db.xPosts.put(record)
+    await this.db.posts.put(record)
     return record
   }
 
-  async getXPost(postId: string): Promise<XPostRecord | undefined> {
-    return this.db.xPosts.get(postId)
+  async getPost(postId: string): Promise<PostRecord | undefined> {
+    return this.db.posts.get(postId)
   }
 
-  async getAllXPosts(): Promise<XPostRecord[]> {
-    return this.db.xPosts.toArray()
+  /** Cockpit lists only. The graph load streams with `iteratePosts`. */
+  async getAllPosts(): Promise<PostRecord[]> {
+    return this.db.posts.toArray()
   }
 
-  async getXPostsByAuthor(twitterId: string): Promise<XPostRecord[]> {
-    return this.db.xPosts.where('authorTwitterId').equals(twitterId).toArray()
+  async iteratePosts(
+    visitor: (record: PostRecord) => void | Promise<void>,
+  ): Promise<void> {
+    await this.db.posts.each((record) => visitor(record))
   }
 
-  async deleteXPost(postId: string): Promise<void> {
-    await this.db.xPosts.delete(postId)
+  async getPostsByAuthor(twitterId: string): Promise<PostRecord[]> {
+    return this.db.posts.where('authorTwitterId').equals(twitterId).toArray()
+  }
+
+  async deletePost(postId: string): Promise<void> {
+    await this.db.posts.delete(postId)
   }
 
   /** Delete posts whose ids are not in `keepPostIds`. */
-  async deleteXPostsNotIn(keepPostIds: ReadonlySet<string>): Promise<number> {
-    const all = await this.getAllXPosts()
-    const toDelete = all.filter((post) => !keepPostIds.has(post.postId))
-    if (toDelete.length === 0) return 0
-    await this.db.transaction('rw', this.db.xPosts, async () => {
-      await Promise.all(
-        toDelete.map((post) => this.db.xPosts.delete(post.postId)),
-      )
-    })
-    return toDelete.length
+  async deletePostsNotIn(keepPostIds: ReadonlySet<string>): Promise<number> {
+    return this.db.posts
+      .filter((post) => !keepPostIds.has(post.postId))
+      .delete()
   }
 
   async enqueueOutbox(
@@ -1016,43 +994,46 @@ export class AttentionXRepository {
     const addressKey = addressKeyForEvent(event, {
       state: normalizedOptions.state,
     })
-    await this.db.transaction('rw', this.db.events, this.db.outbox, async () => {
-      const slotWinner = await this.db.events
-        .where('addressKey')
-        .equals(addressKey)
-        .first()
-      if (slotWinner !== undefined && slotWinner.id !== event.id) {
-        if (!isNewerSignedEvent(event, slotWinner)) {
-          throw new Error(
-            'Cannot enqueue an event that loses its addressable slot',
-          )
+    await this.db.transaction(
+      'rw',
+      [this.db.nEvents, this.db.signers, this.db.outbox],
+      async () => {
+        const slotWinner = await this.db.nEvents
+          .where('addressKey')
+          .equals(addressKey)
+          .first()
+        if (slotWinner !== undefined && slotWinner.id !== event.id) {
+          if (!isNewerSignedEvent(event, slotWinner)) {
+            throw new Error(
+              'Cannot enqueue an event that loses its addressable slot',
+            )
+          }
+          await this.db.nEvents.delete(slotWinner.id)
+          await this.db.outbox.delete(slotWinner.id)
         }
-        await this.db.events.delete(slotWinner.id)
-        await this.db.outbox.delete(slotWinner.id)
-      }
 
-      const existingEvent = await this.db.events.get(event.id)
-      await this.db.events.put(
-        persistableEventRecord(
+        const existingEvent = await this.db.nEvents.get(event.id)
+        await putEventWinner(
+          this.db,
           eventRecord(event, existingEvent?.firstSeenAt ?? now, {
             state: normalizedOptions.state,
             addressKey,
           }),
-        ),
-      )
+        )
 
-      const existingOutbox = await this.db.outbox.get(event.id)
-      const relays = { ...existingOutbox?.relays }
-      for (const relayUrl of relayUrls) {
-        relays[relayUrl] ??= pendingRelayState(now)
-      }
-      await this.db.outbox.put({
-        eventId: event.id,
-        relays,
-        createdAt: existingOutbox?.createdAt ?? now,
-        updatedAt: now,
-      })
-    })
+        const existingOutbox = await this.db.outbox.get(event.id)
+        const relays = { ...existingOutbox?.relays }
+        for (const relayUrl of relayUrls) {
+          relays[relayUrl] ??= pendingRelayState(now)
+        }
+        await this.db.outbox.put({
+          eventId: event.id,
+          relays,
+          createdAt: existingOutbox?.createdAt ?? now,
+          updatedAt: now,
+        })
+      },
+    )
   }
 
   async getOutbox(eventId: string): Promise<OutboxRecord | undefined> {
@@ -1317,7 +1298,7 @@ export class AttentionXRepository {
       format: 'attentionx-raw-events',
       version: RAW_EXPORT_VERSION,
       exportedAt,
-      events: await this.db.events.toArray(),
+      events: await this.db.nEvents.toArray(),
     }
   }
 
@@ -1344,14 +1325,14 @@ export class AttentionXRepository {
 
     let imported = 0
     let duplicates = 0
-    await this.db.transaction('rw', this.db.events, this.db.outbox, async () => {
+    await this.db.transaction('rw', this.db.nEvents, this.db.outbox, async () => {
       for (const importedRecord of accepted) {
         const normalized = normalizeImportedEventRecord(importedRecord)
-        const existing = await this.db.events.get(normalized.id)
+        const existing = await this.db.nEvents.get(normalized.id)
         if (existing !== undefined) {
           duplicates += 1
           if (normalized.firstSeenAt < existing.firstSeenAt) {
-            await this.db.events.put(
+            await this.db.nEvents.put(
               persistableEventRecord({
                 ...existing,
                 firstSeenAt: normalized.firstSeenAt,
@@ -1361,7 +1342,7 @@ export class AttentionXRepository {
           continue
         }
 
-        const slotWinner = await this.db.events
+        const slotWinner = await this.db.nEvents
           .where('addressKey')
           .equals(normalized.addressKey)
           .first()
@@ -1370,11 +1351,11 @@ export class AttentionXRepository {
             rejected += 1
             continue
           }
-          await this.db.events.delete(slotWinner.id)
+          await this.db.nEvents.delete(slotWinner.id)
           await this.db.outbox.delete(slotWinner.id)
         }
 
-        await this.db.events.put(persistableEventRecord(normalized))
+        await this.db.nEvents.put(persistableEventRecord(normalized))
         imported += 1
       }
     })

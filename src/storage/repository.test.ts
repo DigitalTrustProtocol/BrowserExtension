@@ -14,14 +14,15 @@ import {
 import { DEMO_EVENT_STATE } from './demo-event-state'
 
 const CURRENT_TABLES = [
-  'events',
+  'avatars',
+  'nEvents',
   'outbox',
+  'posts',
   'relayErrorLog',
   'relayHealth',
   'relayObservations',
+  'signers',
   'syncCursors',
-  'xIdentities',
-  'xPosts',
 ] as const
 
 const databaseNames: string[] = []
@@ -141,26 +142,26 @@ afterEach(async () => {
 })
 
 describe('Attention IndexedDB schema', () => {
-  it('creates Dexie v1 with the eight current tables', async () => {
+  it('creates the current tables', async () => {
     const name = databaseName('dexie-v1')
     const database = await openDatabase(name)
     expect(database.verno).toBe(ATTENTIONX_DB_VERSION)
     expect(database.tables.map((table) => table.name).sort()).toEqual([
       ...CURRENT_TABLES,
     ])
-    expect(indexNames(database.events)).toEqual([
+    expect(indexNames(database.nEvents)).toEqual([
       'addressKey',
       'created_at',
       'kind',
       'pubkey',
       'state',
     ])
-    expect(database.events.schema.idxByName.addressKey?.unique).toBe(true)
-    expect(indexNames(database.xIdentities)).toEqual([
+    expect(database.nEvents.schema.idxByName.addressKey?.unique).toBe(true)
+    expect(indexNames(database.avatars)).toEqual([
       'handle',
       'lastSeen',
     ])
-    expect(indexNames(database.xPosts)).toEqual(['authorTwitterId', 'lastSeen'])
+    expect(indexNames(database.posts)).toEqual(['authorTwitterId', 'lastSeen'])
     database.close()
 
     const reopened = await openDatabase(name)
@@ -181,7 +182,7 @@ describe('Attention IndexedDB schema', () => {
       expect(database.tables.map((table) => table.name).sort()).toEqual([
         ...CURRENT_TABLES,
       ])
-      expect(await database.events.get('legacy')).toBeUndefined()
+      expect(await database.nEvents.get('legacy')).toBeUndefined()
       database.close()
     }
   })
@@ -190,7 +191,7 @@ describe('Attention IndexedDB schema', () => {
 describe('AttentionXRepository xPosts', () => {
   it('upserts chrome and merges fields', async () => {
     const repository = await openRepository(databaseName('xposts'))
-    const first = await repository.upsertXPostChrome(
+    const first = await repository.upsertPostChrome(
       {
         postId: '111',
         authorTwitterId: '42',
@@ -204,7 +205,7 @@ describe('AttentionXRepository xPosts', () => {
     expect(first.createdAt).toBe(1_000)
     expect(first.lastSeen).toBe(1_000)
 
-    const second = await repository.upsertXPostChrome(
+    const second = await repository.upsertPostChrome(
       {
         postId: '111',
         headline: 'Updated',
@@ -223,29 +224,29 @@ describe('AttentionXRepository xPosts', () => {
 
   it('deletes posts not in keep set', async () => {
     const repository = await openRepository(databaseName('xposts-prune'))
-    await repository.upsertXPostChrome({ postId: '100', headline: 'a' }, 1)
-    await repository.upsertXPostChrome({ postId: '200', headline: 'b' }, 1)
-    const before = await repository.getAllXPosts()
+    await repository.upsertPostChrome({ postId: '100', headline: 'a' }, 1)
+    await repository.upsertPostChrome({ postId: '200', headline: 'b' }, 1)
+    const before = await repository.getAllPosts()
     expect(before.map((p) => p.postId).sort()).toEqual(['100', '200'])
     expect(before.find((p) => p.postId === '200')?.headline).toBe('b')
-    const deleted = await repository.deleteXPostsNotIn(new Set(['200']))
+    const deleted = await repository.deletePostsNotIn(new Set(['200']))
     expect(deleted).toBe(1)
-    expect(await repository.getXPost('100')).toBeUndefined()
-    const kept = await repository.getXPost('200')
+    expect(await repository.getPost('100')).toBeUndefined()
+    const kept = await repository.getPost('200')
     expect(kept?.headline).toBe('b')
   })
 
   it('counts seen days across UTC days, not repeated sightings', async () => {
     const repository = await openRepository(databaseName('xposts-seen-days'))
     const day = 24 * 60 * 60 * 1000
-    const first = await repository.upsertXPostChrome({ postId: '7' }, day)
+    const first = await repository.upsertPostChrome({ postId: '7' }, day)
     expect(first.seenDays).toBe(1)
-    const sameDay = await repository.upsertXPostChrome(
+    const sameDay = await repository.upsertPostChrome(
       { postId: '7' },
       day + 60_000,
     )
     expect(sameDay.seenDays).toBe(1)
-    const nextDay = await repository.upsertXPostChrome(
+    const nextDay = await repository.upsertPostChrome(
       { postId: '7' },
       2 * day + 1,
     )
@@ -256,21 +257,21 @@ describe('AttentionXRepository xPosts', () => {
   it('marks posts pruned, skips them in idle scans, and a sighting clears the mark', async () => {
     const repository = await openRepository(databaseName('xposts-pruned'))
     const day = 24 * 60 * 60 * 1000
-    await repository.upsertXPostChrome({ postId: 'a', headline: 'h' }, day)
-    await repository.upsertXPostChrome({ postId: 'b' }, day)
-    await repository.upsertXPostChrome({ postId: 'c' }, day)
+    await repository.upsertPostChrome({ postId: 'a', headline: 'h' }, day)
+    await repository.upsertPostChrome({ postId: 'b' }, day)
+    await repository.upsertPostChrome({ postId: 'c' }, day)
 
-    const marked = await repository.markXPostsPruned(['a', 'missing'], 5 * day)
+    const marked = await repository.markPostsPruned(['a', 'missing'], 5 * day)
     expect(marked).toEqual([
       expect.objectContaining({ postId: 'a', headline: 'h', prunedAt: 5 * day }),
     ])
-    expect((await repository.scanIdleXPosts(3 * day)).ids.sort()).toEqual([
+    expect((await repository.scanIdlePosts(3 * day)).ids.sort()).toEqual([
       'b',
       'c',
     ])
-    expect((await repository.scanIdleXPosts(3 * day, 1)).ids).toHaveLength(1)
+    expect((await repository.scanIdlePosts(3 * day, 1)).ids).toHaveLength(1)
 
-    const seen = await repository.upsertXPostChrome({ postId: 'a' }, 6 * day)
+    const seen = await repository.upsertPostChrome({ postId: 'a' }, 6 * day)
     expect(seen.prunedAt).toBeUndefined()
     expect(seen.headline).toBe('h')
   })
@@ -278,12 +279,12 @@ describe('AttentionXRepository xPosts', () => {
   it('scans idle posts below a lastSeen cutoff', async () => {
     const repository = await openRepository(databaseName('xposts-idle'))
     const day = 24 * 60 * 60 * 1000
-    await repository.upsertXPostChrome({ postId: 'old-once' }, day)
-    await repository.upsertXPostChrome({ postId: 'old-twice' }, day)
-    await repository.upsertXPostChrome({ postId: 'old-twice' }, 2 * day)
-    await repository.upsertXPostChrome({ postId: 'fresh' }, 10 * day)
+    await repository.upsertPostChrome({ postId: 'old-once' }, day)
+    await repository.upsertPostChrome({ postId: 'old-twice' }, day)
+    await repository.upsertPostChrome({ postId: 'old-twice' }, 2 * day)
+    await repository.upsertPostChrome({ postId: 'fresh' }, 10 * day)
 
-    const posts = await repository.scanIdleXPosts(5 * day)
+    const posts = await repository.scanIdlePosts(5 * day)
     expect(posts.ids.sort()).toEqual(['old-once', 'old-twice'])
     expect(posts.seenOnce).toBe(1)
   })
@@ -398,12 +399,12 @@ describe('AttentionXRepository events and identity records', () => {
       event: event('c', { kind: 10011, pubkey: 'carol' }),
       firstSeenAt: 1,
     })
-    await repository.upsertXPostChrome({ postId: 'old' }, now - 100 * day)
-    await repository.upsertXPostChrome({ postId: 'new' }, now - day)
+    await repository.upsertPostChrome({ postId: 'old' }, now - 100 * day)
+    await repository.upsertPostChrome({ postId: 'new' }, now - day)
 
     const stats = await repository.getStorageStats(now)
     expect(stats.eventsByKind).toEqual({ '10011': 1, '32009': 2 })
-    expect(stats.stores.events).toBe(3)
+    expect(stats.stores.nEvents).toBe(3)
     expect(stats.avgEventBytes).toBeGreaterThan(0)
     expect(stats.idleBuckets).toEqual([
       { days: 30, posts: 1, users: 0 },
@@ -514,10 +515,10 @@ describe('AttentionXRepository events and identity records', () => {
     await repository.ingestEvent({ event: live })
     const stored = await repository.getEvent(live.id)
     expect(stored).toMatchObject({
-      subject: TEST_SUBJECT_PUBKEY,
-      subjectType: 'p',
-      nValue: 1,
-      c_tag: '',
+      p: TEST_SUBJECT_PUBKEY,
+      v: '1',
+      c: '',
+      delegated: false,
     })
     expect(stored?.addressKey).toEqual(expect.any(String))
 
@@ -532,142 +533,135 @@ describe('AttentionXRepository events and identity records', () => {
     })
     await repository.ingestEvent({ event: tombstone })
     const tomb = await repository.getEvent(tombstone.id)
-    expect(tomb?.nValue).toBeUndefined()
-    expect(tomb?.subject).toBe(TEST_SUBJECT_PUBKEY)
-    expect(tomb?.subjectType).toBe('p')
+    expect(tomb?.v).toBe('')
+    expect(tomb?.p).toBe(TEST_SUBJECT_PUBKEY)
+    expect(tomb?.delegated).toBe(false)
     expect(tomb?.addressKey).toBe(stored?.addressKey)
   })
 
   it('stores identities keyed by twitterId with a normalized handle', async () => {
     const repository = await openRepository(databaseName('identity'))
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '11348282',
       handle: 'NASA',
-      postNpub: 'npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-      postId: 'post-1',
-      state: 'verified',
-      verifiedAt: 100,
+      identityLink: 'ab'.repeat(32),
+      identityLinkAt: 100,
       createdAt: 100,
       updatedAt: 100,
       lastSeen: 100,
     })
 
-    expect(await repository.getXIdentity('11348282')).toMatchObject({
+    expect(await repository.getAvatar('11348282')).toMatchObject({
       handle: 'nasa',
-      state: 'verified',
+      identityLink: 'ab'.repeat(32),
     })
-    await repository.deleteXIdentity('11348282')
-    expect(await repository.getXIdentity('11348282')).toBeUndefined()
+    await repository.deleteAvatar('11348282')
+    expect(await repository.getAvatar('11348282')).toBeUndefined()
   })
 
   it('batches keyed xIdentities gets without returning other rows', async () => {
     const repository = await openRepository(databaseName('identity-batch'))
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '1',
       handle: 'one',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
     })
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '2',
       handle: 'two',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
     })
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '3',
       handle: 'three',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
     })
-    const batch = await repository.getXIdentities(['3', '1', 'missing'])
+    const batch = await repository.getAvatars(['3', '1', 'missing'])
     expect([...batch.keys()].sort()).toEqual(['1', '3'])
     expect(batch.get('1')?.handle).toBe('one')
     expect(batch.get('3')?.handle).toBe('three')
     expect(batch.get('2')).toBeUndefined()
   })
 
-  it('resolves twitterIdForNpub from the winning bio npub, not a stale nip39 column', async () => {
+  it('stores identityLink as lowercase hex and reads it back by twitterId', async () => {
     const repository = await openRepository(databaseName('npub-lookup'))
     const bioKey = generateSecretKey()
-    const staleKey = generateSecretKey()
-    const bioNpub = nip19.npubEncode(getPublicKey(bioKey)).toLowerCase()
-    const staleNpub = nip19.npubEncode(getPublicKey(staleKey)).toLowerCase()
-    await repository.putXIdentity({
+    const link = getPublicKey(bioKey).toLowerCase()
+    await repository.putAvatar({
       twitterId: '11348282',
       handle: 'nasa',
-      xNpub: bioNpub,
-      xDate: 200,
-      state: 'verified',
+      identityLink: link,
+      identityLinkAt: 200,
       createdAt: 100,
       updatedAt: 100,
       lastSeen: 100,
     })
-    expect(await repository.twitterIdForNpub(bioNpub)).toBe('11348282')
-    expect(await repository.twitterIdForNpub(getPublicKey(bioKey))).toBe(
-      '11348282',
-    )
-    expect(await repository.twitterIdForNpub(staleNpub)).toBeUndefined()
-    expect(await repository.npubForTwitterId('11348282')).toBe(bioNpub)
-    expect(await repository.twitterIdForNpub('npub1notreal')).toBeUndefined()
+    expect(await repository.getAvatar('11348282')).toMatchObject({
+      identityLink: link,
+      identityLinkAt: 200,
+    })
+    expect(await repository.getAvatar('999')).toBeUndefined()
   })
 
   it('clears the handle from the previous owner when it is reclaimed', async () => {
     const repository = await openRepository(databaseName('handle-reclaim'))
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: 'one',
       handle: 'nasa',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 100,
       updatedAt: 100,
       lastSeen: 100,
     })
 
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: 'two',
       handle: 'nasa',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 200,
       updatedAt: 200,
       lastSeen: 200,
     })
 
-    expect(await repository.getXIdentity('one')).toMatchObject({
+    expect(await repository.getAvatar('one')).toMatchObject({
       handle: '',
       updatedAt: 200,
     })
-    expect(await repository.getXIdentity('two')).toMatchObject({
+    expect(await repository.getAvatar('two')).toMatchObject({
       handle: 'nasa',
     })
   })
 
   it('bumps lastSeen on every touch without requiring updatedAt to change', async () => {
     const repository = await openRepository(databaseName('last-seen'))
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: 'one',
       handle: 'nasa',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 100,
       updatedAt: 100,
       lastSeen: 100,
     })
 
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: 'one',
       handle: 'nasa',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 100,
       updatedAt: 100,
       lastSeen: 200,
     })
 
-    expect(await repository.getXIdentity('one')).toMatchObject({
+    expect(await repository.getAvatar('one')).toMatchObject({
       updatedAt: 100,
       lastSeen: 200,
     })
@@ -684,35 +678,29 @@ describe('AttentionXRepository events and identity records', () => {
       updatedAt: 100,
       lastSeen: 100,
     }
-    await repository.putXIdentity({
+    await repository.putAvatar({
       ...baseIdentity,
       twitterId: 'one',
       handle: 'handle-one',
-      postNpub: npubTarget,
-      postId: 'post-one',
-      state: 'verified',
-      verifiedAt: 100,
+      identityLink: 'aa'.repeat(32),
+      identityLinkAt: 100,
     })
-    await repository.putXIdentity({
+    await repository.putAvatar({
       ...baseIdentity,
       twitterId: 'two',
       handle: 'handle-two',
-      postNpub: npubTarget,
-      postId: 'post-two',
-      state: 'verified',
-      verifiedAt: 100,
+      identityLink: 'aa'.repeat(32),
+      identityLinkAt: 100,
     })
-    await repository.putXIdentity({
+    await repository.putAvatar({
       ...baseIdentity,
       twitterId: 'three',
       handle: 'handle-three',
-      postNpub: npubOther,
-      postId: 'post-three',
-      state: 'verified',
-      verifiedAt: 100,
+      identityLink: 'bb'.repeat(32),
+      identityLinkAt: 100,
     })
 
-    expect(await repository.getAllXIdentities()).toHaveLength(3)
+    expect(await repository.getAllAvatars()).toHaveLength(3)
   })
 })
 
@@ -943,9 +931,8 @@ describe('AttentionXRepository raw event portability', () => {
         sig: portable.sig,
         firstSeenAt: 77,
         addressKey: eventAddress(32009, portable.pubkey, TEST_TRUST_D),
-        subject: TEST_SUBJECT_PUBKEY,
-        subjectType: 'p',
-        nValue: 1,
+        p: TEST_SUBJECT_PUBKEY,
+        v: '1',
       }),
     )
   })
@@ -999,15 +986,15 @@ describe('AttentionXRepository portable export', () => {
       firstSeenAt: 60,
       state: DEMO_EVENT_STATE,
     })
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '11348282',
       handle: 'NASA',
-      state: 'verified',
+      identityLink: '',
       createdAt: 100,
       updatedAt: 100,
       lastSeen: 100,
     })
-    await repository.putXPost({
+    await repository.putPost({
       postId: '99',
       headline: 'hello',
       createdAt: 100,
@@ -1029,8 +1016,8 @@ describe('AttentionXRepository portable export', () => {
       },
     ])
     expect(exported.events[0]).not.toHaveProperty('addressKey')
-    expect(exported.xIdentities.map((row) => row.twitterId)).toEqual(['11348282'])
-    expect(exported.xPosts.map((row) => row.postId)).toEqual(['99'])
+    expect(exported.avatars.map((row) => row.twitterId)).toEqual(['11348282'])
+    expect(exported.posts.map((row) => row.postId)).toEqual(['99'])
   })
 })
 
@@ -1052,15 +1039,15 @@ describe('AttentionXRepository clearSyncData', () => {
       retry: { attempts: 0 },
       updatedAt: 20,
     })
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '44196397',
       handle: 'SpaceX',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
     })
-    await repository.putXPost({
+    await repository.putPost({
       postId: '2104545486313247031',
       headline: 'webcast',
       createdAt: 1,
@@ -1073,10 +1060,10 @@ describe('AttentionXRepository clearSyncData', () => {
     expect(await repository.getAllEvents()).toEqual([])
     expect(await repository.getSyncCursorsForRelay(relayUrl)).toEqual([])
     expect(await repository.getRelayObservations(relayUrl)).toEqual([])
-    expect(await repository.getXIdentity('44196397')).toMatchObject({
+    expect(await repository.getAvatar('44196397')).toMatchObject({
       handle: 'spacex',
     })
-    expect(await repository.getXPost('2104545486313247031')).toMatchObject({
+    expect(await repository.getPost('2104545486313247031')).toMatchObject({
       headline: 'webcast',
     })
     expect(await repository.getOutbox('queued')).toMatchObject({

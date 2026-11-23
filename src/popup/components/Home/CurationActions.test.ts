@@ -38,6 +38,7 @@ const event: SerializableTrustSubject = {
 function result(overrides: Partial<TrustQueryResult> = {}): TrustQueryResult {
   return {
     subject: account,
+    subjectRole: 'signer',
     context: '',
     resolution: 'none',
     trust: 0,
@@ -117,8 +118,9 @@ describe('isAlreadySelected', () => {
 
 describe('trustLaunchLabelKey', () => {
   it('uses Re-trust when Delete is available', () => {
-    expect(trustLaunchLabelKey(false)).toBe('panel.curate.trust')
-    expect(trustLaunchLabelKey(true)).toBe('panel.curate.reTrust')
+    expect(trustLaunchLabelKey('avatar', false)).toBe('panel.curate.trustAccount')
+    expect(trustLaunchLabelKey('signer', false)).toBe('panel.curate.trustKey')
+    expect(trustLaunchLabelKey('avatar', true)).toBe('panel.curate.reTrust')
   })
 })
 
@@ -164,7 +166,8 @@ describe('trust overlay polarity order', () => {
 
 describe('chromeRetractOpensTrustOverlay', () => {
   it('opens the Trust overlay from user chrome, not post chrome', () => {
-    expect(chromeRetractOpensTrustOverlay('user')).toBe(true)
+    expect(chromeRetractOpensTrustOverlay('avatar')).toBe(true)
+    expect(chromeRetractOpensTrustOverlay('signer')).toBe(true)
     expect(chromeRetractOpensTrustOverlay('post')).toBe(false)
   })
 })

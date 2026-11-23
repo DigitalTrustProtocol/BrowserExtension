@@ -1,5 +1,4 @@
 import { nip19 } from 'nostr-tools'
-import { isDemoActorNpub } from '../shared/demo-actor-key.ts'
 import { normalizeObservedHandle } from '../shared/observed-x-identity'
 import type { ObservedXIdentity } from '../shared/observed-x-identity'
 import { preferXProfileIconChrome } from '../shared/x-profile-display'
@@ -9,17 +8,9 @@ import {
   type XVerifiedChrome,
 } from '../shared/x-verified'
 import { nextSeenDays } from '../storage/seen-days'
-import type {
-  IdentityProofState,
-  XIdentityProofSource,
-  XIdentityRecord,
-} from '../storage/types'
+import type { AvatarRecord } from '../storage/types'
 
-export interface XIdentityEvaluation {
-  state: IdentityProofState
-  proofSource?: XIdentityProofSource
-  winningNpub?: string
-}
+const PUBKEY_HEX = /^[0-9a-f]{64}$/
 
 function normalizeNpub(value: string | undefined): string | undefined {
   if (!value) return undefined
@@ -27,73 +18,13 @@ function normalizeNpub(value: string | undefined): string | undefined {
   return trimmed.startsWith('npub1') ? trimmed : undefined
 }
 
-/**
- * Pick the winning npub + proofSource from durable columns.
- *
- * Precedence:
- * 1. Bio is the hop whenever it is present.
- * 2. Without Bio, a linking post is the hop.
- * 3. A kind 32011 self-bind confirms the bio npub. It does not open a hop.
- * 4. 32009 only when Bio and Post have no npub.
- */
-export function evaluateXIdentityRow(
-  row: Pick<
-    XIdentityRecord,
-    | 'twitterId'
-    | 'xNpub'
-    | 'xDate'
-    | 'postNpub'
-    | 'postDate'
-    | 'eventNpub'
-  >,
-): XIdentityEvaluation {
-  const bio = normalizeNpub(row.xNpub)
-  const post = normalizeNpub(row.postNpub)
-  const event = isDemoActorNpub(row.twitterId, row.eventNpub)
-    ? undefined
-    : normalizeNpub(row.eventNpub)
-
-  if (bio) {
-    return { state: 'verified', proofSource: 'bio', winningNpub: bio }
-  }
-
-  if (post) {
-    return { state: 'verified', proofSource: 'post', winningNpub: post }
-  }
-
-  if (event) {
-    return {
-      state: 'verified',
-      proofSource: 'trust32009',
-      winningNpub: event,
-    }
-  }
-
-  return { state: 'unverified' }
-}
-
-/** Bio npub matches the active self-bind pubkey for this X id. */
+/** Bio identity link matches the active self-bind pubkey for this X id. */
 export function isNostrConfirmed(
-  row: Pick<XIdentityRecord, 'xNpub'>,
+  row: Pick<AvatarRecord, 'identityLink'>,
   selfBindPubkey?: string,
 ): boolean {
-  const bio = pubkeyFromNpub(row.xNpub)
-  if (!bio || !selfBindPubkey) return false
-  return bio === selfBindPubkey.toLowerCase()
-}
-
-/** True when candidateDate is strictly newer than existingDate (or existing missing). */
-export function isNewerSourceDate(
-  candidateDate: number | undefined,
-  existingDate: number | undefined,
-): boolean {
-  if (typeof candidateDate !== 'number' || !Number.isFinite(candidateDate)) {
-    return false
-  }
-  if (typeof existingDate !== 'number' || !Number.isFinite(existingDate)) {
-    return true
-  }
-  return candidateDate > existingDate
+  if (!row.identityLink || !selfBindPubkey) return false
+  return row.identityLink === selfBindPubkey.toLowerCase()
 }
 
 /** Decode an npub to lowercase hex pubkey, or undefined if invalid. */
@@ -111,7 +42,7 @@ export function pubkeyFromNpub(npub: string | undefined): string | undefined {
 
 /** Encode a hex pubkey to lowercase npub, or undefined if invalid. */
 export function npubFromPubkey(pubkey: string | undefined): string | undefined {
-  if (!pubkey || !/^[0-9a-f]{64}$/i.test(pubkey)) return undefined
+  if (!pubkey || !PUBKEY_HEX.test(pubkey.toLowerCase())) return undefined
   try {
     return nip19.npubEncode(pubkey.toLowerCase()).toLowerCase()
   } catch {
@@ -119,57 +50,57 @@ export function npubFromPubkey(pubkey: string | undefined): string | undefined {
   }
 }
 
-/** Hex pubkeys bound to this xIdentities row (winning + source columns). */
-export function collectXIdentityPubkeyHexes(
-  row: Pick<
-    XIdentityRecord,
-    | 'twitterId'
-    | 'xNpub'
-    | 'xDate'
-    | 'postNpub'
-    | 'postDate'
-    | 'eventNpub'
-  >,
-): string[] {
-  const hexes = new Set<string>()
-  for (const npub of [
-    evaluateXIdentityRow(row).winningNpub,
-    row.xNpub,
-    row.postNpub,
-    isDemoActorNpub(row.twitterId, row.eventNpub) ? undefined : row.eventNpub,
-  ]) {
-    const hex = pubkeyFromNpub(npub)
-    if (hex) hexes.add(hex)
-  }
-  return [...hexes]
+/** One bio observation, reduced to the signer keys it names. */
+export interface BioIdentityObservation {
+  /** Hex pubkeys parsed from the bio, in bio order. Empty: no npub. */
+  pubkeys: readonly string[]
+  /**
+   * When this bio was current (ms). Undefined when the carrier has no date;
+   * such a sighting may fill an empty link but never replaces or clears one.
+   */
+  asOf?: number
+  /** Fallback time stamped on a newly set link when `asOf` is missing. */
+  observedAt: number
 }
-export function primaryNpubFromRow(
-  row: Pick<
-    XIdentityRecord,
-    | 'state'
-    | 'proofSource'
-    | 'xNpub'
-  | 'postNpub'
-  | 'eventNpub'
-  | 'twitterId'
-  | 'xDate'
-  | 'postDate'
-  >,
-): string | undefined {
-  return (
-    evaluateXIdentityRow(row).winningNpub ??
-    normalizeNpub(row.xNpub) ??
-    normalizeNpub(row.postNpub) ??
-    (isDemoActorNpub(row.twitterId, row.eventNpub)
-      ? undefined
-      : normalizeNpub(row.eventNpub))
-  )
+
+export type IdentityLinkColumns = Pick<
+  AvatarRecord,
+  'identityLink' | 'identityLinkAt'
+>
+
+/**
+ * Apply the bio rules to the stored link. Undefined means no change.
+ *
+ * - A newer observation replaces an older one; an older one is ignored.
+ * - A bio that no longer names the stored pubkey clears the link.
+ * - Several npubs keep the stored pubkey while it is still present.
+ *   Otherwise the first parsed npub wins.
+ */
+export function nextIdentityLink(
+  current: Partial<IdentityLinkColumns> | undefined,
+  bio: BioIdentityObservation,
+): IdentityLinkColumns | undefined {
+  const link = current?.identityLink ?? ''
+  const linkAt = current?.identityLinkAt
+  if (link !== '') {
+    if (bio.asOf === undefined) return undefined
+    if (linkAt !== undefined && bio.asOf < linkAt) return undefined
+  }
+  const first = bio.pubkeys[0]
+  if (link !== '' && bio.pubkeys.includes(link)) {
+    if (linkAt === bio.asOf) return undefined
+    return { identityLink: link, identityLinkAt: bio.asOf }
+  }
+  if (first === undefined) {
+    return link === '' ? undefined : { identityLink: '' }
+  }
+  return { identityLink: first, identityLinkAt: bio.asOf ?? bio.observedAt }
 }
 
 export function preserveXIdentityProfileFields(
-  existing: XIdentityRecord | undefined,
+  existing: AvatarRecord | undefined,
 ): Pick<
-  XIdentityRecord,
+  AvatarRecord,
   | 'displayName'
   | 'iconPath'
   | 'bannerPath'
@@ -185,71 +116,33 @@ export function preserveXIdentityProfileFields(
   }
 }
 
-/** Preserve existing proof, profile, and seen columns when only updating handles. */
-export function preserveXIdentityProofFields(
-  existing: XIdentityRecord | undefined,
+/** Keep the stored identity link, profile, and seen columns on a chrome write. */
+export function preserveAvatarFields(
+  existing: AvatarRecord | undefined,
 ): Pick<
-  XIdentityRecord,
+  AvatarRecord,
   | 'displayName'
   | 'iconPath'
   | 'bannerPath'
   | 'verifiedType'
   | 'affiliationBadgePath'
   | 'affiliationLabel'
-  | 'xNpub'
-  | 'xDate'
-  | 'xObservedAt'
-  | 'postNpub'
-  | 'postId'
-  | 'postHandle'
-  | 'postDate'
-  | 'postObservedAt'
-  | 'eventNpub'
-  | 'eventDate'
-  | 'eventId'
-  | 'eventIssuer'
-  | 'state'
-  | 'proofSource'
-  | 'verifiedAt'
+  | 'identityLink'
+  | 'identityLinkAt'
   | 'seenDays'
 > {
-  if (!existing) {
-    return { state: 'unverified' }
-  }
   return {
-    ...(existing.displayName ? { displayName: existing.displayName } : {}),
-    ...(existing.iconPath ? { iconPath: existing.iconPath } : {}),
-    ...(existing.bannerPath ? { bannerPath: existing.bannerPath } : {}),
-    ...pickXVerifiedChrome(existing),
-    ...(existing.xNpub ? { xNpub: existing.xNpub } : {}),
-    ...(existing.xDate !== undefined ? { xDate: existing.xDate } : {}),
-    ...(existing.xObservedAt !== undefined
-      ? { xObservedAt: existing.xObservedAt }
+    ...preserveXIdentityProfileFields(existing),
+    identityLink: existing?.identityLink ?? '',
+    ...(existing?.identityLinkAt !== undefined
+      ? { identityLinkAt: existing.identityLinkAt }
       : {}),
-    ...(existing.postNpub ? { postNpub: existing.postNpub } : {}),
-    ...(existing.postId ? { postId: existing.postId } : {}),
-    ...(existing.postHandle ? { postHandle: existing.postHandle } : {}),
-    ...(existing.postDate !== undefined ? { postDate: existing.postDate } : {}),
-    ...(existing.postObservedAt !== undefined
-      ? { postObservedAt: existing.postObservedAt }
-      : {}),
-    ...(existing.eventNpub ? { eventNpub: existing.eventNpub } : {}),
-    ...(existing.eventDate !== undefined
-      ? { eventDate: existing.eventDate }
-      : {}),
-    ...(existing.eventId ? { eventId: existing.eventId } : {}),
-    ...(existing.eventIssuer ? { eventIssuer: existing.eventIssuer } : {}),
-    state: existing.state,
-    ...(existing.proofSource ? { proofSource: existing.proofSource } : {}),
-    ...(existing.verifiedAt !== undefined
-      ? { verifiedAt: existing.verifiedAt }
-      : {}),
-    ...(existing.seenDays !== undefined ? { seenDays: existing.seenDays } : {}),
+    ...(existing?.seenDays !== undefined ? { seenDays: existing.seenDays } : {}),
   }
 }
 
 export function mergeXIdentityProfileFromObservation(
-  existing: XIdentityRecord | undefined,
+  existing: AvatarRecord | undefined,
   observation: Pick<
     ObservedXIdentity,
     | 'displayName'
@@ -321,13 +214,13 @@ export function mergeXIdentityProfileFromObservation(
 }
 
 /**
- * Build the next xIdentities row from a page observation.
+ * Build the next `avatars` row from a page observation.
  * Always bumps `lastSeen`; sets `updatedAt` only when data changes.
  */
-export function buildXIdentityFromObservation(
-  existing: XIdentityRecord | undefined,
+export function buildAvatarFromObservation(
+  existing: AvatarRecord | undefined,
   observation: ObservedXIdentity,
-): { record: XIdentityRecord; dataChanged: boolean } {
+): { record: AvatarRecord; dataChanged: boolean } {
   const handle =
     normalizeObservedHandle(observation.handle) ??
     observation.handle.trim().replace(/^@/, '').toLowerCase()
@@ -337,11 +230,10 @@ export function buildXIdentityFromObservation(
     !existing || normalizeObservedHandle(existing.handle) !== handle
   const dataChanged = !existing || handleChanged || profileChanged
   const now = observation.observedAt
-  const proof = preserveXIdentityProofFields(existing)
-  const record: XIdentityRecord = {
+  const record: AvatarRecord = {
     twitterId: observation.twitterId,
     handle,
-    ...proof,
+    ...preserveAvatarFields(existing),
     ...(displayName ? { displayName } : {}),
     ...(iconPath ? { iconPath } : {}),
     ...(bannerPath ? { bannerPath } : {}),

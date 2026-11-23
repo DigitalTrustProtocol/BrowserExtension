@@ -144,9 +144,9 @@ describe('GraphPage stale banner', () => {
         listener({
           type: 'X_IDENTITY_UPDATED',
           twitterId: '44196397',
-          state: 'verified',
           handle: 'elonmusk',
-          statusChanged: false,
+          identityLink: '',
+          identityLinkChanged: false,
         })
       }
     })

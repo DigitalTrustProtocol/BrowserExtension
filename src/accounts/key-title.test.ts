@@ -93,7 +93,7 @@ describe('keyTitleFromXIdentities', () => {
     expect(npub).toBeTruthy()
     expect(
       keyTitleFromXIdentities(PUBKEY, [
-        { twitterId: '1', xNpub: npub, displayName: 'Alice' },
+        { twitterId: '1', identityLink: PUBKEY, displayName: 'Alice' },
       ]),
     ).toBe('Alice')
   })
@@ -103,7 +103,7 @@ describe('keyTitleFromXIdentities', () => {
       keyTitleFromXIdentities(PUBKEY, [
         {
           twitterId: '1',
-          xNpub: 'npub1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq5s8x3',
+          identityLink: 'ab'.repeat(32),
           displayName: 'Other',
         },
       ]),

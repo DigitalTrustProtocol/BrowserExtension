@@ -158,39 +158,20 @@ function parseIdentityMessage(
   if (!isRecord(value) || value.type !== STATE_TOPICS.identity.type) {
     return undefined
   }
-  const state = value.state
-  if (
-    state !== 'unverified' &&
-    state !== 'pending' &&
-    state !== 'verified' &&
-    state !== 'expired' &&
-    state !== 'revoked'
-  ) {
-    return undefined
-  }
-  const proofSource = value.proofSource
-  if (
-    proofSource !== undefined &&
-    proofSource !== 'bio' &&
-    proofSource !== 'post' &&
-    proofSource !== 'trust32009'
-  ) {
-    return undefined
-  }
   if (
     typeof value.twitterId !== 'string' ||
     typeof value.handle !== 'string' ||
-    typeof value.statusChanged !== 'boolean'
+    typeof value.identityLink !== 'string' ||
+    typeof value.identityLinkChanged !== 'boolean'
   ) {
     return undefined
   }
   return {
     type: STATE_TOPICS.identity.type,
     twitterId: value.twitterId,
-    state,
     handle: value.handle,
-    statusChanged: value.statusChanged,
-    ...(proofSource !== undefined ? { proofSource } : {}),
+    identityLink: value.identityLink,
+    identityLinkChanged: value.identityLinkChanged,
   }
 }
 

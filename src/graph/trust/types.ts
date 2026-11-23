@@ -1,8 +1,10 @@
 /**
  * Vendored from DigitalTrustProtocol/Trust — minimal types for heap Graph.
- * Attention: ITrustEvent / IEdge are the stored EventRecord after write-time
- * normalize. One protocol subject per event. IBindingEvent is the kind 32011
- * row: an avatar bind, not a trust edge.
+ * Attention: ITrustEvent / IEdge are the stored `nEvents` row. The heap reads
+ * its write-time columns (`p`, `i`, `c`, `s`, `v`, `score`, `delegated`,
+ * `x`, `y`, `l`) and never the tags. Kind 32009's subject is `p`; kinds 32010
+ * and 32014 use `i`. IBindingEvent is the kind 32011 row: an avatar bind,
+ * not a trust edge.
  */
 
 import type { EventRecord } from '../../storage/types'
@@ -23,16 +25,15 @@ export interface ExtractedSubject {
 export type HeapEventFields = {
   /** Position in Graph.edgesList while this record is on the heap. */
   index?: number
-  scope?: string
 }
 
-/** Heap trust event — EventRecord plus optional heap-only fields. */
+/** Heap trust event — the `nEvents` row plus optional heap-only fields. */
 export type ITrustEvent = EventRecord & HeapEventFields // ITrustEvent should be IDTPEvent
 
 /**
  * Kind 32011 on the heap. Not a trust edge.
- * `subject` is the avatar (`i`), `scope` is the platform, and `boundPubkey`
- * is the bound key. An omitted `boundPubkey` is an unbind tombstone.
+ * `i` is the avatar, `s` is the platform, and `p` is the bound key. An empty
+ * `p` is an unbind tombstone.
  */
 export interface IBindingEvent {
   id: string
@@ -40,11 +41,12 @@ export interface IBindingEvent {
   created_at: number
   kind: number
   addressKey: string
-  subject?: string  // i tag
-  subjectType?: SubjectType  // = "i"
-  scope?: string
-  /** Bound pubkey. Absent when this event clears the slot. */
-  boundPubkey?: string // p tag
+  /** Avatar (`i` tag). */
+  i: string
+  /** Platform (`s` tag). */
+  s: string
+  /** Bound pubkey (`p` tag). Empty when this event clears the slot. */
+  p: string
   /** Position in Graph.bindingsList while this record is on the heap. */
   index?: number
 }

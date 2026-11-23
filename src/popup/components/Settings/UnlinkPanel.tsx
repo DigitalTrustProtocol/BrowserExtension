@@ -174,7 +174,6 @@ export default function UnlinkPanel({
         version: BACKGROUND_API_VERSION,
         twitterId,
         bio: true,
-        post: true,
         selfBind: true,
       })
       await rpc('unbindAccountFromX', { accountId, twitterId })

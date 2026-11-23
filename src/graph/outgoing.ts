@@ -18,8 +18,8 @@ export function isOutgoingUserStatement(
   authorPubkeys: ReadonlySet<string>,
 ): boolean {
   if (!authorPubkeys.has(authorKey(statement.pubkey))) return false
-  if (statement.subjectType !== 'i') return false
-  const parsed = parseCanonicalTwitterSubject(statement.subject ?? '')
+  if (!statement.i) return false
+  const parsed = parseCanonicalTwitterSubject(statement.i)
   if (parsed?.type !== 'account') return false
   return trustEdgeValue(statement) !== undefined
 }
@@ -35,22 +35,22 @@ export function toOutgoingResolvedStatement(
     connectionKey: statement.addressKey,
     author: statement.pubkey,
     subject: { ...subject },
-    context: statement.c_tag ?? '',
-    requestedContext: statement.c_tag ?? '',
+    context: statement.c,
+    requestedContext: statement.c,
     contextMatch: 'exact',
     value,
     createdAt: statement.created_at,
-    ...(statement.activate !== undefined
-      ? { activeFrom: statement.activate }
+    ...(statement.x !== undefined
+      ? { activeFrom: statement.x }
       : {}),
-    ...(statement.expire !== undefined
-      ? { activeUntil: statement.expire }
+    ...(statement.y !== undefined
+      ? { activeUntil: statement.y }
       : {}),
     ...(statement.content !== undefined && statement.content !== ''
       ? { content: statement.content }
       : {}),
-    ...(statement.labels !== undefined && statement.labels.length > 0
-      ? { labels: [...statement.labels] }
+    ...(statement.l.length > 0
+      ? { labels: [...statement.l] }
       : {}),
     ...(labelHints !== undefined ? { labelHints } : {}),
     distance: 0,

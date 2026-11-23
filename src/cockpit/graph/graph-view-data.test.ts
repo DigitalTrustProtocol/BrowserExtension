@@ -9,10 +9,10 @@ import {
   neighborhoodToGraph,
   graphNodeClickIntent,
 } from './graph-view-data'
-import { collapseBoundPubkeyAliases } from './graph-display'
+import { projectResolvedAvatars } from './graph-display'
 import { linkEndpointId, type GraphVizData, type GraphVizLink } from './types'
 import type { GraphSnapshotNode } from '../../shared/contracts'
-import type { TrustQueryResult } from '../../graph'
+import { trustSubjectRole, type TrustQueryResult } from '../../graph'
 
 describe('graph-view-data', () => {
   it('mergeNeighborhood marks center expanded and tracks owners', () => {
@@ -62,9 +62,9 @@ describe('graph-view-data', () => {
     expect(
       merged.nodes.find((n) => n.id === 'p:alice')?.expandedFrom,
     ).toEqual(['p:root'])
-    expect(merged.nodes.find((n) => n.id === 'p:alice')?.unidentifiedKind).toBe(
-      'external',
-    )
+    expect(
+      merged.nodes.find((n) => n.id === 'p:alice')?.unidentifiedKind,
+    ).toBeUndefined()
   })
 
   it('mergeNeighborhood keeps chrome on existing nodes, not snapshot adds', () => {
@@ -267,6 +267,7 @@ describe('graph-view-data', () => {
     const subject = { type: 'i' as const, value: 'user:id:11348282' }
     const result: TrustQueryResult = {
       subject,
+      subjectRole: trustSubjectRole(subject),
       context: '',
       resolution: 'trusted',
       trust: 1,
@@ -336,6 +337,7 @@ describe('graph-view-data', () => {
     const elon = 'a'.repeat(64)
     const result: TrustQueryResult = {
       subject,
+      subjectRole: trustSubjectRole(subject),
       context: 'identity',
       resolution: 'none',
       trust: 1,
@@ -396,13 +398,8 @@ describe('graph-view-data', () => {
       truncated: false,
       followTrustRed: 25, followTrustThreshold: 75,
     }
-    const collapsed = collapseBoundPubkeyAliases(pathsToGraph(result, 'rootpk'), {
-      xByTwitterId: new Map(),
-      xByPubkey: new Map([
-        [elon, { twitterId: '44196397', displayName: 'Elon Musk' }],
-      ]),
-      profileByPubkey: new Map(),
-      postById: new Map(),
+    const collapsed = projectResolvedAvatars(pathsToGraph(result, 'rootpk'), {
+      avatarsBySigner: new Map([[elon, ['user:id:44196397']]]),
     })
     expect(collapsed.nodes.find((n) => n.isRoot)?.id).toBe(0)
     expect(collapsed.nodes.filter((n) => n.id === 1)).toHaveLength(0)
@@ -413,6 +410,7 @@ describe('graph-view-data', () => {
     const subject = { type: 'i' as const, value: 'user:id:42' }
     const result: TrustQueryResult = {
       subject,
+      subjectRole: trustSubjectRole(subject),
       context: 'identity',
       resolution: 'none',
       trust: 0,
@@ -469,6 +467,7 @@ describe('graph-view-data', () => {
     const subject = { type: 'i' as const, value: 'user:id:42' }
     const result: TrustQueryResult = {
       subject,
+      subjectRole: trustSubjectRole(subject),
       context: 'identity',
       resolution: 'none',
       trust: 0,
@@ -544,6 +543,7 @@ describe('graph-view-data', () => {
     const post = { type: 'i' as const, value: 'post:id:99' }
     const emptyTrust: TrustQueryResult = {
       subject: post,
+      subjectRole: trustSubjectRole(post),
       context: '',
       resolution: 'none',
       trust: 0,

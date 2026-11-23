@@ -137,24 +137,23 @@ describe('GraphManager load', () => {
     repository.close()
   })
 
-  it('loads xIdentities/xPosts chrome onto the Graph and binds verified rows', async () => {
+  it('loads avatar and post chrome and streams identityLink without aliasing', async () => {
     const repository = await openRepo()
     const key = generateSecretKey()
     const pubkey = getPublicKey(key)
     const npub = npubFromPubkey(pubkey)
     expect(npub).toBeTruthy()
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '16224',
       handle: 'neve',
       displayName: 'Neve',
-      postNpub: npub,
-      state: 'verified',
-      verifiedAt: 1,
+      identityLink: pubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
     })
-    await repository.upsertXPostChrome(
+    await repository.upsertPostChrome(
       { postId: '9', headline: 'hello', authorHandle: 'neve' },
       1,
     )
@@ -167,15 +166,13 @@ describe('GraphManager load', () => {
       twitterId: '16224',
       handle: 'neve',
       displayName: 'Neve',
+      identityLink: pubkey.toLowerCase(),
     })
     expect(ctx.graphManager.postDisplay('9')).toMatchObject({
       headline: 'hello',
       authorHandle: 'neve',
     })
-    expect(ctx.graphManager.pubkeyForTwitterId('16224')).toBe(
-      pubkey.toLowerCase(),
-    )
-    expect(ctx.graphManager.twitterIdForPubkey(pubkey)).toBe('16224')
+    expect(ctx.graphManager.pubkeyForTwitterId('16224')).toBeUndefined()
     repository.close()
   })
 })
@@ -243,12 +240,11 @@ describe('GraphManager incomingRecords', () => {
     const boundKey = generateSecretKey()
     const boundPubkey = getPublicKey(boundKey)
     const trusterKey = generateSecretKey()
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '100',
       handle: 'bound',
-      postNpub: npubFromPubkey(boundPubkey),
-      state: 'verified',
-      verifiedAt: 1,
+      identityLink: boundPubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -279,7 +275,9 @@ describe('GraphManager incomingRecords', () => {
     await repository.ingestEvent({ event: follow })
     const ctx = createRuntimeContext({ repository, appMode: 'production' })
     await ctx.graphManager.load()
-    expect(ctx.graphManager.pubkeyForTwitterId('100')).toBe(boundPubkey)
+    expect(ctx.graphManager.pubkeyForTwitterId('100')).toBeUndefined()
+    ctx.graphManager.bindTwitterIdentity('100', boundPubkey)
+    expect(ctx.graphManager.pubkeyForTwitterId('100')).toBe(boundPubkey.toLowerCase())
 
     expect(
       ctx.graphManager.incomingRecords(['user:id:100']).map((r) => r.id),
@@ -368,9 +366,9 @@ describe('GraphManager applyRecord', () => {
       }).resolution,
     ).toBe('none')
     const deleted = ctx.graph.edgesList.find(
-      (row) => row?.subject === 'user:id:100',
+      (row) => row?.i === 'user:id:100',
     )
-    expect(deleted?.nValue).toBeUndefined()
+    expect(deleted?.v).toBe('')
     expect(deleted?.id).toBe(storedDelete.id)
 
     iterate.mockRestore()
@@ -423,9 +421,8 @@ describe('GraphManager applyRecord', () => {
         .listStatements()
         .some(
           (row) =>
-            row.subjectType === 'p' &&
-            row.subject === nevePubkey.toLowerCase() &&
-            row.nValue === 1,
+            row.p === nevePubkey.toLowerCase() &&
+            row.v === '1',
         ),
     ).toBe(true)
     expect(
@@ -439,9 +436,9 @@ describe('GraphManager applyRecord', () => {
     expect(
       ctx.graph.edgesList.some(
         (row) =>
-          row?.subject === 'user:id:16224' &&
+          row?.i === 'user:id:16224' &&
           row.kind === 32010 &&
-          row.nValue === -1,
+          row.v === '-1',
       ),
     ).toBe(true)
     expect(
@@ -450,7 +447,7 @@ describe('GraphManager applyRecord', () => {
         subject: { type: 'i', value: 'user:id:16224' },
         now: 20,
       }).resolution,
-    ).toBe('none')
+    ).toBe('distrusted')
 
     repository.close()
   })
@@ -498,12 +495,12 @@ describe('GraphManager person bind (one heap index)', () => {
     repository.close()
   })
 
-  it('does not bind an unverified row with no eventNpub', async () => {
+  it('does not alias an avatar whose identityLink is empty', async () => {
     const repository = await openRepo()
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '100',
       handle: 'nobody',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -517,19 +514,15 @@ describe('GraphManager person bind (one heap index)', () => {
     repository.close()
   })
 
-  it('in demo binds the derived X-id pubkey even when bio would win', async () => {
+  it('in demo streams the bio link and does not alias the avatar', async () => {
     const repository = await openRepo()
     const bioKey = generateSecretKey()
     const bioPubkey = getPublicKey(bioKey)
-    const bioNpub = npubFromPubkey(bioPubkey)
-    expect(bioNpub).toBeTruthy()
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '44196397',
       handle: 'elonmusk',
-      xNpub: bioNpub,
-      state: 'verified',
-      proofSource: 'bio',
-      verifiedAt: 1,
+      identityLink: bioPubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -539,24 +532,23 @@ describe('GraphManager person bind (one heap index)', () => {
       appMode: 'demo',
     })
     await ctx.graphManager.load()
-    expect(ctx.graphManager.pubkeyForTwitterId('44196397')).toBe(
-      demoActorPubkey('44196397'),
-    )
-    expect(ctx.graphManager.pubkeyForTwitterId('44196397')).not.toBe(
+    expect(ctx.graphManager.pubkeyForTwitterId('44196397')).toBeUndefined()
+    expect(ctx.graph.identityLinks.get('user:id:44196397')).toBe(
       bioPubkey.toLowerCase(),
     )
-    expect(ctx.graphManager.identityDisplay('44196397')?.nostrConfirmed).toBe(
-      true,
-    )
+    expect(ctx.graphManager.identityDisplay('44196397')).toMatchObject({
+      identityLink: bioPubkey.toLowerCase(),
+      nostrConfirmed: true,
+    })
     repository.close()
   })
 
-  it('in demo binds every X id to its derived key', async () => {
+  it('in demo streams an empty identity link and does not alias the avatar', async () => {
     const repository = await openRepo()
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '42',
       handle: 'alice',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -567,21 +559,20 @@ describe('GraphManager person bind (one heap index)', () => {
       demoRootTwitterId: '42',
     })
     await ctx.graphManager.load()
-    expect(ctx.graphManager.pubkeyForTwitterId('42')).toBe(demoActorPubkey('42'))
+    expect(ctx.graphManager.pubkeyForTwitterId('42')).toBeUndefined()
+    expect(ctx.graph.identityLinks.has('user:id:42')).toBe(false)
+    expect(ctx.graphManager.identityDisplay('42')?.identityLink).toBeUndefined()
     expect(ctx.graphManager.identityDisplay('42')?.nostrConfirmed).toBeUndefined()
     repository.close()
   })
 
-  it('in production ignores leftover demo-actor eventNpub', async () => {
+  it('in production does not bind a stored identity link', async () => {
     const repository = await openRepo()
-    const demoNpub = npubFromPubkey(demoActorPubkey('100'))
-    expect(demoNpub).toBeTruthy()
-    await repository.putXIdentity({
+    await repository.putAvatar({
       twitterId: '100',
       handle: 'nobody',
-      eventNpub: demoNpub,
-      state: 'verified',
-      proofSource: 'trust32009',
+      identityLink: demoActorPubkey('100'),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -591,6 +582,10 @@ describe('GraphManager person bind (one heap index)', () => {
       appMode: 'production',
     })
     await ctx.graphManager.load()
+    expect(ctx.graphManager.identityDisplay('100')?.identityLink).toBe(
+      demoActorPubkey('100'),
+    )
+    expect(ctx.graph.identityLinks.get('user:id:100')).toBe(demoActorPubkey('100'))
     expect(ctx.graphManager.pubkeyForTwitterId('100')).toBeUndefined()
     repository.close()
   })

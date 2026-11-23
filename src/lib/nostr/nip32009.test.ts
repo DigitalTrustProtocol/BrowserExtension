@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { fillEventRecordColumns, KIND_TRUST } from './nip32009'
-import type { EventRecord } from '../../storage/types'
+import type { SignedNostrEvent } from '../../storage/types'
 import { AVATAR_TRUST_KIND } from './kind-32010'
 import { RATING_STATEMENT_KIND } from './kind-32014'
 
 function record(
-  overrides: Partial<EventRecord> & Pick<EventRecord, 'tags'>,
-): EventRecord {
+  overrides: Partial<SignedNostrEvent> & Pick<SignedNostrEvent, 'tags'>,
+): SignedNostrEvent {
   return {
     id: 'aa'.repeat(32),
     pubkey: 'bb'.repeat(32),
@@ -14,8 +14,6 @@ function record(
     kind: KIND_TRUST,
     content: '',
     sig: 'cc'.repeat(64),
-    firstSeenAt: 1,
-    addressKey: 'k',
     ...overrides,
   }
 }
@@ -36,15 +34,17 @@ describe('fillEventRecordColumns', () => {
       }),
     )
     expect(columns).toMatchObject({
-      subject,
-      subjectType: 'p',
-      nValue: 1,
-      c_tag: 'identity',
+      d: 'ff'.repeat(32),
+      p: subject,
+      i: '',
+      c: 'identity',
+      v: '1',
+      score: '',
+      delegated: false,
     })
-    expect(columns?.addressableId).toBeUndefined()
   })
 
-  it('omits nValue on tombstones with empty v', () => {
+  it('keeps an empty v on Delete', () => {
     const columns = fillEventRecordColumns(
       record({
         tags: [
@@ -54,12 +54,13 @@ describe('fillEventRecordColumns', () => {
         ],
       }),
     )
-    expect(columns?.nValue).toBeUndefined()
-    expect(columns?.subjectType).toBe('p')
-    expect(columns?.addressableId).toBeUndefined()
+    expect(columns.v).toBe('')
+    expect(columns.p).toBe('cd'.repeat(32))
+    expect(columns.delegated).toBe(false)
+    expect(columns.score).toBe('')
   })
 
-  it('fills 32014 score into nValue', () => {
+  it('fills 32014 score and keeps Delete as an empty score', () => {
     const columns = fillEventRecordColumns(
       record({
         kind: RATING_STATEMENT_KIND,
@@ -71,11 +72,13 @@ describe('fillEventRecordColumns', () => {
       }),
     )
     expect(columns).toMatchObject({
-      subject: 'post:id:9',
-      subjectType: 'i',
-      nValue: 80,
-      c_tag: '',
-      scope: '',
+      i: 'post:id:9',
+      p: '',
+      score: '80',
+      v: '',
+      c: '',
+      s: '',
+      delegated: false,
     })
   })
 
@@ -122,10 +125,10 @@ describe('fillEventRecordColumns', () => {
         ],
       }),
     )
-    expect(trust?.scope).toBeUndefined()
-    expect(rating?.scope).toBe('x.com')
-    expect(repeated?.scope).toBeUndefined()
-    expect(upper?.scope).toBeUndefined()
+    expect(trust.s).toBe('')
+    expect(rating.s).toBe('x.com')
+    expect(repeated.s).toBe('')
+    expect(upper.s).toBe('')
   })
 
   it('stores delegate on a kind 32010 hop and ignores it otherwise', () => {
@@ -154,13 +157,12 @@ describe('fillEventRecordColumns', () => {
       }),
     )
     expect(hop).toMatchObject({
-      subject: 'user:id:11348282',
-      subjectType: 'i',
-      scope: 'x.com',
-      nValue: 1,
-      delegate: true,
+      i: 'user:id:11348282',
+      s: 'x.com',
+      v: '1',
+      delegated: true,
     })
-    expect(neutral?.delegate).toBeUndefined()
-    expect(neutral?.nValue).toBe(0)
+    expect(neutral.delegated).toBe(false)
+    expect(neutral.v).toBe('0')
   })
 })

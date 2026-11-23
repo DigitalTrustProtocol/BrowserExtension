@@ -9,7 +9,7 @@ describe('impersonateControlState', () => {
     expect(
       impersonateControlState({
         demoMode: true,
-        panelKind: 'user',
+        panelKind: 'avatar',
         subjectTwitterId: ELON,
         operatorTwitterId: OPERATOR,
         impersonating: false,
@@ -21,7 +21,7 @@ describe('impersonateControlState', () => {
     expect(
       impersonateControlState({
         demoMode: true,
-        panelKind: 'user',
+        panelKind: 'avatar',
         subjectTwitterId: OPERATOR,
         operatorTwitterId: OPERATOR,
         impersonating: false,
@@ -45,7 +45,7 @@ describe('impersonateControlState', () => {
     expect(
       impersonateControlState({
         demoMode: true,
-        panelKind: 'user',
+        panelKind: 'avatar',
         subjectTwitterId: null,
         operatorTwitterId: OPERATOR,
         impersonating: false,
@@ -57,7 +57,7 @@ describe('impersonateControlState', () => {
     expect(
       impersonateControlState({
         demoMode: false,
-        panelKind: 'user',
+        panelKind: 'avatar',
         subjectTwitterId: ELON,
         operatorTwitterId: OPERATOR,
         impersonating: false,
@@ -69,7 +69,7 @@ describe('impersonateControlState', () => {
     expect(
       impersonateControlState({
         demoMode: true,
-        panelKind: 'user',
+        panelKind: 'avatar',
         subjectTwitterId: ELON,
         operatorTwitterId: OPERATOR,
         impersonating: true,
@@ -87,7 +87,7 @@ describe('impersonateControlState', () => {
     expect(
       impersonateControlState({
         demoMode: false,
-        panelKind: 'user',
+        panelKind: 'avatar',
         subjectTwitterId: ELON,
         operatorTwitterId: OPERATOR,
         impersonating: true,

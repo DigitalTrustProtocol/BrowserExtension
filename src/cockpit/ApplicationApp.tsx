@@ -41,7 +41,7 @@ const PAGES: Array<{ id: AppPage; label: string; blurb: string }> = [
   {
     id: 'users',
     label: 'Users',
-    blurb: 'Durable X↔Nostr bindings from IndexedDB xIdentities.',
+    blurb: 'X avatars and their bio identity links from IndexedDB avatars.',
   },
   {
     id: 'posts',

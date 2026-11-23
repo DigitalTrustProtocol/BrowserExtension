@@ -8,14 +8,14 @@ import {
   xIdentityDisplayFromRow,
   xIdentityDisplayHasChrome,
 } from './x-identity-display'
-import type { XIdentityRecord } from '../storage/types'
+import type { AvatarRecord } from '../storage/types'
 
 function row(
-  partial: Partial<XIdentityRecord> & Pick<XIdentityRecord, 'twitterId'>,
-): XIdentityRecord {
+  partial: Partial<AvatarRecord> & Pick<AvatarRecord, 'twitterId'>,
+): AvatarRecord {
   return {
     handle: '',
-    state: 'unverified',
+    identityLink: '',
     createdAt: 1,
     updatedAt: 1,
     lastSeen: 1,
@@ -47,16 +47,17 @@ describe('withDemoChainNostrConfirmed', () => {
 })
 
 describe('xIdentityDisplayFromRow', () => {
-  it('prefers postHandle and copies profile chrome', () => {
+  it('copies profile chrome and the identity link', () => {
     expect(
       xIdentityDisplayFromRow(
         row({
           twitterId: '1',
-          handle: 'old',
-          postHandle: 'nasa',
+          handle: 'nasa',
           displayName: 'NASA',
           iconPath: 'profile_images/1/nasa',
           verifiedType: 'government',
+          identityLink: 'ab'.repeat(32),
+          identityLinkAt: 4,
         }),
       ),
     ).toEqual({
@@ -65,6 +66,8 @@ describe('xIdentityDisplayFromRow', () => {
       handle: 'nasa',
       iconPath: 'profile_images/1/nasa',
       verifiedType: 'government',
+      identityLink: 'ab'.repeat(32),
+      identityLinkAt: 4,
     })
   })
 })

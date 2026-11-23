@@ -88,7 +88,7 @@ export function scoresToPathView(
         from: heapIndexId(fromIndex),
         to: heapIndexId(node.index),
         value,
-        context: edge.c_tag ?? '',
+        context: edge.c,
         eventId: edge.id,
         depth: score.degree,
       })

@@ -1,5 +1,8 @@
 /**
- * One-pass Dexie → heap load. Kind 32009 hops; kind 32014 stored, never hops.
+ * Dexie → heap load: one `each` stream per table (`nEvents`, `avatars`,
+ * `signers`, `posts`). The visitor copies stored columns onto the heap. It
+ * does not parse tags, verify signatures, or pick a binding winner.
+ * Kind 32009 hops; kind 32014 stored, never hops.
  * Chrome maps and i↔p binds live on the Graph instance.
  */
 
@@ -9,17 +12,21 @@ import {
   chromeForNeighborhoodNodes,
   graphIdentities,
   graphPosts,
+  graphSigners,
   putIdentityChrome,
   putPostChrome,
+  putSignerChrome,
   pubkeyForTwitterId as pubkeyForTwitterIdOnGraph,
   resetGraphChrome,
   twitterIdForPubkey as twitterIdForPubkeyOnGraph,
 } from '../graph/chrome'
+import { edgeSubject } from '../graph/trust/Edge'
 import {
   neighborhoodFromHeap,
   type NeighborhoodOptions,
   type NeighborhoodResult,
 } from '../graph/graph'
+import { executeBindingQuery } from '../graph/binding-query'
 import { executeTrustQuery, executeTrustQueryBatch } from '../graph/query'
 import { stepResolver } from '../graph/trust'
 import type {
@@ -31,28 +38,29 @@ import type {
   RatingQuery,
   RatingQueryResult,
   ResolveBounds,
+  BindingQueryResult,
   TrustQuery,
   TrustQueryResult,
 } from '../graph/types'
 import { withDemoChainNostrConfirmed } from '../identity/x-identity-display'
-import {
-  primaryNpubFromRow,
-  pubkeyFromNpub,
-} from '../identity/x-identity-row'
-import {
-  demoActorPubkey,
-  isDemoActorPubkey,
-} from '../shared/demo-actor-key.ts'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
-import type { AppMode } from '../shared/app-mode'
-import type { XIdentityDisplay, XPostDisplay } from '../shared/contracts'
+import type {
+  SignerDisplay,
+  XIdentityDisplay,
+  XPostDisplay,
+} from '../shared/contracts'
 import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { DEMO_EVENT_STATE } from '../storage'
-import type { EventRecord, XIdentityRecord, XPostRecord } from '../storage/types'
+import type {
+  AvatarRecord,
+  EventRecord,
+  PostRecord,
+  SignerRecord,
+} from '../storage/types'
 import type { RuntimeContext } from './runtimeContext'
 
 const PUBKEY_HEX = /^[0-9a-f]{64}$/
@@ -70,23 +78,11 @@ function stripHeapRecord(record: EventRecord): void {
   record.sig = ''
 }
 
-/** Hex to bind for this xIdentities row, or undefined (hold user:id as i). */
-export function identityBindPubkey(
-  row: XIdentityRecord,
-  appMode: AppMode,
-): string | undefined {
-  if (appMode === 'demo') {
-    return demoActorPubkey(row.twitterId)
-  }
-  if (row.state !== 'verified') return undefined
-  const hex = pubkeyFromNpub(primaryNpubFromRow(row))
-  if (hex && isDemoActorPubkey(row.twitterId, hex)) return undefined
-  return hex
-}
-
 export type NeighborhoodPayload = NeighborhoodResult & {
   identities: Record<string, XIdentityDisplay>
   posts: Record<string, XPostDisplay>
+  /** Heap identityLinks: avatar subject → pubkey. */
+  identityLinks: Record<string, string>
 }
 
 export class GraphManager {
@@ -119,22 +115,10 @@ export class GraphManager {
     return true
   }
 
-  async loadAllXIdentities(): Promise<void> {
-    const identities = await this.#ctx.repository.getAllXIdentities()
-    this.#ctx.graph.clear()
-    resetGraphChrome(this.#ctx.graph)
-    for (const identity of identities) {
-      putIdentityChrome(this.#ctx.graph, identity)
-      this.#applyDemoChainConfirmation(identity.twitterId)
-      const pubkey = identityBindPubkey(identity, this.#ctx.appMode)
-      if (!pubkey) continue
-      this.bindTwitterIdentity(identity.twitterId, pubkey)
-    }
-  }
-
   /**
    * Alias `user:id` onto a person hex at one heap index (`Graph.bindIdentity`).
-   * Call when a verified npub appears so Node.id rewrites in place.
+   * Operator soft-bind only. An avatar `identityLink` is streamed as data
+   * and does not alias the node.
    */
   bindTwitterIdentity(twitterId: string, hex: string): void {
     const pubkey = hex.toLowerCase()
@@ -142,10 +126,28 @@ export class GraphManager {
     this.#ctx.graph.bindIdentity(identitySubject(twitterId), pubkey)
   }
 
+  #throwIfAborted(): void {
+    if (this.#ctx.abortController.signal.aborted) {
+      throw new DOMException('Graph load aborted', 'AbortError')
+    }
+  }
+
   async load(): Promise<void> {
-    await this.loadAllXIdentities()
-    const posts = await this.#ctx.repository.getAllXPosts()
-    for (const post of posts) putPostChrome(this.#ctx.graph, post)
+    this.#ctx.graph.clear()
+    resetGraphChrome(this.#ctx.graph)
+
+    await this.#ctx.repository.iterateAvatars((row) => {
+      this.#throwIfAborted()
+      this.putIdentityChrome(row)
+    })
+    await this.#ctx.repository.iterateSigners((row) => {
+      this.#throwIfAborted()
+      putSignerChrome(this.#ctx.graph, row)
+    })
+    await this.#ctx.repository.iteratePosts((row) => {
+      this.#throwIfAborted()
+      putPostChrome(this.#ctx.graph, row)
+    })
 
     if (this.#ctx.appMode === 'server') {
       this.graphVersion += 1
@@ -153,55 +155,55 @@ export class GraphManager {
       return
     }
 
-    const demo = this.#ctx.appMode === 'demo'
-
-    const checkState = (record: EventRecord): boolean => {
-      if (demo) {
-        return record.state === DEMO_EVENT_STATE
-      } else {
-        return record.state !== DEMO_EVENT_STATE
-      }
-    }
-
     const visit = (record: EventRecord): void => {
-      if (this.#ctx.abortController.signal.aborted) {
-        throw new DOMException('Graph load aborted', 'AbortError')
-      }
-      if (!checkState(record)) return
-      stripHeapRecord(record)
-      //this.#ctx.graph.applyTrustEvent(record)
+      this.#throwIfAborted()
+      if (!this.#matchesMode(record)) return
       this.#applyRecordNoBump(record)
     }
-
-    await this.#ctx.repository.iterateEventsByKinds(
-      [
-        TRUST_STATEMENT_KIND,
-        AVATAR_TRUST_KIND,
-        BINDING_STATEMENT_KIND,
-        RATING_STATEMENT_KIND,
-      ],
-      visit,
-    )
+    const kinds = [
+      TRUST_STATEMENT_KIND,
+      AVATAR_TRUST_KIND,
+      BINDING_STATEMENT_KIND,
+      RATING_STATEMENT_KIND,
+    ]
+    if (this.#ctx.appMode === 'demo') {
+      await this.#ctx.repository.iterateEventsByState(DEMO_EVENT_STATE, visit)
+    } else {
+      await this.#ctx.repository.iterateEventsByKinds(kinds, visit)
+    }
 
     this.graphVersion += 1
     this.#loaded = true
   }
 
-  putIdentityChrome(row: XIdentityRecord): void {
+  /** Avatar chrome and `identityLink` as data. Does not choose a signer. */
+  putIdentityChrome(row: AvatarRecord): void {
     putIdentityChrome(this.#ctx.graph, row)
+    this.#ctx.graph.setIdentityLink(
+      identitySubject(row.twitterId),
+      row.identityLink,
+    )
     this.#applyDemoChainConfirmation(row.twitterId)
-    if (!this.#loaded) return
-    const pubkey = identityBindPubkey(row, this.#ctx.appMode)
-    if (!pubkey) return
-    this.bindTwitterIdentity(row.twitterId, pubkey)
   }
 
-  putPostChrome(row: XPostRecord): void {
+  putPostChrome(row: PostRecord): void {
     putPostChrome(this.#ctx.graph, row)
+  }
+
+  putSignerChrome(row: SignerRecord): void {
+    putSignerChrome(this.#ctx.graph, row)
+  }
+
+  removeSignerChrome(pubkey: string): void {
+    graphSigners(this.#ctx.graph).delete(pubkey.toLowerCase())
   }
 
   identityDisplay(twitterId: string): XIdentityDisplay | undefined {
     return graphIdentities(this.#ctx.graph).get(twitterId)
+  }
+
+  signerDisplay(pubkey: string): SignerDisplay | undefined {
+    return graphSigners(this.#ctx.graph).get(pubkey.toLowerCase())
   }
 
   /** Check mark for the demo spine only. Other rows stay as stored. */
@@ -285,10 +287,10 @@ export class GraphManager {
       kind: RATING_STATEMENT_KIND,
       includeInactive: true,
     })
-    return [...trust, ...avatars, ...ratings].filter(
-      (record) =>
-        record.subject !== undefined && ids.has(record.subject.toLowerCase()),
-    )
+    return [...trust, ...avatars, ...ratings].filter((record) => {
+      const subject = edgeSubject(record)?.id
+      return subject !== undefined && ids.has(subject.toLowerCase())
+    })
   }
 
   /**
@@ -365,6 +367,66 @@ export class GraphManager {
     )
   }
 
+  /**
+   * Avatar walk, then the claims that same resolve stored.
+   * `operatorPubkey` selects the operator's kind 32011 (Yours).
+   */
+  queryBinding(query: TrustQuery, operatorPubkey: string): BindingQueryResult {
+    return executeBindingQuery(
+      this.#ctx.graph,
+      stepResolver,
+      {
+        ...query,
+        bounds: { ...this.defaultBounds, ...query.bounds },
+      },
+      this.graphVersion,
+      operatorPubkey,
+    )
+  }
+
+  /** Pubkey → avatar subjects from the heap identity-link map. Not a walk. */
+  identityLinkRecord(): Record<string, string> {
+    return Object.fromEntries(this.#ctx.graph.identityLinks)
+  }
+
+  /**
+   * Signer nodes whose pubkey is not an identity-link target.
+   * Kind 0 chrome comes from the signer cache. No invented twitter id.
+   */
+  unboundSigners(): Array<{
+    pubkey: string
+    name?: string
+    picture?: string
+    banner?: string
+  }> {
+    const claimed = new Set<string>()
+    for (const pubkey of this.#ctx.graph.identityLinks.values()) {
+      claimed.add(pubkey.toLowerCase())
+    }
+    const rows: Array<{
+      pubkey: string
+      name?: string
+      picture?: string
+      banner?: string
+    }> = []
+    for (const node of this.#ctx.graph.nodesList) {
+      if (!node || node.type !== 'p') continue
+      const pubkey = node.id.toLowerCase()
+      if (!/^[0-9a-f]{64}$/.test(pubkey)) continue
+      if (claimed.has(pubkey)) continue
+      const chrome = graphSigners(this.#ctx.graph).get(pubkey)
+      const name = chrome?.displayName?.trim() || chrome?.name?.trim()
+      rows.push({
+        pubkey,
+        ...(name ? { name } : {}),
+        ...(chrome?.picture ? { picture: chrome.picture } : {}),
+        ...(chrome?.banner ? { banner: chrome.banner } : {}),
+      })
+    }
+    rows.sort((a, b) => (a.name ?? a.pubkey).localeCompare(b.name ?? b.pubkey))
+    return rows
+  }
+
   queryBatch(queries: readonly TrustQuery[]): TrustQueryResult[] {
     return executeTrustQueryBatch(
       this.#ctx.graph,
@@ -424,6 +486,7 @@ export class GraphManager {
       ...result,
       identities: chrome.identities,
       posts: chrome.posts,
+      identityLinks: this.identityLinkRecord(),
     }
   }
 

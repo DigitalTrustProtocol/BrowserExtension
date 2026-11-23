@@ -2,7 +2,7 @@ import { isDemoWotChainTwitterId } from '../shared/demo-actor-key'
 import { isNostrConfirmed } from './x-identity-row'
 import type { XIdentityDisplay } from '../shared/contracts'
 import { pickXVerifiedChrome } from '../shared/x-verified'
-import type { XIdentityRecord } from '../storage/types'
+import type { AvatarRecord } from '../storage/types'
 
 /** Live signed-in X chrome (session / ActiveXAccountReport). */
 export interface XIdentityLiveChrome {
@@ -28,32 +28,40 @@ function compactXIdentityDisplay(
     ...(display.iconPath ? { iconPath: display.iconPath } : {}),
     ...pickXVerifiedChrome(display),
     ...(display.nostrConfirmed ? { nostrConfirmed: true } : {}),
+    ...(display.identityLink ? { identityLink: display.identityLink } : {}),
+    ...(display.identityLink && display.identityLinkAt !== undefined
+      ? { identityLinkAt: display.identityLinkAt }
+      : {}),
   }
 }
 
+/** Heap chrome for one `avatars` row, including the bio identity link. */
 export function xIdentityDisplayFromRow(
   row: Pick<
-    XIdentityRecord,
+    AvatarRecord,
     | 'twitterId'
     | 'displayName'
     | 'handle'
-    | 'postHandle'
     | 'iconPath'
     | 'verifiedType'
     | 'affiliationBadgePath'
     | 'affiliationLabel'
-    | 'xNpub'
+    | 'identityLink'
+    | 'identityLinkAt'
   >,
   selfBindPubkey?: string,
 ): XIdentityDisplay {
-  const handle = row.postHandle ?? (row.handle || undefined)
   return compactXIdentityDisplay({
     twitterId: row.twitterId,
     ...(row.displayName ? { displayName: row.displayName } : {}),
-    ...(handle ? { handle } : {}),
+    ...(row.handle ? { handle: row.handle } : {}),
     ...(row.iconPath ? { iconPath: row.iconPath } : {}),
     ...pickXVerifiedChrome(row),
     ...(isNostrConfirmed(row, selfBindPubkey) ? { nostrConfirmed: true } : {}),
+    identityLink: row.identityLink,
+    ...(row.identityLinkAt !== undefined
+      ? { identityLinkAt: row.identityLinkAt }
+      : {}),
   })
 }
 
@@ -104,14 +112,23 @@ export function fillXIdentityDisplayGaps(
       primary?.affiliationBadgePath || fallback?.affiliationBadgePath,
     affiliationLabel: primary?.affiliationLabel || fallback?.affiliationLabel,
     nostrConfirmed: primary?.nostrConfirmed || fallback?.nostrConfirmed,
+    ...(primary?.identityLink
+      ? {
+          identityLink: primary.identityLink,
+          identityLinkAt: primary.identityLinkAt,
+        }
+      : {
+          identityLink: fallback?.identityLink,
+          identityLinkAt: fallback?.identityLinkAt,
+        }),
   })
 }
 
 /** Overlay live signed-in chrome onto a durable row without persisting. */
 export function overlayLiveXChromeOnIdentity(
-  identity: XIdentityRecord,
+  identity: AvatarRecord,
   live: XIdentityLiveChrome | undefined,
-): XIdentityRecord {
+): AvatarRecord {
   if (!live?.twitterId || live.twitterId !== identity.twitterId) {
     return identity
   }

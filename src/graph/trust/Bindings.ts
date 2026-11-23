@@ -9,6 +9,8 @@ export class Link {
     votedCount: number
     authorIndex: number | undefined
     degree: number
+    /** Identity-link signer who also has a kind 32011 for this avatar. */
+    verified = false
 
     constructor(pIndex: number, iIndex: number, authorIndex: number | undefined, degree: number) {
         this.pIndex = pIndex
@@ -26,8 +28,9 @@ export class Link {
 
 
 class LinkMap extends Map<number, Link> {
-    /** Highest vote. A tie keeps the link already here. */
+    /** Strictly highest vote. A tie leaves this unset. */
     top: Link | undefined
+    highest = 0
 
     add(index: number, link: Link) {
         this.set(index, link)
@@ -35,8 +38,13 @@ class LinkMap extends Map<number, Link> {
     }
 
     order(link: Link) {
-        if (this.top === undefined || link.votedCount > this.top.votedCount) {
+        if (link.votedCount > this.highest) {
             this.top = link
+            this.highest = link.votedCount
+            return
+        }
+        if (link.votedCount === this.highest && link !== this.top) {
+            this.top = undefined
         }
     }
 
@@ -123,7 +131,7 @@ export class Bindings {
     add(binding: IBindingEvent, degree: number, degreeMap: DegreeMap | undefined) {
         if(degreeMap === undefined) degreeMap = this.ensureDegreeMap(degree)
 
-        let iIndex = this.graph.nodesIndex.get(binding.subject!)
+        let iIndex = this.graph.nodesIndex.get(binding.i)
         if (iIndex === undefined) return // should never happen
     
         // Make sure we don't add bindings to nodes that have already been visited with a lower binding degree than the current degree
@@ -132,7 +140,7 @@ export class Bindings {
         // no need to set visited for pIndex, as one p can have multiple i's
         this.setVisited(iIndex, degree)
 
-        let pIndex = this.graph.nodesIndex.get(binding.boundPubkey!)
+        let pIndex = this.graph.nodesIndex.get(binding.p)
         if (pIndex === undefined) return // should never happen
 
         let authorIndex = this.graph.nodesIndex.get(binding.pubkey!) // author pubkey
@@ -142,15 +150,67 @@ export class Bindings {
     }
 
     findSigner(iIndex: number) : Link | undefined {
-        let degree = this.visited.get(iIndex)   
+        const identity = this.identitySigner(iIndex)
+        if (identity) return identity
+
+        let degree = this.visited.get(iIndex)
         if(degree === undefined) return undefined // No binding for this iIndex
 
         let degreeMap = this.degreeMap[degree]
+        if (!degreeMap) return undefined
 
         let iLinkMap = degreeMap.i.get(iIndex)
         if(!iLinkMap) return undefined // No link for this iIndex
 
         return iLinkMap.top
+    }
+
+    /**
+     * Kind 32011 claims still contesting this avatar.
+     * Empty when the identity-link pair is verified: those other bindings are ignored.
+     */
+    claims(iIndex: number) : Link[] {
+        if (this.identityVerified(iIndex)) return []
+
+        let degree = this.visited.get(iIndex)
+        if (degree === undefined) return []
+        let links = this.degreeMap[degree]?.i.get(iIndex)
+        if (!links) return []
+        return [...links.values()]
+    }
+
+    /** Identity link is set, and that signer has an active kind 32011 for this avatar. */
+    identityVerified(iIndex: number) : boolean {
+        const pubkey = this.graph.identityLinkFor(iIndex)
+        if (!pubkey) return false
+        const subject = this.avatarSubject(iIndex)
+        if (!subject) return false
+        return this.graph.authorBindsAvatar(pubkey, subject)
+    }
+
+    identitySigner(iIndex: number) : Link | undefined {
+        const pubkey = this.graph.identityLinkFor(iIndex)
+        if (!pubkey) return undefined
+        const pNode = this.graph.addNode(pubkey, 'p')
+        const verified = this.identityVerified(iIndex)
+        const link = new Link(
+            pNode.index,
+            iIndex,
+            verified ? pNode.index : undefined,
+            0,
+        )
+        link.verified = verified
+        return link
+    }
+
+    avatarSubject(iIndex: number) : string | undefined {
+        const node = this.graph.nodesList[iIndex]
+        if (!node) return undefined
+        if (this.graph.identityLinks.has(node.id)) return node.id
+        for (const subject of this.graph.identityLinks.keys()) {
+            if (this.graph.nodesIndex.get(subject) === iIndex) return subject
+        }
+        return node.type === 'i' ? node.id : undefined
     }
 
 

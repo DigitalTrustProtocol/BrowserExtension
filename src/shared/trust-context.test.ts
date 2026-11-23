@@ -3,6 +3,8 @@ import {
   CURATE_INFORMATION_CONTEXT,
   contextField,
   isPersonTrustSubject,
+  trustDelegateField,
+  trustStatementDelegates,
   isPostTrustSubject,
   ratingPublishContextForSubject,
   ratingQueryContextForSubject,
@@ -42,5 +44,19 @@ describe('trust-context', () => {
       context: CURATE_INFORMATION_CONTEXT,
     })
     expect(contextField('')).toEqual({})
+  })
+
+  it('defaults Trust delegate on and omits it for every other value', () => {
+    expect(trustStatementDelegates('1', undefined)).toBe(true)
+    expect(trustStatementDelegates('1', true)).toBe(true)
+    expect(trustStatementDelegates('1', false)).toBe(false)
+    expect(trustStatementDelegates('0', true)).toBe(false)
+    expect(trustStatementDelegates('-1', undefined)).toBe(false)
+    expect(trustStatementDelegates('', true)).toBe(false)
+    expect(trustDelegateField('1', true)).toEqual({ delegate: true })
+    expect(trustDelegateField('1', false)).toEqual({ delegate: false })
+    expect(trustDelegateField('0', true)).toEqual({})
+    expect(trustDelegateField('-1', false)).toEqual({})
+    expect(trustDelegateField('', true)).toEqual({})
   })
 })

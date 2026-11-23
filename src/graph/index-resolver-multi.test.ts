@@ -4,14 +4,14 @@
  */
 import { describe, expect, it } from 'vitest'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import type { EventRecord } from '../storage/types'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, ratingRecord, trustRecord } from './heap-test-harness'
 import { stepResolver } from './trust'
 import type { Graph } from './trust/Graph'
 import type { ResolveFormat, ScoreKind } from './trust/IResolveStrategy'
-import { RatingScore, SignerScore, type Score } from './trust/Score'
+import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score'
 import type { TrustSubject, TrustValue } from './types'
 
 const NOW = 10
@@ -139,7 +139,7 @@ function batchOptions(graph: Graph, options: BatchOptions) {
 
 function scoreView(score: Score): Record<string, unknown> {
   const view: Record<string, unknown> = {
-    type: score instanceof SignerScore
+    type: score instanceof AvatarScore || score instanceof SignerScore
       ? 'trust'
       : score instanceof RatingScore
         ? 'rating'
@@ -150,7 +150,7 @@ function scoreView(score: Score): Record<string, unknown> {
     degree: score.degree,
     connected: score.connected,
   }
-  if (score instanceof SignerScore) {
+  if (score instanceof AvatarScore || score instanceof SignerScore) {
     view.trust = score.trust
     view.distrust = score.distrust
     view.neutral = score.neutral
@@ -180,7 +180,7 @@ describe('StepResolver.resolveMulti matches single resolve', () => {
   it('32009: one batch equals a resolve per subject across degrees', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
     const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
     })
     expect(scores.some((row) => row.connected === true)).toBe(true)
     expect(scores.some((row) => row.connected === false)).toBe(true)
@@ -210,7 +210,7 @@ describe('StepResolver.resolveMulti matches single resolve', () => {
   it('statements lists the same edges as each single resolve', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
     const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       format: 'statements',
     })
     const postG = scores.find((row) => row.subject === 'post:id:g')
@@ -220,11 +220,11 @@ describe('StepResolver.resolveMulti matches single resolve', () => {
   it('followTrustThreshold 1 and 75 agree with single resolves', () => {
     const graph = new HeapTrustHarness(mixedPeerGraph()).graph
     const open = expectResolveMultiMatchesSingles(graph, mixedSubjects, {
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       followTrustThreshold: 1,
     })
     const strict = expectResolveMultiMatchesSingles(graph, mixedSubjects, {
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       followTrustThreshold: 75,
     })
     expect(open.find((row) => row.subject === 'post:id:far')?.connected).toBe(true)
@@ -235,14 +235,14 @@ describe('StepResolver.resolveMulti matches single resolve', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
     const subjects = ['post:id:a', 'post:id:b', 'post:id:d']
     const timed = expectResolveMultiMatchesSingles(graph, subjects, {
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       deadline: 1,
     })
     expect(timed.find((row) => row.subject === 'post:id:a')?.connected).toBe(true)
     expect(timed.find((row) => row.subject === 'post:id:b')?.connected).toBe(false)
 
     const shallow = expectResolveMultiMatchesSingles(graph, subjects, {
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       maxDepth: 2,
     })
     expect(shallow.find((row) => row.subject === 'post:id:b')?.connected).toBe(true)
@@ -251,7 +251,7 @@ describe('StepResolver.resolveMulti matches single resolve', () => {
 
   it('missing observer and an empty subject list both return no scores', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
-    const shared = batchOptions(graph, { kind: TRUST_STATEMENT_KIND })
+    const shared = batchOptions(graph, { kind: AVATAR_TRUST_KIND })
     const missingObserver = depthSubjects.flatMap((subjectId) =>
       stepResolver.resolve('nobody', subjectId, shared).map(scoreView),
     )

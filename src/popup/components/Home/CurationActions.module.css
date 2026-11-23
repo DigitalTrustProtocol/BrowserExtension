@@ -343,6 +343,23 @@
   margin-top: 4px;
 }
 
+.delegate {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.delegate input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #00a36c;
+}
+
 .pills {
   display: flex;
   flex-wrap: nowrap;

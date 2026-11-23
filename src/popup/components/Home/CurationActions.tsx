@@ -18,6 +18,7 @@ import {
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
 import {
   contextField,
+  trustDelegateField,
   trustPublishContextForSubject,
 } from '../../../shared/trust-context'
 import { normalizeBoundTwitterId } from '../../../accounts/x-binding'
@@ -74,9 +75,9 @@ const OVERLAY_POLARITIES = TRUST_OVERLAY_POLARITIES
 
 /** User-panel chrome retract opens the Trust overlay (comment + retract). */
 export function chromeRetractOpensTrustOverlay(
-  panel: 'user' | 'post',
+  panel: 'avatar' | 'signer' | 'post',
 ): boolean {
-  return panel === 'user'
+  return panel === 'avatar' || panel === 'signer'
 }
 
 export type TrustOverlayIntent = 'publish' | 'retract'
@@ -159,8 +160,14 @@ export function shouldShowOpenGraph(subject: SerializableTrustSubject): boolean 
 }
 
 /** When an own statement already exists, the launch control is Re-trust. */
-export function trustLaunchLabelKey(showDelete: boolean): string {
-  return showDelete ? 'panel.curate.reTrust' : 'panel.curate.trust'
+export function trustLaunchLabelKey(
+  panel: 'avatar' | 'signer',
+  showDelete: boolean,
+): string {
+  if (showDelete) return 'panel.curate.reTrust'
+  return panel === 'avatar'
+    ? 'panel.curate.trustAccount'
+    : 'panel.curate.trustKey'
 }
 
 /** When an own rating already exists, the launch control is Re-rate. */
@@ -382,7 +389,7 @@ function PolarityGlyph(props: {
 }
 
 export default function CurationActions(props: {
-  panel: 'user' | 'post'
+  panel: 'avatar' | 'signer' | 'post'
   subject: SerializableTrustSubject
   trust: TrustQueryResult | null
   rating: RatingQueryResult | null
@@ -394,6 +401,7 @@ export default function CurationActions(props: {
   const noteId = useId()
   const statusId = useId()
   const [note, setNote] = useState('')
+  const [delegateOn, setDelegateOn] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [overlayOpen, setOverlayOpen] = useState(false)
@@ -433,7 +441,7 @@ export default function CurationActions(props: {
     pubkey: active?.pubkey,
   })
   const isSelf =
-    panel === 'user' &&
+    panel !== 'post' &&
     isSelfAccountSubject(subject, self.twitterIds, self.pubkey)
 
   useEffect(() => {
@@ -518,13 +526,15 @@ export default function CurationActions(props: {
   const publish = (polarity: CurationPolarity): void => {
     if (isSelf) return
     const content = sanitizedNote()
+    const value = polarityToPublishValue(polarity)
     void run(async () => {
       await axRequest({
         type: 'PUBLISH_TRUST_STATEMENT',
         version: BACKGROUND_API_VERSION,
         subject,
-        value: polarityToPublishValue(polarity),
+        value,
         ...contextField(trustPublishContextForSubject(subject)),
+        ...trustDelegateField(value, delegateOn),
         ...(content ? { content } : {}),
       })
     })
@@ -737,6 +747,7 @@ export default function CurationActions(props: {
   const openTrustOverlay = (intent: TrustOverlayIntent): void => {
     if (isSelf && intent === 'publish') return
     setOverlayIntent(intent)
+    setDelegateOn(true)
     setNote(intent === 'retract' ? '' : storedNote)
     setOverlayOpen(true)
   }
@@ -767,14 +778,19 @@ export default function CurationActions(props: {
   const launchLabel =
     panel === 'post'
       ? t(rateLaunchLabelKey(showDelete))
-      : t(trustLaunchLabelKey(showDelete))
+      : t(
+          trustLaunchLabelKey(
+            panel === 'signer' ? 'signer' : 'avatar',
+            showDelete,
+          ),
+        )
   const overlayTitle =
     panel === 'post'
       ? t('content.rating.title')
       : t('panel.curate.group')
 
   const overlayRetract =
-    panel === 'user' && showDelete ? (
+    panel !== 'post' && showDelete ? (
       <button
         type="button"
         className={styles.overlayRetract}
@@ -828,6 +844,22 @@ export default function CurationActions(props: {
                       </p>
                     ) : null}
                     {overlayNote}
+                    {overlayIntent === 'publish' ? (
+                      <label
+                        className={styles.delegate}
+                        title={t('content.dialog.delegateHint')}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={delegateOn}
+                          disabled={busy}
+                          onChange={(event) =>
+                            setDelegateOn(event.target.checked)
+                          }
+                        />
+                        <span>{t('content.dialog.delegate')}</span>
+                      </label>
+                    ) : null}
                     {overlayIntent === 'retract' ? null : overlayPills}
                     {overlayRetract}
                   </>

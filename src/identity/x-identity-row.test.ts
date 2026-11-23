@@ -1,162 +1,93 @@
 import { describe, expect, it } from 'vitest'
-import { generateSecretKey, getPublicKey, nip19 } from 'nostr-tools'
-import { demoActorPubkey } from '../shared/demo-actor-key.ts'
+import { generateSecretKey, getPublicKey } from 'nostr-tools'
 import {
-  buildXIdentityFromObservation,
-  collectXIdentityPubkeyHexes,
-  evaluateXIdentityRow,
-  isNewerSourceDate,
+  buildAvatarFromObservation,
   isNostrConfirmed,
   mergeXIdentityProfileFromObservation,
-  npubFromPubkey,
-  preserveXIdentityProofFields,
-  pubkeyFromNpub,
+  nextIdentityLink,
+  preserveAvatarFields,
 } from './x-identity-row'
-import type { XIdentityRecord } from '../storage/types'
+import type { AvatarRecord } from '../storage/types'
 
-const NPUB_A = 'npub1aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
-const NPUB_B = 'npub1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+function hexKey(): string {
+  return getPublicKey(generateSecretKey()).toLowerCase()
+}
 
-describe('evaluateXIdentityRow', () => {
-  it('returns unverified when no source npub is present', () => {
+describe('nextIdentityLink', () => {
+  it('stores the first pubkey when the row has no link', () => {
+    const first = hexKey()
+    const second = hexKey()
     expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
+      nextIdentityLink(undefined, {
+        pubkeys: [first, second],
+        observedAt: 10,
       }),
-    ).toEqual({ state: 'unverified' })
+    ).toEqual({ identityLink: first, identityLinkAt: 10 })
   })
 
-  it('prefers bio over post and 32009', () => {
+  it('keeps the stored pubkey when a newer bio still names it', () => {
+    const kept = hexKey()
+    const other = hexKey()
     expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
-        xNpub: NPUB_A,
-        xDate: 100,
-        postNpub: NPUB_B,
-        postDate: 200,
-        eventNpub: NPUB_B,
-        eventDate: 300,
-      } as XIdentityRecord),
-    ).toEqual({
-      state: 'verified',
-      proofSource: 'bio',
-      winningNpub: NPUB_A,
-    })
+      nextIdentityLink(
+        { identityLink: kept, identityLinkAt: 10 },
+        { pubkeys: [other, kept], asOf: 20, observedAt: 20 },
+      ),
+    ).toEqual({ identityLink: kept, identityLinkAt: 20 })
   })
 
-  it('keeps the bio hop when a newer 10011 names another key', () => {
+  it('replaces with the first pubkey when the stored one is gone', () => {
+    const stored = hexKey()
+    const first = hexKey()
     expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
-        xNpub: NPUB_A,
-        xDate: 100,
-      }),
-    ).toEqual({
-      state: 'verified',
-      proofSource: 'bio',
-      winningNpub: NPUB_A,
-    })
+      nextIdentityLink(
+        { identityLink: stored, identityLinkAt: 10 },
+        { pubkeys: [first, hexKey()], asOf: 20, observedAt: 20 },
+      ),
+    ).toEqual({ identityLink: first, identityLinkAt: 20 })
   })
 
-  it('without bio follows the linking post and ignores 10011', () => {
+  it('clears both fields when a newer bio names no pubkey', () => {
     expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
-        postNpub: NPUB_A,
-        postDate: 50,
-      }),
-    ).toEqual({
-      state: 'verified',
-      proofSource: 'post',
-      winningNpub: NPUB_A,
-    })
+      nextIdentityLink(
+        { identityLink: hexKey(), identityLinkAt: 10 },
+        { pubkeys: [], asOf: 20, observedAt: 20 },
+      ),
+    ).toEqual({ identityLink: '' })
   })
 
-  it('does not treat a self-bind as a hop when bio and post are absent', () => {
+  it('ignores an older bio and a carrier with no date', () => {
+    const stored = { identityLink: hexKey(), identityLinkAt: 20 }
     expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
-      }),
-    ).toEqual({ state: 'unverified' })
+      nextIdentityLink(stored, { pubkeys: [hexKey()], asOf: 10, observedAt: 10 }),
+    ).toBeUndefined()
+    expect(
+      nextIdentityLink(stored, { pubkeys: [], observedAt: 30 }),
+    ).toBeUndefined()
   })
 
-  it('confirms when the bio npub matches the self-bind pubkey', () => {
-    const hex = getPublicKey(generateSecretKey())
-    const npub = nip19.npubEncode(hex)
-    const other = getPublicKey(generateSecretKey())
-    expect(isNostrConfirmed({ xNpub: npub }, hex)).toBe(true)
-    expect(isNostrConfirmed({ xNpub: npub }, other)).toBe(false)
-    expect(isNostrConfirmed({ xNpub: npub })).toBe(false)
-  })
-
-  it('uses 32009 only when no higher-source npub exists', () => {
-    expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
-        eventNpub: NPUB_A,
-      }),
-    ).toEqual({
-      state: 'verified',
-      proofSource: 'trust32009',
-      winningNpub: NPUB_A,
-    })
-
-    expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
-        xNpub: NPUB_B,
-        xDate: 1,
-        eventNpub: NPUB_A,
-      }),
-    ).toEqual({
-      state: 'verified',
-      proofSource: 'bio',
-      winningNpub: NPUB_B,
-    })
-  })
-
-  it('stays unverified without bio or a linking post', () => {
-    expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
-      }),
-    ).toEqual({ state: 'unverified' })
-  })
-
-  it('ignores a leftover demo-actor eventNpub', () => {
-    const demoNpub = npubFromPubkey(demoActorPubkey('11348282'))
-    expect(
-      evaluateXIdentityRow({
-        twitterId: '11348282',
-        eventNpub: demoNpub,
-      }),
-    ).toEqual({ state: 'unverified' })
+  it('confirms only when identityLink matches the self-bind pubkey', () => {
+    const hex = hexKey()
+    const other = hexKey()
+    expect(isNostrConfirmed({ identityLink: hex }, hex)).toBe(true)
+    expect(isNostrConfirmed({ identityLink: hex }, other)).toBe(false)
+    expect(isNostrConfirmed({ identityLink: hex })).toBe(false)
   })
 })
 
-describe('isNewerSourceDate', () => {
-  it('accepts first date and rejects equal/older', () => {
-    expect(isNewerSourceDate(10, undefined)).toBe(true)
-    expect(isNewerSourceDate(10, 5)).toBe(true)
-    expect(isNewerSourceDate(10, 10)).toBe(false)
-    expect(isNewerSourceDate(5, 10)).toBe(false)
-  })
-})
-
-describe('buildXIdentityFromObservation', () => {
-  it('preserves multi-source proof columns while updating chrome', () => {
-    const existing: XIdentityRecord = {
+describe('buildAvatarFromObservation', () => {
+  it('keeps the stored identity link while updating chrome', () => {
+    const link = hexKey()
+    const existing: AvatarRecord = {
       twitterId: '11348282',
       handle: 'nasa',
-      xNpub: NPUB_A,
-      xDate: 50,
-      state: 'verified',
-      proofSource: 'bio',
+      identityLink: link,
+      identityLinkAt: 50,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
     }
-    const { record, dataChanged } = buildXIdentityFromObservation(existing, {
+    const { record, dataChanged } = buildAvatarFromObservation(existing, {
       twitterId: '11348282',
       handle: 'nasa',
       displayName: 'NASA',
@@ -165,15 +96,16 @@ describe('buildXIdentityFromObservation', () => {
       sourceOperation: 'UserByScreenName',
     })
     expect(dataChanged).toBe(true)
-    expect(record.xNpub).toBe(NPUB_A)
+    expect(record.identityLink).toBe(link)
+    expect(record.identityLinkAt).toBe(50)
     expect(record.displayName).toBe('NASA')
     expect(record.lastSeen).toBe(99)
   })
 
-  it('counts seen days and keeps them through proof-only rewrites', () => {
+  it('counts seen days and keeps them on a chrome rewrite', () => {
     const day = 24 * 60 * 60 * 1000
-    const observe = (existing: XIdentityRecord | undefined, observedAt: number) =>
-      buildXIdentityFromObservation(existing, {
+    const observe = (existing: AvatarRecord | undefined, observedAt: number) =>
+      buildAvatarFromObservation(existing, {
         twitterId: '11348282',
         handle: 'nasa',
         observedAt,
@@ -181,11 +113,12 @@ describe('buildXIdentityFromObservation', () => {
       }).record
     const first = observe(undefined, day)
     expect(first.seenDays).toBe(1)
+    expect(first.identityLink).toBe('')
     const sameDay = observe(first, day + 1_000)
     expect(sameDay.seenDays).toBe(1)
     const nextDay = observe(sameDay, 2 * day)
     expect(nextDay.seenDays).toBe(2)
-    expect(preserveXIdentityProofFields(nextDay).seenDays).toBe(2)
+    expect(preserveAvatarFields(nextDay).seenDays).toBe(2)
   })
 })
 
@@ -197,7 +130,7 @@ describe('mergeXIdentityProfileFromObservation', () => {
           twitterId: '1',
           handle: 'a',
           displayName: 'Old',
-          state: 'unverified',
+          identityLink: '',
           createdAt: 1,
           updatedAt: 1,
           lastSeen: 1,
@@ -214,7 +147,7 @@ describe('mergeXIdentityProfileFromObservation', () => {
         handle: 'elonmusk',
         iconPath: 'profile_images/44196397/avatar',
         bannerPath: 'profile_banners/44196397/1774145451',
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -234,7 +167,7 @@ describe('mergeXIdentityProfileFromObservation', () => {
         twitterId: '44196397',
         handle: 'elonmusk',
         iconPath: 'profile_images/44196397/avatar',
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -254,7 +187,7 @@ describe('mergeXIdentityProfileFromObservation', () => {
         twitterId: '13298072',
         handle: 'tesla',
         iconPath: 'profile_images/1337607516008501250/6Ggc4S5n',
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -278,7 +211,7 @@ describe('mergeXIdentityProfileFromObservation', () => {
         handle: 'tesla',
         iconPath:
           'https://pbs.twimg.com/profile_images/1337607516008501250/6Ggc4S5n_normal.png',
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -295,11 +228,11 @@ describe('mergeXIdentityProfileFromObservation', () => {
   })
 
   it('records verifiedType and clears it on a none observation', () => {
-    const existing: XIdentityRecord = {
+    const existing: AvatarRecord = {
       twitterId: '44196397',
       handle: 'elonmusk',
       verifiedType: 'blue',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -324,13 +257,13 @@ describe('mergeXIdentityProfileFromObservation', () => {
   })
 
   it('clears affiliation when affiliationObserved with no badge', () => {
-    const existing: XIdentityRecord = {
+    const existing: AvatarRecord = {
       twitterId: '44196397',
       handle: 'elonmusk',
       affiliationBadgePath:
         'https://pbs.twimg.com/profile_images/1337607516008501250/6Ggc4S5n_normal.png',
       affiliationLabel: 'Tesla',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -342,29 +275,5 @@ describe('mergeXIdentityProfileFromObservation', () => {
     expect(cleared.affiliationBadgePath).toBeUndefined()
     expect(cleared.affiliationLabel).toBeUndefined()
     expect(cleared.profileChanged).toBe(true)
-  })
-})
-
-describe('collectXIdentityPubkeyHexes', () => {
-  it('collects hex pubkeys from bound npub columns', () => {
-    const pubkey = getPublicKey(generateSecretKey())
-    const npub = nip19.npubEncode(pubkey)
-    expect(
-      collectXIdentityPubkeyHexes({
-        twitterId: '11348282',
-        xNpub: npub,
-        xDate: 1,
-      }),
-    ).toEqual([pubkey.toLowerCase()])
-  })
-
-  it('omits leftover demo-actor eventNpub', () => {
-    const demoNpub = npubFromPubkey(demoActorPubkey('11348282'))
-    expect(
-      collectXIdentityPubkeyHexes({
-        twitterId: '11348282',
-        eventNpub: demoNpub,
-      }),
-    ).toEqual([])
   })
 })

@@ -5,6 +5,7 @@
  * avatar still in this layer.
  */
 import { describe, expect, it } from 'vitest'
+import { emptyNEventColumns } from '../lib/nostr/nip32009'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
@@ -25,6 +26,7 @@ function signerEdge(
   value: TrustValue,
 ): EventRecord {
   return {
+    ...emptyNEventColumns(),
     id,
     pubkey: from,
     created_at: 1,
@@ -34,11 +36,9 @@ function signerEdge(
     sig: '',
     firstSeenAt: 0,
     addressKey: `${TRUST_STATEMENT_KIND}:${from}:${id}`,
-    subject: to,
-    subjectType: 'p',
-    c_tag: '',
-    nValue: value,
-    ...(value === 1 ? { delegate: true } : {}),
+    p: to,
+    v: String(value),
+    delegated: value === 1,
   }
 }
 
@@ -49,6 +49,7 @@ function avatarEdge(
   value: TrustValue,
 ): EventRecord {
   return {
+    ...emptyNEventColumns(),
     id,
     pubkey: from,
     created_at: 1,
@@ -58,12 +59,10 @@ function avatarEdge(
     sig: '',
     firstSeenAt: 0,
     addressKey: `${AVATAR_TRUST_KIND}:${from}:${id}`,
-    subject: avatar,
-    subjectType: 'i',
-    scope: 'x.com',
-    c_tag: '',
-    nValue: value,
-    ...(value === 1 ? { delegate: true } : {}),
+    i: avatar,
+    s: 'x.com',
+    v: String(value),
+    delegated: value === 1,
   }
 }
 
@@ -74,10 +73,9 @@ function binding(author: string, avatar: string, pubkey: string): IBindingEvent 
     created_at: 1,
     kind: BINDING_STATEMENT_KIND,
     addressKey: `${BINDING_STATEMENT_KIND}:${author}:${avatar}`,
-    subject: avatar,
-    subjectType: 'i',
-    scope: 'x.com',
-    boundPubkey: pubkey,
+    i: avatar,
+    s: 'x.com',
+    p: pubkey,
   }
 }
 

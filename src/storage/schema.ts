@@ -1,17 +1,18 @@
 import Dexie, { type Table } from 'dexie'
 import type {
+  AvatarRecord,
   EventRecord,
   OutboxRecord,
+  PostRecord,
   RelayErrorLogRecord,
   RelayHealthRecord,
   RelayObservationRecord,
+  SignerRecord,
   SyncCursorRecord,
-  XIdentityRecord,
-  XPostRecord,
 } from './types'
 
 export const ATTENTIONX_DB_NAME = 'attentionx'
-export const ATTENTIONX_DB_VERSION = 2
+export const ATTENTIONX_DB_VERSION = 3
 export { DEMO_EVENT_STATE } from './demo-event-state'
 
 /** Dexie version times 10 is the native IndexedDB version. A bump recreates the dev database. */
@@ -31,11 +32,12 @@ export function formatEventAddress(
 }
 
 export class AttentionXDB extends Dexie {
-  events!: Table<EventRecord, string>
+  nEvents!: Table<EventRecord, string>
+  avatars!: Table<AvatarRecord, string>
+  signers!: Table<SignerRecord, string>
+  posts!: Table<PostRecord, string>
   relayObservations!: Table<RelayObservationRecord, string>
   syncCursors!: Table<SyncCursorRecord, string>
-  xIdentities!: Table<XIdentityRecord, string>
-  xPosts!: Table<XPostRecord, string>
   outbox!: Table<OutboxRecord, string>
   relayHealth!: Table<RelayHealthRecord, string>
   relayErrorLog!: Table<RelayErrorLogRecord, string>
@@ -43,11 +45,12 @@ export class AttentionXDB extends Dexie {
   constructor(name = ATTENTIONX_DB_NAME) {
     super(name)
     this.version(ATTENTIONX_DB_VERSION).stores({
-      events: 'id, kind, pubkey, created_at, &addressKey, state',
+      nEvents: 'id, kind, pubkey, created_at, &addressKey, state',
+      avatars: 'twitterId, handle, lastSeen',
+      signers: 'pubkey',
+      posts: 'postId, authorTwitterId, lastSeen',
       relayObservations: 'key, relayUrl, eventId',
       syncCursors: 'key, relayUrl, retry.nextRetryAt',
-      xIdentities: 'twitterId, handle, lastSeen',
-      xPosts: 'postId, authorTwitterId, lastSeen',
       outbox: 'eventId, updatedAt',
       relayHealth: 'relayUrl, status, updatedAt',
       relayErrorLog: 'id, at, relayUrl',

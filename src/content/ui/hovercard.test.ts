@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { TrustQueryResult } from '../../graph'
+import { trustSubjectRole, type TrustQueryResult } from '../../graph'
 import { resetContentI18nForTests } from '../i18n'
 import { identitiesByHandle } from '../scanner'
 import { trustDescriptor } from '../trust-helpers'
@@ -47,6 +47,7 @@ function seedUserTrust(
   if (!descriptor) throw new Error('expected descriptor')
   const result: TrustQueryResult = {
     subject: descriptor.subject,
+    subjectRole: trustSubjectRole(descriptor.subject),
     context: descriptor.context ?? '',
     resolution: 'none',
     trust: 0,

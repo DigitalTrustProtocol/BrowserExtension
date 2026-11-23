@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { trustSubjectRole } from '../graph'
 import { BACKGROUND_API_VERSION } from '../shared/contracts'
 import { TrustStore } from './trust-store'
 import type { TrustDescriptor } from './types'
@@ -10,6 +11,7 @@ function descriptorFor(value: string): TrustDescriptor {
 function resultFor(value: string) {
   return {
     subject: { type: 'i' as const, value },
+    subjectRole: trustSubjectRole({ type: 'i', value }),
     context: '',
     resolution: 'trusted' as const,
     trust: 1,

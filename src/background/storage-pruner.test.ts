@@ -153,10 +153,10 @@ describe('StoragePruner user events', () => {
     await f.repository.ingestEvent({ event: insideAboutUser, firstSeenAt: OLD })
     await f.repository.ingestEvent({ event: outsideOld, firstSeenAt: OLD })
     await f.repository.ingestEvent({ event: outsideFresh, firstSeenAt: FRESH })
-    await f.repository.putXIdentity({
+    await f.repository.putAvatar({
       twitterId: '500',
       handle: 'quiet',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -180,7 +180,7 @@ describe('StoragePruner user events', () => {
       expect(await f.repository.getEvent(kept.id)).toBeDefined()
     }
     expect(f.ctx.graphManager.incomingRecords(['user:id:500'])).toEqual([])
-    expect(await f.repository.getXIdentity('500')).toBeDefined()
+    expect(await f.repository.getAvatar('500')).toBeDefined()
     const cursors = (
       await f.repository.getSyncCursorsForRelay('wss://relay.example')
     ).map((row) => row.scopeHash)
@@ -276,8 +276,8 @@ describe('StoragePruner post events', () => {
     for (const event of [otherOnIdle, ownOnIdle, otherOnFresh]) {
       await f.repository.ingestEvent({ event, firstSeenAt: FRESH })
     }
-    await f.repository.upsertXPostChrome({ postId: '9', headline: 'old' }, OLD)
-    await f.repository.upsertXPostChrome({ postId: '10' }, FRESH)
+    await f.repository.upsertPostChrome({ postId: '9', headline: 'old' }, OLD)
+    await f.repository.upsertPostChrome({ postId: '10' }, FRESH)
     await f.ctx.graphManager.load()
 
     const status = await f
@@ -288,11 +288,11 @@ describe('StoragePruner post events', () => {
     expect(await f.repository.getEvent(otherOnIdle.id)).toBeUndefined()
     expect(await f.repository.getEvent(ownOnIdle.id)).toBeDefined()
     expect(await f.repository.getEvent(otherOnFresh.id)).toBeDefined()
-    expect(await f.repository.getXPost('9')).toMatchObject({
+    expect(await f.repository.getPost('9')).toMatchObject({
       headline: 'old',
       prunedAt: NOW,
     })
-    expect((await f.repository.getXPost('10'))?.prunedAt).toBeUndefined()
+    expect((await f.repository.getPost('10'))?.prunedAt).toBeUndefined()
     expect(f.ctx.graphManager.postDisplay('9')?.prunedAt).toBe(NOW)
 
     expect((await f.pruner({}, { prunePostEvents: true, pruneUserEvents: false }).tick()).lastDeleted).toBe(0)

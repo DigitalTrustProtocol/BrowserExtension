@@ -17,8 +17,11 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Graph } from './trust/Graph'
 import { stepResolver } from './trust'
-import { RatingScore, SignerScore, type Score } from './trust/Score'
+import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
+import { emptyNEventColumns } from '../lib/nostr/nip32009'
 import type { EventRecord } from '../storage/types'
 
 export const RESOLVER_CORPUS = 'dtp-resolver-equal/1'
@@ -63,7 +66,7 @@ export interface FixtureQuery {
   root: string
   subject: string
   subjectType?: SubjectType
-  kind?: 32009 | 32014
+  kind?: 32009 | 32010 | 32014
   context?: string
   trustContext?: string
   maxDepth?: number
@@ -208,10 +211,16 @@ export function decideBinds(
 }
 
 export function recordToEvent(record: FixtureRecord): EventRecord & { hintPubkey?: string; scopeRank?: number } {
-  const kind = record.kind ?? TRUST_STATEMENT_KIND
+  const toType = record.toType ?? 'p'
+  const kind =
+    record.kind ?? (toType === 'p' ? TRUST_STATEMENT_KIND : AVATAR_TRUST_KIND)
   const slot = record.slot ?? record.id
   const pubkey = record.from
+  const value = record.delete === true ? '' : String(record.value ?? 0)
+  const rating = kind === RATING_STATEMENT_KIND
+  const v = rating ? '' : value
   return {
+    ...emptyNEventColumns(),
     id: record.id,
     pubkey,
     created_at: record.createdAt ?? 1,
@@ -221,14 +230,14 @@ export function recordToEvent(record: FixtureRecord): EventRecord & { hintPubkey
     sig: '',
     firstSeenAt: 0,
     addressKey: `${kind}:${pubkey}:${slot}`,
-    subject: record.to,
-    subjectType: record.toType ?? 'p',
-    c_tag: record.context ?? 'identity',
-    addressableId: slot,
-    ...(record.delete === true ? {} : { nValue: record.value ?? 0 }),
-    ...(record.value === 1 && kind === TRUST_STATEMENT_KIND ? { delegate: true } : {}),
-    ...(record.activate !== undefined ? { activate: record.activate } : {}),
-    ...(record.expire !== undefined ? { expire: record.expire } : {}),
+    d: slot,
+    ...(toType === 'p' ? { p: record.to } : { i: record.to, s: 'x.com' }),
+    c: record.context ?? 'identity',
+    v,
+    ...(rating ? { score: value } : {}),
+    delegated: v === '1' && kind === TRUST_STATEMENT_KIND,
+    ...(record.activate !== undefined ? { x: record.activate } : {}),
+    ...(record.expire !== undefined ? { y: record.expire } : {}),
     ...(record.hint !== undefined ? { hintPubkey: record.hint } : {}),
     ...(record.scopeRank !== undefined ? { scopeRank: record.scopeRank } : {}),
   }
@@ -277,7 +286,7 @@ export function summarizeScores(
       count: score.count,
       eventIds,
     }
-    if (score instanceof SignerScore) {
+    if (score instanceof SignerScore || score instanceof AvatarScore) {
       row.trust = score.trust
       row.distrust = score.distrust
       row.neutral = score.neutral
@@ -302,7 +311,7 @@ export function runQuery(
     format: query.format ?? 'default',
     kind,
     trustContext: query.trustContext ?? 'identity',
-    scoreContext: query.context ?? (kind === TRUST_STATEMENT_KIND ? 'identity' : ''),
+    scoreContext: query.context ?? (kind === RATING_STATEMENT_KIND ? '' : 'identity'),
     maxDepth: query.maxDepth ?? 4,
     followTrustThreshold: query.threshold ?? 75,
     now: query.now ?? 100,

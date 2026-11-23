@@ -779,14 +779,14 @@ describe('Graph scope precedence on load', () => {
   function edge(id: string, scope: string, context: string) {
     return {
       ...statement(id, root, pubkey('bob'), 1, { context }),
-      scope,
+      s: scope,
       addressKey: `32009:${id}`,
     }
   }
 
   function loadedScopes(graph: HeapTrustHarness): string[] {
     return [...graph.trustGraph.edgesIndex.values()]
-      .map((index) => graph.trustGraph.edgesList[index]?.scope ?? '')
+      .map((index) => graph.trustGraph.edgesList[index]?.s ?? '')
       .filter((scope) => scope !== '')
       .sort()
   }

@@ -29,10 +29,9 @@ function claim(
     created_at: author,
     kind: BINDING_STATEMENT_KIND,
     addressKey: `${BINDING_STATEMENT_KIND}:${pubkey}:${avatarId}:${npub}`,
-    subject: avatarId,
-    subjectType: 'i',
-    scope: 'x.com',
-    boundPubkey: npub,
+    i: avatarId,
+    s: 'x.com',
+    p: npub,
   }
   expect(graph.applyBinding(event)).toBe(true)
   bindings.addNode(graph.getNode(pubkey)!.index, degree)
@@ -113,10 +112,9 @@ describe('Bindings2 avatar to npub', () => {
         created_at: at,
         kind: BINDING_STATEMENT_KIND,
         addressKey: `${BINDING_STATEMENT_KIND}:${author}:${avatarId}`,
-        subject: avatarId,
-        subjectType: 'i',
-        scope: 'x.com',
-        boundPubkey: npub,
+        i: avatarId,
+        s: 'x.com',
+        p: npub,
       }
       expect(graph.applyBinding(event)).toBe(true)
     }
@@ -142,7 +140,7 @@ describe('Bindings2 avatar to npub', () => {
     expect(bindings.findSigner(graph.getNode(far)!.index)?.pIndex).toBe(graph.getNode(nearPubkey)!.index)
   })
 
-  it('returns the first equal link when two npubs tie', () => {
+  it('names no signer when two npubs tie at the nearest degree', () => {
     const graph = new Graph()
     const bindings = new Bindings(graph)
     const avatarId = avatar(1)
@@ -150,10 +148,104 @@ describe('Bindings2 avatar to npub', () => {
     const right = hex(2)
     let author = 400
     author = claims(graph, bindings, 2, avatarId, left, 1, author)
-    claims(graph, bindings, 2, avatarId, right, 1, author)
+    author = claims(graph, bindings, 2, avatarId, right, 1, author)
+    claims(graph, bindings, 5, avatarId, left, 3, author)
 
     const avatarIndex = graph.getNode(avatarId)!.index
-    expect(bindings.findSigner(avatarIndex)?.pIndex).toBe(graph.getNode(left)!.index)
-    expect(bindings.degreeMap[1]!.i.get(avatarIndex)!.top?.votedCount).toBe(2)
+    const links = bindings.degreeMap[1]!.i.get(avatarIndex)!
+    expect(links.get(graph.getNode(left)!.index)?.votedCount).toBe(2)
+    expect(links.get(graph.getNode(right)!.index)?.votedCount).toBe(2)
+    expect(links.top).toBeUndefined()
+    expect(bindings.findSigner(avatarIndex)).toBeUndefined()
+    expect(bindings.claims(avatarIndex)).toHaveLength(2)
+  })
+})
+
+describe('identity link', () => {
+  it('keeps the identity-link signer when another signer has more claims', () => {
+    const graph = new Graph()
+    const bindings = new Bindings(graph)
+    const avatarId = avatar(1)
+    const linked = hex(9)
+    const other = hex(2)
+    graph.setIdentityLink(avatarId, linked)
+    claims(graph, bindings, 5, avatarId, other, 1, 10)
+
+    const avatarIndex = graph.getNode(avatarId)!.index
+    const winner = bindings.findSigner(avatarIndex)
+    expect(winner?.pIndex).toBe(graph.getNode(linked)!.index)
+    expect(winner?.verified).toBe(false)
+    expect(graph.identityLinkFor(avatarIndex)).toBe(linked)
+    expect(graph.iToP.has(avatarId)).toBe(false)
+    expect(graph.getNode(avatarId)?.type).toBe('i')
+    expect(bindings.claims(avatarIndex).map((link) => link.pIndex)).toEqual([
+      graph.getNode(other)!.index,
+    ])
+  })
+
+  it('names the signer with a strictly higher count at the nearest degree', () => {
+    const graph = new Graph()
+    const bindings = new Bindings(graph)
+    const avatarId = avatar(1)
+    const near = hex(1)
+    const far = hex(2)
+    let author = 500
+    author = claims(graph, bindings, 2, avatarId, near, 1, author)
+    author = claims(graph, bindings, 1, avatarId, far, 1, author)
+    claims(graph, bindings, 9, avatarId, far, 3, author)
+
+    const avatarIndex = graph.getNode(avatarId)!.index
+    expect(graph.identityLinkFor(avatarIndex)).toBe('')
+    expect(bindings.findSigner(avatarIndex)?.pIndex).toBe(graph.getNode(near)!.index)
+    expect(bindings.findSigner(avatarIndex)?.verified).toBe(false)
+    expect(bindings.degreeMap[1]!.i.get(avatarIndex)!.get(graph.getNode(far)!.index)?.votedCount).toBe(1)
+  })
+
+  it('verifies the identity-link signer and ignores other claims', () => {
+    const graph = new Graph()
+    const bindings = new Bindings(graph)
+    const avatarId = avatar(1)
+    const linked = hex(9)
+    const other = hex(2)
+    graph.setIdentityLink(avatarId, linked)
+    graph.addNode(avatarId, 'i')
+    graph.addNode(linked, 'p')
+    const event: IBindingEvent = {
+      id: 'c'.repeat(64),
+      pubkey: linked,
+      created_at: 1,
+      kind: BINDING_STATEMENT_KIND,
+      addressKey: `${BINDING_STATEMENT_KIND}:${linked}:${avatarId}`,
+      i: avatarId,
+      s: 'x.com',
+      p: linked,
+    }
+    expect(graph.applyBinding(event)).toBe(true)
+    claims(graph, bindings, 4, avatarId, other, 1, 20)
+
+    const avatarIndex = graph.getNode(avatarId)!.index
+    expect(bindings.degreeMap[1]!.i.get(avatarIndex)?.size).toBe(1)
+    const winner = bindings.findSigner(avatarIndex)
+    expect(winner?.pIndex).toBe(graph.getNode(linked)!.index)
+    expect(winner?.verified).toBe(true)
+    expect(bindings.identityVerified(avatarIndex)).toBe(true)
+    expect(bindings.claims(avatarIndex)).toEqual([])
+  })
+
+  it('clears the identity link and falls back to the tally', () => {
+    const graph = new Graph()
+    const bindings = new Bindings(graph)
+    const avatarId = avatar(1)
+    const linked = hex(9)
+    const other = hex(2)
+    graph.setIdentityLink(avatarId, linked)
+    graph.setIdentityLink(avatarId, '')
+    claims(graph, bindings, 1, avatarId, other, 1, 1)
+
+    const avatarIndex = graph.getNode(avatarId)!.index
+    expect(graph.identityLinkFor(avatarIndex)).toBe('')
+    expect(graph.identityLinks.has(avatarId)).toBe(false)
+    expect(bindings.findSigner(avatarIndex)?.pIndex).toBe(graph.getNode(other)!.index)
+    expect(bindings.findSigner(avatarIndex)?.verified).toBe(false)
   })
 })

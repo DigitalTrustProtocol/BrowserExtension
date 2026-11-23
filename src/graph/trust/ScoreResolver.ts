@@ -16,6 +16,7 @@ import {
   IndexScoreMap,
   ITrustScore,
   ScoreFactory,
+  AvatarScore,
   SignerScore,
   type IScore,
   type ISignerScore,
@@ -26,7 +27,7 @@ import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
 import { FOLLOW_TRUST_GREEN_DEFAULT } from '../../shared/wot-follow-trust-threshold'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import { Node } from './Node'
-import { Bindings } from './Bindings'
+import { Bindings, type Link } from './Bindings'
 import { AVATAR_TRUST_KIND } from '@lib/nostr'
 
 const MAX_DEPTH = WOT_MAX_DEGREE_HARD_CAP
@@ -281,7 +282,11 @@ export class ScoreResolver implements IResolveStrategy {
       if (!signerLink) return false // If the signer link is not found, continue next node
       score.signerLink = signerLink
       score.signerScore = this.scoreMap.getOrCreate({ kind: TRUST_STATEMENT_KIND, nodeIndex: signerLink.pIndex, degree: score.degree, keepEdges: this.isPath }) as ISignerScore
-      
+      // The walk already resolved this avatar. Record it on the signer score.
+      const bound = score.signerScore.avatars ?? new Set<Link>()
+      bound.add(signerLink)
+      score.signerScore.avatars = bound
+
       return true
     }
 
@@ -426,7 +431,7 @@ export class ScoreResolver implements IResolveStrategy {
   /** A later degree resets the score. Keep the first Neutral-only pass. */
   private holdNeutral(subject: IScore): void {
     if (this.neutralHold.has(subject)) return
-    if (subject.count !== 0 || !(subject instanceof SignerScore) || subject.neutral === 0) return
+    if (subject.count !== 0 || !isHeldTrustScore(subject) || subject.neutral === 0) return
     this.neutralHold.set(subject, {
       neutral: subject.neutral,
       edges: subject.edges ? new Set(subject.edges) : undefined,
@@ -436,7 +441,7 @@ export class ScoreResolver implements IResolveStrategy {
   /** Put that Neutral back when the walk never scored trust or distrust. */
   private restoreNeutralOnly(): void {
     for (const subject of this.subjects) {
-      if (subject.count > 0 || !(subject instanceof SignerScore)) continue
+      if (subject.count > 0 || !isHeldTrustScore(subject)) continue
       const held = this.neutralHold.get(subject)
       if (!held) continue
       subject.neutral = held.neutral
@@ -500,10 +505,10 @@ export class ScoreResolver implements IResolveStrategy {
     }
   }
 
-  /** Undefined scopes skip the check. `edge.scope` is the stored `s` value. */
+  /** Undefined scopes skip the check. `edge.s` is the stored `s` value. */
   private allowsScope(edge: IEdge): boolean {
     if (this.scopes === undefined) return true
-    if (edge.scope) return this.scopes.includes(edge.scope)
+    if (edge.s) return this.scopes.includes(edge.s)
     return false
   }
 
@@ -531,6 +536,24 @@ export class ScoreResolver implements IResolveStrategy {
     }
     return subjectIncomingEdges
   }
+
+  /**
+   * Claims the walk that just finished stored for this avatar.
+   * Empty when that walk did not visit the avatar, or the pair is verified.
+   */
+  claimsFor(subjectId: string): Link[] {
+    const graph = this.graph
+    const bindings = this.bindings
+    if (!graph || !bindings) return []
+    const index = graph.nodesIndex.get(subjectId.toLowerCase())
+    if (index === undefined) return []
+    return bindings.claims(index)
+  }
+}
+
+/** Signer and avatar scores both keep a Neutral-only pass. Ratings do not. */
+function isHeldTrustScore(score: IScore): score is SignerScore | AvatarScore {
+  return score instanceof SignerScore || score instanceof AvatarScore
 }
 
 const scoreResolver = new ScoreResolver()

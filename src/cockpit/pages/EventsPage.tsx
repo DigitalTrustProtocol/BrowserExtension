@@ -78,6 +78,8 @@ async function loadAllEvents(options: {
 
 function kindLabel(kind: number): string {
   if (kind === 32009) return '32009 trust'
+  if (kind === 32010) return '32010 avatar trust'
+  if (kind === 32011) return '32011 avatar bind'
   if (kind === 32014) return '32014 rating'
   if (kind === 10011) return '10011 identity'
   return String(kind)

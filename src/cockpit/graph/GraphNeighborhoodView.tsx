@@ -113,6 +113,8 @@ const GraphNeighborhoodView = forwardRef<
   const {
     clearDisplayRequestCaches,
     hydrateFromCache,
+    setIdentityLinks,
+    addQueryBindings,
     ingestNeighborhoodChromePayload,
   } = useGraphNodeEnrichment(
       rawData,
@@ -148,6 +150,7 @@ const GraphNeighborhoodView = forwardRef<
         for (const [key, result] of Object.entries(batch.results)) {
           next[key] = summarizeTrust(result)
         }
+        addQueryBindings(Object.values(batch.results))
         setSummaries((prev) => ({ ...prev, ...next }))
           setRawData((prev) => ({
             ...prev,
@@ -161,7 +164,7 @@ const GraphNeighborhoodView = forwardRef<
         // Non-fatal for display.
       }
     },
-    [],
+    [addQueryBindings],
   )
 
   const seedGraph = useCallback(async () => {
@@ -195,6 +198,7 @@ const GraphNeighborhoodView = forwardRef<
       })
       if (run !== seedRunRef.current) return
       clearDisplayRequestCaches()
+      setIdentityLinks(neighborhood.identityLinks ?? snap.identityLinks)
       ingestNeighborhoodChromePayload(neighborhood)
       const data = hydrateFromCache(
         neighborhoodToGraph(neighborhood, snap.rootPubkey),
@@ -224,6 +228,7 @@ const GraphNeighborhoodView = forwardRef<
     focusId,
     hydrateFromCache,
     ingestNeighborhoodChromePayload,
+    setIdentityLinks,
     settings.direction,
   ])
 

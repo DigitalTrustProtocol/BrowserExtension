@@ -4,7 +4,7 @@ import { buildXProfileIconUrl } from '../../shared/x-profile-display'
 import {
   applyXDisplayToGraphNode,
   applyXPostDisplayToGraphNode,
-  collapseBoundPubkeyAliases,
+  projectResolvedAvatars,
   labelFromXIdentityDisplay,
   labelsFromXIdentityDisplay,
   labelsFromXPostDisplay,
@@ -183,7 +183,7 @@ describe('graph display helpers', () => {
     expect(
       unidentifiedKindForGraphNode({ kind: 'pubkey', isRoot: true }),
     ).toBeUndefined()
-    expect(unidentifiedKindForGraphNode({ kind: 'pubkey' })).toBe('external')
+    expect(unidentifiedKindForGraphNode({ kind: 'pubkey' })).toBeUndefined()
     expect(
       applyXDisplayToGraphNode(
         {
@@ -274,7 +274,7 @@ describe('graph display helpers', () => {
 
   it('collapses bound hop authors onto the matching user:id node', () => {
     const elonPk = 'a'.repeat(64)
-    const data = collapseBoundPubkeyAliases(
+    const data = projectResolvedAvatars(
       {
         nodes: [
           {
@@ -326,15 +326,7 @@ describe('graph display helpers', () => {
         ],
       },
       {
-        xByTwitterId: new Map(),
-        xByPubkey: new Map([
-          [
-            elonPk,
-            { twitterId: '44196397', displayName: 'Elon Musk', handle: 'elonmusk' },
-          ],
-        ]),
-        profileByPubkey: new Map(),
-        postById: new Map(),
+        avatarsBySigner: new Map([[elonPk, ['user:id:44196397']]]),
       },
     )
     expect(data.nodes.map((node) => node.id).sort()).toEqual([0, 2])
@@ -352,7 +344,7 @@ describe('graph display helpers', () => {
 
   it('leaves unbound pubkey hops and the root on their heap indexes', () => {
     const unbound = 'b'.repeat(64)
-    const data = collapseBoundPubkeyAliases(
+    const data = projectResolvedAvatars(
       {
         nodes: [
           {
@@ -385,10 +377,7 @@ describe('graph display helpers', () => {
         ],
       },
       {
-        xByTwitterId: new Map(),
-        xByPubkey: new Map(),
-        profileByPubkey: new Map(),
-        postById: new Map(),
+        avatarsBySigner: new Map(),
       },
     )
     expect(data.nodes.map((node) => node.id)).toEqual([0, 1])

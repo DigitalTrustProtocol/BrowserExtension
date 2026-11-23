@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import type { XIdentityRecord } from '../../storage/types'
+import type { AvatarRecord } from '../../storage/types'
 import { getPageEntityStore } from '../page-entity-store'
 
 export function useUser(twitterId: string | undefined): {
-  user: XIdentityRecord | null | undefined
+  user: AvatarRecord | null | undefined
   loading: boolean
 } {
   const store = getPageEntityStore()

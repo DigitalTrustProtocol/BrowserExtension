@@ -36,7 +36,11 @@ import {
   STORAGE_RETENTION_DEFAULTS,
 } from '../shared/storage-retention'
 import { demoActorPubkey, demoOperatorPubkey } from '../shared/demo-actor-key.ts'
-import { DEMO_WOT_CHAIN } from '../shared/demo-wot'
+import {
+  DEMO_TALLY_WITNESS_IDS,
+  DEMO_WOT_CHAIN,
+  planDemoIdentity,
+} from '../shared/demo-wot'
 import {
   VIEWER_BOUND_ERROR,
   VIEWER_NO_IDENTITY_ERROR,
@@ -89,55 +93,44 @@ async function bindActiveVaultToX(twitterId: string): Promise<void> {
 }
 
 async function expectDemoChainDegrees(
-  backend: AttentionXBackend,
+  storage: AttentionXRepository,
+  rootPubkey: string,
 ): Promise<void> {
-  const query = async (twitterId: string) =>
-    (await backend.handleRequest({
-      type: 'QUERY_TRUST',
-      version: 1,
-      subject: { type: 'i', value: `user:id:${twitterId}` },
-      bounds: { maxDepth: 5 },
-    })) as { resolution: string; degree: number }
-  expect(await query('44196397')).toMatchObject({
-    resolution: 'trusted',
-    degree: 1,
-  })
-  // Later hops stay at 2/3/4. Adopting a hop-1 extra as You can drop a
-  // hitting-hop witness and flip SpaceX/Tesla/NASA from trusted to mixed.
-  for (const [twitterId, degree] of [
-    ['34743251', 2],
-    ['13298072', 3],
-    ['11348282', 4],
-  ] as const) {
-    const row = await query(twitterId)
-    expect(row.degree).toBe(degree)
-    expect(row.resolution).not.toBe('none')
-  }
+  const rows = await storage.getEventsByKind(32010)
+  const trusts = (author: string, twitterId: string): boolean =>
+    rows.some(
+      (event) =>
+        event.pubkey === author &&
+        event.i === `user:id:${twitterId}` &&
+        event.v === '1' &&
+        event.delegated === true &&
+        event.s === 'x.com',
+    )
+  expect(trusts(rootPubkey, '44196397')).toBe(true)
+  expect(trusts(demoActorPubkey('44196397'), '34743251')).toBe(true)
+  expect(trusts(demoActorPubkey('34743251'), '13298072')).toBe(true)
+  expect(trusts(demoActorPubkey('13298072'), '11348282')).toBe(true)
+  expect(trusts(rootPubkey, '34743251')).toBe(false)
+  expect(trusts(rootPubkey, '13298072')).toBe(false)
+  expect(trusts(rootPubkey, '11348282')).toBe(false)
 }
 
 async function expectYouOutIncludesElon(
   backend: AttentionXBackend,
-  rootIndex: number,
+  rootPubkey: string,
 ): Promise<void> {
-  const neighborhood = (await backend.handleRequest({
-    type: 'GET_GRAPH_NEIGHBORHOOD',
+  const youOut = (await backend.handleRequest({
+    type: 'QUERY_OUTGOING_TRUST',
     version: 1,
-    centerId: rootIndex,
-    direction: 'out',
-    valueFilter: 'trust',
+    subject: { type: 'p', value: rootPubkey },
   })) as {
-    nodes: { subject?: { type: string; value: string } }[]
-    identities: Record<string, { twitterId?: string; handle?: string }>
+    statements: { subject: { type: string; value: string } }[]
   }
-  const elonPk = demoActorPubkey('44196397')
   expect(
-    neighborhood.nodes.some(
-      (node) =>
-        node.subject?.value === 'user:id:44196397' ||
-        node.subject?.value === elonPk,
-    ) ||
-      Boolean(neighborhood.identities['44196397']) ||
-      Boolean(neighborhood.identities[elonPk]),
+    youOut.statements.some(
+      (row) =>
+        row.subject.type === 'i' && row.subject.value === 'user:id:44196397',
+    ),
   ).toBe(true)
 }
 
@@ -572,6 +565,146 @@ describe('AttentionXBackend integration', () => {
       resolution: 'none',
       direct: { value: 0, content: 'Neither endorsed nor opposed.' },
     })
+    const neutralEvent = (await storage.getEventsByKind(32009)).find((event) =>
+      event.tags.some((tag) => tag[0] === 'v' && tag[1] === '0'),
+    )
+    expect(neutralEvent?.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+  })
+
+  it('publishes user:id as kind 32010 and p as kind 32009, with delegate only for Trust', async () => {
+    const secretKey = generateSecretKey()
+    const signerKey = generateSecretKey()
+    const signerPubkey = getPublicKey(signerKey).toLowerCase()
+    const storage = await repository('trust-kind-delegate')
+    await storage.putAvatar({
+      twitterId: '424242',
+      handle: 'confirmed',
+      identityLink: signerPubkey,
+      identityLinkAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+      lastSeen: 1,
+    })
+    await storage.ingestEvent({
+      event: finalizeEvent(
+        await buildKind32011Event({
+          subject: 'user:id:424242',
+          scope: 'x.com',
+          pubkey: signerPubkey,
+          createdAt: 10,
+        }),
+        signerKey,
+      ),
+    })
+    const backend = await AttentionXBackend.create({
+      repository: storage,
+      settingsStore: new MemorySettings({
+        secretKeyHex: hex(secretKey),
+        relays: ['wss://relay.example'],
+      }),
+      relay: new FakeRelay(),
+      now: () => 200_000,
+    })
+
+    const userSubject = { type: 'i' as const, value: 'user:id:424242' }
+    const userEvent = async (value: string) => {
+      const event = (await storage.getEventsByKind(32010)).find((row) =>
+        row.tags.some((tag) => tag[0] === 'i' && tag[1] === userSubject.value) &&
+        row.tags.some((tag) => tag[0] === 'v' && tag[1] === value),
+      )
+      if (!event) throw new Error(`expected kind 32010 value ${value}`)
+      return event
+    }
+
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: userSubject,
+      value: '1',
+    })
+    const trusted = await userEvent('1')
+    expect(trusted.kind).toBe(32010)
+    expect(trusted.tags).toContainEqual(['delegate', '1'])
+    expect(trusted.tags.some((tag) => tag[0] === 'p')).toBe(false)
+    expect(await storage.getEventsByKind(32009)).toHaveLength(0)
+
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: userSubject,
+      value: '1',
+      delegate: false,
+    })
+    const endpoint = await userEvent('1')
+    expect(endpoint.kind).toBe(32010)
+    expect(endpoint.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: userSubject,
+      value: '0',
+      delegate: true,
+    })
+    const neutralUser = await userEvent('0')
+    expect(neutralUser.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: userSubject,
+      value: '-1',
+    })
+    const distrust = await userEvent('-1')
+    expect(distrust.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+    expect(await storage.getEventsByKind(32009)).toHaveLength(0)
+
+    const target = getPublicKey(generateSecretKey())
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: { type: 'p', value: target },
+      value: '1',
+    })
+    const signerTrust = (await storage.getEventsByKind(32009)).find((event) =>
+      event.tags.some((tag) => tag[0] === 'p' && tag[1] === target),
+    )
+    expect(signerTrust?.kind).toBe(32009)
+    expect(signerTrust?.tags).toContainEqual(['delegate', '1'])
+
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: { type: 'p', value: target },
+      value: '1',
+      delegate: false,
+    })
+    const signerEndpoint = (await storage.getEventsByKind(32009)).find((event) =>
+      event.tags.some((tag) => tag[0] === 'p' && tag[1] === target) &&
+      event.tags.some((tag) => tag[0] === 'v' && tag[1] === '1'),
+    )
+    expect(signerEndpoint?.kind).toBe(32009)
+    expect(signerEndpoint?.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+
+    await backend.handleRequest({
+      type: 'CANCEL_TRUST_STATEMENT',
+      version: 1,
+      subject: { type: 'p', value: target },
+    })
+    const deleted = (await storage.getEventsByKind(32009)).find((event) =>
+      event.tags.some((tag) => tag[0] === 'v' && tag[1] === ''),
+    )
+    expect(deleted?.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+
+    await expect(
+      backend.handleRequest({
+        type: 'PUBLISH_TRUST_STATEMENT',
+        version: 1,
+        subject: { type: 'p', value: target },
+        value: '1',
+        delegate: '1' as unknown as boolean,
+      }),
+    ).rejects.toThrow('Invalid trust statement delegate')
   })
 
   it('lists inbound user statements when WoT resolve has no hitting degree', async () => {
@@ -580,12 +713,11 @@ describe('AttentionXBackend integration', () => {
     const witnessPubkey = getPublicKey(witnessKey)
     const witnessNpub = nip19.npubEncode(witnessPubkey)
     const storage = await repository('incoming-fallback')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '7',
       handle: 'witness',
-      postNpub: witnessNpub.toLowerCase(),
-      state: 'verified',
-      verifiedAt: 1,
+      identityLink: witnessPubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -709,27 +841,15 @@ describe('AttentionXBackend integration', () => {
       connected: boolean
       statements: { author: string; value: number; content?: string }[]
     }
-    expect(queried.connected).toBe(false)
-    expect(queried.statements).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          author: witnessPubkey,
-          value: 1,
-          content: 'on path',
-        }),
-        expect.objectContaining({
-          author: outsiderPubkey,
-          value: -1,
-          content: 'off path',
-        }),
-        expect.objectContaining({
-          author: neutralPubkey,
-          value: 0,
-          content: 'neutral off path',
-        }),
-      ]),
-    )
-    expect(queried.statements).toHaveLength(3)
+    expect(queried.connected).toBe(true)
+    expect(queried.statements).toEqual([
+      expect.objectContaining({
+        author: witnessPubkey,
+        value: 1,
+        content: 'on path',
+      }),
+    ])
+    expect(queried.statements).toHaveLength(1)
     const incoming = (await backend.handleRequest({
       type: 'QUERY_INCOMING_TRUST',
       version: 1,
@@ -765,12 +885,11 @@ describe('AttentionXBackend integration', () => {
     const teslaPubkey = getPublicKey(teslaKey)
     const teslaNpub = nip19.npubEncode(teslaPubkey)
     const storage = await repository('incoming-dual-edge')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '13298072',
       handle: 'tesla',
-      postNpub: teslaNpub.toLowerCase(),
-      state: 'verified',
-      verifiedAt: 1,
+      identityLink: teslaPubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -1342,7 +1461,7 @@ describe('AttentionXBackend integration', () => {
     })
     expect(fallback).toMatchObject({
       context: 'curate:information',
-      resolution: 'none',
+      resolution: 'trusted',
     })
 
     await backend.handleRequest({
@@ -1385,7 +1504,7 @@ describe('AttentionXBackend integration', () => {
     })
     expect(queried).toMatchObject({
       context: 'curate:information',
-      resolution: 'none',
+      resolution: 'trusted',
     })
 
     await backend.handleRequest({
@@ -1411,7 +1530,7 @@ describe('AttentionXBackend integration', () => {
       version: 1,
       subject: { type: 'i', value: 'user:id:424244' },
     })
-    expect(globalCancelled).toMatchObject({ resolution: 'none' })
+    expect(globalCancelled).toMatchObject({ resolution: 'trusted' })
   })
 
   it('persists observations and verifies NIP-39 before publishing identity', async () => {
@@ -1442,7 +1561,7 @@ describe('AttentionXBackend integration', () => {
         sourceOperation: 'UserByScreenName',
       }],
     })
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
+    expect(await storage.getAvatar('11348282')).toMatchObject({
       handle: 'nasa',
       updatedAt: 300_000,
       lastSeen: 300_000,
@@ -1460,15 +1579,11 @@ describe('AttentionXBackend integration', () => {
     await bindActiveVaultToX('11348282')
 
     // Found proof must exist before publish can become verified.
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '11348282',
       handle: 'nasa',
-      postNpub: npub.toLowerCase(),
-      postId: '456',
-      postHandle: 'nasa',
-      postObservedAt: 300_000,
-      state: 'verified',
-      proofSource: 'post',
+      identityLink: pubkey.toLowerCase(),
+      identityLinkAt: 300_000,
       createdAt: 300_000,
       updatedAt: 300_000,
       lastSeen: 300_000,
@@ -1486,11 +1601,10 @@ describe('AttentionXBackend integration', () => {
     const identityEvent = (await storage.getEventsByKind(32011))[0]!
     await publishOutboxNow(backend, identityEvent.id)
     expect(await storage.getEventsByKind(32011)).toHaveLength(1)
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
-      state: 'verified',
-      postId: '456',
+    expect(await storage.getAvatar('11348282')).toMatchObject({
+      identityLink: pubkey.toLowerCase(),
     })
-    expect(await storage.getXIdentity('11348282')).not.toHaveProperty('nip39PostId')
+    expect(await storage.getAvatar('11348282')).not.toHaveProperty('nip39PostId')
   })
 
   it('rebuilds tied kind-10011 winners and removes stale claims on restart', async () => {
@@ -1521,12 +1635,11 @@ describe('AttentionXBackend integration', () => {
     await storage.ingestEvent({ event: first })
     await storage.ingestEvent({ event: second })
     const npub = nip19.npubEncode(pubkey).toLowerCase()
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: loserIdentity,
       handle: 'stale',
-      state: 'verified',
-      proofSource: 'bio',
-      verifiedAt: 1,
+      identityLink: pubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -1993,10 +2106,10 @@ describe('AttentionXBackend integration', () => {
     const secretKey = generateSecretKey()
     const relay = new FakeRelay()
     const storage = await repository('sync-x-subjects')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '424242',
       handle: 'demo',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -2645,8 +2758,8 @@ describe('AttentionXBackend integration', () => {
 
   it('keeps pruned post skeletons through orphan cleanup and evidence-less chrome upserts', async () => {
     const store = await repository('retention-skeleton')
-    await store.upsertXPostChrome({ postId: '99', headline: 'kept' }, 1)
-    await store.markXPostsPruned(['99'], 2)
+    await store.upsertPostChrome({ postId: '99', headline: 'kept' }, 1)
+    await store.markPostsPruned(['99'], 2)
     const backend = await AttentionXBackend.create({
       repository: store,
       settingsStore: new MemorySettings({
@@ -2663,7 +2776,7 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'i', value: 'post:id:88' },
       score: '80',
     })
-    expect(await store.getXPost('99')).toMatchObject({ prunedAt: 2 })
+    expect(await store.getPost('99')).toMatchObject({ prunedAt: 2 })
 
     // The sighting is the rating query (see the reload test), not chrome.
     expect(
@@ -2673,7 +2786,7 @@ describe('AttentionXBackend integration', () => {
         posts: [{ postId: '99', headline: 'seen again' }],
       }),
     ).toMatchObject({ upserted: 0 })
-    expect(await store.getXPost('99')).toMatchObject({
+    expect(await store.getPost('99')).toMatchObject({
       prunedAt: 2,
       headline: 'kept',
     })
@@ -2682,8 +2795,8 @@ describe('AttentionXBackend integration', () => {
   it('reloads a pruned post from relays when its rating is queried', async () => {
     const ownKey = generateSecretKey()
     const store = await repository('retention-reload')
-    await store.upsertXPostChrome({ postId: '77', headline: 'old' }, 1)
-    await store.markXPostsPruned(['77'], 2)
+    await store.upsertPostChrome({ postId: '77', headline: 'old' }, 1)
+    await store.markPostsPruned(['77'], 2)
     const relay = new FakeRelay()
     const rating = finalizeEvent(
       await buildKind32014Event({
@@ -2722,7 +2835,7 @@ describe('AttentionXBackend integration', () => {
     await vi.waitFor(async () => {
       expect((await query('77')).results['77']?.rebuilding).toBeUndefined()
     })
-    const row = await store.getXPost('77')
+    const row = await store.getPost('77')
     expect(row?.prunedAt).toBeUndefined()
     expect(row?.headline).toBe('old')
     expect((await query('77')).results['77']?.claimCount).toBe(1)
@@ -2736,8 +2849,8 @@ describe('AttentionXBackend integration', () => {
 
   it('keeps the pruned mark when a reload times out, and backs off without a stuck spinner', async () => {
     const store = await repository('retention-reload-fail')
-    await store.upsertXPostChrome({ postId: '77', headline: 'old' }, 1)
-    await store.markXPostsPruned(['77'], 2)
+    await store.upsertPostChrome({ postId: '77', headline: 'old' }, 1)
+    await store.markPostsPruned(['77'], 2)
     const relay = new FakeRelay()
     relay.hangUntilAbort = true
     const backend = await AttentionXBackend.create({
@@ -2761,7 +2874,7 @@ describe('AttentionXBackend integration', () => {
     await vi.waitFor(async () => {
       expect((await query()).results['77']?.rebuilding).toBeUndefined()
     })
-    expect(await store.getXPost('77')).toMatchObject({ prunedAt: 2 })
+    expect(await store.getPost('77')).toMatchObject({ prunedAt: 2 })
     const filtersAfterFailure = relay.filters.length
     expect((await query()).results['77']?.rebuilding).toBeUndefined()
     await new Promise((resolve) => setTimeout(resolve, 30))
@@ -2816,12 +2929,12 @@ describe('AttentionXBackend integration', () => {
       )
     await store.ingestEvent({ event: await postTrust(generateSecretKey(), 10) })
     await store.ingestEvent({ event: await postTrust(ownKey, 11) })
-    await store.upsertXPostChrome({ postId: '77' }, now - 200 * day)
-    await store.upsertXPostChrome({ postId: '88' }, now - day)
-    await store.putXIdentity({
+    await store.upsertPostChrome({ postId: '77' }, now - 200 * day)
+    await store.upsertPostChrome({ postId: '88' }, now - day)
+    await store.putAvatar({
       twitterId: '500',
       handle: 'quiet',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: now - 400 * day,
@@ -3256,7 +3369,7 @@ describe('AttentionXBackend integration', () => {
     })
     await bindActiveVaultToX('11348282')
 
-    expect(await storage.getXIdentity('11348282')).not.toHaveProperty('xNpub')
+    expect((await storage.getAvatar('11348282'))?.identityLink).toBe('')
 
     const result = await backend.handleRequest({
       type: 'PUBLISH_X_BINDING',
@@ -3277,13 +3390,13 @@ describe('AttentionXBackend integration', () => {
         ['p', getPublicKey(secretKey)],
       ]),
     )
-    expect(await storage.getXIdentity('11348282')).not.toHaveProperty(
+    expect(await storage.getAvatar('11348282')).not.toHaveProperty(
       'nip39Npub',
     )
-    expect(await storage.getXIdentity('11348282')).not.toHaveProperty(
+    expect(await storage.getAvatar('11348282')).not.toHaveProperty(
       'nip39PostId',
     )
-    expect(await storage.getXIdentity('11348282')).not.toHaveProperty('xNpub')
+    expect((await storage.getAvatar('11348282'))?.identityLink).toBe('')
   })
 
   it('prepares Update bio from live description and stored xNpub', async () => {
@@ -3315,14 +3428,10 @@ describe('AttentionXBackend integration', () => {
     }) as unknown as typeof chrome.tabs.sendMessage
 
     try {
-      await storage.putXIdentity({
+      await storage.putAvatar({
         twitterId: '11348282',
         handle: 'nasa',
-        state: 'verified',
-        proofSource: 'bio',
-        xNpub: otherNpub,
-        xDate: 1_700_000_000_000,
-        xObservedAt: 1_700_000_000_001,
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -3484,7 +3593,8 @@ describe('AttentionXBackend integration', () => {
   })
 
   it('INGEST_SAVED_X_BIO writes xNpub from the saved profile description', async () => {
-    const npub = nip19.npubEncode(getPublicKey(generateSecretKey()))
+    const pubkey = getPublicKey(generateSecretKey())
+    const npub = nip19.npubEncode(pubkey)
     const storage = await repository('ingest-saved-x-bio')
     const chromeApi = chrome as unknown as {
       tabs: { sendMessage: typeof chrome.tabs.sendMessage }
@@ -3524,24 +3634,23 @@ describe('AttentionXBackend integration', () => {
         twitterId: '11348282',
       })
       expect(result).toEqual({ bioRead: true, tabMatch: true })
-      expect(await storage.getXIdentity('11348282')).toMatchObject({
-        xNpub: npub.toLowerCase(),
+      expect(await storage.getAvatar('11348282')).toMatchObject({
+        identityLink: pubkey.toLowerCase(),
+        identityLinkAt: 500_000,
       })
     } finally {
       chromeApi.tabs.sendMessage = originalSend
     }
   })
 
-  it('clears xNpub when the bio npub does not decode', async () => {
+  it('clears identityLink when the bio npub does not decode', async () => {
     const storage = await repository('clear-bio-invalid-npub')
-    const bound = nip19.npubEncode(getPublicKey(generateSecretKey()))
-    await storage.putXIdentity({
+    const bound = getPublicKey(generateSecretKey()).toLowerCase()
+    await storage.putAvatar({
       twitterId: '11348282',
       handle: 'nasa',
-      state: 'unverified',
-      xNpub: bound,
-      xDate: 1_000,
-      xObservedAt: 1_000,
+      identityLink: bound,
+      identityLinkAt: 1_000,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -3567,16 +3676,18 @@ describe('AttentionXBackend integration', () => {
         },
       ],
     })
-    expect(await storage.getXIdentity('11348282')).not.toHaveProperty('xNpub')
+    expect(await storage.getAvatar('11348282')).toMatchObject({
+      identityLink: '',
+    })
+    expect(await storage.getAvatar('11348282')).not.toHaveProperty('identityLinkAt')
 
-    const other = nip19.npubEncode(getPublicKey(generateSecretKey()))
-    await storage.putXIdentity({
+    const otherKey = getPublicKey(generateSecretKey()).toLowerCase()
+    const other = nip19.npubEncode(otherKey)
+    await storage.putAvatar({
       twitterId: '11348282',
       handle: 'nasa',
-      state: 'unverified',
-      xNpub: bound,
-      xDate: 1_000,
-      xObservedAt: 1_000,
+      identityLink: bound,
+      identityLinkAt: 1_000,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -3594,21 +3705,20 @@ describe('AttentionXBackend integration', () => {
         },
       ],
     })
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
-      xNpub: other,
+    expect(await storage.getAvatar('11348282')).toMatchObject({
+      identityLink: otherKey,
+      identityLinkAt: 6_000,
     })
   })
 
-  it('clears xNpub when a newer profile sighting has no npub', async () => {
+  it('clears identityLink when a newer profile sighting has no npub', async () => {
     const storage = await repository('clear-bio-empty-profile')
-    const npub = `npub1${'a'.repeat(58)}`
-    await storage.putXIdentity({
+    const link = getPublicKey(generateSecretKey()).toLowerCase()
+    await storage.putAvatar({
       twitterId: '11348282',
       handle: 'nasa',
-      state: 'unverified',
-      xNpub: npub,
-      xDate: 1_000,
-      xObservedAt: 1_000,
+      identityLink: link,
+      identityLinkAt: 1_000,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -3634,15 +3744,16 @@ describe('AttentionXBackend integration', () => {
         },
       ],
     })
-    expect(await storage.getXIdentity('11348282')).not.toHaveProperty('xNpub')
+    expect(await storage.getAvatar('11348282')).toMatchObject({
+      identityLink: '',
+    })
+    expect(await storage.getAvatar('11348282')).not.toHaveProperty('identityLinkAt')
 
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '11348282',
       handle: 'nasa',
-      state: 'unverified',
-      xNpub: npub,
-      xDate: 8_000,
-      xObservedAt: 8_000,
+      identityLink: link,
+      identityLinkAt: 8_000,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -3661,8 +3772,9 @@ describe('AttentionXBackend integration', () => {
         },
       ],
     })
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
-      xNpub: npub,
+    expect(await storage.getAvatar('11348282')).toMatchObject({
+      identityLink: link,
+      identityLinkAt: 8_000,
     })
   })
 
@@ -3715,15 +3827,11 @@ describe('AttentionXBackend integration', () => {
     expect(missing).toMatchObject({ status: 'not_found' })
 
     // A found post proof alone is already sufficient to verify.
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '11348282',
       handle: 'nasa',
-      postNpub: npub.toLowerCase(),
-      postId: proofPostId,
-      postHandle: 'nasa',
-      postObservedAt: 1,
-      state: 'verified',
-      proofSource: 'post',
+      identityLink: pubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -3739,10 +3847,10 @@ describe('AttentionXBackend integration', () => {
     expect(found).toMatchObject({
       status: 'verified',
       proofPostId,
-      source: 'local-identity',
+      source: 'relay',
     })
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
-      state: 'verified',
+    expect(await storage.getAvatar('11348282')).toMatchObject({
+      identityLink: pubkey.toLowerCase(),
     })
   })
 
@@ -3779,13 +3887,13 @@ describe('AttentionXBackend integration', () => {
       ],
     })
     expect(result).toEqual({ recorded: 1, skipped: 0 })
-    expect(await storage.getXPost(proofPostId)).toMatchObject({
+    expect(await storage.getPost(proofPostId)).toMatchObject({
       postId: proofPostId,
       authorTwitterId: '11348282',
       authorHandle: 'nasa',
     })
 
-    await storage.putXPost({
+    await storage.putPost({
       postId: '999999',
       createdAt: 1,
       updatedAt: 1,
@@ -3803,8 +3911,8 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'i', value: 'post:id:123' },
     })
 
-    expect(await storage.getXPost(proofPostId)).toBeDefined()
-    expect(await storage.getXPost('999999')).toBeUndefined()
+    expect(await storage.getPost(proofPostId)).toBeUndefined()
+    expect(await storage.getPost('999999')).toBeUndefined()
   })
 
   it('fails fast when NIP-39 relays hang and returns not_found', async () => {
@@ -4033,15 +4141,15 @@ describe('AttentionXBackend integration', () => {
       retry: { attempts: 0 },
       updatedAt: 20,
     })
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '44196397',
       handle: 'SpaceX',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
     })
-    await storage.putXPost({
+    await storage.putPost({
       postId: '2104545486313247031',
       headline: 'webcast',
       createdAt: 1,
@@ -4056,10 +4164,10 @@ describe('AttentionXBackend integration', () => {
     expect(cleared).toEqual({ events: 1, cursors: 1, observations: 1 })
     expect(await storage.getAllEvents()).toEqual([])
     expect(await storage.getSyncCursorsForRelay('ws://127.0.0.1:7777')).toEqual([])
-    expect(await storage.getXIdentity('44196397')).toMatchObject({
+    expect(await storage.getAvatar('44196397')).toMatchObject({
       handle: 'spacex',
     })
-    expect(await storage.getXPost('2104545486313247031')).toMatchObject({
+    expect(await storage.getPost('2104545486313247031')).toMatchObject({
       headline: 'webcast',
     })
   })
@@ -4138,7 +4246,7 @@ describe('AttentionXBackend integration', () => {
       })
       expect(missing).toMatchObject({ status: 'not_found' })
       expect(searchCalls).toBe(0)
-      expect((await storage.getXIdentity('22551796'))?.postId).toBeUndefined()
+      expect((await storage.getAvatar('22551796'))?.identityLink).toBe('')
     } finally {
       chromeApi.tabs.sendMessage = originalSend
     }
@@ -4187,14 +4295,11 @@ describe('AttentionXBackend integration', () => {
     const identityEvent = (await storage.getEventsByKind(32011))[0]!
     await publishOutboxNow(backend, identityEvent.id)
 
-    const row = await storage.getXIdentity('22551796')
+    const row = await storage.getAvatar('22551796')
     expect(identityEvent.pubkey).toBe(pubkey)
     expect(row).not.toHaveProperty('nip39Npub')
     expect(row).not.toHaveProperty('nip39PostId')
-    expect(row?.postId).toBeUndefined()
-    expect(row?.postNpub).toBeUndefined()
-    expect(row?.proofSource).not.toBe('nip39')
-    expect(row?.state).not.toBe('verified')
+    expect(row?.identityLink).toBe('')
   })
 
   it('confirms the bio npub when that key’s stored 10011 names the X id', async () => {
@@ -4211,13 +4316,11 @@ describe('AttentionXBackend integration', () => {
       secretKey,
     )
     await storage.ingestEvent({ event, observedAt: 40 })
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '22551796',
       handle: 'keutmann',
-      xNpub: npub,
-      xDate: 10,
-      state: 'verified',
-      proofSource: 'bio',
+      identityLink: pubkey.toLowerCase(),
+      identityLinkAt: 10,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -4232,10 +4335,9 @@ describe('AttentionXBackend integration', () => {
       now: () => 50_000,
     })
 
-    expect(await storage.getXIdentity('22551796')).toMatchObject({
-      xNpub: npub,
-      state: 'verified',
-      proofSource: 'bio',
+    expect(await storage.getAvatar('22551796')).toMatchObject({
+      identityLink: pubkey.toLowerCase(),
+      identityLinkAt: 10,
     })
   })
 
@@ -4262,7 +4364,7 @@ describe('AttentionXBackend integration', () => {
     })
 
     expect(await storage.getEvent(event.id)).toBeTruthy()
-    expect(await storage.getXIdentity('22551796')).toBeUndefined()
+    expect(await storage.getAvatar('22551796')).toBeUndefined()
   })
 
   it('does not invent a post proof from a check, and can still publish kind 10011', async () => {
@@ -4326,7 +4428,7 @@ describe('AttentionXBackend integration', () => {
       expect(staged).toMatchObject({ status: 'not_found' })
       expect(relay.published).toHaveLength(0)
       expect(await storage.getEventsByKind(32011)).toHaveLength(0)
-      expect((await storage.getXIdentity('11348282'))?.postId).toBeUndefined()
+      expect((await storage.getAvatar('11348282'))?.identityLink).toBe('')
 
       const published = await backend.handleRequest({
         type: 'PUBLISH_X_BINDING',
@@ -4403,7 +4505,7 @@ describe('AttentionXBackend integration', () => {
 
       expect(searchCalls).toBe(0)
       expect(lastNpub).toBeUndefined()
-      expect((await storage.getXIdentity(twitterId))?.postId).toBeUndefined()
+      expect((await storage.getAvatar(twitterId))?.identityLink ?? '').toBe('')
       const trustEvent = (await storage.getEventsByKind(32010))[0]!
       expect(trustEvent.tags).toContainEqual(['s', 'x.com'])
       expect(trustEvent.tags).toContainEqual(['i', `user:id:${twitterId}`])
@@ -4460,12 +4562,10 @@ describe('AttentionXBackend integration', () => {
     }
   })
 
-  it('SYNC_X_IDENTITY_STATUS verifies from post/10011 columns without oEmbed', async () => {
+  it('kind 10011 does not write identityLink', async () => {
     const secretKey = generateSecretKey()
     const pubkey = getPublicKey(secretKey)
-    const npub = nip19.npubEncode(pubkey).toLowerCase()
     const twitterId = '22551796'
-    const proofPostId = '2081383361348599871'
     const storage = await repository('sync-status-aligned-columns')
 
     const backend = await AttentionXBackend.create({
@@ -4480,154 +4580,32 @@ describe('AttentionXBackend integration', () => {
 
     })
 
-    // Post is the hop. A newer 10011 does not replace it.
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId,
       handle: 'keutmann',
-      postNpub: npub,
-      postId: proofPostId,
-      postHandle: 'keutmann',
-      postDate: 1,
-      postObservedAt: 1,
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 2,
       lastSeen: 2,
     })
-
-    const result = (await backend.handleRequest({
-      type: 'SYNC_X_IDENTITY_STATUS',
-      version: 1,
-      twitterId,
-    })) as {
-      state: string
-      changed: boolean
-      proofSource?: string
-    }
-
-    expect(result).toMatchObject({
-      state: 'verified',
-      changed: true,
-      proofSource: 'post',
-    })
-    expect(await storage.getXIdentity(twitterId)).toMatchObject({
-      state: 'verified',
-      proofSource: 'post',
-      postId: proofPostId,
-    })
-  })
-
-  it('SYNC_X_IDENTITY_STATUS promotes when both sides align and live verify passes', async () => {
-    const secretKey = generateSecretKey()
-    const pubkey = getPublicKey(secretKey)
-    const npub = nip19.npubEncode(pubkey).toLowerCase()
-    const twitterId = '22551798'
-    const proofPostId = '2081383361348599873'
-    const storage = await repository('sync-status-live-verify')
-
     const event = finalizeEvent(
       buildKind10011Event({
         handle: 'keutmann',
         twitterId,
-        proofPostId,
         createdAt: 40,
       }),
       secretKey,
     )
     await storage.ingestEvent({ event, observedAt: 40 })
-
-    const backend = await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        secretKeyHex: hex(secretKey),
-        relays: ['wss://relay.example'],
-      }),
-      relay: new FakeRelay(),
-      now: () => 50_000,
-
-
-    })
-
-    // Second side arrives later — sync must live-verify and promote.
-    await storage.putXIdentity({
-      twitterId,
-      handle: 'keutmann',
-      postNpub: npub,
-      postId: proofPostId,
-      postHandle: 'keutmann',
-      postObservedAt: 1,
-      // nip39EventId removed: event.id,
-      state: 'unverified',
-      createdAt: 1,
-      updatedAt: 2,
-      lastSeen: 2,
-    })
-
-    const result = (await backend.handleRequest({
-      type: 'SYNC_X_IDENTITY_STATUS',
+    await backend.handleRequest({
+      type: 'VERIFY_X_PROOF',
       version: 1,
-      twitterId,
-    })) as { state: string; changed: boolean }
-
-    expect(result).toMatchObject({ state: 'verified', changed: true })
-    expect(await storage.getXIdentity(twitterId)).toMatchObject({
-      state: 'verified',
-      postId: proofPostId,
+      event,
     })
-  })
-
-  it('SYNC_X_IDENTITY_STATUS preserves an already live-verified row when aligned', async () => {
-    const secretKey = generateSecretKey()
-    const pubkey = getPublicKey(secretKey)
-    const npub = nip19.npubEncode(pubkey).toLowerCase()
-    const twitterId = '22551797'
-    const proofPostId = '2081383361348599872'
-    const storage = await repository('sync-status-keep-verified')
-
-    const backend = await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        secretKeyHex: hex(secretKey),
-        relays: ['wss://relay.example'],
-      }),
-      relay: new FakeRelay(),
-      now: () => 50_000,
-
-
+    expect(await storage.getAvatar(twitterId)).toMatchObject({
+      identityLink: '',
     })
-
-    await storage.putXIdentity({
-      twitterId,
-      handle: 'keutmann',
-      postNpub: npub,
-      postId: proofPostId,
-      postHandle: 'keutmann',
-      postDate: 1,
-      postObservedAt: 1,
-      state: 'verified',
-      proofSource: 'bio',
-      verifiedAt: 3,
-      createdAt: 1,
-      updatedAt: 2,
-      lastSeen: 2,
-    })
-
-    const result = (await backend.handleRequest({
-      type: 'SYNC_X_IDENTITY_STATUS',
-      version: 1,
-      twitterId,
-    })) as { state: string; changed: boolean }
-
-    expect(result).toMatchObject({
-      state: 'verified',
-      changed: true,
-      proofSource: 'post',
-    })
-    expect(await storage.getXIdentity(twitterId)).toMatchObject({
-      state: 'verified',
-      proofSource: 'post',
-      verifiedAt: 3,
-    })
+    expect(pubkey).toBe(event.pubkey)
   })
 
   it(
@@ -4647,10 +4625,10 @@ describe('AttentionXBackend integration', () => {
     })
 
     for (let i = 0; i < 16; i += 1) {
-      await storage.putXIdentity({
+      await storage.putAvatar({
         twitterId: String(100 + i),
         handle: `user${100 + i}`,
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -4660,7 +4638,7 @@ describe('AttentionXBackend integration', () => {
     await bindActiveVaultToX('100')
 
     // Observed chain posts: Elon's latest is 9002, SpaceX's latest is 8001.
-    await storage.upsertXPostChrome(
+    await storage.upsertPostChrome(
       {
         postId: '9001',
         authorTwitterId: '44196397',
@@ -4669,7 +4647,7 @@ describe('AttentionXBackend integration', () => {
       },
       100,
     )
-    await storage.upsertXPostChrome(
+    await storage.upsertPostChrome(
       {
         postId: '9002',
         authorTwitterId: '44196397',
@@ -4678,7 +4656,7 @@ describe('AttentionXBackend integration', () => {
       },
       200,
     )
-    await storage.upsertXPostChrome(
+    await storage.upsertPostChrome(
       {
         postId: '8001',
         authorTwitterId: '34743251',
@@ -4694,7 +4672,7 @@ describe('AttentionXBackend integration', () => {
       mode: 'demo',
     })
 
-    await storage.upsertXPostChrome(
+    await storage.upsertPostChrome(
       {
         postId: '9002',
         authorTwitterId: '44196397',
@@ -4703,7 +4681,7 @@ describe('AttentionXBackend integration', () => {
       },
       200,
     )
-    await storage.upsertXPostChrome(
+    await storage.upsertPostChrome(
       {
         postId: '8001',
         authorTwitterId: '34743251',
@@ -4733,14 +4711,60 @@ describe('AttentionXBackend integration', () => {
     expect(await storage.getDueOutbox(Date.now() + 60_000)).toHaveLength(0)
 
     for (const member of DEMO_WOT_CHAIN) {
-      expect(await storage.getXIdentity(member.twitterId)).toMatchObject({
+      expect(await storage.getAvatar(member.twitterId)).toMatchObject({
         handle: member.handle,
         displayName: member.displayName,
       })
     }
+    const identity = planDemoIdentity()
+    expect((await storage.getAvatar(identity.bioAvatarId))?.identityLink).toBe(
+      demoActorPubkey(identity.bioAvatarId),
+    )
     expect(
-      (await storage.getXIdentity('44196397'))?.eventNpub,
-    ).toBeUndefined()
+      (await storage.getAvatar(identity.verifiedAvatarId))?.identityLink,
+    ).toBe(demoActorPubkey(identity.verifiedAvatarId))
+    expect((await storage.getAvatar(identity.tallyAvatarId))?.identityLink).toBe(
+      '',
+    )
+    expect((await storage.getAvatar('13298072'))?.identityLink).toBe(
+      demoActorPubkey('13298072'),
+    )
+    const elonKey = demoActorPubkey(identity.bioAvatarId)
+    const verifiedKey = demoActorPubkey(identity.verifiedAvatarId)
+    const binds = await storage.getEventsByKind(32011)
+    expect(
+      binds.some(
+        (event) =>
+          event.pubkey === elonKey && event.i === `user:id:${identity.bioAvatarId}`,
+      ),
+    ).toBe(false)
+    expect(
+      binds.some(
+        (event) =>
+          event.pubkey === verifiedKey &&
+          event.p === verifiedKey &&
+          event.i === `user:id:${identity.verifiedAvatarId}` &&
+          event.s === 'x.com' &&
+          event.state === 'demo' &&
+          event.addressKey.endsWith(':demo') &&
+          /^[0-9a-f]{64}$/.test(event.d),
+      ),
+    ).toBe(true)
+    const tallyBinds = binds.filter(
+      (event) => event.i === `user:id:${identity.tallyAvatarId}`,
+    )
+    expect(
+      tallyBinds.filter((event) => event.p === identity.tallyWinnerPubkey),
+    ).toHaveLength(2)
+    expect(
+      tallyBinds.filter((event) => event.p === identity.tallyLoserPubkey),
+    ).toHaveLength(1)
+    expect(tallyBinds.every((event) => event.delegated === false)).toBe(true)
+    const elonSigner = await storage.getSigner(elonKey)
+    expect(elonSigner).toMatchObject({
+      displayName: 'Elon Musk',
+      eventId: expect.any(String),
+    })
     const elonEvents = (await storage.getEventsByKind(32009)).filter(
       (event) => event.pubkey === demoActorPubkey('44196397'),
     )
@@ -4751,7 +4775,7 @@ describe('AttentionXBackend integration', () => {
     // Demo never synthesizes posts. Elon's latest is rated by hop-1 extras
     // You does not hop to, so prune drops it. SpaceX's latest stays because
     // Elon, whom You trusts, rated it. The older Elon post never had evidence.
-    const xPosts = await storage.getAllXPosts()
+    const xPosts = await storage.getAllPosts()
     expect(xPosts.map((row) => row.postId).sort()).toEqual(['8001'])
 
     const events = await storage.getEventsByKind(32009)
@@ -4844,7 +4868,9 @@ describe('AttentionXBackend integration', () => {
       type: 'GET_GRAPH_SNAPSHOT',
       version: 1,
     })) as { rootPubkey: string }
-    expect(kind0).toHaveLength(seeded.fakeAuthors + 1)
+    expect(kind0).toHaveLength(
+      seeded.fakeAuthors + 1 + DEMO_TALLY_WITNESS_IDS.length,
+    )
     expect(kind0.some((event) => event.pubkey === root.rootPubkey)).toBe(true)
     expect(
       kind0.every((event) =>
@@ -4865,7 +4891,7 @@ describe('AttentionXBackend integration', () => {
       new Set(
         kind0Meta.map((row) => row.display_name ?? row.name),
       ).size,
-    ).toBe(seeded.fakeAuthors + 1)
+    ).toBe(seeded.fakeAuthors + 1 + DEMO_TALLY_WITNESS_IDS.length)
     expect(new Set(kind0Meta.map((row) => row.picture)).size).toBeGreaterThanOrEqual(
       seeded.fakeAuthors,
     )
@@ -4888,75 +4914,23 @@ describe('AttentionXBackend integration', () => {
       })
     }
 
-    const queried = (await backend.handleRequest({
-      type: 'QUERY_TRUST',
-      version: 1,
-      subject: { type: 'i', value: 'user:id:101' },
-      bounds: { maxDepth: 5 },
-    })) as { resolution: string; statements: { content?: string }[] }
-
-    expect(queried.resolution).toBe('none')
-    expect(queried.statements.length).toBeGreaterThan(0)
+    await expectDemoChainDegrees(storage, root.rootPubkey)
     expect(
-      queried.statements.every(
-        (row) => (row.content ?? '').trim().length > 0,
-      ),
-    ).toBe(true)
-
-    const elon = (await backend.handleRequest({
-      type: 'QUERY_TRUST',
-      version: 1,
-      subject: { type: 'i', value: 'user:id:44196397' },
-      bounds: { maxDepth: 5 },
-    })) as {
-      resolution: string
-      degree: number
-      statements: { content?: string }[]
-    }
-    const spacex = (await backend.handleRequest({
-      type: 'QUERY_TRUST',
-      version: 1,
-      subject: { type: 'i', value: 'user:id:34743251' },
-      bounds: { maxDepth: 5 },
-    })) as {
-      resolution: string
-      degree: number
-      trust: number
-      distrust: number
-      statements: { value: number }[]
-    }
-    const tesla = (await backend.handleRequest({
-      type: 'QUERY_TRUST',
-      version: 1,
-      subject: { type: 'i', value: 'user:id:13298072' },
-      bounds: { maxDepth: 5 },
-    })) as { resolution: string; degree: number; trust: number; distrust: number }
-    const nasa = (await backend.handleRequest({
-      type: 'QUERY_TRUST',
-      version: 1,
-      subject: { type: 'i', value: 'user:id:11348282' },
-      bounds: { maxDepth: 5 },
-    })) as { resolution: string; degree: number }
-    expect(elon).toMatchObject({ resolution: 'trusted', degree: 1 })
-    expect(elon.statements.length).toBeGreaterThan(0)
-    expect(
-      elon.statements.every((row) => (row.content ?? '').trim().length > 0),
-    ).toBe(true)
-    expect(spacex).toMatchObject({ resolution: 'trusted', degree: 2 })
-    expect(spacex.trust).toBeGreaterThan(spacex.distrust)
-    expect(tesla).toMatchObject({ resolution: 'trusted', degree: 3 })
-    expect(tesla.trust).toBeGreaterThan(tesla.distrust)
-    expect(nasa).toMatchObject({ resolution: 'trusted', degree: 4 })
-
-    const elonIdentity = await storage.getXIdentity('44196397')
-    expect(elonIdentity?.eventNpub).toBeUndefined()
-    expect(
-      (await storage.getEventsByKind(32009)).some(
+      avatarEvents.every(
         (event) =>
-          event.pubkey === demoActorPubkey('44196397') &&
-          event.subject === demoActorPubkey('34743251'),
+          event.content.trim().length > 0 &&
+          event.state === 'demo' &&
+          event.addressKey.endsWith(':demo') &&
+          /^[0-9a-f]{64}$/.test(event.d) &&
+          event.i.startsWith('user:id:'),
       ),
     ).toBe(true)
+    expect(avatarEvents.some((event) => event.v === '1' && event.delegated)).toBe(
+      true,
+    )
+    expect(
+      avatarEvents.some((event) => event.content === 'Trusted this account.'),
+    ).toBe(false)
 
     const youTrust = (await backend.handleRequest({
       type: 'QUERY_TRUST',
@@ -4977,10 +4951,16 @@ describe('AttentionXBackend integration', () => {
     expect(youOut.unavailable).toBeUndefined()
     expect(youOut.statements.length).toBeGreaterThan(0)
     expect(
-      (await storage.getEventsByKind(32009)).some(
+      youOut.statements.some(
+        (row) => row.subject.type === 'i' && row.subject.value === 'user:id:44196397',
+      ),
+    ).toBe(true)
+    expect(
+      avatarEvents.some(
         (event) =>
           event.pubkey === demoActorPubkey('100') &&
-          event.subject === demoActorPubkey('44196397'),
+          event.i === 'user:id:44196397' &&
+          event.v === '1',
       ),
     ).toBe(true)
 
@@ -5015,10 +4995,10 @@ describe('AttentionXBackend integration', () => {
     })
 
     for (let i = 0; i < 16; i += 1) {
-      await storage.putXIdentity({
+      await storage.putAvatar({
         twitterId: String(100 + i),
         handle: `user${100 + i}`,
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -5062,7 +5042,7 @@ describe('AttentionXBackend integration', () => {
       afterEvents.some(
         (event) =>
           event.pubkey === demoActorPubkey(lateTwitterId) &&
-          event.subject === `user:id:${lateTwitterId}`,
+          event.p === `user:id:${lateTwitterId}`,
       ),
     ).toBe(false)
     const afterLogin = (await backend.handleRequest({
@@ -5115,10 +5095,10 @@ describe('AttentionXBackend integration', () => {
       now: () => 400_000,
     })
 
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '777',
       handle: 'demoUser',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -5213,11 +5193,11 @@ describe('AttentionXBackend integration', () => {
       resolver,
       now: () => now,
     })
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '42',
       handle: 'ada',
       displayName: 'Ada',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -5308,12 +5288,11 @@ describe('AttentionXBackend integration', () => {
     const verifiedPubkey = getPublicKey(verifiedKey)
     const verifiedNpub = nip19.npubEncode(verifiedPubkey)
     const storage = await repository('graph-author-scope')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '9001',
       handle: 'verifiedUser',
-      postNpub: verifiedNpub.toLowerCase(),
-      state: 'verified',
-      verifiedAt: 1,
+      identityLink: verifiedPubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -5423,10 +5402,10 @@ describe('AttentionXBackend integration', () => {
       now: () => 500_000,
     })
 
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '42',
       handle: 'someone',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -5632,13 +5611,13 @@ describe('AttentionXBackend integration', () => {
     const identityUpdates: Array<{
       type?: string
       twitterId?: string
-      statusChanged?: boolean
+      identityLinkChanged?: boolean
     }> = []
     const originalRuntimeSend = chromeApi.runtime.sendMessage
     chromeApi.runtime.sendMessage = (async (message: {
       type?: string
       twitterId?: string
-      statusChanged?: boolean
+      identityLinkChanged?: boolean
     }) => {
       if (message?.type === 'X_IDENTITY_UPDATED') identityUpdates.push(message)
       return undefined
@@ -5667,7 +5646,7 @@ describe('AttentionXBackend integration', () => {
       displayName: 'NASA',
       iconPath: 'profile_images/11348282/nasa',
     })
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
+    expect(await storage.getAvatar('11348282')).toMatchObject({
       handle: 'nasa',
       displayName: 'NASA',
       iconPath: 'profile_images/11348282/nasa',
@@ -5679,7 +5658,7 @@ describe('AttentionXBackend integration', () => {
     // chrome-only ping — never claim statusChanged on lastSeen-only later.
     expect(
       identityUpdates.some(
-        (m) => m.twitterId === '11348282' && m.statusChanged === false,
+        (m) => m.twitterId === '11348282' && m.identityLinkChanged === false,
       ),
     ).toBe(true)
 
@@ -5696,7 +5675,7 @@ describe('AttentionXBackend integration', () => {
         iconPath: 'profile_images/11348282/nasa',
       },
     })
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
+    expect(await storage.getAvatar('11348282')).toMatchObject({
       updatedAt: 1_000,
       lastSeen: 2_000,
     })
@@ -5715,7 +5694,7 @@ describe('AttentionXBackend integration', () => {
         iconPath: 'profile_images/11348282/nasa_new',
       },
     })
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
+    expect(await storage.getAvatar('11348282')).toMatchObject({
       displayName: 'National Aeronautics',
       iconPath: 'profile_images/11348282/nasa_new',
       updatedAt: 3_000,
@@ -5725,7 +5704,7 @@ describe('AttentionXBackend integration', () => {
       expect.objectContaining({
         type: 'X_IDENTITY_UPDATED',
         twitterId: '11348282',
-        statusChanged: false,
+        identityLinkChanged: false,
       }),
     ])
 
@@ -5737,8 +5716,8 @@ describe('AttentionXBackend integration', () => {
         detectedAt: 4_000,
       },
     })
-    expect(await storage.getXIdentity('999')).toBeUndefined()
-    expect(await storage.getAllXIdentities()).toHaveLength(1)
+    expect(await storage.getAvatar('999')).toBeUndefined()
+    expect(await storage.getAllAvatars()).toHaveLength(1)
 
     await backend.handleRequest({
       type: 'REPORT_ACTIVE_X_ACCOUNT',
@@ -5754,7 +5733,7 @@ describe('AttentionXBackend integration', () => {
         version: BACKGROUND_API_VERSION,
       }),
     ).toBeUndefined()
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
+    expect(await storage.getAvatar('11348282')).toMatchObject({
       displayName: 'National Aeronautics',
       iconPath: 'profile_images/11348282/nasa_new',
     })
@@ -5803,7 +5782,7 @@ describe('AttentionXBackend integration', () => {
       displayName: 'NASA',
       iconPath: 'profile_images/11348282/nasa',
     })
-    expect(await storage.getXIdentity('11348282')).toMatchObject({
+    expect(await storage.getAvatar('11348282')).toMatchObject({
       displayName: 'NASA',
       iconPath: 'profile_images/11348282/nasa',
     })
@@ -5814,12 +5793,11 @@ describe('AttentionXBackend integration', () => {
     const pubkeyHex = getPublicKey(secretKey)
     const npub = nip19.npubEncode(pubkeyHex).toLowerCase()
     const storage = await repository('normalize-p-subject')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '42',
       handle: 'bob',
-      xNpub: npub,
-      xDate: 1,
-      state: 'verified',
+      identityLink: pubkeyHex.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -5846,7 +5824,7 @@ describe('AttentionXBackend integration', () => {
     )
     expect(mapped).toMatchObject({
       opened: true,
-      subject: { type: 'i', value: 'user:id:42' },
+      subject: { type: 'p', value: pubkeyHex },
     })
     expect(open).not.toHaveBeenCalled()
 
@@ -5864,10 +5842,10 @@ describe('AttentionXBackend integration', () => {
   it('marks outgoing trust unavailable when a user:id has no author pubkey', async () => {
     const secretKey = generateSecretKey()
     const storage = await repository('outgoing-unavailable')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '7',
       handle: 'nobody',
-      state: 'unverified',
+      identityLink: '',
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -5994,10 +5972,10 @@ describe('AttentionXBackend integration', () => {
       },
     })
     await bindActiveVaultToX('42')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '42',
       handle: 'me',
-      state: 'unverified',
+      identityLink: '',
       createdAt: now,
       updatedAt: now,
       lastSeen: now,
@@ -6024,7 +6002,7 @@ describe('AttentionXBackend integration', () => {
       displayName: 'Operator',
       iconPath: 'profile_images/42/me',
     })
-    const stored = await storage.getXIdentity('42')
+    const stored = await storage.getAvatar('42')
     expect(stored?.displayName).toBeUndefined()
     expect(stored?.iconPath).toBeUndefined()
 
@@ -6155,13 +6133,11 @@ describe('AttentionXBackend integration', () => {
     })
     const firstNpub = nip19.npubEncode(first.account.pubkey).toLowerCase()
     const storage = await repository('rebind-operator-completeness')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '42',
       handle: 'alice',
-      xNpub: firstNpub,
-      xDate: 10,
-      state: 'verified',
-      proofSource: 'bio',
+      identityLink: first.account.pubkey.toLowerCase(),
+      identityLinkAt: 10,
       createdAt: 10,
       updatedAt: 10,
       lastSeen: 10,
@@ -6245,13 +6221,11 @@ describe('AttentionXBackend integration', () => {
     const npub = nip19.npubEncode(account.pubkey).toLowerCase()
     if (!account.privkey) throw new Error('expected writable account')
     const storage = await repository('rebind-operator-restamp')
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '77',
       handle: 'bob',
-      xNpub: npub,
-      xDate: 10,
-      state: 'verified',
-      proofSource: 'bio',
+      identityLink: account.pubkey.toLowerCase(),
+      identityLinkAt: 10,
       createdAt: 10,
       updatedAt: 10,
       lastSeen: 10,
@@ -6304,10 +6278,10 @@ describe('AttentionXBackend integration', () => {
       now: () => 500_000,
     })
     for (let i = 0; i < 16; i += 1) {
-      await storage.putXIdentity({
+      await storage.putAvatar({
         twitterId: String(100 + i),
         handle: `user${100 + i}`,
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -6319,12 +6293,16 @@ describe('AttentionXBackend integration', () => {
       mode: 'demo',
     })
     const elonPubkey = demoActorPubkey('44196397')
-    expect((await storage.getXIdentity('44196397'))?.eventNpub).toBeUndefined()
+    expect((await storage.getAvatar('44196397'))?.identityLink).toBe(
+      demoActorPubkey('44196397'),
+    )
     await backend.handleRequest({
       type: 'SEED_DEMO_WOT',
       version: 1,
     })
-    expect((await storage.getXIdentity('44196397'))?.eventNpub).toBeUndefined()
+    expect((await storage.getAvatar('44196397'))?.identityLink).toBe(
+      demoActorPubkey('44196397'),
+    )
     const viewer = (await backend.handleRequest({
       type: 'SET_VIEWER',
       version: 1,
@@ -6405,11 +6383,11 @@ describe('AttentionXBackend integration', () => {
       relay: new FakeRelay(),
       now: () => 500_000,
     })
-    await storage.putXIdentity({
+    await storage.putAvatar({
       twitterId: '44196397',
       handle: 'elonmusk',
-      xNpub: nip19.npubEncode(otherPubkey),
-      state: 'unverified',
+      identityLink: otherPubkey.toLowerCase(),
+      identityLinkAt: 1,
       createdAt: 1,
       updatedAt: 1,
       lastSeen: 1,
@@ -6432,7 +6410,7 @@ describe('AttentionXBackend integration', () => {
     ).rejects.toThrow('Read-only Nostr accounts cannot publish X trust or proofs')
   })
 
-  it('SET_VIEWER in demo uses the derived actor key without stored eventNpub', async () => {
+  it('SET_VIEWER in demo uses the derived actor key stored as identityLink', async () => {
     const secretKey = generateSecretKey()
     const storage = await repository('viewer-overlay-reseed')
     const backend = await AttentionXBackend.create({
@@ -6459,7 +6437,9 @@ describe('AttentionXBackend integration', () => {
       pubkey: demoActorPubkey('44196397'),
       publish: 'local',
     })
-    expect((await storage.getXIdentity('44196397'))?.eventNpub).toBeUndefined()
+    expect((await storage.getAvatar('44196397'))?.identityLink).toBe(
+      demoActorPubkey('44196397'),
+    )
   })
 
   it('keeps impersonated and operator-gated xPosts while overlay is active', async () => {
@@ -6475,10 +6455,10 @@ describe('AttentionXBackend integration', () => {
       now: () => 500_000,
     })
     for (let i = 0; i < 16; i += 1) {
-      await storage.putXIdentity({
+      await storage.putAvatar({
         twitterId: String(100 + i),
         handle: `user${100 + i}`,
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -6496,7 +6476,7 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'i', value: 'post:id:556' },
       score: '80',
     })
-    expect(await storage.getXPost('556')).toBeDefined()
+    expect(await storage.getPost('556')).toBeDefined()
 
     const extraId = '100'
     await backend.handleRequest({
@@ -6510,8 +6490,8 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'i', value: 'post:id:555' },
       score: '80',
     })
-    expect(await storage.getXPost('555')).toBeDefined()
-    expect(await storage.getXPost('556')).toBeDefined()
+    expect(await storage.getPost('555')).toBeDefined()
+    expect(await storage.getPost('556')).toBeDefined()
   })
 
   it('treats signed-in X as revert and other vault-bound X as an error', async () => {
@@ -6632,10 +6612,10 @@ describe('Demo-first onboarding gates', () => {
     })
 
     for (let i = 0; i < 16; i += 1) {
-      await storage.putXIdentity({
+      await storage.putAvatar({
         twitterId: String(100 + i),
         handle: `user${100 + i}`,
-        state: 'unverified',
+        identityLink: '',
         createdAt: 1,
         updatedAt: 1,
         lastSeen: 1,
@@ -6660,8 +6640,8 @@ describe('Demo-first onboarding gates', () => {
     if (typeof noX.rootIndex !== 'number') {
       throw new Error('expected Graph rootIndex')
     }
-    await expectDemoChainDegrees(backend)
-    await expectYouOutIncludesElon(backend, noX.rootIndex)
+    await expectDemoChainDegrees(storage, noX.rootPubkey)
+    await expectYouOutIncludesElon(backend, noX.rootPubkey)
 
     await backend.handleRequest({
       type: 'REPORT_ACTIVE_X_ACCOUNT',
@@ -6686,8 +6666,8 @@ describe('Demo-first onboarding gates', () => {
     if (typeof asAlice.rootIndex !== 'number') {
       throw new Error('expected Graph rootIndex')
     }
-    await expectDemoChainDegrees(backend)
-    await expectYouOutIncludesElon(backend, asAlice.rootIndex)
+    await expectDemoChainDegrees(storage, asAlice.rootPubkey)
+    await expectYouOutIncludesElon(backend, asAlice.rootPubkey)
     await backend.settleDemoGrowth()
     const aliceIds = (await storage.getEventsByKind(32009))
       .map((event) => event.id)
@@ -6711,14 +6691,14 @@ describe('Demo-first onboarding gates', () => {
       avatarEvents.some(
         (event) =>
           event.pubkey === demoActorPubkey(bobId) &&
-          event.subject === `user:id:${aliceId}`,
+          event.i === `user:id:${aliceId}`,
       ),
     ).toBe(true)
     expect(
       avatarEvents.some(
         (event) =>
           event.pubkey === alicePk &&
-          event.subject === `user:id:${aliceId}`,
+          event.i === `user:id:${aliceId}`,
       ),
     ).toBe(false)
     const asBob = (await backend.handleRequest({
@@ -6741,10 +6721,11 @@ describe('Demo-first onboarding gates', () => {
       ),
     ).toBe(true)
     expect(
-      (await storage.getEventsByKind(32009)).some(
+      (await storage.getEventsByKind(32010)).some(
         (event) =>
           event.pubkey === alicePk &&
-          event.subject === demoActorPubkey('44196397'),
+          event.i === 'user:id:44196397' &&
+          event.v === '1',
       ),
     ).toBe(true)
 
@@ -6814,7 +6795,7 @@ describe('Demo-first onboarding gates', () => {
         expect(
           grown.some(
             (event) =>
-              event.subject === 'user:id:910000' &&
+              event.i === 'user:id:910000' &&
               event.pubkey === demoOperatorPubkey(),
           ),
         ).toBe(true)

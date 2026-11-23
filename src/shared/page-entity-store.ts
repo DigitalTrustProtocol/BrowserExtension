@@ -1,5 +1,5 @@
 import type { TrustSubject } from '../graph'
-import type { XIdentityRecord, XPostRecord } from '../storage/types'
+import type { AvatarRecord, PostRecord } from '../storage/types'
 import {
   BACKGROUND_API_VERSION,
   type ExtensionRequest,
@@ -7,7 +7,6 @@ import {
   type QueryOutgoingTrustResult,
   type XPostDisplay,
 } from './contracts'
-import { npubForIdentityRow } from './npub-lookup'
 import {
   postIdFromSubject,
   twitterIdFromSubject,
@@ -42,9 +41,9 @@ async function send<T>(request: ExtensionRequest): Promise<T> {
  * trust. Mirrors TrustStore: coalesce, subscribe, one RPC per id.
  */
 export class PageEntityStore {
-  readonly #users = new Map<string, XIdentityRecord | null>()
-  readonly #posts = new Map<string, XPostDisplay | XPostRecord | null>()
-  readonly #userInflight = new Map<string, Promise<XIdentityRecord | null>>()
+  readonly #users = new Map<string, AvatarRecord | null>()
+  readonly #posts = new Map<string, XPostDisplay | PostRecord | null>()
+  readonly #userInflight = new Map<string, Promise<AvatarRecord | null>>()
   readonly #postInflight = new Map<string, Promise<XPostDisplay | null>>()
   readonly #outgoing = new Map<string, OutgoingTrustState>()
   readonly #outgoingRequestEpochs = new Map<string, number>()
@@ -63,11 +62,11 @@ export class PageEntityStore {
     }
   }
 
-  getUser(twitterId: string): XIdentityRecord | null | undefined {
+  getUser(twitterId: string): AvatarRecord | null | undefined {
     return this.#users.get(twitterId)
   }
 
-  getPost(postId: string): XPostDisplay | XPostRecord | null | undefined {
+  getPost(postId: string): XPostDisplay | PostRecord | null | undefined {
     return this.#posts.get(postId)
   }
 
@@ -82,7 +81,7 @@ export class PageEntityStore {
   requestUser(twitterId: string): void {
     if (!/^\d+$/.test(twitterId)) return
     if (this.#users.has(twitterId) || this.#userInflight.has(twitterId)) return
-    const pending = send<{ identity?: XIdentityRecord } | undefined>({
+    const pending = send<{ identity?: AvatarRecord } | undefined>({
       type: 'GET_X_IDENTITY',
       version: BACKGROUND_API_VERSION,
       twitterId,
@@ -134,20 +133,7 @@ export class PageEntityStore {
   }
 
   #prefetchOutgoing(subject: TrustSubject): void {
-    const key = this.#subjectKey(subject)
-    if (subject.type === 'p') {
-      this.#requestOutgoing(subject)
-      return
-    }
-    const twitterId = twitterIdFromSubject(subject)
-    if (!twitterId) return
-    const row = this.#users.get(twitterId)
-    if (row === undefined) return
-    if (row === null || !npubForIdentityRow(row)) {
-      this.#outgoing.set(key, { status: 'unavailable' })
-      this.#notify()
-      return
-    }
+    if (subject.type !== 'p') return
     this.#requestOutgoing(subject)
   }
 

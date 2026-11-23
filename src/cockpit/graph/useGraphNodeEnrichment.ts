@@ -6,12 +6,12 @@ import {
   type SetStateAction,
 } from 'react'
 import type { XIdentityDisplay, XPostDisplay } from '../../shared/contracts'
-import type { GraphVisId, TrustSubject } from '../../graph'
+import type { GraphVisId, TrustQueryResult, TrustSubject } from '../../graph'
 import { xIdentityDisplayHasChrome } from '../../identity/x-identity-display'
 import {
-  applyXDisplayToGraphNode,
-  collapseBoundPubkeyAliases,
-  graphNodeChromeChanged,
+  addResolvedAvatar,
+  indexFromIdentityLinks,
+  projectResolvedAvatars,
   hydrateGraphDataChrome,
   ingestNeighborhoodChrome,
   nodeNeedsXPostEnrichment,
@@ -28,7 +28,6 @@ import {
   loadProfileDisplays,
   loadViewerXDisplay,
   loadXIdentityDisplays,
-  loadXIdentityDisplaysForPubkeys,
   loadXPostDisplays,
 } from './graph-rpc'
 import type { GraphVizData } from './types'
@@ -46,6 +45,8 @@ export function useGraphNodeEnrichment(
 ): {
   clearDisplayRequestCaches: () => void
   hydrateFromCache: (data: GraphVizData) => GraphVizData
+  setIdentityLinks: (links: Record<string, string> | undefined) => void
+  addQueryBindings: (results: Iterable<TrustQueryResult>) => void
   ingestNeighborhoodChromePayload: (payload: {
     identities?: Record<string, XIdentityDisplay>
     posts?: Record<string, XPostDisplay>
@@ -56,6 +57,8 @@ export function useGraphNodeEnrichment(
   const profileByPubkey = useRef(new Map<string, GraphPubkeyProfileChrome>())
   const postById = useRef(new Map<string, XPostDisplay>())
   const rootXDisplay = useRef<XIdentityDisplay | undefined>(undefined)
+  const avatarsBySigner = useRef(new Map<string, string[]>())
+  const youTwitterId = useRef<string | undefined>(undefined)
 
   const xDisplayInFlight = useRef(new Set<string>())
   const pubkeyXDisplayInFlight = useRef(new Set<string>())
@@ -93,15 +96,67 @@ export function useGraphNodeEnrichment(
     [],
   )
 
+  const resolutionIndex = useCallback(() => {
+    const youAvatar = youTwitterId.current
+      ? `user:id:${youTwitterId.current}`
+      : undefined
+    return {
+      avatarsBySigner: avatarsBySigner.current,
+      ...(youAvatar ? { youAvatar } : {}),
+    }
+  }, [])
+
   const hydrateFromCache = useCallback(
     (data: GraphVizData): GraphVizData => {
-      const caches = snapshotCaches()
-      return collapseBoundPubkeyAliases(
-        hydrateGraphDataChrome(data, caches),
-        caches,
+      return projectResolvedAvatars(
+        hydrateGraphDataChrome(data, snapshotCaches()),
+        resolutionIndex(),
       )
     },
-    [snapshotCaches],
+    [resolutionIndex, snapshotCaches],
+  )
+
+  const setIdentityLinks = useCallback(
+    (links: Record<string, string> | undefined) => {
+      avatarsBySigner.current = indexFromIdentityLinks(links)
+    },
+    [],
+  )
+
+  const addQueryBindings = useCallback(
+    (results: Iterable<TrustQueryResult>) => {
+      let changed = false
+      for (const result of results) {
+        if (result.subject.type === 'p' && result.boundAvatars) {
+          for (const avatar of result.boundAvatars) {
+            if (
+              addResolvedAvatar(
+                avatarsBySigner.current,
+                result.subject.value,
+                avatar,
+              )
+            ) {
+              changed = true
+            }
+          }
+        }
+        if (
+          result.resolvedSigner &&
+          result.subject.type === 'i' &&
+          result.subject.value.startsWith('user:id:') &&
+          addResolvedAvatar(
+            avatarsBySigner.current,
+            result.resolvedSigner,
+            result.subject.value,
+          )
+        ) {
+          changed = true
+        }
+      }
+      if (!changed) return
+      setRawData((current) => hydrateFromCache(current))
+    },
+    [hydrateFromCache, setRawData],
   )
 
   const clearDisplayRequestCaches = useCallback(() => {
@@ -110,6 +165,8 @@ export function useGraphNodeEnrichment(
     profileByPubkey.current.clear()
     postById.current.clear()
     rootXDisplay.current = undefined
+    avatarsBySigner.current = new Map()
+    youTwitterId.current = undefined
     xDisplayInFlight.current.clear()
     pubkeyXDisplayInFlight.current.clear()
     pubkeyXTried.current.clear()
@@ -171,77 +228,22 @@ export function useGraphNodeEnrichment(
       return
     }
     rootXProfileRequested.current = true
-    const rootId = root.id
     void loadViewerXDisplay()
       .then((display) => {
+        if (display?.twitterId) youTwitterId.current = display.twitterId
         if (!display?.twitterId || !xIdentityDisplayHasChrome(display)) {
           rootXProfileRequested.current = false
+          if (display?.twitterId) {
+            setRawData((current) => hydrateFromCache(current))
+          }
           return
         }
         rootXDisplay.current = display
         xByTwitterId.current.set(display.twitterId, display)
-        setRawData((current) => {
-          let changed = false
-          const nodes = current.nodes.map((node) => {
-            if (node.id !== rootId || !node.isRoot) return node
-            const next = applyXDisplayToGraphNode(node, display, {
-              keepLabel: true,
-            })
-            if (graphNodeChromeChanged(node, next)) {
-              changed = true
-              return next
-            }
-            return node
-          })
-          return changed ? { ...current, nodes } : current
-        })
-      })
-      .catch(() => {
-        rootXProfileRequested.current = false
-      })
-  }, [rawData.nodes, setRawData])
-
-  // Bound xIdentities chrome for pubkey hops (demo authors, eventNpub, bio npub).
-  useEffect(() => {
-    const pubkeys = [
-      ...new Set(
-        rawData.nodes
-          .filter((node) => node.kind === 'pubkey' && !node.isRoot)
-          .map((node) => subjectOfGraphNode(node))
-          .filter(
-            (subject): subject is Extract<TrustSubject, { type: 'p' }> =>
-              subject?.type === 'p',
-          )
-          .map((subject) => subject.value)
-          .filter(
-            (pubkey) =>
-              !xByPubkey.current.has(pubkey) &&
-              !pubkeyXTried.current.has(pubkey) &&
-              !pubkeyXDisplayInFlight.current.has(pubkey),
-          ),
-      ),
-    ].slice(0, GRAPH_DISPLAY_BATCH)
-    if (pubkeys.length === 0) return
-    for (const pubkey of pubkeys) pubkeyXDisplayInFlight.current.add(pubkey)
-    void loadXIdentityDisplaysForPubkeys(pubkeys)
-      .then((displays) => {
-        for (const pubkey of pubkeys) {
-          pubkeyXDisplayInFlight.current.delete(pubkey)
-          pubkeyXTried.current.add(pubkey)
-          const display = displays[pubkey]
-          if (xIdentityDisplayHasChrome(display)) {
-            xByPubkey.current.set(pubkey, display)
-            if (display.twitterId) {
-              xByTwitterId.current.set(display.twitterId, display)
-            }
-          }
-        }
         setRawData((current) => hydrateFromCache(current))
       })
       .catch(() => {
-        for (const pubkey of pubkeys) {
-          pubkeyXDisplayInFlight.current.delete(pubkey)
-        }
+        rootXProfileRequested.current = false
       })
   }, [hydrateFromCache, rawData.nodes, setRawData])
 
@@ -316,7 +318,6 @@ export function useGraphNodeEnrichment(
       .filter(
         (subject): subject is Extract<TrustSubject, { type: 'p' }> =>
           subject?.type === 'p' &&
-          !xByPubkey.current.has(subject.value) &&
           !profileByPubkey.current.has(subject.value) &&
           !pubkeyProfileTried.current.has(subject.value) &&
           !pubkeyProfileInFlight.current.has(subject.value),
@@ -438,8 +439,12 @@ export function useGraphNodeEnrichment(
       selectedEnrichmentRequests.current.add(selectedId)
       void loadViewerXDisplay()
         .then((display) => {
+          if (display?.twitterId) youTwitterId.current = display.twitterId
           if (!display?.twitterId || !xIdentityDisplayHasChrome(display)) {
             selectedEnrichmentRequests.current.delete(selectedId)
+            if (display?.twitterId) {
+              setRawData((current) => hydrateFromCache(current))
+            }
             return
           }
           rootXDisplay.current = display
@@ -454,10 +459,6 @@ export function useGraphNodeEnrichment(
 
     const subject = subjectOfGraphNode(node)
     if (subject?.type !== 'p' || node.isRoot) return
-    if (xByPubkey.current.has(subject.value)) {
-      setRawData((current) => hydrateFromCache(current))
-      return
-    }
     selectedEnrichmentRequests.current.add(selectedId)
     void loadProfileDisplays([subject.value])
       .then((profiles) => {
@@ -477,6 +478,8 @@ export function useGraphNodeEnrichment(
   return {
     clearDisplayRequestCaches,
     hydrateFromCache,
+    setIdentityLinks,
+    addQueryBindings,
     ingestNeighborhoodChromePayload,
   }
 }

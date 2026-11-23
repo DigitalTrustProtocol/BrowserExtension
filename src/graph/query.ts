@@ -11,6 +11,7 @@ import {
   clampFollowTrustThreshold,
 } from '../shared/wot-follow-trust-threshold'
 import { cloneLabelHints, TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { trustEdgeValue } from './trust/Edge'
 import {
   DEFAULT_RESOLVE_BOUNDS,
@@ -23,12 +24,15 @@ import type {
   IResolveStrategy,
   IResolveStrategyOptions,
 } from './trust/IResolveStrategy'
-import { SignerScore, type Score } from './trust/Score'
-import type {
-  ResolvedStatement,
-  TrustQuery,
-  TrustQueryFormat,
-  TrustQueryResult,
+import type { ScoreKind } from './trust/IResolveStrategy'
+import { AvatarScore, SignerScore, type Score } from './trust/Score'
+import {
+  trustSubjectRole,
+  type ResolvedStatement,
+  type TrustQuery,
+  type TrustQueryFormat,
+  type TrustQueryResult,
+  type TrustSubject,
 } from './types'
 
 export {
@@ -38,15 +42,60 @@ export {
   normalizeResolveBounds,
 } from './bounds'
 
+/** One evidence kind per subject. `i` edges are stored as avatar trust. */
+function trustWalkKind(subject: TrustSubject): ScoreKind {
+  switch (subject.type) {
+    case 'i':
+      return AVATAR_TRUST_KIND
+    case 'p':
+    case 'e':
+      return TRUST_STATEMENT_KIND
+    default: {
+      const unreachable: never = subject
+      return unreachable
+    }
+  }
+}
+
+function boundAvatarIds(
+  graph: Graph,
+  subject: TrustSubject,
+  score?: Score,
+): string[] | undefined {
+  if (subject.type !== 'p') return undefined
+  const signerId = subject.value.toLowerCase()
+  const ids = new Set<string>()
+  for (const [avatar, pubkey] of graph.identityLinks) {
+    if (pubkey.toLowerCase() === signerId) ids.add(avatar)
+  }
+  if (score instanceof SignerScore && score.avatars) {
+    for (const link of score.avatars) {
+      const id = graph.nodesList[link.iIndex]?.id
+      if (id) ids.add(id)
+    }
+  }
+  if (ids.size === 0) return undefined
+  return [...ids].sort()
+}
+
+function resolvedSignerId(graph: Graph, score: Score): string | undefined {
+  if (!(score instanceof AvatarScore) || !score.signerLink) return undefined
+  const id = graph.nodesList[score.signerLink.pIndex]?.id
+  return id || undefined
+}
+
 function emptyResult(
+  graph: Graph,
   query: TrustQuery,
   graphVersion: number,
   now: number,
   followTrustThreshold: number,
   followTrustRed: number,
 ): TrustQueryResult {
+  const boundAvatars = boundAvatarIds(graph, query.subject)
   return {
     subject: { ...query.subject },
+    subjectRole: trustSubjectRole(query.subject),
     context: query.context ?? CURATE_INFORMATION_CONTEXT,
     resolution: 'none',
     trust: 0,
@@ -63,6 +112,7 @@ function emptyResult(
     truncated: false,
     followTrustThreshold,
     followTrustRed,
+    ...(boundAvatars ? { boundAvatars } : {}),
   }
 }
 
@@ -108,23 +158,23 @@ function statementFromEdge(
     connectionKey: edge.addressKey,
     author: edge.pubkey,
     subject: { ...subject },
-    context: edge.c_tag ?? '',
+    context: edge.c,
     requestedContext,
     contextMatch:
-      (edge.c_tag ?? '') === requestedContext
+      edge.c === requestedContext
         ? 'exact'
-        : (edge.c_tag ?? '') === ''
+        : edge.c === ''
           ? 'general'
           : 'parent',
     value,
     createdAt: edge.created_at,
-    ...(edge.activate !== undefined ? { activeFrom: edge.activate } : {}),
-    ...(edge.expire !== undefined ? { activeUntil: edge.expire } : {}),
+    ...(edge.x !== undefined ? { activeFrom: edge.x } : {}),
+    ...(edge.y !== undefined ? { activeUntil: edge.y } : {}),
     ...(edge.content !== undefined && edge.content !== ''
       ? { content: edge.content }
       : {}),
-    ...(edge.labels !== undefined && edge.labels.length > 0
-      ? { labels: [...edge.labels] }
+    ...(edge.l.length > 0
+      ? { labels: [...edge.l] }
       : {}),
     ...(labelHints !== undefined ? { labelHints } : {}),
     distance,
@@ -181,6 +231,7 @@ function trustWalkKey(prepared: PreparedTrustQuery): string {
     prepared.maxDepth,
     prepared.followTrustThreshold,
     prepared.now,
+    trustWalkKind(prepared.query.subject),
   ].join('|')
 }
 
@@ -197,7 +248,7 @@ function trustResolveOptions(
     format,
     followTrustThreshold: prepared.followTrustThreshold,
     now: prepared.now,
-    kind: TRUST_STATEMENT_KIND as 32009,
+    kind: trustWalkKind(prepared.query.subject),
   }
 }
 
@@ -209,6 +260,7 @@ function trustResultFromScores(
 ): TrustQueryResult {
   if (scores.length === 0) {
     return emptyResult(
+      graph,
       prepared.query,
       graphVersion,
       prepared.now,
@@ -217,17 +269,23 @@ function trustResultFromScores(
     )
   }
 
-  const subjectScore =
-    scores.find(
-      (score) =>
-        score instanceof SignerScore && score.subject === prepared.subjectId,
-    ) ??
-    scores.find((score) => score instanceof SignerScore) ??
-    scores[0]!
+  const subjectScore = scores.find((score) => score.subject === prepared.subjectId)
+  if (!subjectScore) {
+    return emptyResult(
+      graph,
+      prepared.query,
+      graphVersion,
+      prepared.now,
+      prepared.followTrustThreshold,
+      prepared.followTrustRed,
+    )
+  }
 
   const { trust, distrust, trustValue, neutral } = trustScoreCounts(subjectScore)
   const degree = subjectScore.degree
-  const connected = subjectScore.connected || subjectScore.count > 0
+  const connected = subjectScore.connected || trust + distrust > 0
+  const resolvedSigner = resolvedSignerId(graph, subjectScore)
+  const boundAvatars = boundAvatarIds(graph, prepared.query.subject, subjectScore)
   const statements: ResolvedStatement[] = []
   const sourceEventIds: string[] = []
 
@@ -258,6 +316,7 @@ function trustResultFromScores(
 
   return {
     subject: { ...prepared.query.subject },
+    subjectRole: trustSubjectRole(prepared.query.subject),
     context: prepared.context,
     resolution: trustScoreResolution(trust, distrust, connected, band),
     trust,
@@ -266,6 +325,8 @@ function trustResultFromScores(
     trustValue,
     degree,
     connected,
+    ...(resolvedSigner ? { resolvedSigner } : {}),
+    ...(boundAvatars ? { boundAvatars } : {}),
     ...(own !== undefined ? { direct: { ...own, distance: 0 } } : {}),
     statements,
     paths: [],

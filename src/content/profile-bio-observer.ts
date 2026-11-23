@@ -72,6 +72,7 @@ export function buildProfileBioCandidateFromDocument(
     handle: normalizedHandle,
     npubCount: classified.npubCount,
     ...(classified.npub ? { npub: classified.npub } : {}),
+    ...(classified.npubs ? { npubs: classified.npubs } : {}),
     observedAt: now,
   }
 }
@@ -116,7 +117,7 @@ export function startProfileBioObserver(
     }
     const candidate = buildProfileBioCandidateFromDocument(doc, path, now())
     if (!candidate) return
-    const key = `${candidate.twitterId}:${candidate.npubCount}:${candidate.npub ?? ''}`
+    const key = `${candidate.twitterId}:${candidate.npubCount}:${candidate.npub ?? candidate.npubs?.join(',') ?? ''}`
     if (key === lastKey) return
     lastKey = key
     void Promise.resolve(forward(candidate)).catch((error: unknown) => {

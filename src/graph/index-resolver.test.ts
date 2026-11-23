@@ -7,12 +7,13 @@ import { describe, expect, it } from 'vitest'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, ratingRecord, trustRecord } from './heap-test-harness'
 import { stepResolver } from './trust'
-import { RatingScore, SignerScore, type Score } from './trust/Score'
+import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score'
 import type { Graph } from './trust/Graph'
 import type { TrustSubject, TrustValue } from './types'
 import type { EventRecord } from '../storage/types'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 
 const NOW = 10
 const root = 'root'
@@ -73,7 +74,7 @@ function untrustedSpeakers(kind: 32009 | 32014): EventRecord[] {
 function resolve(
   heap: Graph,
   subjectId: string,
-  scoreKind: 32009 | 32014,
+  scoreKind: 32009 | 32010 | 32014,
 ): Score {
   const scores = stepResolver.resolve(root, subjectId, {
     graph: heap,
@@ -138,17 +139,17 @@ describe('StepResolver degree 0', () => {
     expect(score.degree).toBe(0)
   })
 
-  it('32009: untrusted and stranger post trusts do not connect (degree 0)', () => {
+  it('32010: untrusted and stranger post trusts do not connect (degree 0)', () => {
     const h = new HeapTrustHarness(untrustedSpeakers(TRUST_STATEMENT_KIND))
-    const score = resolve(h.graph, post.value, TRUST_STATEMENT_KIND)
-    expect(score).toBeInstanceOf(SignerScore)
+    const score = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
+    expect(score).toBeInstanceOf(AvatarScore)
     expect(score.connected).toBe(false)
     expect(score.count).toBe(0)
     expect(score.degree).toBe(0)
   })
 })
 
-describe('StepResolver 32009 degrees 1–5 (maxDepth 4)', () => {
+describe('StepResolver 32010 degrees 1–5 (maxDepth 4)', () => {
   it.each(ladder)(
     'degree $degree (hops=$hops) yields=$yields; foe/skip/stranger ignored',
     ({ degree, hops, yields }) => {
@@ -158,8 +159,8 @@ describe('StepResolver 32009 degrees 1–5 (maxDepth 4)', () => {
         ...untrustedSpeakers(TRUST_STATEMENT_KIND),
         terminalTrust(issuer, 1),
       ])
-      const score = resolve(h.graph, post.value, TRUST_STATEMENT_KIND)
-      expect(score).toBeInstanceOf(SignerScore)
+      const score = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
+      expect(score).toBeInstanceOf(AvatarScore)
       if (!yields) {
         expect(score.connected).toBe(false)
         expect(score.count).toBe(0)
@@ -168,8 +169,8 @@ describe('StepResolver 32009 degrees 1–5 (maxDepth 4)', () => {
       expect(score.connected).toBe(true)
       expect(score.degree).toBe(degree)
       expect(score.count).toBe(1)
-      expect((score as SignerScore).trust).toBe(1)
-      expect((score as SignerScore).distrust).toBe(0)
+      expect((score as AvatarScore).trust).toBe(1)
+      expect((score as AvatarScore).distrust).toBe(0)
     },
   )
 })
@@ -208,11 +209,11 @@ describe('StepResolver only trusted identities speak', () => {
       terminalTrust(hopId(1), 1),
       terminalTrust('d1b', -1),
     ])
-    const score = resolve(h.graph, post.value, TRUST_STATEMENT_KIND)
+    const score = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
     expect(score.degree).toBe(2)
     expect(score.count).toBe(2)
-    expect((score as SignerScore).trust).toBe(1)
-    expect((score as SignerScore).distrust).toBe(1)
+    expect((score as AvatarScore).trust).toBe(1)
+    expect((score as AvatarScore).distrust).toBe(1)
   })
 
   it('32014: two trusted hop-1 ratings count including 0; distrusted 100 does not', () => {
@@ -236,10 +237,10 @@ describe('StepResolver only trusted identities speak', () => {
       terminalTrust(hopId(2), -1),
       ...untrustedSpeakers(TRUST_STATEMENT_KIND),
     ])
-    const score = resolve(h.graph, post.value, TRUST_STATEMENT_KIND)
+    const score = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
     expect(score.degree).toBe(2)
-    expect((score as SignerScore).trust).toBe(1)
-    expect((score as SignerScore).distrust).toBe(0)
+    expect((score as AvatarScore).trust).toBe(1)
+    expect((score as AvatarScore).distrust).toBe(0)
   })
 
   it('32014: hop-2 rating is ignored when a trusted hop-1 already hit', () => {
@@ -271,7 +272,7 @@ describe('StepResolver only trusted identities speak', () => {
       ...trustedChain(1),
       terminalRating(hopId(1), 80),
     ])
-    const score = resolve(h.graph, post.value, TRUST_STATEMENT_KIND)
+    const score = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
     expect(score.connected).toBe(false)
     expect(score.count).toBe(0)
   })
@@ -292,10 +293,10 @@ describe('StepResolver only trusted identities speak', () => {
       terminalTrust(hopId(1), 1),
       terminalRating(hopId(1), 80),
     ])
-    const trust = resolve(h.graph, post.value, TRUST_STATEMENT_KIND)
-    expect(trust).toBeInstanceOf(SignerScore)
+    const trust = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
+    expect(trust).toBeInstanceOf(AvatarScore)
     expect(trust.connected).toBe(true)
-    expect((trust as SignerScore).trust).toBe(1)
+    expect((trust as AvatarScore).trust).toBe(1)
 
     const rating = resolve(h.graph, post.value, RATING_STATEMENT_KIND)
     expect(rating).toBeInstanceOf(RatingScore)
@@ -309,11 +310,11 @@ describe('StepResolver only trusted identities speak', () => {
       terminalTrust(hopId(1), 1),
       terminalRating(hopId(2), 40),
     ])
-    const trust = resolve(h.graph, post.value, TRUST_STATEMENT_KIND)
+    const trust = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
     const rating = resolve(h.graph, post.value, RATING_STATEMENT_KIND)
     expect(trust.connected).toBe(true)
     expect(trust.degree).toBe(2)
-    expect((trust as SignerScore).trust).toBe(1)
+    expect((trust as AvatarScore).trust).toBe(1)
     expect(rating.connected).toBe(true)
     expect(rating.degree).toBe(3)
     expect((rating as RatingScore).ratingValue).toBe(40)
@@ -349,30 +350,39 @@ describe('StepResolver kind-prefixed context vs applyTrustEvent', () => {
       }),
       trustRecord('alice-user', 'alice', user, 1, { context: 'identity' }),
     ])
-    expect([...h.graph.contextIndex.keys()]).toEqual(['32009:identity'])
+    expect([...h.graph.contextIndex.keys()].sort()).toEqual([
+      '32009:identity',
+      '32010:identity',
+    ])
     const hopIndexes = h.graph.getContextIndexes(
       'identity',
       TRUST_STATEMENT_KIND,
     )
     expect(hopIndexes).toHaveLength(1)
+    const avatarIndexes = h.graph.getContextIndexes(
+      'identity',
+      AVATAR_TRUST_KIND,
+    )
+    expect(avatarIndexes).toHaveLength(1)
     const alice = h.graph.getNode('alice')
     expect(alice).not.toBeNull()
-    expect([...alice!.getOut(hopIndexes)]).toHaveLength(1)
+    expect([...alice!.getOut(avatarIndexes)]).toHaveLength(1)
 
     const scores = stepResolver.resolve(root, user.value, {
       graph: h.graph,
       format: 'default',
       followTrustThreshold: 75,
       now: NOW,
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       maxDepth: WOT_MAX_DEGREE_DEFAULT,
       trustContext: 'identity',
       scoreContext: 'identity',
     })
     const hit = scores.find((row) => row.subject === user.value) ?? scores[0]
+    expect(hit).toBeInstanceOf(AvatarScore)
     expect(hit?.connected).toBe(true)
     expect(hit?.degree).toBe(2)
-    expect((hit as SignerScore).trust).toBe(1)
+    expect((hit as AvatarScore).trust).toBe(1)
   })
 
   it('identity query still sees empty-c hops (demo seed)', () => {
@@ -385,7 +395,7 @@ describe('StepResolver kind-prefixed context vs applyTrustEvent', () => {
       format: 'default',
       followTrustThreshold: 75,
       now: NOW,
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       maxDepth: WOT_MAX_DEGREE_DEFAULT,
       trustContext: 'identity',
       scoreContext: 'identity',
@@ -400,16 +410,16 @@ describe('StepResolver kind-prefixed context vs applyTrustEvent', () => {
       terminalTrust(root, 1),
       terminalRating(root, 80),
     ])
-    expect([...h.graph.contextIndex.keys()].sort()).toEqual(['32009', '32014'])
-    expect(h.graph.getContextIndexes('', TRUST_STATEMENT_KIND)).toHaveLength(1)
+    expect([...h.graph.contextIndex.keys()].sort()).toEqual(['32010', '32014'])
+    expect(h.graph.getContextIndexes('', AVATAR_TRUST_KIND)).toHaveLength(1)
     expect(
-      h.graph.getContextIndexes('identity', TRUST_STATEMENT_KIND),
+      h.graph.getContextIndexes('identity', AVATAR_TRUST_KIND),
     ).toHaveLength(1)
     expect(h.graph.getContextIndexes('', RATING_STATEMENT_KIND)).toHaveLength(1)
 
-    const trust = resolve(h.graph, post.value, TRUST_STATEMENT_KIND)
+    const trust = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
     expect(trust.connected).toBe(true)
-    expect((trust as SignerScore).trust).toBe(1)
+    expect((trust as AvatarScore).trust).toBe(1)
 
     const rating = resolve(h.graph, post.value, RATING_STATEMENT_KIND)
     expect(rating.connected).toBe(true)
@@ -433,7 +443,7 @@ describe('StepResolver followTrustThreshold', () => {
       format: 'default',
       followTrustThreshold: threshold,
       now: NOW,
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       maxDepth: WOT_MAX_DEGREE_DEFAULT,
     })
     const hit = scores.find((row) => row.subject === post.value) ?? scores[0]
@@ -456,10 +466,10 @@ describe('StepResolver followTrustThreshold', () => {
 
 describe('StepResolver scopes', () => {
   function scoped(record: EventRecord, scope: string): EventRecord {
-    return { ...record, scope, tags: [['s', scope]] }
+    return { ...record, s: scope, tags: [['s', scope]] }
   }
 
-  function scoreFor(scopes?: readonly string[]): SignerScore {
+  function scoreFor(scopes?: readonly string[]): AvatarScore {
     const alice = 'alice'
     const bob = 'bob'
     const h = new HeapTrustHarness([
@@ -473,12 +483,12 @@ describe('StepResolver scopes', () => {
       format: 'default',
       followTrustThreshold: 1,
       now: NOW,
-      kind: TRUST_STATEMENT_KIND,
+      kind: AVATAR_TRUST_KIND,
       maxDepth: WOT_MAX_DEGREE_DEFAULT,
       ...(scopes === undefined ? {} : { scopes }),
     })
     const hit = scores[0]
-    if (!hit || !(hit instanceof SignerScore)) {
+    if (!hit || !(hit instanceof AvatarScore)) {
       throw new Error('StepResolver returned no trust score')
     }
     return hit

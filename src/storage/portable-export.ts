@@ -4,15 +4,20 @@ import type { StorageRetentionSettings } from '../shared/storage-retention'
 import type { SyncStrategy } from '../shared/sync-strategy'
 import { normalizeRelayUrl } from '../shared/url'
 import { DEMO_EVENT_STATE } from './demo-event-state'
-import type { EventRecord, SignedNostrEvent, XIdentityRecord, XPostRecord } from './types'
+import type {
+  AvatarRecord,
+  EventRecord,
+  PostRecord,
+  SignedNostrEvent,
+} from './types'
 
 export const LOCAL_DATA_EXPORT_FORMAT = 'attentionx-export'
-export const LOCAL_DATA_EXPORT_VERSION = 1
+export const LOCAL_DATA_EXPORT_VERSION = 2
 
 export const EXPORT_FILES = {
   events: 'events.json',
-  xIdentities: 'x-identities.json',
-  xPosts: 'x-posts.json',
+  avatars: 'avatars.json',
+  posts: 'posts.json',
   settings: 'settings.json',
   manifest: 'manifest.json',
 } as const
@@ -50,8 +55,8 @@ export interface ExportedSettings {
 
 export interface PortableTables {
   events: SignedNostrEvent[]
-  xIdentities: XIdentityRecord[]
-  xPosts: XPostRecord[]
+  avatars: AvatarRecord[]
+  posts: PostRecord[]
   skippedDemo: number
 }
 
@@ -67,8 +72,8 @@ export interface LocalDataExportManifest {
   counts: {
     events: number
     skippedDemo: number
-    xIdentities: number
-    xPosts: number
+    avatars: number
+    posts: number
   }
 }
 
@@ -112,8 +117,8 @@ export function toPortableEvent(record: EventRecord): SignedNostrEvent | undefin
 
 export function portableTables(input: {
   events: readonly EventRecord[]
-  xIdentities: readonly XIdentityRecord[]
-  xPosts: readonly XPostRecord[]
+  avatars: readonly AvatarRecord[]
+  posts: readonly PostRecord[]
 }): PortableTables {
   const events: SignedNostrEvent[] = []
   let skippedDemo = 0
@@ -127,8 +132,8 @@ export function portableTables(input: {
   }
   return {
     events,
-    xIdentities: input.xIdentities.map((row) => structuredClone(row)),
-    xPosts: input.xPosts.map((row) => structuredClone(row)),
+    avatars: input.avatars.map((row) => structuredClone(row)),
+    posts: input.posts.map((row) => structuredClone(row)),
     skippedDemo,
   }
 }
@@ -206,7 +211,7 @@ export function buildLocalDataExport(input: {
 export function localDataExportManifest(
   data: Pick<
     LocalDataExport,
-    'exportedAt' | 'events' | 'skippedDemo' | 'xIdentities' | 'xPosts'
+    'exportedAt' | 'events' | 'skippedDemo' | 'avatars' | 'posts'
   >,
 ): LocalDataExportManifest {
   return {
@@ -216,8 +221,8 @@ export function localDataExportManifest(
     counts: {
       events: data.events.length,
       skippedDemo: data.skippedDemo,
-      xIdentities: data.xIdentities.length,
-      xPosts: data.xPosts.length,
+      avatars: data.avatars.length,
+      posts: data.posts.length,
     },
   }
 }

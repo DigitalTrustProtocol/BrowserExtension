@@ -273,12 +273,16 @@ export default function UserEventsPage({
                 <div key={row.id} className={styles.userTableRow} role="row">
                   <div className={styles.userCell} role="cell">
                     {row.kind === 32009
-                      ? '32009'
-                      : row.kind === 32014
-                        ? '32014'
-                        : row.kind === 10011
-                          ? '10011'
-                          : row.kind}
+                      ? '32009 trust'
+                      : row.kind === 32010
+                        ? '32010 avatar trust'
+                        : row.kind === 32011
+                          ? '32011 avatar bind'
+                          : row.kind === 32014
+                            ? '32014 rating'
+                            : row.kind === 10011
+                              ? '10011 identity'
+                              : row.kind}
                   </div>
                   <div className={styles.userCell} role="cell">
                     {trustLabel(row)}

@@ -90,7 +90,12 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
     const rootPubkeyRef = useRef(rootPubkey)
     rootPubkeyRef.current = rootPubkey
 
-    const { clearDisplayRequestCaches } = useGraphNodeEnrichment(
+    const {
+      clearDisplayRequestCaches,
+      hydrateFromCache,
+      setIdentityLinks,
+      addQueryBindings,
+    } = useGraphNodeEnrichment(
       rawData,
       setRawData,
       selectedId,
@@ -126,6 +131,7 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
             next[key] = summarizeTrust(result)
           }
           setSummaries((prev) => ({ ...prev, ...next }))
+          addQueryBindings(Object.values(batch.results))
           setRawData((prev) => ({
             ...prev,
             nodes: prev.nodes.map((n) => ({
@@ -138,7 +144,7 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
           // Non-fatal for display.
         }
       },
-      [],
+      [addQueryBindings],
     )
 
     const loadPath = useCallback(async () => {
@@ -170,11 +176,13 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
           ratingResult,
           snap.rootPubkey,
         )
-        const data = pathsToGraph(result, snap.rootPubkey)
+        clearDisplayRequestCaches()
+        setIdentityLinks(snap.identityLinks)
+        const data = hydrateFromCache(pathsToGraph(result, snap.rootPubkey))
         setRawData(data)
         setColumnPage({})
         setTruncated(result.truncated)
-        clearDisplayRequestCaches()
+        addQueryBindings([trustResult])
         const focusNode = data.nodes.find((node) => node.isFocus)
         setSummaries(
           focusNode
@@ -190,9 +198,12 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
         setBusy(false)
       }
     }, [
+      addQueryBindings,
       applyResolutions,
       clearDisplayRequestCaches,
+      hydrateFromCache,
       pathSubject,
+      setIdentityLinks,
     ])
 
     useEffect(() => {

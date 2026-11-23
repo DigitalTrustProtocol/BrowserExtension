@@ -6,7 +6,7 @@ import {
   ATTENTIONX_TRUST_CONTENT_UI_LIMIT,
   sanitizeTrustContent,
 } from '../../shared/trust-content'
-import { contextField } from '../../shared/trust-context'
+import { contextField, trustDelegateField } from '../../shared/trust-context'
 import { isDemoMode, onAppModeChange } from '../app-mode'
 import { t } from '../i18n'
 import { openSidePanel } from '../open-side-panel'
@@ -236,6 +236,21 @@ const DIALOG_STYLE = `
     margin-top: 4px;
   }
   .actions-section { margin-top: 4px; }
+  .delegate {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 10px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .delegate input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    accent-color: var(--ax-trust);
+  }
   ${actionButtonCss()}
   .message {
     min-height: 1.2em;
@@ -350,6 +365,14 @@ export class TrustDialog {
           <div class="note-meta"><span class="count">0</span> / ${ATTENTIONX_TRUST_CONTENT_UI_LIMIT}</div>
         </div>
         <div class="actions-section">
+          ${
+            options.variant === 'author'
+              ? `<label class="delegate" title="${t('content.dialog.delegateHint')}">
+            <input type="checkbox" data-delegate checked />
+            <span>${t('content.dialog.delegate')}</span>
+          </label>`
+              : ''
+          }
           ${trustActionButtonsHtml({
             trust: t('content.card.trust'),
             distrust: t('content.card.distrust'),
@@ -669,6 +692,7 @@ export class TrustDialog {
     }
     const content = this.#noteContent()
     const handle = this.#target.handle
+    const delegateChecked = this.#delegateChecked()
     await this.#commit(descriptor, async () => {
       await sendMessage<PublishResult>({
         type: 'PUBLISH_TRUST_STATEMENT',
@@ -677,9 +701,19 @@ export class TrustDialog {
         value,
         context: descriptor.context,
         content,
+        ...(this.#variant === 'author'
+          ? trustDelegateField(value, delegateChecked)
+          : {}),
         ...(handle ? { hintHandle: handle } : {}),
       })
     })
+  }
+
+  #delegateChecked(): boolean {
+    return (
+      this.#root.querySelector<HTMLInputElement>('input[data-delegate]')
+        ?.checked === true
+    )
   }
 
   async #delete(): Promise<void> {

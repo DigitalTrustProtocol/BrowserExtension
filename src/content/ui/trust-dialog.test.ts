@@ -1,7 +1,7 @@
 /** @vitest-environment happy-dom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKGROUND_API_VERSION } from '../../shared/contracts'
-import type { TrustQueryResult } from '../../graph'
+import { trustSubjectRole, type TrustQueryResult } from '../../graph'
 import { resetContentI18nForTests } from '../i18n'
 import { descriptorKey, trustStore } from '../trust-store'
 import { trustDescriptor } from '../trust-helpers'
@@ -34,6 +34,7 @@ function emptyResult(target: Target): TrustQueryResult {
   const { subject } = descriptorFor(target)
   return {
     subject,
+    subjectRole: trustSubjectRole(subject),
     context: '',
     resolution: 'none',
     trust: 0,
@@ -250,6 +251,7 @@ describe('openTrustDialog actions', () => {
       return { ok: false, version: BACKGROUND_API_VERSION, error: 'unexpected' }
     })
     openTrustDialog({ target: postTarget, variant: 'post', title: 'A post' })
+    expect(panel().querySelector('input[data-delegate]')).toBeNull()
     panel().querySelector<HTMLButtonElement>('button[data-verdict="trust"]')?.click()
     expect(dialogHost()).toBeNull()
     await vi.waitFor(() => {
@@ -274,8 +276,78 @@ describe('openTrustDialog actions', () => {
       expect(trustStore.isLoading(key)).toBe(false)
     })
     expect(sendMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'PUBLISH_TRUST_STATEMENT', value: '1' }),
+      expect.objectContaining({
+        type: 'PUBLISH_TRUST_STATEMENT',
+        value: '1',
+        delegate: true,
+      }),
     )
+  })
+
+  it('shows Delegate checked by default and sends it only for Trust', async () => {
+    seed(profileTarget, ownTrustResult(profileTarget))
+    openTrustDialog({ target: profileTarget, variant: 'author', title: 'NASA' })
+    const box = panel().querySelector<HTMLInputElement>('input[data-delegate]')
+    if (!box) throw new Error('expected Delegate checkbox')
+    expect(box.checked).toBe(true)
+    expect(panel().querySelector('.delegate span')?.textContent).toBe('Delegate')
+    expect(
+      panel().querySelector('button[data-verdict="neutral"]'),
+    ).not.toBeNull()
+    expect(panel().querySelector('button[data-action="delete"]')).not.toBeNull()
+
+    box.checked = false
+    panel().querySelector<HTMLButtonElement>('button[data-verdict="trust"]')?.click()
+    await vi.waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'PUBLISH_TRUST_STATEMENT',
+          value: '1',
+          delegate: false,
+        }),
+      )
+    })
+  })
+
+  it('omits delegate for Neutral, Distrust, and Delete', async () => {
+    seed(profileTarget, ownTrustResult(profileTarget))
+    const key = descriptorKey(descriptorFor(profileTarget))
+    const published = async (verdict: string) => {
+      sendMessage.mockClear()
+      openTrustDialog({ target: profileTarget, variant: 'author' })
+      const button = panel().querySelector<HTMLButtonElement>(
+        verdict === 'delete'
+          ? 'button[data-action="delete"]'
+          : `button[data-verdict="${verdict}"]`,
+      )
+      if (!button) throw new Error(`missing ${verdict} control`)
+      button.click()
+      let request: { type: string } | undefined
+      await vi.waitFor(() => {
+        request = sendMessage.mock.calls
+          .map((call) => call[0] as { type: string })
+          .find(
+            (message) =>
+              message.type === 'PUBLISH_TRUST_STATEMENT' ||
+              message.type === 'CANCEL_TRUST_STATEMENT',
+          )
+        expect(request).toBeDefined()
+      })
+      expect(request).not.toHaveProperty('delegate')
+      await vi.waitFor(() => {
+        expect(trustStore.isLoading(key)).toBe(false)
+      })
+      if (!request) throw new Error('expected trust publish')
+      return request
+    }
+
+    expect((await published('delete')).type).toBe('CANCEL_TRUST_STATEMENT')
+    seed(profileTarget, ownTrustResult(profileTarget))
+    expect(await published('neutral')).toMatchObject({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      value: '0',
+    })
+    expect(await published('misleading')).toMatchObject({ value: '-1' })
   })
 
   it('reopens with the error if publish fails', async () => {

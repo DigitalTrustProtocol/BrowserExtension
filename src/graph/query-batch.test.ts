@@ -74,8 +74,9 @@ describe('executeTrustQueryBatch', () => {
       harness.graphVersion,
     )
     expect(batch).toEqual(singles)
+    // Avatar subjects share one 32010 walk. The pubkey is its own 32009 walk.
     expect(counted.calls.multi - before.multi).toBe(1)
-    expect(counted.calls.single).toBe(before.single)
+    expect(counted.calls.single).toBe(before.single + 1)
     expect(batch[0]?.connected).toBe(true)
     expect(batch[0]?.degree).toBe(2)
     expect(batch[2]?.connected).toBe(false)

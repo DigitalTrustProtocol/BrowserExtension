@@ -22,7 +22,7 @@ export const DEMO_WOT_EXTRA_TAGS: ReadonlyArray<readonly [string, string]> = [
 export const DEMO_WOT_MAX_DEPTH = 4
 export const DEMO_WOT_AUTHORS_PER_DEGREE = 4
 /**
- * Extra signing authors from observed `xIdentities`, spread across hops 1–4
+ * Extra signing authors from observed `avatars`, spread across hops 1–4
  * so Elon / SpaceX / Tesla / NASA each have several witnesses. No extra may
  * `p`-skip onto a later chain hop.
  */
@@ -514,7 +514,7 @@ export interface DemoWotUserCandidate {
   lastSeen: number
 }
 
-/** Demo signing slot bound 1:1 to an `xIdentities` row. */
+/** Demo signing slot bound 1:1 to an `avatars` row. */
 export interface DemoWotAuthorSlot {
   twitterId: string
   handle: string
@@ -530,9 +530,9 @@ export interface DemoWotPostCandidate {
 }
 
 export interface DemoWotResolvedChainMember extends DemoWotChainMember {
-  /** Newest observed `xPosts` post by this account, if any. */
+  /** Newest observed `posts` row by this account, if any. */
   latestPostId: string | undefined
-  /** Observed `xPosts` posts only — never synthesized. */
+  /** Observed `posts` rows only — never synthesized. */
   postIds: string[]
 }
 
@@ -551,7 +551,7 @@ export function isDemoWotChainTwitterId(twitterId: string): boolean {
   return DEMO_WOT_CHAIN.some((member) => member.twitterId === twitterId)
 }
 
-/** Chain accounts that do not yet have an `xIdentities` row. */
+/** Chain accounts that do not yet have an `avatars` row. */
 export function demoWotMissingChainMembers(
   users: readonly DemoWotUserCandidate[],
 ): DemoWotChainMember[] {
@@ -593,7 +593,7 @@ export interface DemoWotPlan {
   statements: DemoWotPlannedStatement[]
   ratings: DemoWotPlannedRating[]
   chain: DemoWotResolvedChainMember[]
-  /** Signing authors: chain members then hop-1 extras from `xIdentities`. */
+  /** Signing authors: chain members then hop-1 extras from `avatars`. */
   authors: DemoWotAuthorSlot[]
 }
 
@@ -920,7 +920,7 @@ type DemoWotStatementDraft = Omit<DemoWotPlannedStatement, 'content'> & {
 
 /**
  * Builds a deterministic multi-hop WoT plan:
- * - Signing authors are the chain X accounts plus extras from `xIdentities`
+ * - Signing authors are the chain X accounts plus extras from `avatars`
  *   (no anonymous Ada/Ben keys). Elon is author 0. Extras are spread across
  *   hops 1–4 so each chain account has several witnesses.
  * - p-mesh: root → hop-1 extras (not the chain account — that trust is one
@@ -938,7 +938,7 @@ type DemoWotStatementDraft = Omit<DemoWotPlannedStatement, 'content'> & {
  *   (never the post author); Tesla's latest post at hop 2, NASA's at hop 3.
  *   Only the latest observed post per chain account is rated.
  * - remaining observed users/posts fill the statement budget
- *   (user:id only from `xIdentities`; post:id only from observed `xPosts`
+ *   (user:id only from `avatars`; post:id only from observed `posts`
  *   whose author is already in that set — trust statements only, no ratings)
  * - every kind 32009 row carries a short `content` quote unique per author
  *   on a live list (re-seed via SEED_DEMO_WOT)
@@ -1630,7 +1630,100 @@ export function demoWotSubjectDegree(
   return best
 }
 
-/** One kind-32009 `user:id` row. Never a `p` hop. */
+/**
+ * Avatars the panels open after a demo seed.
+ * Bio winner: Elon. Verified pair: SpaceX. Tally winner: NASA.
+ * Tesla keeps a bio link so a later avatar walk can continue the spine.
+ * Witness keys are signers only — they are not avatar rows.
+ */
+export const DEMO_BIO_AVATAR_ID = '44196397'
+export const DEMO_VERIFIED_AVATAR_ID = '34743251'
+export const DEMO_SPINE_AVATAR_ID = '13298072'
+export const DEMO_TALLY_AVATAR_ID = '11348282'
+export const DEMO_TALLY_WITNESS_IDS = ['880001', '880002', '880003'] as const
+
+export interface DemoIdentityLinkRow {
+  twitterId: string
+  /** 64 lowercase hex, or empty when the bio has no npub. */
+  identityLink: string
+}
+
+export interface DemoIdentityBindingRow {
+  /** Kind 32011 author. */
+  authorPubkey: string
+  /** `p` tag. Empty is an unbind; demo claims are non-empty. */
+  pubkey: string
+  twitterId: string
+}
+
+export interface DemoIdentityPlan {
+  bioAvatarId: string
+  verifiedAvatarId: string
+  tallyAvatarId: string
+  /** Signer the nearest-degree tally must select for the tally avatar. */
+  tallyWinnerPubkey: string
+  /** Signer that loses that tally. A tie is not this avatar. */
+  tallyLoserPubkey: string
+  links: DemoIdentityLinkRow[]
+  bindings: DemoIdentityBindingRow[]
+  /** Root kind 32009 targets so these authors are visited at one degree. */
+  witnessPubkeys: readonly string[]
+}
+
+/**
+ * Identity-link rows and kind 32011 claims for the demo panels.
+ * The bio avatar has no kind 32011 from its signer. The verified avatar
+ * has a self-bind. The tally avatar's link is empty: two witnesses name
+ * the winner and one names the loser, all at the same degree.
+ */
+export function planDemoIdentity(): DemoIdentityPlan {
+  const bio = demoActorPubkey(DEMO_BIO_AVATAR_ID)
+  const verified = demoActorPubkey(DEMO_VERIFIED_AVATAR_ID)
+  const spine = demoActorPubkey(DEMO_SPINE_AVATAR_ID)
+  const witnesses = DEMO_TALLY_WITNESS_IDS.map((id) => demoActorPubkey(id))
+  // Winner and loser are witness signers the root already trusts, so both
+  // pubkey nodes exist when the walk records the claims.
+  const winner = witnesses[0]!
+  const loser = witnesses[2]!
+  return {
+    bioAvatarId: DEMO_BIO_AVATAR_ID,
+    verifiedAvatarId: DEMO_VERIFIED_AVATAR_ID,
+    tallyAvatarId: DEMO_TALLY_AVATAR_ID,
+    tallyWinnerPubkey: winner,
+    tallyLoserPubkey: loser,
+    links: [
+      { twitterId: DEMO_BIO_AVATAR_ID, identityLink: bio },
+      { twitterId: DEMO_VERIFIED_AVATAR_ID, identityLink: verified },
+      { twitterId: DEMO_SPINE_AVATAR_ID, identityLink: spine },
+      { twitterId: DEMO_TALLY_AVATAR_ID, identityLink: '' },
+    ],
+    bindings: [
+      {
+        authorPubkey: verified,
+        pubkey: verified,
+        twitterId: DEMO_VERIFIED_AVATAR_ID,
+      },
+      {
+        authorPubkey: witnesses[0]!,
+        pubkey: winner,
+        twitterId: DEMO_TALLY_AVATAR_ID,
+      },
+      {
+        authorPubkey: witnesses[1]!,
+        pubkey: winner,
+        twitterId: DEMO_TALLY_AVATAR_ID,
+      },
+      {
+        authorPubkey: witnesses[2]!,
+        pubkey: loser,
+        twitterId: DEMO_TALLY_AVATAR_ID,
+      },
+    ],
+    witnessPubkeys: witnesses,
+  }
+}
+
+/** One kind 32010 `user:id` row. Never a `p` hop. */
 export interface DemoWotGrowStatement {
   authorPubkey: string
   subjectTwitterId: string
@@ -1690,9 +1783,10 @@ function growPeerIds(
 
 /**
  * Statements for one newly observed X account.
- * The current account authors one incoming `user:id`. The observed account
- * authors outgoing `user:id` rows (Elon, then peers). No `p` rows.
- * Chain accounts are not grown — that would shortcut Elon → NASA.
+ * The current account authors one incoming kind 32010 `user:id`. The observed
+ * account authors outgoing `user:id` rows (Elon, then peers). No `p` rows and
+ * no derived-key alias. Chain accounts are not grown — that would shortcut
+ * Elon → NASA.
  */
 export function planDemoWotUserGrow(input: {
   twitterId: string

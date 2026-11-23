@@ -5,15 +5,15 @@
  * 1. Events authored outside the web of trust of every local key (positive
  *    trust within Max degree) that have been held at least 30 days. Such an
  *    author cannot affect any score for those roots.
- * 2. Events on posts not seen on X for `postIdleDays`. The `xPosts` row stays
+ * 2. Events on posts not seen on X for `postIdleDays`. The `posts` row stays
  *    as a skeleton (`prunedAt`).
  *
- * `xIdentities` rows are never touched. Own statements are never removed.
+ * `avatars` rows are never touched. Own statements are never removed.
  */
 
 import { DEMO_EVENT_STATE } from '../storage/demo-event-state'
 import { DAY_MS } from '../storage/seen-days'
-import type { EventRecord, XPostRecord } from '../storage/types'
+import type { EventRecord, PostRecord } from '../storage/types'
 import type { AttentionXRepository } from '../storage/repository'
 import type {
   StoragePruneSkipReason,
@@ -66,11 +66,11 @@ export interface StoragePrunerPorts {
     AttentionXRepository,
     | 'deleteEvents'
     | 'deleteSyncCursorsForAuthors'
-    | 'scanIdleXPosts'
-    | 'markXPostsPruned'
+    | 'scanIdlePosts'
+    | 'markPostsPruned'
   >
   /** Put skeleton chrome (with `prunedAt`) back on the Graph. */
-  onPostsPruned(rows: XPostRecord[]): void
+  onPostsPruned(rows: PostRecord[]): void
   /** Clear memos and notify UI once per tick that removed events. */
   onEventsRemoved(): void
   yieldToEventLoop?(): Promise<void>
@@ -208,7 +208,7 @@ export class StoragePruner {
     )
     let deleted = 0
     while (this.#hasBudget(budget)) {
-      const scan = await this.#ports.repository.scanIdleXPosts(
+      const scan = await this.#ports.repository.scanIdlePosts(
         now - settings.postIdleDays * DAY_MS,
         this.#limits.postBatch,
       )
@@ -232,7 +232,7 @@ export class StoragePruner {
       budget.remaining -= removed
       deleted += removed
       this.#ports.onPostsPruned(
-        await this.#ports.repository.markXPostsPruned(prunedIds, now),
+        await this.#ports.repository.markPostsPruned(prunedIds, now),
       )
       await this.#yield()
     }

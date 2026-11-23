@@ -6,7 +6,14 @@
  * (`graph.ts`, `adapter.ts`, `query.ts`, `ratings/`) instead.
  */
 
-export { isValidAt, trustEdgeValue, type IEdge } from './Edge'
+export {
+  edgeSubject,
+  isActiveStatement,
+  isValidAt,
+  ratingEdgeScore,
+  trustEdgeValue,
+  type IEdge,
+} from './Edge'
 export {
   Graph,
   type GraphTrustConnectionOptions,

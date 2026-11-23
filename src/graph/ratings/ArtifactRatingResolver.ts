@@ -9,6 +9,7 @@ import { normalizeResolveBounds } from '../bounds'
 import { cloneLabelHints } from '../../lib/nostr/kind-32009'
 import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
 import { eventRecordSubject } from '../../lib/nostr/nip32009'
+import { ratingEdgeScore } from '../trust/Edge'
 import {
   EMPTY_PATH_VIEW,
   scoresToPathView,
@@ -70,23 +71,24 @@ function claimFromEdge(
   distance: number,
 ): RatingClaimEvidence | undefined {
   const edge = graph.edgesList[edgeIndex]
-  if (!edge || edge.nValue === undefined) return undefined
+  if (!edge) return undefined
+  const score = ratingEdgeScore(edge)
+  if (score === undefined) return undefined
   const subject = eventRecordSubject(edge)
   if (!subject) return undefined
-  const labels = edge.labels ?? []
   const labelHints = cloneLabelHints(edge.labelHints)
   return {
     eventId: edge.id,
     author: edge.pubkey.toLowerCase(),
     subject: { ...subject },
-    context: edge.c_tag ?? '',
-    score: edge.nValue,
-    labels: [...labels],
+    context: edge.c,
+    score,
+    labels: [...edge.l],
     ...(labelHints !== undefined ? { labelHints } : {}),
     content: edge.content,
     createdAt: edge.created_at,
-    ...(edge.activate !== undefined ? { activeFrom: edge.activate } : {}),
-    ...(edge.expire !== undefined ? { activeUntil: edge.expire } : {}),
+    ...(edge.x !== undefined ? { activeFrom: edge.x } : {}),
+    ...(edge.y !== undefined ? { activeUntil: edge.y } : {}),
     distance,
   }
 }

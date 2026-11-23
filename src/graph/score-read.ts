@@ -1,8 +1,9 @@
 /**
- * Read 32009 counts from a resolver score. RatingScore has none of these.
+ * Hitting-degree counts from a resolver score. RatingScore has none of these.
+ * AvatarScore getters already add the linked signer's trust and distrust.
  */
 
-import { SignerScore, type Score } from './trust/Score'
+import { AvatarScore, SignerScore, type Score } from './trust/Score'
 
 export function trustScoreCounts(score: Score): {
   trust: number
@@ -11,7 +12,7 @@ export function trustScoreCounts(score: Score): {
   /** Hitting-degree Neutral edges. Not in `count` / percent. */
   neutral: number
 } {
-  if (score instanceof SignerScore) {
+  if (score instanceof AvatarScore || score instanceof SignerScore) {
     return {
       trust: score.trust,
       distrust: score.distrust,

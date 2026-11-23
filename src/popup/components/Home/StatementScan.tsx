@@ -524,7 +524,7 @@ async function loadKind0AuthorDisplays(
 }
 
 export type StatementScanProps =
-  | { variant: 'users'; trust: TrustQueryResult }
+  | { variant: 'users'; trust: TrustQueryResult; outgoing?: boolean }
   | { variant: 'ratings'; rating: RatingQueryResult }
 
 const LABEL_PROSE_JOIN = ' · '
@@ -1151,7 +1151,13 @@ function StatementRowSkeleton() {
   )
 }
 
-function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
+function UserStatementScan({
+  trust,
+  showOutgoing = true,
+}: {
+  trust: TrustQueryResult
+  showOutgoing?: boolean
+}) {
   const { viewer } = useViewer()
   const [direction, setDirection] = useState<StatementDirection>('in')
   const subjectKey = `${trust.subject.type}:${trust.subject.value}`
@@ -1161,7 +1167,7 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
   const [incomingKey, setIncomingKey] = useState<string | null>(null)
   const [outgoing, setOutgoing] = useState<ResolvedStatement[]>([])
   const [outgoingKey, setOutgoingKey] = useState<string | null>(null)
-  const outgoingMode = direction === 'out'
+  const outgoingMode = showOutgoing && direction === 'out'
   const incomingLoaded = incomingKey === subjectKey
   const outgoingLoaded = outgoingKey === subjectKey
   const statementsReady = outgoingMode ? outgoingLoaded : incomingLoaded
@@ -1228,6 +1234,13 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
         setIncoming([])
         setIncomingKey(key)
       })
+    if (!showOutgoing) {
+      setOutgoing([])
+      setOutgoingKey(key)
+      return () => {
+        cancelled = true
+      }
+    }
     void axRequest<QueryOutgoingTrustResult>({
       type: 'QUERY_OUTGOING_TRUST',
       version: BACKGROUND_API_VERSION,
@@ -1246,7 +1259,7 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
     return () => {
       cancelled = true
     }
-  }, [subjectKey, trust])
+  }, [showOutgoing, subjectKey, trust])
 
   const namedIncoming = useMemo(() => {
     if (outgoingMode) return [] as ResolvedStatement[]
@@ -1333,20 +1346,22 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
           <IconUsers size={16} aria-hidden="true" />
           {t('panel.statementScan.trustedBy')}
         </Button>
-        <Button
-          small
-          variant="secondary"
-          className={
-            direction === 'out'
-              ? `${styles.directionBtn} ${styles.directionPressed}`
-              : styles.directionBtn
-          }
-          aria-pressed={direction === 'out'}
-          onClick={() => setDirection('out')}
-        >
-          <IconUser size={16} aria-hidden="true" />
-          {t('panel.statementScan.trusts')}
-        </Button>
+        {showOutgoing ? (
+          <Button
+            small
+            variant="secondary"
+            className={
+              direction === 'out'
+                ? `${styles.directionBtn} ${styles.directionPressed}`
+                : styles.directionBtn
+            }
+            aria-pressed={direction === 'out'}
+            onClick={() => setDirection('out')}
+          >
+            <IconUser size={16} aria-hidden="true" />
+            {t('panel.statementScan.trusts')}
+          </Button>
+        ) : null}
       </div>
       <input
         className={styles.filter}
@@ -1525,7 +1540,12 @@ function RatingStatementScan({ rating }: { rating: RatingQueryResult }) {
 export default function StatementScan(props: StatementScanProps) {
   switch (props.variant) {
     case 'users':
-      return <UserStatementScan trust={props.trust} />
+      return (
+        <UserStatementScan
+          trust={props.trust}
+          showOutgoing={props.outgoing !== false}
+        />
+      )
     case 'ratings':
       return <RatingStatementScan rating={props.rating} />
     default: {

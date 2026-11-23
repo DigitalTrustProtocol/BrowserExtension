@@ -1,6 +1,7 @@
 /**
- * Background queue that weaves newly observed X accounts into the demo graph.
- * One user per turn. Does not publish per statement.
+ * Background queue that weaves newly observed X accounts into the local demo
+ * graph. One user per turn. Each row is a kind 32010 `user:id` statement.
+ * It does not publish to relays and it does not alias an avatar to a key.
  *
  * @module background/demo-wot-grow
  */

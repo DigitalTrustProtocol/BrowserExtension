@@ -18,6 +18,7 @@ import type { Graph } from './trust/Graph'
 import { SignerScore, type Score } from './trust/Score'
 import type { TrustValue } from './types'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 
 const NOW = 10
 
@@ -76,6 +77,7 @@ function resolveDefault(heap: Graph, root: string, subject: string): Score {
     format: 'statements',
     followTrustThreshold: 1,
     now: NOW,
+    kind: subject.startsWith('user:id:') ? AVATAR_TRUST_KIND : TRUST_STATEMENT_KIND,
   })
   const hit = scores.find((row) => row.subject === subject) ?? scores[0]
   if (!hit) throw new Error(`StepResolver returned no score for ${subject}`)

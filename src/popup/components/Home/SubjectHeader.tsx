@@ -57,6 +57,7 @@ import {
   postRoleLabel,
 } from './subjectHeaderFormat'
 import type { ImpersonateControlKind } from './impersonateControl'
+import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
 import TrustScoreBoard from './TrustScoreBoard'
 import styles from './SubjectHeader.module.css'
 
@@ -71,7 +72,6 @@ async function axRequest<T>(request: ExtensionRequest): Promise<T> {
 interface IdentityChromeRow {
   displayName?: string
   handle?: string
-  postHandle?: string
   bannerPath?: string
   iconPath?: string
   verifiedType?: XVerifiedType
@@ -80,8 +80,7 @@ interface IdentityChromeRow {
 }
 
 function identityHandle(row: IdentityChromeRow): string | undefined {
-  const handle = row.handle?.trim() || row.postHandle?.trim()
-  return handle || undefined
+  return row.handle?.trim() || undefined
 }
 
 async function loadIdentityRow(
@@ -337,6 +336,7 @@ export default function SubjectHeader(props: {
     onRevert,
   } = props
   const kind = subjectHeaderKind(subject.value)
+  const isSigner = subject.type === 'p'
   const twitterId = twitterIdFromSubject(subject)
   const unboundPubkey = isUnboundPubkeySubject(subject)
   const { user, loading: userLoading } = useUser(twitterId)
@@ -350,13 +350,17 @@ export default function SubjectHeader(props: {
   const [loading, setLoading] = useState(kind !== 'unknown')
   const [display, setDisplay] = useState<DisplayChrome>({})
   const [authorTrust, setAuthorTrust] = useState<TrustQueryResult | null>(null)
+  const [signerChrome, setSignerChrome] = useState<Kind0Chrome>({})
   const loadGen = useRef(0)
 
   if (subject.value !== loadedSubject) {
     setLoadedSubject(subject.value)
     setDisplay({})
     setAuthorTrust(null)
-    setLoading(subjectHeaderKind(subject.value) !== 'unknown')
+    setSignerChrome({})
+    setLoading(
+      subject.type === 'p' || subjectHeaderKind(subject.value) !== 'unknown',
+    )
     loadGen.current += 1
   }
 
@@ -365,9 +369,26 @@ export default function SubjectHeader(props: {
     const stillCurrent = (): boolean => loadGen.current === gen
     const parsed = parseCanonicalTwitterSubject(subject.value)
     if (!parsed) {
+      if (subject.type === 'p') {
+        setLoading(true)
+        try {
+          const chrome = await loadKind0Chrome(subject.value)
+          if (!stillCurrent()) return
+          setSignerChrome(chrome)
+          setAuthorTrust(null)
+          setDisplay({})
+        } catch {
+          if (!stillCurrent()) return
+          setSignerChrome({})
+        } finally {
+          if (stillCurrent()) setLoading(false)
+        }
+        return
+      }
       if (!stillCurrent()) return
       setDisplay({})
       setAuthorTrust(null)
+      setSignerChrome({})
       setLoading(false)
       return
     }
@@ -450,7 +471,7 @@ export default function SubjectHeader(props: {
     } finally {
       if (stillCurrent()) setLoading(false)
     }
-  }, [subject.value])
+  }, [subject.type, subject.value])
 
   useEffect(() => {
     void loadChrome()
@@ -498,15 +519,26 @@ export default function SubjectHeader(props: {
             : {}),
         }
       : display
-  const chromeLoading = kind === 'account' ? userLoading : loading
+  const chromeLoading = isSigner
+    ? false
+    : kind === 'account'
+      ? userLoading
+      : loading
   const renderedDisplay = kind === 'account' ? accountChrome : display
 
+  const signerNpub = isSigner
+    ? npubFromPubkey(subject.value) ?? subject.value
+    : undefined
   let title = unknownNoun
   let subtitle = ''
   let authorName = ''
   let hint = ''
   let profileHref: string | undefined
-  switch (kind) {
+  if (isSigner && signerNpub) {
+    const name = signerChrome.name
+    title = name || signerNpub
+    subtitle = name ? signerNpub : ''
+  } else switch (kind) {
     case 'account': {
       if (chromeLoading || parsed?.type !== 'account') {
         title = userNoun
@@ -590,15 +622,19 @@ export default function SubjectHeader(props: {
     }
   }
 
-  const picture = chromeLoading
-    ? undefined
-    : subjectHeroPictureUrl(renderedDisplay.bannerPath)
-  const avatar = chromeLoading
-    ? undefined
-    : subjectAvatarUrl(renderedDisplay.iconPath)
+  const picture = isSigner
+    ? signerChrome.banner
+    : chromeLoading
+      ? undefined
+      : subjectHeroPictureUrl(renderedDisplay.bannerPath)
+  const avatar = isSigner
+    ? signerChrome.picture
+    : chromeLoading
+      ? undefined
+      : subjectAvatarUrl(renderedDisplay.iconPath)
   const confirmedNpub =
     (kind === 'account' && user && isNostrConfirmed(user)
-      ? user.xNpub?.trim()
+      ? npubFromPubkey(user.identityLink)
       : undefined) ||
     (demoMode &&
     kind === 'account' &&
@@ -613,6 +649,7 @@ export default function SubjectHeader(props: {
   }, [confirmedNpub])
   const isAccount = kind === 'account'
   const isPost = kind === 'post'
+  const showSignerFrame = isSigner
   const postHandle = isPost ? formatAtHandle(display.handle) : undefined
   const namedAuthor = Boolean(display.displayName?.trim())
   const handleProfile =
@@ -625,7 +662,7 @@ export default function SubjectHeader(props: {
     parsed?.type === 'post' && /^\d+$/.test(parsed.postId)
       ? canonicalTwitterPostUrl(parsed.postId)
       : undefined
-  const showProfileChrome = isAccount || isPost
+  const showProfileChrome = isAccount || isPost || showSignerFrame
   const letter = avatarFallbackLetter(isPost ? authorName || title : title)
   const nameTone = isPost
     ? authorTrust
@@ -635,7 +672,7 @@ export default function SubjectHeader(props: {
       ? nameTrustTone(trust.resolution)
       : undefined
   const scoreSummary =
-    isAccount && trust && !chromeLoading
+    (isAccount || showSignerFrame) && trust && !chromeLoading
       ? trustScoreSummaryFromQuery(trust)
       : undefined
   const scoreText = scoreSummary
@@ -645,7 +682,7 @@ export default function SubjectHeader(props: {
     isPost && !chromeLoading ? postHeaderRatingView(rating, t) : undefined
   const scoreTone = ratingView
     ? ratingView.tone
-    : isAccount && trust
+    : (isAccount || showSignerFrame) && trust
       ? nameTrustTone(trust.resolution)
       : undefined
   const ariaLabel = chromeLoading
@@ -653,7 +690,7 @@ export default function SubjectHeader(props: {
     : [title, authorName, subtitle, hint].filter(Boolean).join(', ')
   const titleClass = [
     styles.titleText,
-    isAccount ? underlineToneClass(nameTone) : '',
+    isAccount || showSignerFrame ? underlineToneClass(nameTone) : '',
   ]
     .filter(Boolean)
     .join(' ')
@@ -868,6 +905,11 @@ export default function SubjectHeader(props: {
         {hint && !chromeLoading ? (
           <p className={styles.hint}>{hint}</p>
         ) : null}
+        {isAccount || showSignerFrame ? (
+          <p className={styles.hint}>
+            {t(showSignerFrame ? 'panel.role.signer' : 'panel.role.avatar')}
+          </p>
+        ) : null}
         <div className={styles.actionRow}>
           {authorPanelId ? (
             <button
@@ -882,7 +924,7 @@ export default function SubjectHeader(props: {
               }}
             >
               <IconUser size={14} aria-hidden="true" />
-              <span>{t('panel.subjectHeader.user')}</span>
+              <span>{t('panel.role.avatar')}</span>
             </button>
           ) : control !== 'hidden' ? (
             impersonateControlButton(control, onImpersonate, onRevert)

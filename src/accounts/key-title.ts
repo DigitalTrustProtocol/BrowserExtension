@@ -6,11 +6,7 @@
  * @module accounts/key-title
  */
 
-import {
-  evaluateXIdentityRow,
-  npubFromPubkey,
-} from '../identity/x-identity-row.ts'
-import type { XIdentityRecord } from '../storage/types.ts'
+import type { AvatarRecord } from '../storage/types.ts'
 
 export const DEFAULT_KEY_TITLE_PREFIX = 'Nostr Key'
 export const KEY_TITLE_MAX_LENGTH = 64
@@ -85,26 +81,19 @@ export function formatKeyTitle(
 }
 
 export type IdentityTitleRow = Pick<
-  XIdentityRecord,
-  | 'twitterId'
-  | 'displayName'
-  | 'xNpub'
-  | 'xDate'
-  | 'postNpub'
-  | 'postDate'
-  | 'eventNpub'
+  AvatarRecord,
+  'twitterId' | 'displayName' | 'identityLink'
 >
 
-/** Use a known X display name when this pubkey is already the winning npub. */
+/** Use a known X display name when this pubkey is that X bio's identity link. */
 export function keyTitleFromXIdentities(
   pubkeyHex: string,
   rows: readonly IdentityTitleRow[],
 ): string | undefined {
-  const npub = npubFromPubkey(pubkeyHex)
-  if (!npub) return undefined
+  const pubkey = pubkeyHex.trim().toLowerCase()
+  if (!pubkey) return undefined
   for (const row of rows) {
-    const winning = evaluateXIdentityRow(row).winningNpub?.trim().toLowerCase()
-    if (winning !== npub) continue
+    if (row.identityLink !== pubkey) continue
     const display = row.displayName?.trim()
     if (!display) continue
     return display.length > KEY_TITLE_MAX_LENGTH

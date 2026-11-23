@@ -11,6 +11,8 @@ import {
 } from './adapter'
 import { trustEdgeValue } from './trust/Edge'
 import type { Graph } from './trust/Graph'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import { viewNodeFromHeap } from './path-view'
 import type {
@@ -124,7 +126,7 @@ export function neighborhoodFromHeap(
       from: heapIndexId(fromIndex),
       to: heapIndexId(toIndex),
       value,
-      context: edge.c_tag ?? '',
+      context: edge.c,
       eventId: edge.id,
       depth: 1,
     })
@@ -148,27 +150,33 @@ export function neighborhoodFromHeap(
     ),
   ]
 
+  const trustKinds = [TRUST_STATEMENT_KIND, AVATAR_TRUST_KIND] as const
+
   if (wantOut) {
     outer: for (const author of outboundAuthors) {
       const fromIndex = graph.nodesIndex.get(author)
       if (fromIndex === undefined) continue
-      for (const conn of graph.out(author, connOpts)) {
-        const toIndex = graph.nodesIndex.get(conn.subject.toLowerCase())
-        const edgeIndex = graph.edgesIndex.get(conn.edge.addressKey)
-        if (toIndex === undefined || edgeIndex === undefined) continue
-        pushTrustConnection(fromIndex, toIndex, edgeIndex)
-        if (truncated) break outer
+      for (const kind of trustKinds) {
+        for (const conn of graph.out(author, { ...connOpts, kind })) {
+          const toIndex = graph.nodesIndex.get(conn.subject.toLowerCase())
+          const edgeIndex = graph.edgesIndex.get(conn.edge.addressKey)
+          if (toIndex === undefined || edgeIndex === undefined) continue
+          pushTrustConnection(fromIndex, toIndex, edgeIndex)
+          if (truncated) break outer
+        }
       }
     }
   }
 
   if (wantIn) {
-    for (const conn of graph.in(centerNode.id, connOpts)) {
-      const fromIndex = graph.nodesIndex.get(conn.author.toLowerCase())
-      const edgeIndex = graph.edgesIndex.get(conn.edge.addressKey)
-      if (fromIndex === undefined || edgeIndex === undefined) continue
-      pushTrustConnection(fromIndex, centerIndex, edgeIndex)
-      if (truncated) break
+    for (const kind of trustKinds) {
+      for (const conn of graph.in(centerNode.id, { ...connOpts, kind })) {
+        const fromIndex = graph.nodesIndex.get(conn.author.toLowerCase())
+        const edgeIndex = graph.edgesIndex.get(conn.edge.addressKey)
+        if (fromIndex === undefined || edgeIndex === undefined) continue
+        pushTrustConnection(fromIndex, centerIndex, edgeIndex)
+        if (truncated) break
+      }
     }
   }
 
@@ -190,7 +198,7 @@ export function neighborhoodFromHeap(
         now,
         includeInactive: false,
       })) {
-        const score = conn.edge.nValue
+        const score = conn.edge.score
         if (score === undefined) continue
         const value = ratingScoreToEdgeValue(score)
         if (!valueMatches(value, valueFilter)) continue

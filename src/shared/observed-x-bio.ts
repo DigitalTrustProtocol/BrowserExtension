@@ -2,8 +2,8 @@
  * Bio (primary X) npub discovery: extract npubs from a GraphQL user's
  * `legacy.description` (profile bio) on allowlisted timeline payloads.
  * Only the structured candidate below is forwarded — the raw bio text never
- * leaves page-world. Becomes `xIdentities.xNpub` / `xDate` evidence only
- * after service-worker acceptance (see `x-identity.mdc`).
+ * leaves page-world. Becomes `avatars.identityLink` only after
+ * service-worker acceptance (see `x-identity.mdc`).
  */
 
 import {
@@ -20,6 +20,8 @@ export const OBSERVED_X_BIO_VERSION = 1 as const
 
 export const MAX_X_BIO_CANDIDATES_PER_MESSAGE = 20
 const MAX_BIO_TEXT_CHARS = 500
+/** A 160-char bio fits two npubs; the cap only bounds hostile input. */
+const MAX_BIO_NPUBS = 4
 
 /**
  * `0` = no npub, `1` = exactly one, `2` = two or more (ambiguous).
@@ -36,9 +38,11 @@ export interface ObservedXBioCandidate {
    */
   npub?: string
   npubCount: BioNpubCount
+  /** Every npub in the bio, in bio order. Present only when `npubCount === 2`. */
+  npubs?: string[]
   /** Tweet id that carried this author's bio when observed, if any. */
   postId?: string
-  /** Carrier post `legacy.created_at` (ms) — becomes `xDate` on the identity row. */
+  /** Carrier post `legacy.created_at` (ms) — orders bio observations. */
   postCreatedAt?: number
   observedAt: number
 }
@@ -92,13 +96,32 @@ const NPUB_PATTERN = /^npub1[023456789ac-hj-np-z]{10,100}$/
 export function classifyBioNpubs(bioText: string): {
   npubCount: BioNpubCount
   npub?: string
+  npubs?: string[]
 } {
   const text = bioText.trim()
   if (!text || text.length > MAX_BIO_TEXT_CHARS) return { npubCount: 0 }
   const npubs = collectNpubsInText(text)
   if (npubs.length === 0) return { npubCount: 0 }
   if (npubs.length === 1) return { npubCount: 1, npub: npubs[0] }
-  return { npubCount: 2 }
+  return { npubCount: 2, npubs: npubs.slice(0, MAX_BIO_NPUBS) }
+}
+
+/** Npubs a candidate names, in bio order. Empty when the bio has none. */
+export function bioCandidateNpubs(
+  candidate: Pick<ObservedXBioCandidate, 'npubCount' | 'npub' | 'npubs'>,
+): string[] {
+  switch (candidate.npubCount) {
+    case 0:
+      return []
+    case 1:
+      return candidate.npub ? [candidate.npub] : []
+    case 2:
+      return [...(candidate.npubs ?? [])]
+    default: {
+      const exhaustive: never = candidate.npubCount
+      return exhaustive
+    }
+  }
 }
 
 /**
@@ -159,6 +182,25 @@ export function sanitizeObservedXBioCandidate(
     return undefined
   }
 
+  let npubs: string[] | undefined
+  if (value.npubs !== undefined) {
+    if (
+      npubCount !== 2 ||
+      !Array.isArray(value.npubs) ||
+      value.npubs.length < 2 ||
+      value.npubs.length > MAX_BIO_NPUBS
+    ) {
+      return undefined
+    }
+    npubs = []
+    for (const raw of value.npubs) {
+      if (typeof raw !== 'string') return undefined
+      const normalized = raw.trim().toLowerCase()
+      if (!NPUB_PATTERN.test(normalized)) return undefined
+      npubs.push(normalized)
+    }
+  }
+
   let postId: string | undefined
   if (value.postId !== undefined) {
     if (!isXNumericId(value.postId)) return undefined
@@ -177,6 +219,7 @@ export function sanitizeObservedXBioCandidate(
     handle,
     npubCount,
     ...(npub ? { npub } : {}),
+    ...(npubs ? { npubs } : {}),
     ...(postId ? { postId } : {}),
     ...(postCreatedAt !== undefined ? { postCreatedAt } : {}),
     observedAt,
@@ -266,6 +309,7 @@ function buildBioCandidate(input: {
     handle: input.handle,
     npubCount: classified.npubCount,
     ...(classified.npub ? { npub: classified.npub } : {}),
+    ...(classified.npubs ? { npubs: classified.npubs } : {}),
     ...(input.postId ? { postId: input.postId } : {}),
     ...(input.postCreatedAt !== undefined
       ? { postCreatedAt: input.postCreatedAt }

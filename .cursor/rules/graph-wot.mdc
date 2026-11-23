@@ -23,24 +23,24 @@ session pattern is operational, not heap data.
   [`backend.ts`](../../src/background/backend.ts) uses. Return one payload
   (e.g. trusted edges + matching `xIdentities`) so UI/content does not make
   N follow-up RPCs.
-- Scores: `StepResolver` (timeline and Path View).
+- Scores: `ScoreResolver` (timeline and Path View).
   Panel / Graph View: `Graph.out` / `Graph.in` / neighborhood, then decorate
   from chrome caches on the Graph.
 - Details: [docs/architecture.md § Trust graph heap](../../docs/architecture.md#trust-graph-heap-runtime-source-of-truth).
 
 ## Trust folder: ask, do not compensate
 
-[`src/graph/trust`](../../src/graph/trust) is locked. If Graph or StepResolver
+[`src/graph/trust`](../../src/graph/trust) is locked. If Graph or ScoreResolver
 cannot do what the product needs, **ask permission** and state the missing
 capability. Do **not** write a workaround graph, a second resolver, or extra
 hop logic outside this folder.
 
 **Do not invent a Trust Graph resolver outside `src/graph/trust`.**
-`StepResolver` is the walk, including path backtrack. It is highly complex on
+`ScoreResolver` is the walk, including path backtrack. It is highly complex on
 purpose. When hops or scores look odd, the user cannot fix a custom resolver
 sitting outside Trust. `query.ts` may map `Score[]` to DTOs. Do not grow
 `identity-index-resolver.ts` or add another `IResolveStrategy`. Rating overlay
-(`ratings/`) must not clone the StepResolver walk.
+(`ratings/`) must not clone the ScoreResolver walk.
 
 Wrappers that are allowed without Trust edits: `src/graph/graph.ts`,
 `adapter.ts`, `query.ts`, `ratings/` (overlay only), and GraphManager — attach
@@ -52,7 +52,7 @@ payloads.
 - Trust results are subjective evidence for the local root, context, and bounds — never an objective or universal score.
 - Preserve direct evidence, paths, source event IDs, graph version, and truncation state in query results.
 - Kind `32009` is Signer trust (`p`). Kind `32010` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and that author's kind `32011` names the pubkey. Kind `32011` is the avatar bind. Kind `32014` is ratings, including `e`, and is never a hop. Product trust context is `curate:information`.
-- Scope (`s`) is **not** part of graph slot identity or resolve. Exactly one `s` is required on the wire. Handle it at publish, relay filter, and ingest eligibility. See [docs/architecture.md § Scope policy](../../docs/architecture.md#scope-policy-attention-on-xcom).
+- Scope (`s`) is **not** part of graph slot identity or resolve. Kind `32009` has no `s`. Kind `32010`, `32011`, and `32014` require exactly one `s`. Handle it at publish, relay filter, and ingest eligibility. See [docs/architecture.md § Scope policy](../../docs/architecture.md#scope-policy-attention-on-xcom).
 
 ## Hot path vs durable state
 
@@ -69,7 +69,7 @@ payloads.
 - `p` subjects are traversable. An avatar is traversable only as the pubkey that author's kind `32011` names. Post `i` subjects stay terminal evidence.
 - Advance relay cursors after EOSE with an overlap window; dedupe by event ID across relays.
 - Kind `32009` relay pulls are by author and do not send `#s`. Kind `32010` and `32011` pulls use `#s: ["x.com"]`. Kind `32014` pulls use `#s: ["x.com"]`. Kind `10011` is not requested.
-- Product Graph snapshot, neighborhood, and Path trust queries walk `c=identity`. Post rating overlays query empty context. Traversal follows Trust (`1`) hops on kind `32009`, and on kind `32010` when `delegate` is set. Neutral (`0`) edges may be visualized.
+- Product Graph snapshot, neighborhood, and Path trust queries walk `c=curate:information`. Post rating overlays omit `c`. Traversal follows Trust (`1`) hops on kind `32009` when `delegate` is set, and on kind `32010` when `delegate` is set and that author's kind `32011` names the pubkey. Neutral (`0`) edges may be visualized.
 
 ## What not to use
 

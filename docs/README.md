@@ -6,7 +6,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 
 | I want to… | Read |
 |------------|------|
-| Understand runtime components and security boundaries | [architecture.md](architecture.md) |
+| Understand runtime components, security boundaries, and the four trust kinds | [architecture.md](architecture.md) · [§ Digital Trust Protocol](architecture.md#digital-trust-protocol) |
 | Understand product goals, phases, and UX intent | [design.md](design.md) |
 | Hide nsec for casual users; Chrome Sync / later cloud lockers + passkeys | [easy-account-roaming.md](easy-account-roaming.md) |
 | Name a trust duty (`verb:realm:object:part`) | [context.md](context.md) |
@@ -16,9 +16,9 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Resolve an avatar ↔ npub pair inside the asker's WoT | [wot-bindings.md](wot-bindings.md) |
 | Identify bindings by degree (scenarios and the procedure) | [binding-resolution.md](binding-resolution.md) |
 | Check the local ScoreResolver walk rules | [ResolverRules.md](ResolverRules.md) |
-| Understand trust vs rating (the two questions) | [wot-questions.md](wot-questions.md) |
+| Understand Signer, Avatar, and Post (the three questions) | [wot-questions.md](wot-questions.md) |
 | Implement or review kind `32014` ratings | [NIP-32014.md](NIP-32014.md) |
-| Attention `s` rules on x.com (`*` and `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
+| Attention `s` rules on x.com (Signer has no `s`; Avatar, bind, and ratings use `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
 | Decide how / whether trust events get free-text reasons | [design.md § Trust statement content](design.md#trust-statement-content-human-reasons) |
 | Manage held / queued relay publishes | Application Outbox tab (`?page=outbox`) |
 | Implement or review NIP-39 X identity proofs and kind `10011` | [NIP-39.md](NIP-39.md) |
@@ -40,21 +40,21 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 
 | File | Contents |
 |------|----------|
-| [architecture.md](architecture.md) | MV3 components, storage, Trust Graph heap as runtime truth, WoT sync, `src/graph/trust` freeze, limitations, timeline CPU / performance model |
+| [architecture.md](architecture.md) | MV3 components, Digital Trust Protocol (Signer, Avatar, bind, Post), Trust Graph heap, WoT sync, `ScoreResolver`, limitations, timeline CPU |
 | [design.md](design.md) | Full design narrative, identity model, reducer, relay sync, open questions |
 | [easy-account-roaming.md](easy-account-roaming.md) | Easy onboarding + sealed key roaming (Chrome Sync; later lockers + passkeys) |
 | [context.md](context.md) | Context path: `verb:realm:object:part`, walk, delegation, examples |
-| [NIP-32009.md](NIP-32009.md) | Kind `32009` Signer trust |
-| [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust and the layer rule |
+| [NIP-32009.md](NIP-32009.md) | Kind `32009` Signer trust, and why avatar trust is a separate kind |
+| [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust, the layer rule, and why it stays separate from kind `32009` |
 | [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |
 | [wot-bindings.md](wot-bindings.md) | Asker's verified and unverified avatar ↔ npub lists inside a WoT walk |
 | [binding-resolution.md](binding-resolution.md) | Per-avatar binding resolution by degree, with scenarios |
 | [ResolverRules.md](ResolverRules.md) | ScoreResolver walk rules: degree, hops, avatar bind, evidence |
 | [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (wire format unchanged) |
-| [wot-questions.md](wot-questions.md) | Trust vs rating: the two questions |
+| [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post: the three questions |
 | [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |
-| [nostr-protocol.md](nostr-protocol.md) | Protocol overview and event-kind map for this project |
-| [data-layers.md](data-layers.md) | X-ID identifiers, selection bus, page cache, unidentified display, 32009 `*`/`x.com`, 32014 `s=x.com` |
+| [nostr-protocol.md](nostr-protocol.md) | Project map of kinds `32009`, `32010`, `32011`, `32014`, and `10011` |
+| [data-layers.md](data-layers.md) | X-ID identifiers, selection bus, page cache, unidentified display; Signer has no `s`; Avatar, bind, and ratings use `s=x.com` |
 | [x-page-chrome.md](x-page-chrome.md) | X.com hosts, reusable User/Post chrome catalog, surface map |
 | [demo-wot.md](demo-wot.md) | Demo mode WoT planner, author binding, chain degrees, chrome rules |
 | [test-relay.md](test-relay.md) | Local Nostr test relay for load, publish, and live-event tests |

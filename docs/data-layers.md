@@ -4,8 +4,10 @@ Page-facing identifiers, selection, and caches for content, the side panel, and
 Application. This is discipline around existing stores — not a new IndexedDB
 schema.
 
-See also [architecture.md](architecture.md) (storage, X content first, scope)
-and [NIP-32009.md](NIP-32009.md) / [NIP-32014.md](NIP-32014.md).
+See also [architecture.md](architecture.md) (storage, X content first,
+[Digital Trust Protocol](architecture.md#digital-trust-protocol)) and
+[NIP-32009.md](NIP-32009.md), [NIP-32010.md](NIP-32010.md),
+[NIP-32011.md](NIP-32011.md), and [NIP-32014.md](NIP-32014.md).
 
 ## Identifier rules
 
@@ -17,10 +19,11 @@ and [NIP-32009.md](NIP-32009.md) / [NIP-32014.md](NIP-32014.md).
   Because `d` is not globally unique, the application key is
   `addressKey` = `kind:pubkey:d` (`eventAddress` / `events.addressKey`).
 
-`d` is SHA-256 of kind `32009` / `32014` material (subject + scope + context).
-A new signed event in the same slot **replaces** the connection; `eventId` is
-only the current occupant. Delete (empty `v` / empty `score`) keeps the slot
-winner with no active edge.
+`d` is the SHA-256 defined in that kind's NIP. Kind `32009` hashes the
+Signer and context. Kind `32010`, kind `32011`, and kind `32014` include
+scope. A new signed event in the same slot **replaces** the connection;
+`eventId` is only the current occupant. Delete (empty `v` / empty `score` /
+empty bind `p`) keeps the slot winner with no active edge.
 
 React controls on panel, Application, and content identify a user by
 `twitterId` and a post by `postId`. Props, list `key`s, and hooks never take
@@ -34,9 +37,10 @@ npub, hex, or handle as the entity id.
 | Handle | display only | secondary index |
 | npub / hex | optional **field** on the full user record; hop node id when unbound | wire identity; never a user/post React key |
 
-Protocol subjects stay `user:id:<digits>` / `post:id:<digits>` on kind `32009`
-/ `32014` **wire**. Pages pass bare digits. The backend converts at event and
-graph boundaries.
+Protocol subjects: a Signer is a pubkey on kind `32009`. An avatar is
+`user:id:<digits>` with `s=x.com` on kind `32010`. A post is
+`post:id:<digits>` with `s=x.com` on kind `32014`. Pages pass bare digits.
+The backend converts at event and graph boundaries.
 
 Until a numeric id is known, content may target DOM by handle but must not
 publish selection, persist, or query trust.
@@ -44,7 +48,7 @@ publish selection, persist, or query trust.
 Do **not** use `src/graph/trust` `Edge.addressableId` as `connectionKey`. That
 internal slot string is `author|type:value|context`, not `events.addressKey`.
 Do **not** modify [`src/graph/trust/`](../src/graph/trust/) without asking.
-If StepResolver cannot walk a case, ask to change Trust — do not add a
+If ScoreResolver cannot walk a case, ask to change Trust — do not add a
 resolver outside that folder. Mapping and chrome stay in Attention wrappers.
 
 ## Layers
@@ -183,25 +187,25 @@ document (content, popup, cockpit):
 
 ## Scope ingest
 
-| Kind | Eligible `s` | Helper |
-|------|----------------|--------|
-| `32009` trust | exactly **`*`** or **`x.com`** | `isEligibleXTrustScope` |
-| `32014` rating | exactly **`x.com`** | `isEligibleXRatingScope` |
+Kind `32009` has no `s` tag. On x.com, kind `32010`, kind `32011`, and kind
+`32014` are eligible only at `s=x.com`. `s=nostr` is not published and is
+not queried. Ratings never expand hops.
 
-Global `p` / `e` trust (`s=*`) still matters on X. `s=nostr` does not.
-Ratings never expand hops.
+| Kind | Eligible `s` |
+|------|----------------|
+| `32009` Signer | none; the tag is not part of the event |
+| `32010` Avatar | exactly **`x.com`** |
+| `32011` bind | exactly **`x.com`** |
+| `32014` rating | exactly **`x.com`** |
 
-Do **not** tighten shared `selectXEligibleTrustEvents` (its per-subject
-scope-rank, `x.com` over `*`, is required when both exist).
-Ratings use a separate `selectXEligibleRatingEvents`. Ineligible
-32014 winners become inert and are safely pruned. Publish scope comes from
-`statementScopeForSubject` via `defaultTrustPublishTags`.
+Signer publish does not add `s`. Avatar and post publish use `s=x.com`.
+See [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom).
 
 ## Connection UI keys
 
-Kind `32009` / `32014` React rows, Notes, identity-panel statements, and graph
-chrome that name “this trust” key by `connectionKey` copied from
-`EventRecord.addressKey`. The backend enriches graph query responses by
+React rows for kinds `32009`, `32010`, `32011`, and `32014`, plus Notes,
+identity-panel statements, and graph chrome that name “this trust”, key by
+`connectionKey` copied from `EventRecord.addressKey`. The backend enriches graph query responses by
 resolving each winning `eventId` to the stored event row. Path evidence still
 uses source `eventId`s.
 

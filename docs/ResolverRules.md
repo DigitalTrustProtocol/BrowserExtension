@@ -105,9 +105,8 @@ These describe the same walk, or a piece of it. They are not copies of this file
 | [NIP-32011.md](NIP-32011.md) | Wire format of the avatar bind. No `c`, no `v`. Not a hop. |
 | [wot-bindings.md](wot-bindings.md) | How the asker records avatar ↔ npub pairs by degree. Kind `32011` is read from visited nodes and does not add hops. Identifying a pair merges that avatar and that npub into one score at the current degree. |
 | [binding-resolution.md § What the resolver does](binding-resolution.md#what-the-resolver-does-with-a-result) | A resolved avatar and its npub are one subject for the score at this degree. A slot whose degree is above the current degree is invisible. |
-| [wot-questions.md](wot-questions.md) | Trust and rating are two questions. Ratings are not hops. |
+| [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post are three questions. Ratings are not hops. |
 | [NIP-32014.md](NIP-32014.md) | Rating wire format. The walk uses these events as evidence only. |
 | [data-layers.md](data-layers.md) | Which `s` and context the product asks the walk to use on X. |
 | [src/graph/trust/README.md](../src/graph/trust/README.md) | The trust package is the only walk. `ScoreResolver` is that walk, including path backtrack. |
-
-`docs/architecture.md` still links `src/graph/trust/StepResolver.ts`. That file is gone. The class is `ScoreResolver`.
+| [architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol) | Names the four kinds and points here for the degree rules. |

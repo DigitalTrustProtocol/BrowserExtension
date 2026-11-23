@@ -12,9 +12,9 @@ reason, and others see that evidence through their own web of trust. Like
 Community Notes–style crowdsourced context, the goal is shared judgment on
 what deserves attention; unlike a platform-run notes system, there is no
 central scorer or bridge ranking. Each user roots the filter in their Nostr
-identity, signed kind `32009` edges travel on public relays, and X is the
-bootstrap surface (stable `user:id` / `post:id` subjects plus NIP-39 links),
-not the authority.
+identity, signed Signer, Avatar, and Post events travel on public relays,
+and X is the bootstrap surface (stable avatar and post subjects plus NIP-39
+links), not the authority.
 
 The backend is responsible for:
 
@@ -22,7 +22,7 @@ The backend is responsible for:
 - relay synchronization and publishing;
 - stable X account and post identification;
 - NIP-39 identity-proof verification;
-- kind `32009` validation and replacement;
+- kind `32009`, `32010`, `32011`, and `32014` validation and replacement;
 - durable local event storage;
 - construction and bounded traversal of a local Web-of-Trust (WoT) graph;
 - fast query results for the content-page UI.
@@ -80,14 +80,20 @@ Attention uses these Nostr kinds:
 
 | Kind | Role |
 |------|------|
-| `10011` | NIP-39 X ↔ Nostr identity links (`x_id` or `twitter_id`; handle is display) |
-| `32009` | Single-subject trust, Neutral, distrust, and Delete statements |
-| `32014` | Subject ratings (never a Web-of-Trust hop) |
+| `10011` | NIP-39 X ↔ Nostr identity claim (`x_id` or `twitter_id`; handle is display). Not a hop. |
+| `32009` | Signer trust (`p`). Neutral, distrust, and Delete. A hop only when `delegate` is `"1"`. |
+| `32010` | Avatar trust (`i` + `s`). On X, `user:id` and `s=x.com`. |
+| `32011` | Avatar bind. Joins an avatar to a Signer. Not a hop. |
+| `32014` | Post and other artifact ratings. Never a hop. |
 
-Optional `l` tags on kind `32009` and kind `32014` augment the statement with
-further human clarification. They are not hops and are not part of `d`.
+Optional `l` tags on kind `32009`, kind `32010`, and kind `32014` augment the
+statement with further human clarification. They are not hops and are not
+part of `d`.
 
-See `docs/NIP-32009.md`, `docs/NIP-32014.md`, and `docs/NIP-39.md`.
+See [NIP-32009.md](NIP-32009.md), [NIP-32010.md](NIP-32010.md),
+[NIP-32011.md](NIP-32011.md), [NIP-32014.md](NIP-32014.md), and
+[NIP-39.md](NIP-39.md). The subjects are in
+[architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol).
 
 ### 3.1 Nostr identity
 
@@ -116,16 +122,16 @@ x_id:11348282
 twitter_id:11348282
 ```
 
-The normalized kind `32009` subject for an X account is:
+The normalized avatar subject for an X account is kind `32010`:
 
 ```text
-user:id:11348282
+i = user:id:11348282
+s = x.com
 ```
 
-Publishers include exactly one `s`: `k` = `user:id` and `s` = `x.com` for an
-X account. New person trust statements use `c=identity`. A Nostr `p` or `e`
-subject uses `s=*`. Post trust and ratings of X posts omit `c` and use
-`s=x.com`.
+Publishers use `c=curate:information`. Signer trust is kind `32009` on a
+pubkey and has no `s`. A post rating is kind `32014` with `s=x.com` and
+omits `c`.
 
 Rules:
 
@@ -158,15 +164,15 @@ username.
 
 ### 3.3 X posts
 
-The numeric status ID is stable across handle changes. The normalized kind
-`32009` subject for a post is:
+The numeric status ID is stable across handle changes. The normalized post
+subject is kind `32014`:
 
 ```text
-post:id:2080659774136291424
+i = post:id:2080659774136291424
+s = x.com
 ```
 
-Publishers SHOULD include `k` = `post:id` and `s` = `x.com`. New post trust
-omits `c` (global).
+Publishers omit `c`. A post rating is not a hop.
 
 The canonical display/link URL is handle-independent:
 
@@ -242,60 +248,63 @@ associate npubs without collapsing X trust subjects.
 
 ### 3.6 Trust statements
 
-Direct trust inputs use addressable kind `32009` defined in
-`docs/NIP-32009.md`. Optional `l` labels augment the statement with further
-human clarification; they are not hops and are not part of `d`.
+Direct trust inputs are kind `32009` (Signer) and kind `32010` (Avatar),
+defined in [NIP-32009.md](NIP-32009.md) and [NIP-32010.md](NIP-32010.md).
+Kind `32011` joins an avatar to a Signer and carries no trust value. Kind
+`32014` rates a Post and is not a hop. Optional `l` labels augment a trust
+or rating statement with further human clarification; they are not hops and
+are not part of `d`.
 
-- `v = "1"` means trust.
+- `v = "1"` means trust. It is a hop only when `delegate` is `"1"`. On kind
+  `32010` the hop enters the pubkey in that author's kind `32011`.
 - `v = "0"` means Neutral (active; not a hop; may carry a reason).
 - `v = "-1"` means distrust.
 - empty `v` Deletes the slot.
-- `c` optionally scopes trust to a canonical context (omit for global).
+- `c` optionally scopes trust. Product trust uses `curate:information`.
 - One newest valid event is resolved per `(author pubkey, d)`.
 
-An X-account statement always targets the stable numeric ID:
+An X account is an avatar, not a kind `32009` subject:
 
 ```json
 {
-  "kind": 32009,
+  "kind": 32010,
   "tags": [
-    ["d", "<sha256(user:id:11348282:x.com:)>"],
+    ["d", "<sha256 of the kind 32010 material>"],
     ["i", "user:id:11348282"],
-    ["k", "user:id"],
     ["s", "x.com"],
-    ["v", "1"]
+    ["v", "1"],
+    ["c", "curate:information"]
   ],
   "content": "Maintains the library and reviews security reports."
 }
 ```
 
-An X-post statement targets the stable post ID (fast path; usually empty
-`content`):
+An X post is a rating, not a kind `32009` subject:
 
 ```json
 {
-  "kind": 32009,
+  "kind": 32014,
   "tags": [
-    ["d", "<sha256(post:id:2080659774136291424:x.com:)>"],
+    ["d", "<sha256 of the kind 32014 material>"],
     ["i", "post:id:2080659774136291424"],
-    ["k", "post:id"],
     ["s", "x.com"],
-    ["v", "-1"]
+    ["score", "20"]
   ],
   "content": ""
 }
 ```
 
-An `i` subject is a terminal reputation subject. It does not itself create a
-traversable WoT edge. If an X account has a verified NIP-39 link, the UI may
-separately offer to trust the linked Nostr identity. That action publishes a
-second kind `32009` statement with a `p` subject. Only positive `p` statements
-are graph-expansion edges. The account statement and Nostr-key statement are
-independent and must never be double-counted as two people.
+Signer trust names a `p` tag and has no `s`. A post does not create a
+traversable edge. An avatar creates a traversable edge only when `v` is
+`"1"`, `delegate` is `"1"`, and that author's kind `32011` names the pubkey.
+The avatar statement and the Signer statement are independent. An active
+kind `32010` hides that author's kind `32009` for that avatar. Do not count
+them as two people. See
+[architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol).
 
 #### Trust statement `content` (human reasons)
 
-Kind `32009` `content` is an **optional** human-readable reason. The ternary
+Kind `32009` and kind `32010` `content` is an **optional** human-readable reason. The ternary
 `v` tag remains the only machine-primary trust input. Prose is augmentation for
 humans (and later AI), not structured protocol data and not part of graph
 scoring.
@@ -309,9 +318,9 @@ scoring.
   the signed event in IndexedDB; load them when a detail surface needs them.
   Do not put free text on the in-memory graph hot path (`ReducedTrustStatement`
   stays free of `content`).
-- **Accounts over posts.** Free text is more valuable for `user:id` trust /
-  distrust (social judgment) than for `post:id`. Prefer one-tap publish for
-  posts; offer an optional short reason in a confirm dialog for accounts.
+- **Signer and Avatar over posts.** Free text is more valuable for trust of
+  a person than for a post rating. Prefer one-tap publish for posts; offer
+  an optional short reason in a confirm dialog for a Signer or an Avatar.
   Post-level reasons overlap X replies and quote-posts; do not turn trust into
   a second comment timeline.
 - **Attention write cap ~144 Unicode characters** (SMS-sized). Protocol /
@@ -332,7 +341,7 @@ winners drop the prior outbox row so replaced events are never published.
 
 **Why this shape:** As a decentralized Community Report, Attention needs a
 portable filter that is not centrally controlled. It bootstraps on X by
-publishing ternary edges on stable `user:id` / `post:id` subjects (plus NIP-39
+publishing Signer and Avatar trust, and Post ratings, on stable subjects (plus NIP-39
 identity links). Bootstrap stays cheap when publish is a tap; optional short
 reasons are the human “note” layer on top of the machine edge, without
 slowing publish or bloating the hot graph.
@@ -396,7 +405,7 @@ metadata so they can be rechecked.
 Responsibilities:
 
 - verify Nostr IDs and signatures before storage;
-- enforce all kind `32009` validation rules;
+- enforce kind `32009`, `32010`, `32011`, and `32014` validation rules;
 - validate supported kind `10011` tags;
 - calculate and verify deterministic `d` tags;
 - resolve addressable-event replacement using `created_at`, then lexical event
@@ -414,11 +423,15 @@ The synchronizer uses user-configured relays and stores relay provenance.
 Bootstrap:
 
 1. Start from the user's configured root Nostr pubkey or pubkeys.
-2. Query kind `32009` events authored by the roots.
+2. Query kind `32009` events authored by the roots. Do not send `#s`.
 3. Validate and store the events.
-4. Follow positive, active `p` statements up to configured bounds.
-5. Query newly discovered authors and repeat.
-6. Query relevant kind `10011` mappings for X identity resolution.
+4. Follow kind `32009` hops (`v` is `"1"` and `delegate` is `"1"`) up to
+   configured bounds. Kind `32010` expands only through that author's kind
+   `32011`.
+5. Query newly discovered authors and repeat. Then pull kind `32010` and
+   kind `32011` for the frozen authors with `#s: ["x.com"]`. Those pulls do
+   not expand the frontier. Then pull kind `32014` with `#s: ["x.com"]`.
+6. Kind `10011` is not part of this pull.
 
 Incremental synchronization:
 
@@ -497,17 +510,22 @@ The graph is built from reduced local events, not directly from relay results.
 
 Node types:
 
-- Nostr pubkey: traversable;
-- X account numeric ID: terminal;
-- X post ID: terminal.
+- Signer pubkey: traversable when a kind `32009` hop is delegated;
+- X avatar (`user:id`): traversable only as the pubkey that author's kind
+  `32011` names when the kind `32010` delegates;
+- X post ID: terminal rating evidence.
 
 Edge and statement rules:
 
-- only active `v = "1"` statements with `p` subjects create traversal edges;
+- a hop is `v = "1"` with `delegate = "1"` on kind `32009`, or the same on
+  kind `32010` through that author's kind `32011`;
 - `v = "-1"` is evidence about a subject, not a negative traversal edge;
 - `v = "0"` is Neutral: stored in the graph, shown in evidence lists, not a hop;
-- empty `v` Deletes the slot and contributes no active statement;
-- context resolution follows exact context, nearest parent, then general;
+- empty `v` or empty `score` Deletes the slot and contributes no active statement;
+- kind `32014` never expands traversal;
+- context resolution for trust follows exact context, nearest parent, then
+  omitted `c`; an active kind `32010` does not fall through to kind `32009`
+  for that avatar;
 - expired or not-yet-active newest events contribute nothing;
 - path depth, fan-out, authors, and total events are capped;
 - every result retains paths and source event IDs for explanation.
@@ -661,9 +679,11 @@ the event model or local query API.
 
 ### Phase A — protocol core: implemented
 
-- kind `32009` builder, parser, validator, deterministic `d` calculation,
-  replacement reducer, Neutral, Delete, and activation/expiration handling;
-- canonical `user:id` and `post:id` subjects with optional `k` / `s`;
+- kind `32009`, `32010`, `32011`, and `32014` builders, parsers, validators,
+  deterministic `d` calculation, replacement reduction, and
+  activation/expiration handling where the kind defines it;
+- Signer (`p`), Avatar (`user:id` + `s=x.com`), bind, and Post (`post:id` +
+  `s=x.com`) subjects;
 - kind `10011` merge, parse, signature validation, proof verification, and
   publication;
 - unit tests with valid and adversarial fixtures.
@@ -698,7 +718,7 @@ Implemented:
 
 - visible-post identity observation batches;
 - stable profile and post descriptors with global default context;
-- kind `32009` trust/distrust/Neutral publishing, Delete, and local evidence
+- Signer, Avatar, and Post publishing, Delete, and local evidence
   display with path counts and truncation hints;
 - centered trust dialog with optional sanitized note (~144 chars), demo notice,
   and Outbox Manager link;
@@ -723,7 +743,7 @@ Remaining:
 Implemented in source and covered by automated tests:
 
 - canonical X account/post identifiers and default contexts;
-- kind `32009` and supported kind `10011` validation;
+- kind `32009`, `32010`, `32011`, `32014`, and supported kind `10011` validation;
 - durable current-winning events, reducer indexes, cursor state, identity data,
   and outbox state in IndexedDB (minimal; no superseded addressable history);
 - overlap-based relay synchronization and event-ID deduplication;
@@ -738,8 +758,9 @@ live-X compatibility; those require separate manual verification.
 
 ## 11. Current implementation gap
 
-The backend described in sections 3 through 7 is now present: kind `32009`
-publishing and validation, kind `10011` merge and verification, IndexedDB raw
+The backend described in sections 3 through 7 is now present: kind `32009`,
+`32010`, `32011`, and `32014` publishing and validation, kind `10011` merge
+and verification, IndexedDB raw
 event storage, reducer indexes, cursor synchronization, outbox retry, bounded
 local WoT traversal, identity resolution, and the minimized page-world observer
 are wired into the service worker and content adapter.

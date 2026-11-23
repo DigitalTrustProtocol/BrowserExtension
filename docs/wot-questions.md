@@ -5,58 +5,68 @@ each kind answers one question. Mixing the questions produces likes that
 pretend to be trust, or trust that pretends to score a post.
 
 ```text
-32009  identity   →  Is this identity worth my trust?
-32014  artifact   →  Is this artifact worth my time?
+32009  Signer   →  Is this key worth my trust?
+32010  Avatar   →  Is this platform account worth my trust?
+32014  Post     →  Is this artifact worth my time?
 ```
 
-Answer **trust first**. Then consume ratings only from people who passed.
-Without kind `32009`, a rating is a crowd score (platform likes, public
-review sites). With it, the rating is **your network’s advice on
-attention**.
+Kind `32011` does not ask a fourth question. A binding element joins an
+avatar to a Signer. It is not a degree. See
+[wot-bindings.md](wot-bindings.md) and
+[binding-resolution.md](binding-resolution.md). A later UI plan shows those
+elements on the Avatar and Signer panels. This page does not describe that
+layout.
+
+Answer **trust first** (Signer and Avatar). Then consume ratings only from
+people who passed. Without that walk, a rating is a crowd score (platform
+likes, public review sites). With it, the rating is **your network’s advice
+on attention**.
 
 ```mermaid
 flowchart LR
-  trustQ["32009: worth my trust?"]
-  wot["Walk positive p edges"]
-  rateQ["32014: worth my time?"]
-  chip["One scroll score"]
-  trustQ --> wot --> rateQ --> chip
+  signerQ["32009: worth trusting this key?"]
+  avatarQ["32010: worth trusting this account?"]
+  walk["ScoreResolver"]
+  postQ["32014: worth my time?"]
+  signerQ --> walk
+  avatarQ --> walk
+  walk --> postQ
 ```
 
-Kind `32014` is specified in [NIP-32014.md](NIP-32014.md). Kind `32009` is
-specified in [NIP-32009.md](NIP-32009.md). Attention ships both kinds:
-`32009` for trust hops, `32014` for ratings consumed from trusted identities.
+The kinds are specified in [NIP-32009.md](NIP-32009.md),
+[NIP-32010.md](NIP-32010.md), [NIP-32011.md](NIP-32011.md), and
+[NIP-32014.md](NIP-32014.md). The walk is in
+[ResolverRules.md](ResolverRules.md).
 
 ## Hard vs soft
 
-| | Trust (`32009`) | Rating (`32014`) |
+| | Signer (`32009`) and Avatar (`32010`) | Post (`32014`) |
 | --- | --- | --- |
-| Question | Is this identity worth my trust? | Is this artifact worth my time? |
+| Question | Is this subject worth my trust? | Is this artifact worth my time? |
 | Value | `v` = `1` / `0` / `-1` / `""` (Delete) | `score` = `""` (Delete) or `0`–`100` |
-| Graph | Positive `p` is a hop | **Never** a hop; never grants access |
+| Graph | A hop only when `delegate` is `"1"`. An Avatar hop also needs that author's kind `32011`. | **Never** a hop; never grants access |
 | Feel | Hard, controllable | Soft, familiar (stars) |
 
-`32009` can open a door (`c=security:access:…`) or expand whose judgments
-you read. A four-star review must never do either. Publishing both on the
-same subject is allowed; they mean different things.
+A named context can open a door (`c=security:access:…`) or expand whose
+judgments you read. A four-star review must never do either. Product trust
+on X uses `c=curate:information`. Publishing trust and a rating about
+related subjects is allowed; they mean different things.
 
 ## Agents vs artifacts
 
-- **Trust UI** for people and issuers (`p`, X `user:id`). These can issue
-  statements.
-- **Rating UI** for dead things: posts, products, pages. They cannot issue
-  trust.
+- **Signer and Avatar** can issue statements. Binding elements belong with
+  these two subjects.
+- **Post** is an artifact: a post, product, or page. It cannot issue trust.
 
-A rating MAY target an npub or an X account as a **statement**. It still
-does not expand the graph. For people, the default action remains Trust /
-Distrust. Rating a person is a soft review, not “I will consume their
-trust.”
+A rating may target a Signer or an Avatar as a statement. It still does not
+expand the graph. For people, the default action remains Trust / Distrust.
+Rating a person is a soft review, not “I will consume their trust.”
 
 ## One scroll indicator
 
 While scrolling, show **one** number: the average of active `32014`
-scores at the **nearest hitting degree** — the same stop rule as kind
-`32009` trust. If you have rated the post, that score is the indicator.
+scores at the **nearest hitting degree** — the same stop rule as
+`ScoreResolver`. If you have rated the post, that score is the indicator.
 If not, average only the closest trusted cohort (people you trust, then
 the next hop, and so on). Farther ratings do not dilute nearer ones.
 

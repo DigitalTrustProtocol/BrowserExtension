@@ -71,14 +71,12 @@ The content script:
 4. mounts an idempotent Shadow DOM panel at the article boundary;
 5. queries and publishes through the versioned background message API.
 
-Profiles and posts use stable `i` subjects:
-`user:id:<numeric-id>` and `post:id:<post-id>`. New X person-trust statements use
-**`s=x.com`** and **`c=identity`**. Post kind `32009` trust and post kind `32014`
-ratings omit `c`. Kind `32009` queries always use `identity` so Trust hops walk
-the person-trust graph; empty post slots still resolve through identity→general
-fallback. Rating queries stay exact-empty. Older empty-context user statements
-remain valid and resolve through that fallback. Retract publishes a Delete to
-the winning slot context so legacy global user statements stay deletable. See
+X subjects are stable. An avatar is `user:id:<numeric-id>` with `s=x.com`
+on kind `32010`. A post is `post:id:<post-id>` with `s=x.com` on kind `32014`.
+Signer trust is kind `32009` on a pubkey and has no `s`. Product trust on kind
+`32009` and kind `32010` uses `c=curate:information`. Kind `32011` has no `c`.
+Kind `32014` omits `c`. See
+[§ Digital Trust Protocol](#digital-trust-protocol) and
 [§ Scope policy](#scope-policy-attention-on-xcom).
 Trust and misleading actions publish values `1` and `-1`; question is card-local
 state and publishes no Nostr event.
@@ -88,7 +86,10 @@ state and publishes no Nostr event.
 The service worker owns:
 
 - key generation/import, public-key derivation, and signing;
-- kind `32009` building, validation, replacement reduction, Neutral, and Delete;
+- kind `32009` Signer trust, kind `32010` avatar trust, and kind `32014`
+  ratings: building, validation, replacement reduction, Neutral (`v` or a
+  real `score` of `0`), and Delete (empty `v` or empty `score`);
+- kind `32011` avatar binds: building, validation, and replacement;
 - kind `10011` parsing, merge, verification, and publication;
 - public X profile resolution and proof-post verification;
 - IndexedDB persistence and GraphManager load/apply into the Trust Graph heap;
@@ -271,39 +272,69 @@ The React side panel does not show or export a generated key by default. The raw
 in browser storage remains a PoC limitation for Advanced paths; Easy mode uses
 an encrypted vault plus optional Sync backup.
 
-## Protocol and reducer
+## Digital Trust Protocol
 
-Current trust statements are addressable kind `32009` events. Account and post
-subjects are, respectively:
+Kinds `32009`, `32010`, `32011`, and `32014` are the first version of the
+Digital Trust Protocol. Tag grammars and `d` formulas stay in the NIP drafts.
+The walk stays in [ResolverRules.md](ResolverRules.md). This chapter names
+the subjects Attention asks about.
 
-```text
-user:id:<numeric-id>
-post:id:<numeric-post-id>
+- **Signer** — kind [`32009`](NIP-32009.md). One `p`. No `s`. A hop only when
+  `v` is `"1"` and `delegate` is `"1"`.
+- **Avatar** — kind [`32010`](NIP-32010.md). One `i` and one `s`. On X that is
+  `user:id:<digits>` and `s=x.com`. An active statement hides that author's
+  kind `32009` for that avatar. A hop only through that author's own kind
+  `32011` when `delegate` is `"1"`.
+- **Post** — kind [`32014`](NIP-32014.md). A rating of an artifact. On X that
+  is `post:id:<digits>` and `s=x.com`. Never a hop. `"0"` is a rating; empty
+  `score` Deletes.
+- **Binding element** — kind [`32011`](NIP-32011.md), gathered in
+  [wot-bindings.md](wot-bindings.md) and resolved in
+  [binding-resolution.md](binding-resolution.md). It joins an avatar to a
+  Signer. It is not a fourth trust question and not a degree. A later UI plan
+  shows these elements on the Avatar and Signer panels.
+
+Product trust context for kind `32009` and kind `32010` is
+`curate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
+[`ScoreResolver`](../src/graph/trust/ScoreResolver.ts) is the only walk.
+
+```mermaid
+flowchart LR
+  signer["Signer 32009"]
+  avatar["Avatar 32010"]
+  bind["Bind 32011"]
+  post["Post 32014"]
+  walk["ScoreResolver"]
+  signer --> walk
+  avatar --> bind --> walk
+  post -->|"evidence only"| walk
 ```
 
-Publishers follow the [scope policy](#scope-policy-attention-on-xcom):
-exactly one `s`. `user:id` and `post:id` use `s=x.com`. `p`, `e`, and
-`i=nostr:…` use global `s=*`. Include `k` (`user:id` / `post:id`). The `d`
-tag is always `sha256(material)` where `material` is `subject:scope:context`
-with fixed `:` separators (empty context allowed; scope is the single `s`
-value).
+Which npub is stored on an X identity row (bio, post proof, kind `32011`
+self-bind, kind `32009` fallback) is the identity-row source order in
+[x-identity.mdc](../.cursor/rules/x-identity.mdc). Those sources are not
+ScoreResolver hops.
+
+## Protocol and reducer
+
+Each of the four addressable kinds keeps one newest event per `(author, d)`.
+`d` is defined in that kind's NIP. Do not reuse one material string across
+kinds. Empty `v` on kind `32009` or `32010`, and empty `score` on kind
+`32014`, Delete the slot and do not revive an older event. `"0"` is Neutral
+on the trust kinds and a real rating on kind `32014`. Kind `32011` replaces
+the pubkey in the same slot, or clears the bind with an empty `p`.
+
+The newest valid event per `(author, d)` wins by `created_at`, then lexically
+lower event ID. Signature, event ID, deterministic `d` tag, primary subject,
+optional context and labels, value, activation, expiration, and content
+limits are validated before an event enters indexes or the graph.
 
 ### Scope policy (Attention on x.com)
 
-Kind `32009` `s` is a domain/namespace facet (see [NIP-32009.md](NIP-32009.md)).
-Attention on x.com uses these product rules:
-
-| Subject | `s` | Why |
-| --- | --- | --- |
-| Nostr pubkey or event (`p`, `e`) | **`*`** | Global. An X pull that includes `*` downloads the edge |
-| `i=nostr:pubkey:` / `nostr:profile:` / `nostr:addr:` | **`*`** | The subject is a Nostr id; the scope is global |
-| `i=hash:` | **`hash`** | The scheme is the scope |
-| `i=web:` | **`web`** | The scheme is the scope |
-| X user (`user:id:<digits>`) | **`x.com`** | The digits are only meaningful on X |
-| X post (`post:id:<digits>`) | **`x.com`** | The digits are only meaningful on X |
-
-`s=nostr` means nostr-ecosystem only. Attention does not publish it and does
-not query it. It does not apply on x.com.
+Attention on x.com publishes and ingests the subjects in
+[§ Digital Trust Protocol](#digital-trust-protocol). Kind `32009` has no `s`
+tag. `s=nostr` means nostr-ecosystem only. Attention does not publish it and
+does not query it.
 
 **What counts on x.com**
 
@@ -325,48 +356,24 @@ for Attention: resolve stays subject + context (`c`) only. Scope is handled at
 **publish**, **relay filter**, and **ingest / eligibility** — not inside graph
 slot identity.
 
-### Subject hints
-
-The first value after the `p`, `e`, or `i` tag name is the primary subject.
-Additional values are advisory: structured `<class>:<property>:<value>`, or a
-bare `npub1…` (subject's linked Nostr pubkey). Hints are excluded from `d`,
-addressable replacement, and graph slot identity. Raw signed tags are retained
-with the event, but reduced trust statements do not copy advisory metadata into
-the local graph.
-
-Attention may use a WoT-gated bare-npub hint on `i=user:id` (`s=x.com`) as a
-**fallback** identity source only when Bio, post-proof, and kind `10011` have
-not already supplied an npub for that X user. Own 32009 statements rank above
-other issuers; other issuers need trust-score percent at or above the green follow-trust knob.
-
 **Future / generic servers**
 
 A larger multi-site server may need richer scope handling. If Attention ever
 needs scope in resolve without expanding graph slots, prefer treating scope as
-the **first segment of context** (Resolver-side) rather than changing graph
+the **first segment of context** (resolver-side) rather than changing graph
 reduction. That path is **not** required now.
-
-The newest valid event per `(author, d)` wins by `created_at`, then lexically
-lower event ID. Empty `v` Deletes the slot without reviving an older
-statement. `"0"` is Neutral: an active statement kept in the graph, not a
-hop. Signature, event ID, deterministic `d` tag, primary subject, optional
-scope/context/labels, subject hints, value, activation, expiration, and
-content limits are validated before an event enters indexes or the graph.
 
 NIP-39 X links use replaceable kind `10011` with matching `twitter:<handle>` and
 `twitter_id:<id>` tags. Kind `10011` is checked from its signature and
 claimed `twitter_id`. It confirms a bio npub when both name the same key and
-X id. It does not open a hop by itself, and it does not replace the bio.
-Bio npub (from X profile description) is the hop when present. A post-proof
-already present in a loaded timeline or detail response is the hop when bio
-is absent. A WoT-gated 32009 hint is the hop only when both are absent.
-Attention stores durable Nostr↔X
-bindings in IndexedDB `xIdentities` and does not auto-create `10011` when a
-proof is discovered — the user publishes `10011` explicitly. Publishing merges
-the X tags into the
-current replacement event while preserving unrelated provider tags. A relay
-claim is stored from its signature and matching `twitter` / `twitter_id` tags,
-and is applied to the X row only after that key is the bio npub.
+X id. It does not open a hop, and it does not replace the bio.
+Attention stores the Nostr↔X row in IndexedDB `xIdentities` and does not
+auto-create `10011` when a proof is discovered — the user publishes `10011`
+explicitly. Publishing merges the X tags into the current replacement event
+while preserving unrelated provider tags. A relay claim is stored from its
+signature and matching `twitter` / `twitter_id` tags, and is applied to the
+X row only after that key is the bio npub. The identity-row source order is
+not a trust hop. See [§ Digital Trust Protocol](#digital-trust-protocol).
 
 ## Durable storage
 
@@ -392,7 +399,8 @@ older `attentionx` IDB deletes it and recreates empty tables; events resync
 from relays. The encrypted vault in `chrome.storage.local` is not touched.
 
 Events can be exported and imported. On startup GraphManager loads identity
-binds and winning kind `32009` / `32014` events into the Trust Graph heap.
+binds and winning kind `32009`, `32010`, `32011`, and `32014` events into
+the Trust Graph heap.
 **IndexedDB is the durable source of truth** (survives worker death). **The
 Graph heap is the runtime source of truth** for queries and UI — see
 [§ Trust graph heap](#trust-graph-heap-runtime-source-of-truth).
@@ -522,11 +530,11 @@ clients remain the archive for superseded events.
 
 Guidelines for contributors and AI assistants:
 
-1. **Addressable / replaceable slots keep one winner.** For kind `32009`
-   (`kind:pubkey:d`) and kind `10011` (`10011:pubkey:`), persist only the
-   current winning event on the `events` row (`addressKey`). When a newer
-   replacement is accepted, delete the superseded event and related
-   `relayObservations` / outbox rows.
+1. **Addressable / replaceable slots keep one winner.** For kinds `32009`,
+   `32010`, `32011`, and `32014` (`kind:pubkey:d`) and kind `10011`
+   (`10011:pubkey:`), persist only the current winning event on the `events`
+   row (`addressKey`). When a newer replacement is accepted, delete the
+   superseded event and related `relayObservations` / outbox rows.
 2. **Do not store losers for local history.** Local history of replaced
    statements is a minority need; do not grow IndexedDB or rebuild cost for it.
 3. **Delete (empty `v`) is current state, not junk.** Keep the Delete event
@@ -545,7 +553,8 @@ Guidelines for contributors and AI assistants:
    stamp runtime fields (`index`) on that in-memory object; persist paths
    omit them — events are written from relay ingest or local publish, not
    from putting heap objects. Demo loads
-   `state === 'demo'`; live loads kind 32009/32014 except demo. Tombstones
+   `state === 'demo'`; live loads kinds 32009, 32010, 32011, and 32014 except
+   demo. Tombstones
    (empty `v`) never enter the heap. Ingest and publish apply the slot winner
    into GraphManager without a Dexie rescan; full `load()` runs on worker
    start, mode flip, wipe, or verified-identity map change. Bound `user:id`
@@ -571,8 +580,8 @@ unseen: `lastSeen` only records when the profile scrolled past on X, and
 statements by people inside the web of trust can still be hops. Two things
 are prunable:
 
-- **Post events** (toggle *Prune post events*): kind `32009` / `32014` whose
-  subject is a `post:id` not seen on X for `postIdleDays`. These are leaves;
+- **Post events** (toggle *Prune post events*): kind `32014` whose subject
+  is a `post:id` not seen on X for `postIdleDays`. These are leaves;
   dropping them loses evidence about that post only. The `xPosts` row stays
   as a skeleton with `prunedAt`.
 - **User events** (toggle *Prune user events*): stored winners whose
@@ -615,8 +624,8 @@ after 15 s. Each batch:
 
 1. lifts the pruned mark on the Graph chrome only, so the ingest check lets
    the events in while IndexedDB keeps `prunedAt`;
-2. calls `RelaySynchronizer.refreshXPostSubjects`: `kinds [32009, 32014]` +
-   `#i=post:id:<digits>` (no `#s` / `#k`, scope checked client-side) through
+2. calls `RelaySynchronizer.refreshXPostSubjects`: kind `32014` with
+   `#i=post:id:<digits>` and `#s=x.com` through
    the normal paged ingest, with no `since` and no stored cursor so old events
    come back. It reports `complete` only when every post batch finished on at
    least one relay without hitting the event cap, an error, or an abort;
@@ -683,7 +692,7 @@ whether the live picture is complete.
 
 `src/graph/trust` is locked for a reason (DigitalTrustProtocol/Trust; fragile
 under AI interference). **Do not write compensation code around it.** If the
-heap, `StepResolver`, or `Graph` is missing a capability
+heap, `ScoreResolver`, or `Graph` is missing a capability
 the product needs, **stop and ask permission** to change Trust. State what is
 missing, why Attention wrappers cannot do it, and which Trust file would
 change. Wrappers (`src/graph/graph.ts`, `adapter.ts`, `query.ts`,
@@ -692,11 +701,12 @@ heap/`Score[]` onto Attention DTOs, attach chrome caches on the Graph
 instance, and compose one round-trip payloads. They are not a second graph.
 
 **Do not invent a Trust Graph resolver outside `src/graph/trust`.**
-`StepResolver` is the walk, including path backtrack. It is complex and special
+`ScoreResolver` is the walk, including path backtrack. It is complex and special
 on purpose. When scores or hops look wrong, the fix is in Trust — a custom
 resolver outside that folder cannot be diagnosed or repaired as the heap.
 Mapping `Score[]` to `TrustQueryResult` in `query.ts` is allowed; cloning
-StepResolver (including growing `identity-index-resolver.ts`) is not.
+ScoreResolver (including growing `identity-index-resolver.ts`) is not. The
+degree rules are in [ResolverRules.md](ResolverRules.md).
 
 Identity maps and chrome caches belong **on the Graph instance** (the same
 place `bindIdentity` already keeps twitterId/`user:id` ↔ npub). Prefer
@@ -733,9 +743,10 @@ relations that the heap should already hold.
   (unsigned local events). The sentinel is only the viewer root when no X is
   signed in. Production
   binds a verified real npub and ignores leftover demo-actor `eventNpub`.
-- **No event lists outside the Graph.** Winning kind `32009` / `32014` rows
-  that are in RAM are the heap edges. Do not keep a second array of trust
-  events on Backend, RuntimeContext, or a helper cache.
+- **No event lists outside the Graph.** Winning kind `32009`, `32010`,
+  `32011`, and `32014` rows that are in RAM are the heap edges and binds.
+  Do not keep a second array of trust events on Backend, RuntimeContext, or
+  a helper cache.
 - **twitterId ↔ npub** (and `user:id` ↔ pubkey) on the Graph, as identity bind
   already does. Do not grow a sibling `twitterIdToPubkey` map as the source of
   truth.
@@ -760,11 +771,11 @@ Derived query memos (if any) belong in GraphManager and must invalidate on
 
 ### How surfaces read the heap
 
-[`StepResolver`](../src/graph/trust/StepResolver.ts) provides the data
-needed to **resolve a trust score** for users and posts — timeline chips and
-WoT Path View. Attention `query.ts` maps `Score[]` onto `TrustQueryResult`.
-If resolve is incomplete (for example self-path or identity hops), ask to
-change StepResolver — do not add a second walk.
+[`ScoreResolver`](../src/graph/trust/ScoreResolver.ts) provides the data
+needed to **resolve a trust score** for a Signer, an Avatar, or a Post —
+timeline chips and WoT Path View. Attention `query.ts` maps `Score[]` onto
+`TrustQueryResult`. If resolve is incomplete, ask to change ScoreResolver —
+do not add a second walk. The rules are in [ResolverRules.md](ResolverRules.md).
 
 The **User/Post panel** and **WoT Graph View** walk the heap for relations
 (`Graph.out` / `Graph.in`, neighborhood). They decorate from the
@@ -793,8 +804,9 @@ or universal Web-of-Trust score is produced.
 
 Relay synchronization starts from the configured local pubkey (the unlocked
 vault key, or the public local-account mirror when the vault is locked) and
-follows only active positive `p` statements. Depth, fan-out, total authors,
-and event counts are bounded. Each relay/scope cursor advances after EOSE
+expands on active kind `32009` hops (`v` is `"1"` and `delegate` is `"1"`),
+and on kind `32010` hops through that author's kind `32011`. Depth, fan-out,
+total authors, and event counts are bounded. Each relay/scope cursor advances after EOSE
 and an unsaturated final page; failures persist retry/backoff and remain
 partial. The next query uses an overlap window; event IDs deduplicate overlap
 and multi-relay results.
@@ -803,7 +815,9 @@ Three mutually exclusive strategies live under Data Synchronization settings
 (relay URLs stay in Network):
 
 - **Interval frontier** (`frontier-interval`) — correctness-first REQ/EOSE
-  BFS of kind `32009`, then frozen-author kind `32014`, then capped per-batch
+  BFS of kind `32009` (by author, no `#s`), then frozen-author kind `32010`
+  and kind `32011` with `#s: ["x.com"]` (these do not expand the frontier),
+  then frozen-author kind `32014` with `#s: ["x.com"]`, then capped per-batch
   X-subject discovery. This is the default for existing installs.
 - **Continuous frontier** (`frontier-continuous`) — live subscriptions for
   the current heap-resolved pubkey frontier, kept open after EOSE. While this
@@ -813,13 +827,16 @@ Three mutually exclusive strategies live under Data Synchronization settings
   on Chrome 116+. An explicit Stop clears the alarm. Chrome can still kill the
   worker under memory pressure; Attention then reconnects from durable cursors.
 - **Subscribe all** (`global-continuous`) — author-unfiltered live
-  subscriptions for the audited allowlist `32009`, `32014`, and `10011`.
-  Kind `0` stays demand-driven. First enable starts at now plus a small
+  subscriptions for kinds `32009`, `32010`, `32011`, and `32014`. Kind
+  `32009` sends no `#s`. The other three use `#s: ["x.com"]`. Kind `10011`
+  is not requested. Kind `0` stays demand-driven. First enable starts at now
+  plus a small
   overlap, not full relay history. Uses the same keep-warm alarm as continuous
   frontier. The interval refresh dropdown applies only to interval frontier.
 
-Ratings never expand traversal. Kind `32009` ingest accepts `s=*` or
-`s=x.com`; kind `32014` requires `s=x.com`. X chrome stays authoritative for
+Ratings never expand traversal. Kind `32009` has no `s` tag. Kind `32010`,
+kind `32011`, and kind `32014` on x.com require `s=x.com`. X chrome stays
+authoritative for
 mapped users; unmapped Nostr `p` nodes may load bounded kind `0` display
 fields when External Nostr profiles is on.
 
@@ -858,13 +875,14 @@ scroll must stay an in-memory heap lookup. A slow graph rebuild or per-cell RPC
 makes the timeline unresponsive; if that happens, nothing else matters.
 
 Attention keeps one Graph heap in the service worker, shared by every `x.com`
-tab. IndexedDB holds winning kind `32009` / `32014` events and identity/post
-chrome so the heap can rehydrate after a worker kill. Kind `32014` claims sit
-beside trust edges and are never hops.
+tab. IndexedDB holds winning kind `32009`, `32010`, `32011`, and `32014`
+events and identity/post chrome so the heap can rehydrate after a worker
+kill. Kind `32014` ratings sit beside trust edges and are never hops. Kind
+`32011` binds are not hops.
 
 ```text
-IndexedDB          winning 32009/32014 + xIdentities/xPosts   durable
-SW Graph heap      personal WoT + binds + chrome caches       runtime truth
+IndexedDB          winning 32009/32010/32011/32014 + xIdentities/xPosts   durable
+SW Graph heap      personal WoT + binds + chrome caches                   runtime truth
 GraphManager       backend → one payload for UI / content
 Content / panel    batched queries → heap lookup, not IDB
 ```
@@ -894,7 +912,7 @@ alone can take several seconds. Mitigations:
 
 | Store | Role |
 |-------|------|
-| Events | Current winning signed kind `32009` / `32014` — durable |
+| Events | Current winning signed kinds `32009`, `32010`, `32011`, and `32014` — durable |
 | `xIdentities` / `xPosts` | Durable chrome; load onto the Graph instance |
 | Snapshot (optional) | Precomputed edges/adjacency for the active npub at sync depth (3–6 hops) |
 
@@ -933,7 +951,10 @@ service worker as a thin router. Prefer heartbeat + IndexedDB snapshot first.
 The backend protocol, IndexedDB repository, reducer, cursor synchronization,
 outbox, bounded graph, identity resolver, page observer, and proof
 generation/verification paths are implemented and covered by automated tests.
-The injected content UI consumes kind `32009` queries and publishing.
+The protocol surface is Signer (kind `32009`), Avatar (kind `32010`), Post
+(kind `32014`), and binding elements (kind `32011`). The side panel still
+presents the previous user/post split until a later UI plan shows Avatar,
+Signer, and Post, with binding elements on the Avatar and Signer panels.
 
 Phase D now includes the guarded proof-post composer flow: active-account
 detection, preview and confirmation, session-scoped CreateTweet capture or

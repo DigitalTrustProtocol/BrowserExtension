@@ -21,8 +21,8 @@ streams `identityLink` with `setIdentityLink`. It does not bind an avatar to
 
 | Avatar | Id | `identityLink` | Kind `32011` |
 |--------|----|----------------|--------------|
-| Elon (bio winner, not verified) | `44196397` | `demoActorPubkey` of that id | No event whose author is that signer, whose `p` is that signer, and whose `i` is this avatar |
-| SpaceX (verified pair) | `34743251` | `demoActorPubkey` of that id | One event: author = that signer, `p` = that signer, `i` = `user:id:34743251` |
+| Elon (verified pair) | `44196397` | `demoActorPubkey` of that id | One event from that signer: author = `p` = that key, `i` = `user:id:44196397`. The bio column and this self-bind are the verified pair |
+| SpaceX (bio winner, not verified) | `34743251` | `demoActorPubkey` of that id | No event whose author is that signer, whose `p` is that signer, and whose `i` is this avatar |
 | NASA (tally winner) | `11348282` | `""` | Three claims from witness signers the root trusts at one degree. Two name the same winner. One names a loser. That is a strict nearest-degree tally, not a tie |
 
 Tesla (`13298072`) also has a bio link and no self-bind, so a later avatar
@@ -34,9 +34,12 @@ The tally winner is the first witness key. The loser is the third.
 ## Authors and subjects
 
 Each author slot is `demoActorPubkey(twitterId)`. The key is derived when
-the event is built. It is not a second column on `avatars`. Kind 0 `name` /
-`display_name` come from the avatar chrome. `picture` is an HTTPS
-placeholder.
+the event is built. It is not a second column on `avatars`. The seed writes
+a kind 0 signer for every chain author and every tally witness. Kind 0
+`name` / `display_name` come from the avatar chrome, so Elon's signer is
+named Elon Musk. `picture` is an HTTPS placeholder. That same signer key is
+what `identityLink` stores, and it is the author of a kind `32011` when the
+avatar is verified.
 
 Graph You is `demoActorPubkey(signed-in X)`, or `demoOperatorPubkey()` when
 nobody is signed in. That sentinel is not a vault key and is not Browser

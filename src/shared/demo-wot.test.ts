@@ -998,7 +998,7 @@ describe('planDemoIdentity', () => {
     ])
   })
 
-  it('keeps the bio avatar unbound by its own signer', () => {
+  it('keeps SpaceX as a bio link without its own binding', () => {
     const signer = demoActorPubkey(DEMO_BIO_AVATAR_ID)
     expect(
       identity.bindings.some(
@@ -1010,7 +1010,7 @@ describe('planDemoIdentity', () => {
     ).toBe(false)
   })
 
-  it('self-binds the verified pair and tallies NASA without a tie', () => {
+  it('self-binds Elon to his own avatar and tallies NASA without a tie', () => {
     const signer = demoActorPubkey(DEMO_VERIFIED_AVATAR_ID)
     expect(identity.bindings).toContainEqual({
       authorPubkey: signer,

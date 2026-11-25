@@ -341,14 +341,15 @@ kind 0.
 The subject is `user:id:<digits>`. The header is X chrome: banner, round
 photo, display name, @handle, and the word **Avatar**.
 
-- **Trusted by** lists incoming kind `32010` statements about this account.
-- The list under that is the **binding list**. When the identity link is empty,
-  it shows the operator's own kind `32011`, then other authors' active claims.
-  When the pair is verified, other claims for this avatar are omitted.
-- One indication shows the resolved signer's kind 0 name and links to the
-  Signer panel. A verified pair is marked verified. A bio pubkey with no
-  binding event from that signer is still the winner. A tie or an empty
-  resolution, and only when the identity link is empty, shows no owner.
+- **Trusted by** and **Bindings** are the two lists, in the same switch the
+  Signer panel uses for Trusted by and Trusts. Trusted by lists incoming kind
+  `32010` statements about this account.
+- **Bindings** lists the claims for this avatar. The current binding is the
+  first row: the resolved signer, or `identityLink` when that is the winner.
+  The other claims follow. A row shows the signer's kind 0 name. Choosing a
+  row opens the Binding panel. When the pair is verified, claims other than
+  that signer are omitted. A tie with an empty identity link has no current
+  row.
 - **Trust this account** publishes kind `32010` only.
 
 Outgoing trust belongs on the Signer panel. The avatar does not author it.

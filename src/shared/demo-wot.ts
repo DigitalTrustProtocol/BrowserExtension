@@ -1632,12 +1632,14 @@ export function demoWotSubjectDegree(
 
 /**
  * Avatars the panels open after a demo seed.
- * Bio winner: Elon. Verified pair: SpaceX. Tally winner: NASA.
+ * Verified pair: Elon (simulated bio plus his own kind 32011).
+ * Bio winner: SpaceX (bio pubkey, no self-bind).
+ * Tally winner: NASA.
  * Tesla keeps a bio link so a later avatar walk can continue the spine.
  * Witness keys are signers only — they are not avatar rows.
  */
-export const DEMO_BIO_AVATAR_ID = '44196397'
-export const DEMO_VERIFIED_AVATAR_ID = '34743251'
+export const DEMO_BIO_AVATAR_ID = '34743251'
+export const DEMO_VERIFIED_AVATAR_ID = '44196397'
 export const DEMO_SPINE_AVATAR_ID = '13298072'
 export const DEMO_TALLY_AVATAR_ID = '11348282'
 export const DEMO_TALLY_WITNESS_IDS = ['880001', '880002', '880003'] as const
@@ -1672,8 +1674,11 @@ export interface DemoIdentityPlan {
 
 /**
  * Identity-link rows and kind 32011 claims for the demo panels.
- * The bio avatar has no kind 32011 from its signer. The verified avatar
- * has a self-bind. The tally avatar's link is empty: two witnesses name
+ * Each chain avatar's signer is `demoActorPubkey(twitterId)`. The seed
+ * writes that key as a kind 0 signer. Elon's signer also publishes a kind
+ * 32011 whose `p` is that same key and whose avatar is Elon, so the bio
+ * column and the self-bind are a verified pair. SpaceX keeps the bio pubkey
+ * and has no self-bind. The tally avatar's link is empty: two witnesses name
  * the winner and one names the loser, all at the same degree.
  */
 export function planDemoIdentity(): DemoIdentityPlan {

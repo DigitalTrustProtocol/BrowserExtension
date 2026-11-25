@@ -4729,13 +4729,13 @@ describe('AttentionXBackend integration', () => {
     expect((await storage.getAvatar('13298072'))?.identityLink).toBe(
       demoActorPubkey('13298072'),
     )
-    const elonKey = demoActorPubkey(identity.bioAvatarId)
+    const bioKey = demoActorPubkey(identity.bioAvatarId)
     const verifiedKey = demoActorPubkey(identity.verifiedAvatarId)
     const binds = await storage.getEventsByKind(32011)
     expect(
       binds.some(
         (event) =>
-          event.pubkey === elonKey && event.i === `user:id:${identity.bioAvatarId}`,
+          event.pubkey === bioKey && event.i === `user:id:${identity.bioAvatarId}`,
       ),
     ).toBe(false)
     expect(
@@ -4760,7 +4760,7 @@ describe('AttentionXBackend integration', () => {
       tallyBinds.filter((event) => event.p === identity.tallyLoserPubkey),
     ).toHaveLength(1)
     expect(tallyBinds.every((event) => event.delegated === false)).toBe(true)
-    const elonSigner = await storage.getSigner(elonKey)
+    const elonSigner = await storage.getSigner(demoActorPubkey('44196397'))
     expect(elonSigner).toMatchObject({
       displayName: 'Elon Musk',
       eventId: expect.any(String),

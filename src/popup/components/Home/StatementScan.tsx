@@ -27,7 +27,14 @@ import {
   type ResolvedStatement,
   type TrustQueryResult,
   type TrustSubject,
+  type BindingQueryResult,
 } from '../../../graph'
+import { npubFromPubkey } from '../../../identity/x-identity-row'
+import {
+  currentBindingPubkey,
+  orderedBindingPubkeys,
+} from './binding-list-order'
+import { kind0ChromeFromMetadata } from './kind0Chrome'
 import { buildXProfileIconUrl } from '../../../shared/x-profile-display'
 import {
   pickXVerifiedChrome,
@@ -524,7 +531,14 @@ async function loadKind0AuthorDisplays(
 }
 
 export type StatementScanProps =
-  | { variant: 'users'; trust: TrustQueryResult; outgoing?: boolean }
+  | {
+      variant: 'users'
+      trust: TrustQueryResult
+      outgoing?: boolean
+      /** Avatar panel: Bindings sits beside Trusted by. */
+      bindings?: boolean
+      onOpenBinding?: () => void
+    }
   | { variant: 'ratings'; rating: RatingQueryResult }
 
 const LABEL_PROSE_JOIN = ' · '
@@ -1151,15 +1165,123 @@ function StatementRowSkeleton() {
   )
 }
 
+function BindingClaimList(props: {
+  subject: TrustSubject
+  onOpenBinding?: () => void
+}) {
+  const subjectKey = `${props.subject.type}:${props.subject.value}`
+  const [result, setResult] = useState<BindingQueryResult | null>(null)
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  const [names, setNames] = useState<Record<string, string>>({})
+  useEffect(() => {
+    let cancelled = false
+    const key = subjectKey
+    void axRequest<BindingQueryResult>({
+      type: 'QUERY_BINDING',
+      version: BACKGROUND_API_VERSION,
+      subject: props.subject,
+    })
+      .then((next) => {
+        if (cancelled) return
+        setResult(next)
+        setLoadedKey(key)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setResult(null)
+        setLoadedKey(key)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [props.subject, subjectKey])
+  const pubkeys = result ? orderedBindingPubkeys(result) : []
+  const current = result ? currentBindingPubkey(result) : ''
+  const pubkeySig = pubkeys.join('\0')
+  useEffect(() => {
+    const keys = pubkeySig.length === 0 ? [] : pubkeySig.split('\0')
+    if (keys.length === 0) {
+      setNames({})
+      return
+    }
+    let cancelled = false
+    void axRequest<Record<string, Record<string, unknown> | null>>({
+      type: 'GET_KIND0_PROFILES',
+      version: BACKGROUND_API_VERSION,
+      pubkeys: keys,
+    })
+      .then((metadata) => {
+        if (cancelled) return
+        const next: Record<string, string> = {}
+        for (const pubkey of keys) {
+          const chrome = kind0ChromeFromMetadata(
+            metadata[pubkey] ?? metadata[pubkey.toLowerCase()],
+          )
+          if (chrome.name) next[pubkey] = chrome.name
+        }
+        setNames(next)
+      })
+      .catch(() => {
+        if (!cancelled) setNames({})
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [pubkeySig])
+  if (loadedKey !== subjectKey) {
+    return (
+      <ul className={styles.list} aria-busy="true">
+        <StatementRowSkeleton key="bindings-pending" />
+      </ul>
+    )
+  }
+  if (pubkeys.length === 0) {
+    return (
+      <p className={styles.empty} role="status">
+        {t('panel.statementScan.emptyBindings')}
+      </p>
+    )
+  }
+  return (
+    <ul className={styles.list}>
+      {pubkeys.map((pubkey) => {
+        const npub = npubFromPubkey(pubkey) ?? pubkey
+        const title = names[pubkey] || npub
+        const isCurrent = pubkey === current
+        return (
+          <li key={pubkey} className={styles.item}>
+            <button
+              type="button"
+              className={styles.bindingButton}
+              onClick={() => props.onOpenBinding?.()}
+            >
+              <span className={styles.authorTitle}>{title}</span>
+              {isCurrent ? (
+                <span className={styles.userScore}>
+                  {t('panel.statementScan.currentBinding')}
+                </span>
+              ) : null}
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function UserStatementScan({
   trust,
   showOutgoing = true,
+  showBindings = false,
+  onOpenBinding,
 }: {
   trust: TrustQueryResult
   showOutgoing?: boolean
+  showBindings?: boolean
+  onOpenBinding?: () => void
 }) {
   const { viewer } = useViewer()
-  const [direction, setDirection] = useState<StatementDirection>('in')
+  const [direction, setDirection] = useState<'in' | 'out' | 'bind'>('in')
   const subjectKey = `${trust.subject.type}:${trust.subject.value}`
   const subjectRef = useRef(trust.subject)
   subjectRef.current = trust.subject
@@ -1167,7 +1289,11 @@ function UserStatementScan({
   const [incomingKey, setIncomingKey] = useState<string | null>(null)
   const [outgoing, setOutgoing] = useState<ResolvedStatement[]>([])
   const [outgoingKey, setOutgoingKey] = useState<string | null>(null)
-  const outgoingMode = showOutgoing && direction === 'out'
+  const bindingsMode = showBindings && direction === 'bind'
+  const outgoingMode = showOutgoing && direction === 'out' && !bindingsMode
+  useEffect(() => {
+    if (!showBindings && direction === 'bind') setDirection('in')
+  }, [direction, showBindings])
   const incomingLoaded = incomingKey === subjectKey
   const outgoingLoaded = outgoingKey === subjectKey
   const statementsReady = outgoingMode ? outgoingLoaded : incomingLoaded
@@ -1362,7 +1488,30 @@ function UserStatementScan({
             {t('panel.statementScan.trusts')}
           </Button>
         ) : null}
+        {showBindings ? (
+          <Button
+            small
+            variant="secondary"
+            className={
+              direction === 'bind'
+                ? `${styles.directionBtn} ${styles.directionPressed}`
+                : styles.directionBtn
+            }
+            aria-pressed={direction === 'bind'}
+            onClick={() => setDirection('bind')}
+          >
+            <IconUser size={16} aria-hidden="true" />
+            {t('panel.statementScan.bindings')}
+          </Button>
+        ) : null}
       </div>
+      {bindingsMode ? (
+        <BindingClaimList
+          subject={trust.subject}
+          onOpenBinding={onOpenBinding}
+        />
+      ) : (
+        <>
       <input
         className={styles.filter}
         type="search"
@@ -1445,6 +1594,8 @@ function UserStatementScan({
             }
             onLoadMore={loadMore}
           />
+        </>
+      )}
         </>
       )}
     </section>
@@ -1544,6 +1695,8 @@ export default function StatementScan(props: StatementScanProps) {
         <UserStatementScan
           trust={props.trust}
           showOutgoing={props.outgoing !== false}
+          showBindings={props.bindings === true}
+          onOpenBinding={props.onOpenBinding}
         />
       )
     case 'ratings':

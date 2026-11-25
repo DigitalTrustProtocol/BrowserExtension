@@ -12,7 +12,6 @@ import type { ViewerState } from '../../../shared/session-actor.ts'
 import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
 import { parseXProfileHandle, parseXStatusPostId } from '../../../shared/x-status-url'
 import type { SelectedSubject, SelectedSubjectSnapshot } from '../../../shared/selected-subject'
-import { npubFromPubkey } from '../../../identity/x-identity-row'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
 import { twitterIdFromSubject } from '../../../shared/selected-ids'
 import { subscribeStateTopic } from '../../../shared/state-topics.ts'
@@ -30,7 +29,6 @@ import Card from '@components/Card/Card'
 import { SectionLabel, SectionHint } from '@components/SectionLabel/SectionLabel'
 import BindingPanel from './BindingPanel'
 import CurationActions from './CurationActions'
-import { loadKind0Chrome } from './kind0Chrome'
 import StatementScan from './StatementScan'
 import SubjectHeader from './SubjectHeader'
 import { impersonateControlState } from './impersonateControl'
@@ -378,15 +376,6 @@ export default function SubjectNotes(props: {
       {kind === 'signer' && outgoing.status === 'unavailable' ? (
         <p className={styles.muted}>{t('panel.notes.outgoingUnavailable')}</p>
       ) : null}
-      {kind === 'avatar' && trust ? (
-        <AvatarBindingList
-          trust={trust}
-          onOpenBinding={() => setBindingAvatar(subject.value)}
-          onOpenSigner={(pubkey) =>
-            selectSubject({ type: 'p', value: pubkey })
-          }
-        />
-      ) : null}
       {kind === 'signer' && trust?.boundAvatars ? (
         <BoundAvatarList
           avatars={trust.boundAvatars}
@@ -399,6 +388,10 @@ export default function SubjectNotes(props: {
           variant="users"
           trust={trust}
           outgoing={kind === 'signer'}
+          bindings={kind === 'avatar'}
+          onOpenBinding={
+            kind === 'avatar' ? () => setBindingAvatar(subject.value) : undefined
+          }
         />
       ) : null}
       {kind === 'post' && rating ? (
@@ -411,59 +404,6 @@ export default function SubjectNotes(props: {
 function twitterIdOfAvatar(avatar: string): string | undefined {
   const parsed = parseCanonicalTwitterSubject(avatar)
   return parsed?.type === 'account' ? parsed.twitterId : undefined
-}
-
-function AvatarBindingList(props: {
-  trust: TrustQueryResult
-  onOpenBinding: () => void
-  onOpenSigner: (pubkey: string) => void
-}) {
-  const signer = props.trust.resolvedSigner
-  const [name, setName] = useState<string | undefined>(undefined)
-  useEffect(() => {
-    if (!signer) {
-      setName(undefined)
-      return
-    }
-    let cancelled = false
-    void loadKind0Chrome(signer)
-      .then((chrome) => {
-        if (!cancelled) setName(chrome.name)
-      })
-      .catch(() => {
-        if (!cancelled) setName(undefined)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [signer])
-  if (!signer) {
-    return (
-      <Card>
-        <SectionLabel>{t('panel.binding.title')}</SectionLabel>
-        <button type="button" className={styles.rowButton} onClick={props.onOpenBinding}>
-          {t('panel.binding.title')}
-        </button>
-      </Card>
-    )
-  }
-  const label = name || (npubFromPubkey(signer) ?? signer)
-  return (
-    <Card>
-      <SectionLabel>{t('panel.role.signer')}</SectionLabel>
-      <button type="button" className={styles.rowButton} onClick={props.onOpenBinding}>
-        <span>{label}</span>
-        <span className={styles.muted}>{npubFromPubkey(signer) ?? signer}</span>
-      </button>
-      <button
-        type="button"
-        className={styles.rowButton}
-        onClick={() => props.onOpenSigner(signer)}
-      >
-        {t('panel.binding.openSigner')}
-      </button>
-    </Card>
-  )
 }
 
 function BoundAvatarList(props: {

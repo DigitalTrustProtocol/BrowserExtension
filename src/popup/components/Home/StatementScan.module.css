@@ -409,17 +409,25 @@
   margin: 8px 0 2px;
 }
 
-.userButton {
-  display: block;
+.bindingButton {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   width: 100%;
   margin: 0;
-  padding: 0;
+  padding: 4px 0;
   border: none;
   background: transparent;
   text-align: left;
   font: inherit;
   color: inherit;
   cursor: pointer;
+}
+
+.bindingButton:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
 }
 
 .userButton:hover .author {

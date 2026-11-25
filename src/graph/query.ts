@@ -343,6 +343,35 @@ function trustResultFromScores(
   }
 }
 
+function trustedSignerAvatars(
+  graph: Graph,
+  root: string,
+  signer: string,
+): { avatar: string; count: number; active: boolean }[] {
+  const allowed = new Set<string>([root.toLowerCase()])
+  for (const row of graph.out(root, { kind: TRUST_STATEMENT_KIND, value: 1 })) {
+    allowed.add(row.subject.toLowerCase())
+  }
+  const signerKey = signer.toLowerCase()
+  const counts = new Map<string, number>()
+  for (const author of allowed) {
+    const node = graph.getNode(author)
+    if (!node?.bindings) continue
+    for (const index of node.bindings) {
+      const binding = graph.bindingsList[index]
+      if (!binding?.p || binding.p.toLowerCase() !== signerKey) continue
+      counts.set(binding.i, (counts.get(binding.i) ?? 0) + 1)
+    }
+  }
+  const rows = [...counts].map(([avatar, count]) => {
+    const index = graph.nodesIndex.get(avatar.toLowerCase())
+    const identity = index === undefined ? '' : graph.identityLinkFor(index)
+    return { avatar, count, active: identity.toLowerCase() === signerKey }
+  })
+  rows.sort((a, b) => b.count - a.count || a.avatar.localeCompare(b.avatar))
+  return rows
+}
+
 function resolveOneTrustQuery(
   graph: Graph,
   resolver: IResolveStrategy,
@@ -358,7 +387,16 @@ function resolveOneTrustQuery(
       prepared.format === 'path' ? 'path' : 'statements',
     ),
   )
-  return trustResultFromScores(graph, prepared, scores, graphVersion)
+  const result = trustResultFromScores(graph, prepared, scores, graphVersion)
+  if (prepared.query.subject.type === 'p') {
+    const bindingAvatars = trustedSignerAvatars(
+      graph,
+      prepared.root,
+      prepared.query.subject.value,
+    )
+    if (bindingAvatars.length > 0) result.bindingAvatars = bindingAvatars
+  }
+  return result
 }
 
 /**

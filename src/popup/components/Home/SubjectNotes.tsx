@@ -6,10 +6,10 @@ import {
   type ExtensionResponse,
   type SerializableTrustSubject,
   type XIdentitiesState,
-  type XIdentityDisplay,
 } from '../../../shared/contracts'
 import type { ViewerState } from '../../../shared/session-actor.ts'
-import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
+import type { BindingQueryResult, RatingQueryResult, TrustQueryResult } from '../../../graph'
+import { npubFromPubkey } from '../../../identity/x-identity-row'
 import { parseXProfileHandle, parseXStatusPostId } from '../../../shared/x-status-url'
 import type { SelectedSubject, SelectedSubjectSnapshot } from '../../../shared/selected-subject'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
@@ -25,10 +25,13 @@ import {
 } from '../../../shared/page-entity-store'
 import { usePanelSession } from '../../context/PanelSessionContext'
 import { useViewer } from '../../context/ViewerContext'
+import Avatar from '@components/Avatar/Avatar'
 import Card from '@components/Card/Card'
 import { SectionLabel, SectionHint } from '@components/SectionLabel/SectionLabel'
+import { getInitial, truncateNpub } from '@shared/format/text.ts'
 import BindingPanel from './BindingPanel'
 import CurationActions from './CurationActions'
+import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
 import StatementScan from './StatementScan'
 import SubjectHeader from './SubjectHeader'
 import { impersonateControlState } from './impersonateControl'
@@ -127,7 +130,10 @@ export default function SubjectNotes(props: {
   const [outgoing, setOutgoing] = useState<OutgoingTrustState>({
     status: 'idle',
   })
-  const [bindingAvatar, setBindingAvatar] = useState<string | null>(null)
+  const [bindingFocus, setBindingFocus] = useState<{
+    avatar: string
+    signer: string
+  } | null>(null)
   const subjectRef = useRef(subject)
   subjectRef.current = subject
 
@@ -215,7 +221,7 @@ export default function SubjectNotes(props: {
   }, [load])
 
   useEffect(() => {
-    setBindingAvatar(null)
+    setBindingFocus(null)
   }, [subject?.type, subject?.value])
 
   useEffect(() => {
@@ -310,18 +316,26 @@ export default function SubjectNotes(props: {
     })
   }
 
-  if (bindingAvatar) {
+  if (bindingFocus) {
     return (
       <div className={styles.root}>
         <BindingPanel
-          subject={{ type: 'i', value: bindingAvatar }}
+          subject={{ type: 'i', value: bindingFocus.avatar }}
+          signer={bindingFocus.signer}
           operatorPubkey={viewer?.pubkey}
           operatorTwitterId={operatorTwitterId}
-          onClose={() => setBindingAvatar(null)}
+          onClose={() => setBindingFocus(null)}
           onOpenSigner={(pubkey) => {
-            setBindingAvatar(null)
+            setBindingFocus(null)
             selectSubject({ type: 'p', value: pubkey })
           }}
+          onOpenAvatar={(avatar) => {
+            setBindingFocus(null)
+            selectSubject({ type: 'i', value: avatar })
+          }}
+          onSelectSigner={(pubkey) =>
+            setBindingFocus({ avatar: bindingFocus.avatar, signer: pubkey })
+          }
           onChanged={() => void load()}
         />
       </div>
@@ -376,11 +390,13 @@ export default function SubjectNotes(props: {
       {kind === 'signer' && outgoing.status === 'unavailable' ? (
         <p className={styles.muted}>{t('panel.notes.outgoingUnavailable')}</p>
       ) : null}
-      {kind === 'signer' && trust?.boundAvatars ? (
-        <BoundAvatarList
-          avatars={trust.boundAvatars}
-          onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
-          onOpenBinding={(avatar) => setBindingAvatar(avatar)}
+      {kind === 'avatar' ? (
+        <BindingHero
+          subject={subject}
+          onOpenSigner={(pubkey) => selectSubject({ type: 'p', value: pubkey })}
+          onOpenBinding={(signer) =>
+            setBindingFocus({ avatar: subject.value, signer })
+          }
         />
       ) : null}
       {kind !== 'post' && trust ? (
@@ -389,8 +405,12 @@ export default function SubjectNotes(props: {
           trust={trust}
           outgoing={kind === 'signer'}
           bindings={kind === 'avatar'}
+          signerBindings={kind === 'signer' ? trust.bindingAvatars ?? [] : undefined}
+          onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
           onOpenBinding={
-            kind === 'avatar' ? () => setBindingAvatar(subject.value) : undefined
+            kind === 'avatar'
+              ? (signer) => setBindingFocus({ avatar: subject.value, signer })
+              : undefined
           }
         />
       ) : null}
@@ -401,70 +421,95 @@ export default function SubjectNotes(props: {
   )
 }
 
-function twitterIdOfAvatar(avatar: string): string | undefined {
-  const parsed = parseCanonicalTwitterSubject(avatar)
-  return parsed?.type === 'account' ? parsed.twitterId : undefined
+function currentBindingPubkey(
+  result: BindingQueryResult | null,
+): string | undefined {
+  if (!result) return undefined
+  const active = result.pairs?.find((row) => row.active)?.pubkey
+  const link = result.identityLink?.trim()
+  const resolved = result.resolvedSigner?.trim()
+  return active || link || resolved || undefined
 }
 
-function BoundAvatarList(props: {
-  avatars: readonly string[]
-  onOpenAvatar: (avatar: string) => void
-  onOpenBinding: (avatar: string) => void
+function BindingHero(props: {
+  subject: SerializableTrustSubject
+  onOpenSigner: (pubkey: string) => void
+  onOpenBinding: (signer: string) => void
 }) {
-  const [displays, setDisplays] = useState<Record<string, XIdentityDisplay>>({})
-  const avatarKey = props.avatars.join('\n')
+  const [binding, setBinding] = useState<BindingQueryResult | null>(null)
+  const [ready, setReady] = useState(false)
+  const [name, setName] = useState<string | undefined>(undefined)
+  const [picture, setPicture] = useState<string | undefined>(undefined)
+  const key = `${props.subject.type}:${props.subject.value}`
   useEffect(() => {
-    const ids = avatarKey
-      .split('\n')
-      .map((avatar) => twitterIdOfAvatar(avatar))
-      .filter((id): id is string => Boolean(id))
-    if (ids.length === 0) return
     let cancelled = false
-    void axRequest<Record<string, XIdentityDisplay>>({
-      type: 'GET_X_IDENTITY_DISPLAYS',
+    setReady(false)
+    void axRequest<BindingQueryResult>({
+      type: 'QUERY_BINDING',
       version: BACKGROUND_API_VERSION,
-      twitterIds: ids,
+      subject: props.subject,
     })
-      .then((rows) => {
-        if (!cancelled) setDisplays(rows)
+      .then(async (result) => {
+        if (cancelled) return
+        setBinding(result)
+        const signer = currentBindingPubkey(result)
+        if (!signer) {
+          setName(undefined)
+          setPicture(undefined)
+          return
+        }
+        const chrome = await loadKind0Chrome(signer).catch((): Kind0Chrome => ({}))
+        if (cancelled) return
+        setName(chrome.name)
+        setPicture(chrome.picture)
       })
       .catch(() => {
-        if (!cancelled) setDisplays({})
+        if (cancelled) return
+        setBinding(null)
+        setName(undefined)
+        setPicture(undefined)
+      })
+      .finally(() => {
+        if (!cancelled) setReady(true)
       })
     return () => {
       cancelled = true
     }
-  }, [avatarKey])
+  }, [key, props.subject])
+  const signer = currentBindingPubkey(binding)
+  if (!ready) return null
+  if (!signer) {
+    return (
+      <p className={styles.heroEmpty} role="status">
+        {t('panel.binding.noBinding')}
+      </p>
+    )
+  }
+  const title = name?.trim() || truncateNpub(npubFromPubkey(signer) ?? signer)
   return (
-    <Card>
-      <SectionLabel>{t('panel.binding.boundAvatars')}</SectionLabel>
-      <ul className={styles.rows}>
-        {props.avatars.map((avatar) => {
-          const twitterId = twitterIdOfAvatar(avatar)
-          const display = twitterId ? displays[twitterId] : undefined
-          const title =
-            display?.displayName?.trim() ||
-            (display?.handle ? `@${display.handle.replace(/^@+/u, '')}` : avatar)
-          return (
-            <li key={avatar}>
-              <button
-                type="button"
-                className={styles.rowButton}
-                onClick={() => props.onOpenAvatar(avatar)}
-              >
-                {title}
-              </button>
-              <button
-                type="button"
-                className={styles.rowButton}
-                onClick={() => props.onOpenBinding(avatar)}
-              >
-                {t('panel.binding.title')}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
-    </Card>
+    <div className={styles.hero}>
+      <button
+        type="button"
+        className={styles.heroSigner}
+        onClick={() => props.onOpenSigner(signer)}
+      >
+        <span className={styles.heroPhoto}>
+          <Avatar
+            src={picture}
+            fallback={getInitial(name?.trim() || title)}
+            imgClassName={styles.heroAvatar}
+            fallbackClassName={styles.heroFallback}
+          />
+        </span>
+        <span className={styles.heroName}>{title}</span>
+      </button>
+      <button
+        type="button"
+        className={styles.heroLink}
+        onClick={() => props.onOpenBinding(signer)}
+      >
+        {t('panel.binding.hero')}
+      </button>
+    </div>
   )
 }

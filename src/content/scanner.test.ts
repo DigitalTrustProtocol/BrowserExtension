@@ -252,6 +252,52 @@ describe('structure-independent author anchors', () => {
     })
   })
 
+  it('mounts on a timeline article that has no tweet testid', () => {
+    const article = document.createElement('article')
+    article.innerHTML = `
+      <div>
+        <a href="/elonmusk">Elon Musk</a>
+        <a href="/elonmusk">@elonmusk</a>
+        <a href="/elonmusk/status/2125462322483503370">8h</a>
+        <button aria-label="More"></button>
+      </div>
+      <article>
+        <a href="/lacey">Lacey</a>
+        <a href="/lacey">@lacey</a>
+        <a href="/LaceyPresley/status/2125305701794721985">quote</a>
+        <div role="group">
+          <button aria-label="Reply"></button>
+          <div><button aria-label="Bookmark"></button></div>
+        </div>
+      </article>
+      <div role="group" aria-label="1272 replies, 2609 reposts, 20100 likes">
+        <div><a aria-label="1272 Replies. Reply" href="/compose/post"></a></div>
+        <div><button aria-label="2609 reposts. Repost"></button></div>
+        <div><button aria-label="20100 Likes. Like"></button></div>
+        <div><button aria-label="Bookmark"></button></div>
+        <div><button aria-label="Share"></button></div>
+      </div>
+    `
+    document.body.append(article)
+
+    expect(document.querySelector(ARTICLE_SELECTOR)).toBe(article)
+    expect(parseArticle(article)?.postTarget).toMatchObject({
+      id: '2125462322483503370',
+      handle: 'elonmusk',
+    })
+    const row = findAuthorNameRow(article)
+    expect(row?.textContent).toContain('Elon Musk')
+    expect(row?.textContent).not.toContain('Lacey')
+    const bookmark = [...article.querySelectorAll('button[aria-label="Bookmark"]')].find(
+      (el) => el.closest('article') === article,
+    )
+    expect(findPostActionBarAnchor(article)).toBe(bookmark?.parentElement)
+    const star = document.createElement('span')
+    expect(placePostActionStar(article, star)).toBe(true)
+    expect(star.nextElementSibling?.contains(bookmark ?? null)).toBe(true)
+    expect(bookmark?.closest('article')).toBe(article)
+  })
+
   it('prefers UserAvatar testids for the overlay anchor', () => {
     const article = document.createElement('article')
     article.dataset.testid = 'tweet'

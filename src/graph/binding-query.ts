@@ -3,6 +3,7 @@
  * Tally rows are Bindings.claims on that ScoreResolver. No second walk.
  */
 
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import { graphSubjectId } from './adapter'
 import { executeTrustQuery } from './query'
 import type { Graph } from './trust/Graph'
@@ -12,6 +13,7 @@ import type { IBindingEvent } from './trust/types'
 import type {
   BindingAuthorClaim,
   BindingOwnStatement,
+  BindingPair,
   BindingQueryResult,
   BindingTallyRow,
   TrustQuery,
@@ -72,6 +74,53 @@ function operatorBinding(
   }
 }
 
+function trustedAuthors(graph: Graph, root: string): Set<string> {
+  const allowed = new Set<string>([root.toLowerCase()])
+  for (const row of graph.out(root, { kind: TRUST_STATEMENT_KIND, value: 1 })) {
+    allowed.add(row.subject.toLowerCase())
+  }
+  return allowed
+}
+
+function networkPairs(
+  graph: Graph,
+  avatar: string,
+  allowed: Set<string>,
+  operator: string,
+  active: string,
+): BindingPair[] {
+  const avatarKey = avatar.toLowerCase()
+  const byPubkey = new Map<string, Set<string>>()
+  const add = (pubkey: string, author: string) => {
+    const key = pubkey.toLowerCase()
+    const authors = byPubkey.get(key) ?? new Set<string>()
+    authors.add(author.toLowerCase())
+    byPubkey.set(key, authors)
+  }
+  for (const author of allowed) {
+    const node = graph.getNode(author)
+    if (!node?.bindings) continue
+    for (const index of node.bindings) {
+      const binding = graph.bindingsList[index]
+      if (!binding?.p) continue
+      if (binding.i.toLowerCase() !== avatarKey) continue
+      add(binding.p, binding.pubkey)
+    }
+  }
+  const pairs: BindingPair[] = []
+  for (const [pubkey, authors] of byPubkey) {
+    const authorList = [...authors]
+    pairs.push({
+      pubkey,
+      count: authorList.length,
+      authors: authorList,
+      own: authors.has(operator),
+      active: pubkey === active,
+    })
+  }
+  return pairs
+}
+
 /**
  * Runs the avatar trust walk, then reads the claims that walk stored.
  * `operatorPubkey` is the vault key that authors Yours.
@@ -93,16 +142,48 @@ export function executeBindingQuery(
   const verified =
     identityLink.length > 0 && graph.authorBindsAvatar(identityLink, avatar)
   const yours = operatorBinding(graph, operatorPubkey, avatar)
+  const operator = operatorPubkey.toLowerCase()
+  const active = (identityLink || trust.resolvedSigner || '').toLowerCase()
+  const allowed = trustedAuthors(graph, query.rootPubkey)
+  for (const link of resolver.recordedClaims(avatar)) {
+    for (const index of link.authorIndexes) {
+      const id = graph.nodesList[index]?.id
+      if (id) allowed.add(id.toLowerCase())
+    }
+  }
+  const pairs = networkPairs(graph, avatar, allowed, operator, active)
+  if (yours && !pairs.some((row) => row.pubkey === yours.pubkey)) {
+    pairs.push({
+      pubkey: yours.pubkey,
+      count: 1,
+      authors: [operator],
+      own: true,
+      active: yours.pubkey === active,
+    })
+  }
+  if (identityLink && !pairs.some((row) => row.pubkey === identityLink.toLowerCase())) {
+    const pubkey = identityLink.toLowerCase()
+    pairs.push({
+      pubkey,
+      count: 0,
+      authors: [],
+      own: false,
+      active: true,
+    })
+  }
+  pairs.sort((a, b) => b.count - a.count || a.pubkey.localeCompare(b.pubkey))
+
   const result: BindingQueryResult = {
     subject: { ...query.subject },
     identityLink,
     verified,
     ...(trust.resolvedSigner ? { resolvedSigner: trust.resolvedSigner } : {}),
+    ...(pairs.length > 0 ? { pairs } : {}),
+    networkSigners: [...allowed].sort(),
     ...(yours ? { yours } : {}),
   }
   if (identityLink.length > 0) return result
 
-  const operator = operatorPubkey.toLowerCase()
   const tally: BindingTallyRow[] = []
   const others: BindingAuthorClaim[] = []
   for (const link of resolver.claimsFor(avatar)) {

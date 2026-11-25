@@ -74,7 +74,15 @@ describe('executeBindingQuery', () => {
     expect(result.identityLink).toBe(ALICE)
     expect(result.verified).toBe(true)
     expect(result.tally).toBeUndefined()
-    expect(result.others).toBeUndefined()
+    expect(result.pairs).toEqual([
+      expect.objectContaining({
+        pubkey: ALICE,
+        active: true,
+        own: false,
+      }),
+    ])
+    expect(result.pairs?.[0]?.authors).toContain(ALICE)
+    expect(result.pairs?.[0]?.count).toBeGreaterThan(0)
   })
 
   it('reads tally rows from the walk when the identity link is empty', () => {

@@ -549,6 +549,26 @@ export class ScoreResolver implements IResolveStrategy {
     if (index === undefined) return []
     return bindings.claims(index)
   }
+
+  /** Trusted-network pairs for this avatar, including a verified identity link. */
+  recordedClaims(subjectId: string): Link[] {
+    const graph = this.graph
+    const bindings = this.bindings
+    if (!graph || !bindings) return []
+    const index = graph.nodesIndex.get(subjectId.toLowerCase())
+    if (index === undefined) return []
+    return bindings.recorded(index)
+  }
+
+  /** Avatars in the trusted network bound to this signer. */
+  recordedAvatars(signerId: string): Link[] {
+    const graph = this.graph
+    const bindings = this.bindings
+    if (!graph || !bindings) return []
+    const index = graph.nodesIndex.get(signerId.toLowerCase())
+    if (index === undefined) return []
+    return bindings.recordedAvatars(index)
+  }
 }
 
 /** Signer and avatar scores both keep a Neutral-only pass. Ratings do not. */

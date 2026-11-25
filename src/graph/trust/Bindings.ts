@@ -8,6 +8,8 @@ export class Link {
     iIndex: number
     votedCount: number
     authorIndex: number | undefined
+    /** Every author recorded on this pair at this degree. */
+    authorIndexes: number[]
     degree: number
     /** Identity-link signer who also has a kind 32011 for this avatar. */
     verified = false
@@ -17,6 +19,7 @@ export class Link {
         this.iIndex = iIndex
         this.votedCount = 1
         this.authorIndex = authorIndex
+        this.authorIndexes = authorIndex === undefined ? [] : [authorIndex]
         this.degree = degree
     }
 
@@ -74,6 +77,9 @@ class DegreeMap {
             iLinks.add(pIndex, link)
         } else {
             link.votedCount++
+            if (issuerIndex !== undefined && !link.authorIndexes.includes(issuerIndex)) {
+                link.authorIndexes.push(issuerIndex)
+            }
             pLinks.order(link)
             iLinks.order(link)
         }
@@ -163,6 +169,41 @@ export class Bindings {
         if(!iLinkMap) return undefined // No link for this iIndex
 
         return iLinkMap.top
+    }
+
+    /**
+     * Every pair the walk recorded for this avatar, including when the
+     * identity-link pair is the one in use.
+     */
+    recorded(iIndex: number): Link[] {
+        const seen = new Set<Link>()
+        const links: Link[] = []
+        for (const degreeMap of this.degreeMap) {
+            const map = degreeMap?.i.get(iIndex)
+            if (!map) continue
+            for (const link of map.values()) {
+                if (seen.has(link)) continue
+                seen.add(link)
+                links.push(link)
+            }
+        }
+        return links
+    }
+
+    /** Avatars this signer was bound to by authors the walk visited. */
+    recordedAvatars(pIndex: number): Link[] {
+        const seen = new Set<Link>()
+        const links: Link[] = []
+        for (const degreeMap of this.degreeMap) {
+            const map = degreeMap?.p.get(pIndex)
+            if (!map) continue
+            for (const link of map.values()) {
+                if (seen.has(link)) continue
+                seen.add(link)
+                links.push(link)
+            }
+        }
+        return links
     }
 
     /**

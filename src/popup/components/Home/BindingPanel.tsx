@@ -3,13 +3,14 @@ import Button from '@components/Button/Button'
 import Card from '@components/Card/Card'
 import { SectionHint, SectionLabel } from '@components/SectionLabel/SectionLabel'
 import { t } from '@lib/i18n.js'
-import type { BindingQueryResult } from '../../../graph'
+import type { BindingPair, BindingQueryResult } from '../../../graph'
 import { npubFromPubkey } from '../../../identity/x-identity-row'
 import {
   BACKGROUND_API_VERSION,
   type ExtensionRequest,
   type ExtensionResponse,
   type SerializableTrustSubject,
+  type XIdentityDisplay,
 } from '../../../shared/contracts'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
 import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
@@ -29,18 +30,23 @@ function npubOrHex(pubkey: string): string {
 
 export default function BindingPanel(props: {
   subject: SerializableTrustSubject
-  /** Vault pubkey. Default bind target on the operator's own avatar. */
+  signer: string
   operatorPubkey?: string
   operatorTwitterId?: string | null
   onClose: () => void
   onOpenSigner: (pubkey: string) => void
+  onOpenAvatar: (avatar: string) => void
+  onSelectSigner: (pubkey: string) => void
   onChanged: () => void
 }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [binding, setBinding] = useState<BindingQueryResult | null>(null)
-  const [signerName, setSignerName] = useState<string | undefined>(undefined)
-  const [pubkey, setPubkey] = useState('')
+  const [signerChrome, setSignerChrome] = useState<Kind0Chrome>({})
+  const [avatar, setAvatar] = useState<XIdentityDisplay | undefined>(undefined)
+  const [names, setNames] = useState<Record<string, string>>({})
+  const [tab, setTab] = useState<'yours' | 'others'>('others')
+  const [picker, setPicker] = useState(false)
   const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
@@ -53,39 +59,46 @@ export default function BindingPanel(props: {
         subject: props.subject,
       })
       setBinding(result)
-      const named = result.identityLink || result.resolvedSigner
-      if (named) {
-        const chrome = await loadKind0Chrome(named).catch(
-          (): Kind0Chrome => ({}),
-        )
-        setSignerName(chrome.name)
-      } else {
-        setSignerName(undefined)
-      }
+      const chrome = await loadKind0Chrome(props.signer).catch(
+        (): Kind0Chrome => ({}),
+      )
+      setSignerChrome(chrome)
       const parsed = parseCanonicalTwitterSubject(props.subject.value)
-      const ownAvatar =
-        parsed?.type === 'account' &&
-        props.operatorTwitterId &&
-        parsed.twitterId === props.operatorTwitterId
-      const initial =
-        result.yours?.pubkey ||
-        (ownAvatar ? props.operatorPubkey : '') ||
-        ''
-      setPubkey(initial)
+      if (parsed?.type === 'account') {
+        const displays = await axRequest<Record<string, XIdentityDisplay>>({
+          type: 'GET_X_IDENTITY_DISPLAYS',
+          version: BACKGROUND_API_VERSION,
+          twitterIds: [parsed.twitterId],
+        }).catch((): Record<string, XIdentityDisplay> => ({}))
+        setAvatar(displays[parsed.twitterId])
+      }
     } catch (err: unknown) {
       setBinding(null)
       setError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setLoading(false)
     }
-  }, [props.operatorPubkey, props.operatorTwitterId, props.subject])
+  }, [props.signer, props.subject])
 
   useEffect(() => {
     void load()
   }, [load])
 
-  const twitterId = parseCanonicalTwitterSubject(props.subject.value)
-  const accountId = twitterId?.type === 'account' ? twitterId.twitterId : ''
+  const pairs = binding?.pairs ?? []
+  const pair = pairs.find(
+    (row) => row.pubkey.toLowerCase() === props.signer.toLowerCase(),
+  )
+  const active = pairs.find((row) => row.active)
+  const yours = binding?.yours
+  const ownThis =
+    pair?.own === true ||
+    yours?.pubkey.toLowerCase() === props.signer.toLowerCase()
+  const parsed = parseCanonicalTwitterSubject(props.subject.value)
+  const accountId = parsed?.type === 'account' ? parsed.twitterId : ''
+  const avatarName =
+    avatar?.displayName?.trim() ||
+    (avatar?.handle ? `@${avatar.handle.replace(/^@+/u, '')}` : accountId)
+  const signerName = signerChrome.name || npubOrHex(props.signer)
 
   const publish = async (next: string): Promise<void> => {
     if (!accountId) return
@@ -107,23 +120,44 @@ export default function BindingPanel(props: {
     }
   }
 
-  const statusSigner = binding?.identityLink || binding?.resolvedSigner
-  const contested =
-    binding !== null &&
-    binding.identityLink.length === 0 &&
-    !binding.resolvedSigner &&
-    (binding.tally?.length ?? 0) > 0
-  const noOwner =
-    binding !== null &&
-    binding.identityLink.length === 0 &&
-    !binding.resolvedSigner &&
-    (binding.tally?.length ?? 0) === 0
+  const nameFor = (pubkey: string): string => names[pubkey] || npubOrHex(pubkey)
 
-  let status = t('panel.binding.noOwner')
-  if (binding?.verified && statusSigner) status = t('panel.binding.verified')
-  else if (statusSigner) status = t('panel.binding.winner')
-  else if (contested) status = t('panel.binding.contested')
-  else if (noOwner) status = t('panel.binding.noOwner')
+  useEffect(() => {
+    const keys = [
+      ...(binding?.networkSigners ?? []),
+      ...pairs.flatMap((row) => [row.pubkey, ...row.authors]),
+    ]
+    const unique = [...new Set(keys.map((key) => key.toLowerCase()))]
+    if (unique.length === 0) return
+    let cancelled = false
+    void axRequest<Record<string, Record<string, unknown> | null>>({
+      type: 'GET_KIND0_PROFILES',
+      version: BACKGROUND_API_VERSION,
+      pubkeys: unique.slice(0, 50),
+    })
+      .then((metadata) => {
+        if (cancelled) return
+        const next: Record<string, string> = {}
+        for (const pubkey of unique) {
+          const row = metadata[pubkey] ?? metadata[pubkey.toLowerCase()]
+          const name =
+            row && typeof row.display_name === 'string'
+              ? row.display_name
+              : row && typeof row.name === 'string'
+                ? row.name
+                : ''
+          if (name.trim()) next[pubkey] = name.trim()
+        }
+        setNames(next)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [binding])
+
+  const yoursRows = pairs.filter((row) => row.own)
+  const otherRows = pairs.filter((row) => !row.own)
 
   return (
     <div className={styles.list}>
@@ -138,91 +172,122 @@ export default function BindingPanel(props: {
             {error}
           </p>
         ) : null}
-        {binding && !loading ? (
-          <>
-            <p className={styles.role}>{status}</p>
-            {statusSigner ? (
-              <button
-                type="button"
-                className={styles.rowButton}
-                onClick={() => props.onOpenSigner(statusSigner)}
-              >
-                <span>{signerName || npubOrHex(statusSigner)}</span>
-                <span className={styles.muted}>{npubOrHex(statusSigner)}</span>
-              </button>
-            ) : null}
-          </>
+        <button
+          type="button"
+          className={styles.rowButton}
+          onClick={() => props.onOpenAvatar(props.subject.value)}
+        >
+          <span>{avatarName}</span>
+        </button>
+        <button
+          type="button"
+          className={styles.rowButton}
+          onClick={() => props.onOpenSigner(props.signer)}
+        >
+          <span>{signerName}</span>
+          <span className={styles.muted}>
+            {pair?.active
+              ? t('panel.binding.active')
+              : t('panel.binding.count', { count: pair?.count ?? 0 })}
+          </span>
+        </button>
+        {pair?.authors.map((author) => (
+          <button
+            key={author}
+            type="button"
+            className={styles.rowButton}
+            onClick={() => props.onOpenSigner(author)}
+          >
+            <span>{nameFor(author)}</span>
+          </button>
+        ))}
+        <div className={styles.actions}>
+          <Button
+            small
+            disabled={busy || !accountId}
+            onClick={() => void publish(ownThis ? '' : props.signer)}
+          >
+            {ownThis ? t('panel.binding.cancel') : t('panel.binding.bind')}
+          </Button>
+          <Button
+            small
+            variant="secondary"
+            disabled={busy}
+            onClick={() => setPicker(true)}
+          >
+            {t('panel.binding.pickSigner')}
+          </Button>
+        </div>
+        {active && active.pubkey.toLowerCase() !== props.signer.toLowerCase() ? (
+          <button
+            type="button"
+            className={styles.rowButton}
+            onClick={() => props.onSelectSigner(active.pubkey)}
+          >
+            {t('panel.binding.openCurrent')}
+          </button>
         ) : null}
       </Card>
-      {binding ? (
-        <Card>
-          <SectionLabel>{t('panel.binding.yours')}</SectionLabel>
-          {binding.yours ? (
-            <SectionHint>{npubOrHex(binding.yours.pubkey)}</SectionHint>
-          ) : (
-            <SectionHint>{t('panel.binding.empty')}</SectionHint>
-          )}
-          <label className={styles.field}>
-            <span className={styles.muted}>{t('panel.binding.pubkey')}</span>
-            <input
-              className={styles.input}
-              value={pubkey}
-              spellCheck={false}
-              onChange={(event) => setPubkey(event.target.value)}
-            />
-          </label>
-          <div className={styles.actions}>
-            <Button
-              small
-              disabled={busy || pubkey.trim().length === 0}
-              onClick={() => void publish(pubkey)}
-            >
-              {binding.yours
-                ? t('panel.binding.replace')
-                : t('panel.binding.publish')}
-            </Button>
-            {binding.yours ? (
-              <Button
-                small
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void publish('')}
-              >
-                {t('panel.binding.clear')}
-              </Button>
-            ) : null}
-          </div>
-        </Card>
-      ) : null}
-      {binding?.others && binding.others.length > 0 ? (
-        <Card>
-          <SectionLabel>{t('panel.binding.others')}</SectionLabel>
+      <div className={styles.actions}>
+        <Button
+          small
+          variant={tab === 'yours' ? 'primary' : 'secondary'}
+          onClick={() => setTab('yours')}
+        >
+          {t('panel.binding.yours')}
+        </Button>
+        <Button
+          small
+          variant={tab === 'others' ? 'primary' : 'secondary'}
+          onClick={() => setTab('others')}
+        >
+          {t('panel.binding.others')}
+        </Button>
+      </div>
+      <Card>
+        {(tab === 'yours' ? yoursRows : otherRows).length === 0 ? (
+          <SectionHint>{t('panel.binding.empty')}</SectionHint>
+        ) : (
           <ul className={styles.rows}>
-            {binding.others.map((row) => (
-              <li key={`${row.author}:${row.pubkey}`}>
+            {(tab === 'yours' ? yoursRows : otherRows).map((row: BindingPair) => (
+              <li key={row.pubkey}>
                 <button
                   type="button"
                   className={styles.rowButton}
-                  onClick={() => props.onOpenSigner(row.author)}
+                  onClick={() => props.onSelectSigner(row.pubkey)}
                 >
-                  <span>{npubOrHex(row.author)}</span>
+                  <span>{nameFor(row.pubkey)}</span>
                   <span className={styles.muted}>
-                    {npubOrHex(row.pubkey)}
-                    {row.selfBind ? ` · ${t('panel.binding.selfBind')}` : ''}
-                    {` · ${t('panel.binding.count', { count: row.count })}`}
+                    {t('panel.binding.count', { count: row.count })}
                   </span>
                 </button>
-                <Button
-                  small
-                  variant="secondary"
-                  disabled={busy}
-                  onClick={() => void publish(row.pubkey)}
-                >
-                  {t('panel.binding.accept')}
-                </Button>
               </li>
             ))}
           </ul>
+        )}
+      </Card>
+      {picker ? (
+        <Card>
+          <SectionLabel>{t('panel.binding.pickSigner')}</SectionLabel>
+          <ul className={styles.rows}>
+            {(binding?.networkSigners ?? []).map((pubkey) => (
+              <li key={pubkey}>
+                <button
+                  type="button"
+                  className={styles.rowButton}
+                  onClick={() => {
+                    setPicker(false)
+                    props.onSelectSigner(pubkey)
+                  }}
+                >
+                  {nameFor(pubkey)}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <Button small variant="secondary" onClick={() => setPicker(false)}>
+            {t('panel.binding.cancel')}
+          </Button>
         </Card>
       ) : null}
     </div>

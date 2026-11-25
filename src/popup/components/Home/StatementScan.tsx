@@ -28,12 +28,9 @@ import {
   type TrustQueryResult,
   type TrustSubject,
   type BindingQueryResult,
+  type SignerBindingAvatar,
 } from '../../../graph'
 import { npubFromPubkey } from '../../../identity/x-identity-row'
-import {
-  currentBindingPubkey,
-  orderedBindingPubkeys,
-} from './binding-list-order'
 import { kind0ChromeFromMetadata } from './kind0Chrome'
 import { buildXProfileIconUrl } from '../../../shared/x-profile-display'
 import {
@@ -537,7 +534,10 @@ export type StatementScanProps =
       outgoing?: boolean
       /** Avatar panel: Bindings sits beside Trusted by. */
       bindings?: boolean
-      onOpenBinding?: () => void
+      onOpenBinding?: (signer: string) => void
+      /** Signer panel: Bindings lists avatars bound to this signer. */
+      signerBindings?: SignerBindingAvatar[]
+      onOpenAvatar?: (avatar: string) => void
     }
   | { variant: 'ratings'; rating: RatingQueryResult }
 
@@ -1165,9 +1165,83 @@ function StatementRowSkeleton() {
   )
 }
 
+function SignerBindingList(props: {
+  avatars: readonly SignerBindingAvatar[]
+  onOpenAvatar?: (avatar: string) => void
+}) {
+  const ids = props.avatars
+    .map((row) => {
+      const parsed = row.avatar.startsWith('user:id:')
+        ? row.avatar.slice('user:id:'.length)
+        : ''
+      return parsed
+    })
+    .filter((id) => id.length > 0)
+  const idKey = ids.join('\0')
+  const [displays, setDisplays] = useState<Record<string, XIdentityDisplay>>({})
+  useEffect(() => {
+    const twitterIds = idKey.length === 0 ? [] : idKey.split('\0')
+    if (twitterIds.length === 0) {
+      setDisplays({})
+      return
+    }
+    let cancelled = false
+    void axRequest<Record<string, XIdentityDisplay>>({
+      type: 'GET_X_IDENTITY_DISPLAYS',
+      version: BACKGROUND_API_VERSION,
+      twitterIds,
+    })
+      .then((rows) => {
+        if (!cancelled) setDisplays(rows)
+      })
+      .catch(() => {
+        if (!cancelled) setDisplays({})
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [idKey])
+  if (props.avatars.length === 0) {
+    return (
+      <p className={styles.empty} role="status">
+        {t('panel.statementScan.emptySignerBindings')}
+      </p>
+    )
+  }
+  return (
+    <ul className={styles.list}>
+      {props.avatars.map((row) => {
+        const twitterId = row.avatar.startsWith('user:id:')
+          ? row.avatar.slice('user:id:'.length)
+          : ''
+        const display = displays[twitterId]
+        const title =
+          display?.displayName?.trim() ||
+          (display?.handle ? `@${display.handle.replace(/^@+/u, '')}` : row.avatar)
+        return (
+          <li key={row.avatar} className={styles.item}>
+            <button
+              type="button"
+              className={styles.bindingButton}
+              onClick={() => props.onOpenAvatar?.(row.avatar)}
+            >
+              <span className={styles.authorTitle}>{title}</span>
+              <span className={styles.userScore}>
+                {row.active
+                  ? `${t('panel.statementScan.currentBinding')} · ${t('panel.binding.count', { count: row.count })}`
+                  : t('panel.binding.count', { count: row.count })}
+              </span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function BindingClaimList(props: {
   subject: TrustSubject
-  onOpenBinding?: () => void
+  onOpenBinding?: (signer: string) => void
 }) {
   const subjectKey = `${props.subject.type}:${props.subject.value}`
   const [result, setResult] = useState<BindingQueryResult | null>(null)
@@ -1195,9 +1269,8 @@ function BindingClaimList(props: {
       cancelled = true
     }
   }, [props.subject, subjectKey])
-  const pubkeys = result ? orderedBindingPubkeys(result) : []
-  const current = result ? currentBindingPubkey(result) : ''
-  const pubkeySig = pubkeys.join('\0')
+  const pairs = result?.pairs ?? []
+  const pubkeySig = pairs.map((row) => row.pubkey).join('\0')
   useEffect(() => {
     const keys = pubkeySig.length === 0 ? [] : pubkeySig.split('\0')
     if (keys.length === 0) {
@@ -1235,7 +1308,7 @@ function BindingClaimList(props: {
       </ul>
     )
   }
-  if (pubkeys.length === 0) {
+  if (pairs.length === 0) {
     return (
       <p className={styles.empty} role="status">
         {t('panel.statementScan.emptyBindings')}
@@ -1244,23 +1317,22 @@ function BindingClaimList(props: {
   }
   return (
     <ul className={styles.list}>
-      {pubkeys.map((pubkey) => {
-        const npub = npubFromPubkey(pubkey) ?? pubkey
-        const title = names[pubkey] || npub
-        const isCurrent = pubkey === current
+      {pairs.map((pair) => {
+        const npub = npubFromPubkey(pair.pubkey) ?? pair.pubkey
+        const title = names[pair.pubkey] || npub
         return (
-          <li key={pubkey} className={styles.item}>
+          <li key={pair.pubkey} className={styles.item}>
             <button
               type="button"
               className={styles.bindingButton}
-              onClick={() => props.onOpenBinding?.()}
+              onClick={() => props.onOpenBinding?.(pair.pubkey)}
             >
               <span className={styles.authorTitle}>{title}</span>
-              {isCurrent ? (
-                <span className={styles.userScore}>
-                  {t('panel.statementScan.currentBinding')}
-                </span>
-              ) : null}
+              <span className={styles.userScore}>
+                {pair.active
+                  ? `${t('panel.statementScan.currentBinding')} · ${t('panel.binding.count', { count: pair.count })}`
+                  : t('panel.binding.count', { count: pair.count })}
+              </span>
             </button>
           </li>
         )
@@ -1274,11 +1346,15 @@ function UserStatementScan({
   showOutgoing = true,
   showBindings = false,
   onOpenBinding,
+  signerBindings,
+  onOpenAvatar,
 }: {
   trust: TrustQueryResult
   showOutgoing?: boolean
   showBindings?: boolean
-  onOpenBinding?: () => void
+  onOpenBinding?: (signer: string) => void
+  signerBindings?: readonly SignerBindingAvatar[]
+  onOpenAvatar?: (avatar: string) => void
 }) {
   const { viewer } = useViewer()
   const [direction, setDirection] = useState<'in' | 'out' | 'bind'>('in')
@@ -1290,10 +1366,13 @@ function UserStatementScan({
   const [outgoing, setOutgoing] = useState<ResolvedStatement[]>([])
   const [outgoingKey, setOutgoingKey] = useState<string | null>(null)
   const bindingsMode = showBindings && direction === 'bind'
+  const signerBindingsMode = signerBindings !== undefined && direction === 'bind'
   const outgoingMode = showOutgoing && direction === 'out' && !bindingsMode
   useEffect(() => {
-    if (!showBindings && direction === 'bind') setDirection('in')
-  }, [direction, showBindings])
+    if (direction === 'bind' && !showBindings && signerBindings === undefined) {
+      setDirection('in')
+    }
+  }, [direction, showBindings, signerBindings])
   const incomingLoaded = incomingKey === subjectKey
   const outgoingLoaded = outgoingKey === subjectKey
   const statementsReady = outgoingMode ? outgoingLoaded : incomingLoaded
@@ -1470,7 +1549,7 @@ function UserStatementScan({
           onClick={() => setDirection('in')}
         >
           <IconUsers size={16} aria-hidden="true" />
-          {t('panel.statementScan.trustedBy')}
+          {t(showOutgoing ? 'panel.statementScan.trusted' : 'panel.statementScan.trustedBy')}
         </Button>
         {showOutgoing ? (
           <Button
@@ -1488,7 +1567,7 @@ function UserStatementScan({
             {t('panel.statementScan.trusts')}
           </Button>
         ) : null}
-        {showBindings ? (
+        {showBindings || signerBindings !== undefined ? (
           <Button
             small
             variant="secondary"
@@ -1509,6 +1588,11 @@ function UserStatementScan({
         <BindingClaimList
           subject={trust.subject}
           onOpenBinding={onOpenBinding}
+        />
+      ) : signerBindingsMode ? (
+        <SignerBindingList
+          avatars={signerBindings ?? []}
+          onOpenAvatar={onOpenAvatar}
         />
       ) : (
         <>
@@ -1697,6 +1781,8 @@ export default function StatementScan(props: StatementScanProps) {
           showOutgoing={props.outgoing !== false}
           showBindings={props.bindings === true}
           onOpenBinding={props.onOpenBinding}
+          signerBindings={props.signerBindings}
+          onOpenAvatar={props.onOpenAvatar}
         />
       )
     case 'ratings':

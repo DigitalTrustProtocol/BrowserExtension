@@ -341,15 +341,8 @@ kind 0.
 The subject is `user:id:<digits>`. The header is X chrome: banner, round
 photo, display name, @handle, and the word **Avatar**.
 
-- **Trusted by** and **Bindings** are the two lists, in the same switch the
-  Signer panel uses for Trusted by and Trusts. Trusted by lists incoming kind
-  `32010` statements about this account.
-- **Bindings** lists the claims for this avatar. The current binding is the
-  first row: the resolved signer, or `identityLink` when that is the winner.
-  The other claims follow. A row shows the signer's kind 0 name. Choosing a
-  row opens the Binding panel. When the pair is verified, claims other than
-  that signer are omitted. A tie with an empty identity link has no current
-  row.
+- **Binding hero.** When a current binding exists, it shows that signer's kind 0 picture and name and the claim count. The picture and name open the Signer panel. A separate control opens the Binding panel for that pair. With no current binding, the hero says there is no binding.
+- **Trusted by** and **Bindings** are the two lists. Trusted by lists incoming kind `32010` statements. Bindings lists every signer named for this avatar by the trusted network, highest claim count first. Choosing a row opens the Binding panel for that signer.
 - **Trust this account** publishes kind `32010` only.
 
 Outgoing trust belongs on the Signer panel. The avatar does not author it.

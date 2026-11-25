@@ -10,8 +10,15 @@ import {
 } from '../shared/x-identity'
 import type { ArticleTargets, ObservedIdentityLookup } from './types'
 
-export const ARTICLE_SELECTOR =
-  'article[data-tweet-id], article[data-testid="tweet"], div[data-testid="tweet"], article[itemtype="https://schema.org/SocialMediaPosting"]'
+export const ARTICLE_SELECTOR = [
+  'article[data-tweet-id]',
+  'article[data-testid="tweet"]',
+  'div[data-testid="tweet"]',
+  'article[itemtype="https://schema.org/SocialMediaPosting"]',
+  // Current Home timeline articles have no testid and no schema type.
+  // A status permalink is the stable hook.
+  'article:has(a[href*="/status/"])',
+].join(', ')
 
 /** First-path segments that are never profile handles on x.com. */
 export const X_RESERVED_PATH_SEGMENTS = new Set([
@@ -205,6 +212,18 @@ export function profileHandleFromPathname(
   return undefined
 }
 
+/**
+ * True when `node` sits in an `<article>` nested under `root`.
+ * Quote posts are their own articles; the parent must not read their
+ * links, action bar, or bookmark.
+ */
+function inNestedArticle(node: Element, root: ParentNode): boolean {
+  if (!(root instanceof Element)) return false
+  const owner = node.closest('article')
+  if (!owner || owner === root) return false
+  return root.contains(owner)
+}
+
 /** Profile anchors inside a root (excludes status / reserved routes). */
 export function collectProfileLinks(
   root: ParentNode,
@@ -214,6 +233,7 @@ export function collectProfileLinks(
   for (const link of root.querySelectorAll<HTMLAnchorElement>(
     'a[href^="/"], a[href*="://"]',
   )) {
+    if (inNestedArticle(link, root)) continue
     if (!parseProfileHref(link.getAttribute('href'))) continue
     out.push(link)
     if (out.length >= limit) break
@@ -237,6 +257,7 @@ function parseArticleUnsafe(
   const statusLinks = [
     ...article.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]'),
   ]
+    .filter((link) => !inNestedArticle(link, article))
     .map((link) => parseStatusHref(link.getAttribute('href')))
     .filter((match): match is { handle: string; postId: string } =>
       Boolean(match),
@@ -534,6 +555,7 @@ export function findPostActionBar(
 ): HTMLElement | undefined {
   // Prefer the group that contains engagement controls (semantic role).
   for (const group of article.querySelectorAll<HTMLElement>('[role="group"]')) {
+    if (inNestedArticle(group, article)) continue
     if (
       group.querySelector(
         '[data-testid="reply"], [data-testid="retweet"], [data-testid="like"], [data-testid="bookmark"], [data-testid="removeBookmark"], button[aria-label]',
@@ -542,13 +564,14 @@ export function findPostActionBar(
       return group
     }
   }
-  return (
-    article.querySelector<HTMLElement>('[role="group"]') ??
-    article.querySelector<HTMLElement>('[data-testid="reply"]')?.parentElement ??
-    article.querySelector<HTMLElement>('button[data-testid="like"]')
-      ?.parentElement ??
-    undefined
-  )
+  for (const group of article.querySelectorAll<HTMLElement>('[role="group"]')) {
+    if (!inNestedArticle(group, article)) return group
+  }
+  const reply = article.querySelector<HTMLElement>('[data-testid="reply"]')
+  if (reply && !inNestedArticle(reply, article)) return reply.parentElement ?? undefined
+  const like = article.querySelector<HTMLElement>('button[data-testid="like"]')
+  if (like && !inNestedArticle(like, article)) return like.parentElement ?? undefined
+  return undefined
 }
 
 /**
@@ -878,14 +901,17 @@ export function findPostActionBarAnchor(
 export function findBookmarkControl(
   article: HTMLElement,
 ): HTMLElement | undefined {
-  const byTestId = article.querySelector<HTMLElement>(
+  for (const el of article.querySelectorAll<HTMLElement>(
     '[data-testid="bookmark"], [data-testid="removeBookmark"]',
-  )
-  if (byTestId) return byTestId
+  )) {
+    if (inNestedArticle(el, article)) continue
+    return el
+  }
 
   for (const el of article.querySelectorAll<HTMLElement>(
     'button[aria-label], div[role="button"][aria-label]',
   )) {
+    if (inNestedArticle(el, article)) continue
     const label = (el.getAttribute('aria-label') ?? '').toLowerCase()
     if (label.includes('bookmark') || label.includes('remove bookmark')) {
       return el
@@ -901,12 +927,15 @@ export function findBookmarkControl(
 export function findPostMoreMenu(
   article: HTMLElement,
 ): HTMLElement | undefined {
-  const byTestId = article.querySelector<HTMLElement>('[data-testid="caret"]')
-  if (byTestId) return byTestId
+  for (const el of article.querySelectorAll<HTMLElement>('[data-testid="caret"]')) {
+    if (inNestedArticle(el, article)) continue
+    return el
+  }
 
   for (const el of article.querySelectorAll<HTMLElement>(
     'button[aria-label], div[role="button"][aria-label]',
   )) {
+    if (inNestedArticle(el, article)) continue
     const label = (el.getAttribute('aria-label') ?? '').trim().toLowerCase()
     // Exact-ish: avoid "Show more replies" etc. in the tweet body/footer.
     if (label === 'more' || label.startsWith('more options')) return el
@@ -917,15 +946,24 @@ export function findPostMoreMenu(
 const starNudge = new WeakSet<HTMLElement>()
 
 /** True when the star's next sibling is the bookmark slot. Attribute reads only. */
+function slotIsBookmark(el: HTMLElement): boolean {
+  const id = el.getAttribute('data-testid')
+  if (id === 'bookmark' || id === 'removeBookmark') return true
+  const label = (el.getAttribute('aria-label') ?? '').toLowerCase()
+  if (label.includes('bookmark')) return true
+  for (const node of el.querySelectorAll<HTMLElement>('[data-testid], [aria-label]')) {
+    const nestedId = node.getAttribute('data-testid')
+    if (nestedId === 'bookmark' || nestedId === 'removeBookmark') return true
+    const nestedLabel = (node.getAttribute('aria-label') ?? '').toLowerCase()
+    if (nestedLabel.includes('bookmark')) return true
+  }
+  return false
+}
+
 export function actionStarBeforeBookmark(host: HTMLElement): boolean {
   const next = host.nextElementSibling
   if (!(next instanceof HTMLElement)) return false
-  const id = next.getAttribute('data-testid')
-  if (id === 'bookmark' || id === 'removeBookmark') return true
-  const child = next.firstElementChild
-  if (!(child instanceof HTMLElement)) return false
-  const childId = child.getAttribute('data-testid')
-  return childId === 'bookmark' || childId === 'removeBookmark'
+  return slotIsBookmark(next)
 }
 
 /**

@@ -117,6 +117,8 @@ export interface TrustQueryResult {
   resolvedSigner?: string
   /** Avatars whose resolution is this signer. */
   boundAvatars?: string[]
+  /** Avatars in the trusted network with a kind 32011 naming this signer. */
+  bindingAvatars?: SignerBindingAvatar[]
   direct?: ResolvedStatement
   statements: ResolvedStatement[]
   /** @deprecated Path UI uses `pathView`. Kept empty for RPC compat. */
@@ -133,7 +135,27 @@ export interface TrustQueryResult {
   followTrustRed: number
 }
 
-/** One degree-map row from the walk that resolved this avatar. */
+/** One signer named for an avatar by the trusted network. */
+export interface BindingPair {
+  /** Bound pubkey (64 hex, or the demo key as stored). */
+  pubkey: string
+  count: number
+  /** Authors of an active kind 32011 for this avatar and this pubkey. */
+  authors: string[]
+  /** The operator published one of those claims. */
+  own: boolean
+  /** This pair is the binding in use. */
+  active: boolean
+}
+
+/** An avatar bound to a signer inside the trusted network. */
+export interface SignerBindingAvatar {
+  /** `user:id:<digits>`. */
+  avatar: string
+  count: number
+  /** This signer is that avatar's current binding. */
+  active: boolean
+}
 export interface BindingTallyRow {
   /** Bound pubkey (64 hex). */
   pubkey: string
@@ -169,6 +191,10 @@ export interface BindingQueryResult {
   identityLink: string
   verified: boolean
   resolvedSigner?: string
+  /** Trusted-network pairs for this avatar, highest count first. */
+  pairs?: BindingPair[]
+  /** Signers the operator trusts, for the picker. */
+  networkSigners?: string[]
   tally?: BindingTallyRow[]
   yours?: BindingOwnStatement
   others?: BindingAuthorClaim[]

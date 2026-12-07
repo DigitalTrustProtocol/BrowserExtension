@@ -4,6 +4,7 @@ import {
   formatAtHandle,
   formatPostAuthorName,
   formatPostSubjectHeader,
+  formatSignerSubjectHeader,
   formatUserSubjectHeader,
   nameTrustTone,
   postHeaderRatingView,
@@ -147,6 +148,27 @@ describe('formatUserSubjectHeader', () => {
     expect(lines.title).not.toMatch(/user:id:/)
     expect(lines.subtitle).not.toMatch(/user:id:/)
     expect(`${lines.title} ${lines.subtitle}`).not.toContain('i:user:id:')
+  })
+})
+
+describe('formatSignerSubjectHeader', () => {
+  it('uses the kind 0 name and keeps the npub as the subtitle', () => {
+    expect(
+      formatSignerSubjectHeader({
+        name: 'Ada',
+        npub: 'npub1example',
+      }),
+    ).toEqual({ title: 'Ada', subtitle: 'npub1example' })
+  })
+
+  it('shows the npub when kind 0 has no name, never an X handle', () => {
+    const lines = formatSignerSubjectHeader({
+      name: '   ',
+      npub: 'npub1example',
+    })
+    expect(lines).toEqual({ title: 'npub1example', subtitle: 'npub1example' })
+    expect(lines.subtitle.startsWith('@')).toBe(false)
+    expect(lines.title.startsWith('@')).toBe(false)
   })
 })
 

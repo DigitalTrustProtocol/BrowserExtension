@@ -40,14 +40,39 @@ async function axRequest<T>(request: ExtensionRequest): Promise<T> {
   return response.data
 }
 
-export async function loadKind0Chrome(pubkey: string): Promise<Kind0Chrome> {
+const KIND0_PUBKEY = /^[0-9a-f]{64}$/
+const KIND0_BATCH_LIMIT = 50
+
+/** Kind 0 for up to 50 hex pubkeys. Missing rows come back as empty chrome. */
+export async function loadKind0ChromeBatch(
+  pubkeys: readonly string[],
+): Promise<Record<string, Kind0Chrome>> {
+  const unique = [
+    ...new Set(
+      pubkeys
+        .map((pubkey) => pubkey.trim().toLowerCase())
+        .filter((pubkey) => KIND0_PUBKEY.test(pubkey)),
+    ),
+  ].slice(0, KIND0_BATCH_LIMIT)
+  if (unique.length === 0) return {}
   const metadata = await axRequest<
     Record<string, Record<string, unknown> | null>
   >({
     type: 'GET_KIND0_PROFILES',
     version: BACKGROUND_API_VERSION,
-    pubkeys: [pubkey],
+    pubkeys: unique,
   })
-  const row = metadata[pubkey] ?? metadata[pubkey.toLowerCase()]
-  return kind0ChromeFromMetadata(row)
+  const chrome: Record<string, Kind0Chrome> = {}
+  for (const pubkey of unique) {
+    chrome[pubkey] = kind0ChromeFromMetadata(
+      metadata[pubkey] ?? metadata[pubkey.toLowerCase()],
+    )
+  }
+  return chrome
+}
+
+export async function loadKind0Chrome(pubkey: string): Promise<Kind0Chrome> {
+  const key = pubkey.trim().toLowerCase()
+  const batch = await loadKind0ChromeBatch([pubkey])
+  return batch[key] ?? {}
 }

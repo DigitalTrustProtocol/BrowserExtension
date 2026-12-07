@@ -335,8 +335,27 @@ export class ScoreResolver implements IResolveStrategy {
     }
   }
 
-   private loadSignerBindings(signers: Map<number, ISignerScore>): void {
+  private loadSignerBindings(signers: Map<number, ISignerScore>): void {
     for (let [nodeIndex, score] of signers.entries()) {
+
+      let pNode = this.graph!.nodesList[nodeIndex]
+      if (!pNode) continue // If the node is not found, continue, should never happen
+      for (const bindingIndex of pNode.bindings ?? []) {
+        let e = this.graph!.bindingsList[bindingIndex]
+        if (!e) continue // should never happen, but just in case
+
+        let avatarIndex = this.graph!.nodesIndex.get(e.i)
+        if (avatarIndex === undefined) continue // If the index is undefined, continue, should never happen
+        let avatarScore = this.scoreMap.getOrCreate({ kind: AVATAR_TRUST_KIND, nodeIndex: avatarIndex, degree: this.degree, keepEdges: this.isPath }) as IAvatarScore
+        if (avatarScore.visited) continue // If the score has been visited, continue next node
+
+        let signerIndex = this.graph!.nodesIndex.get(e.p!)
+        if (signerIndex === undefined) continue // If the index is undefined, continue, should never happen
+
+        let binding = avatarScore.bindings.add(avatarIndex, signerIndex, nodeIndex, this.degree)
+        if (!binding) continue // If the binding is not found, continue, should never happen
+        score.bindings.addBinding(binding)
+      }
       if (score.visited) continue // If the score has been visited, continue next node
       this.bindings!.addNode(nodeIndex, this.degree)
     }
@@ -371,14 +390,17 @@ export class ScoreResolver implements IResolveStrategy {
 
     const expandAvatars = (layer: Map<number, IAvatarScore>, result: LayerMap): void => {
       for (let [nodeIndex, score] of layer.entries()) {
-        if (!score.signerScore) continue // Avatar cannot issue trust or distrust without a signer 
-        if (score.visited || score.signerScore!.visited) continue // If the score has been visited, continue next node
+        if (!score.bindings.top) continue // Avatar cannot issue trust or distrust without a signer 
+        let signerIndex = score.bindings.top!.pIndex
+        if (signerIndex === undefined) continue // If the signer index is undefined, continue, should never happen
+        let signerScore = this.scoreMap.getOrCreate({ kind: TRUST_STATEMENT_KIND, nodeIndex: signerIndex, degree: this.degree, keepEdges: this.isPath }) as ISignerScore
+        if (score.visited || signerScore.visited) continue // If the score has been visited, continue next node
 
-        nodeIndex = (score as IAvatarScore).signerLink!.pIndex  
+        nodeIndex = (score as IAvatarScore).signerLink!.pIndex
         expandNode(nodeIndex, result)
 
         score.visited = true
-        score.signerScore!.visited = true
+        signerScore.visited = true
       }
     }
 
@@ -397,11 +419,12 @@ export class ScoreResolver implements IResolveStrategy {
 
     // Expand the signers second
     expandSigners(signerLayer, result)
-    
+
 
     return result
   }
-      
+
+
   /**
  * Scores for every known subject. Ends the walk.
  * Path format backtracks each subject that was found.

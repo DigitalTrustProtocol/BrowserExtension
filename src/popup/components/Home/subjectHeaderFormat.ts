@@ -169,6 +169,19 @@ export function formatUserSubjectHeader(input: {
   return { title: input.userNoun, subtitle: input.twitterId }
 }
 
+/** Kind 0 name is the Signer title. The subtitle is the npub, never an X handle. */
+export function formatSignerSubjectHeader(input: {
+  npub: string
+  name?: string
+}): SubjectHeaderLines {
+  const npub = input.npub.trim()
+  const name = input.name?.trim()
+  return {
+    title: name || npub,
+    subtitle: npub,
+  }
+}
+
 export function unidentifiedAccountHeader(
   twitterId: string,
   copy: { unknownUser: string; notIdentifiedYet: string },

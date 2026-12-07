@@ -430,6 +430,19 @@
   outline-offset: 2px;
 }
 
+.userButton {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+
 .userButton:hover .author {
   color: var(--brand);
 }

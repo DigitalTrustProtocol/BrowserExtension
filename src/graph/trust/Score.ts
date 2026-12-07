@@ -7,6 +7,7 @@ import { ratingEdgeScore, trustEdgeValue, type IEdge } from './Edge'
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
 import { Link } from './Bindings'
+import { BindingAvatarMap, BindingSignerMap } from './BindingScore'
 
 const SIGNER_SCORE_SLOT = 1
 const AVATAR_SCORE_SLOT = 2
@@ -50,11 +51,13 @@ export interface ITrustScore extends IScore {
 
 export interface ISignerScore extends ITrustScore {
   avatars?: Set<Link> // Set of links to Avatars that are delegated to this Signer
+  bindings: BindingSignerMap
 }
 
 export interface IAvatarScore extends ITrustScore {
   signerLink: Link | undefined // The link to a Signer 
   signerScore: ISignerScore | undefined // The score of the Signer
+  bindings: BindingAvatarMap
 
   meetsThreshold(threshold: number): boolean
 }
@@ -190,12 +193,18 @@ class TrustScore extends Score implements ITrustScore {
 
 export class SignerScore extends TrustScore implements ISignerScore {
   avatars?: Set<Link> // Set of links to Avatars that are delegated to this Signer
+  bindings: BindingSignerMap = new BindingSignerMap()
+
+
+
 }
 
 // Avatar score has the same properties as SignerScore, with a different kind.
 export class AvatarScore extends TrustScore implements ITrustScore {
   signerLink: Link | undefined // The link to a Signer 
   signerScore: ISignerScore | undefined // The score of the Signer
+
+  bindings: BindingAvatarMap = new BindingAvatarMap()
   
   get trust() : number {
     if (!this.signerScore) return this._trust

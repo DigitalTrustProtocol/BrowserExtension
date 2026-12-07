@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
+import { IconUser, IconUsers } from '@assets'
+import Avatar from '@components/Avatar/Avatar'
 import Button from '@components/Button/Button'
 import Card from '@components/Card/Card'
 import { SectionHint, SectionLabel } from '@components/SectionLabel/SectionLabel'
 import { t } from '@lib/i18n.js'
+import { getInitial } from '@shared/format/text.ts'
 import type { BindingPair, BindingQueryResult } from '../../../graph'
 import { npubFromPubkey } from '../../../identity/x-identity-row'
 import {
@@ -10,10 +13,11 @@ import {
   type ExtensionRequest,
   type ExtensionResponse,
   type SerializableTrustSubject,
-  type XIdentityDisplay,
 } from '../../../shared/contracts'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
-import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
+import { kind0ChromeFromMetadata, type Kind0Chrome } from './kind0Chrome'
+import { authorTitle } from './StatementScan'
+import scan from './StatementScan.module.css'
 import styles from './SubjectNotes.module.css'
 
 async function axRequest<T>(request: ExtensionRequest): Promise<T> {
@@ -28,23 +32,73 @@ function npubOrHex(pubkey: string): string {
   return npubFromPubkey(pubkey) ?? pubkey
 }
 
+function chromeFor(
+  map: Record<string, Kind0Chrome>,
+  pubkey: string,
+): Kind0Chrome | undefined {
+  return map[pubkey] ?? map[pubkey.toLowerCase()]
+}
+
+function BindingPairRow(props: {
+  pair: BindingPair
+  chrome: Kind0Chrome | undefined
+  onSelect: (pubkey: string) => void
+}) {
+  const name = props.chrome?.name?.trim()
+  const title = authorTitle(props.pair.pubkey, name)
+  return (
+    <li className={scan.item}>
+      <div className={scan.userBlock}>
+        <button
+          type="button"
+          className={scan.userButton}
+          onClick={() => props.onSelect(props.pair.pubkey)}
+        >
+          <div className={scan.row}>
+            <div className={scan.photo}>
+              <Avatar
+                src={props.chrome?.picture}
+                fallback={getInitial(title)}
+                imgClassName={scan.avatar}
+                fallbackClassName={scan.avatarFallback}
+              />
+            </div>
+            <div className={scan.body}>
+              <div className={scan.itemTop}>
+                <span
+                  className={name ? scan.author : scan.authorFallback}
+                  title={name ? title : props.pair.pubkey}
+                >
+                  <span className={scan.authorTitle}>{title}</span>
+                </span>
+                {props.pair.active ? (
+                  <span className={scan.ownBadge}>{t('panel.binding.active')}</span>
+                ) : null}
+              </div>
+              <span className={scan.polarity}>
+                {t('panel.binding.count', { count: props.pair.count })}
+              </span>
+            </div>
+          </div>
+        </button>
+      </div>
+    </li>
+  )
+}
+
 export default function BindingPanel(props: {
   subject: SerializableTrustSubject
   signer: string
   operatorPubkey?: string
   operatorTwitterId?: string | null
-  onClose: () => void
   onOpenSigner: (pubkey: string) => void
-  onOpenAvatar: (avatar: string) => void
   onSelectSigner: (pubkey: string) => void
   onChanged: () => void
 }) {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [binding, setBinding] = useState<BindingQueryResult | null>(null)
-  const [signerChrome, setSignerChrome] = useState<Kind0Chrome>({})
-  const [avatar, setAvatar] = useState<XIdentityDisplay | undefined>(undefined)
-  const [names, setNames] = useState<Record<string, string>>({})
+  const [kind0, setKind0] = useState<Record<string, Kind0Chrome>>({})
   const [tab, setTab] = useState<'yours' | 'others'>('others')
   const [picker, setPicker] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -59,26 +113,13 @@ export default function BindingPanel(props: {
         subject: props.subject,
       })
       setBinding(result)
-      const chrome = await loadKind0Chrome(props.signer).catch(
-        (): Kind0Chrome => ({}),
-      )
-      setSignerChrome(chrome)
-      const parsed = parseCanonicalTwitterSubject(props.subject.value)
-      if (parsed?.type === 'account') {
-        const displays = await axRequest<Record<string, XIdentityDisplay>>({
-          type: 'GET_X_IDENTITY_DISPLAYS',
-          version: BACKGROUND_API_VERSION,
-          twitterIds: [parsed.twitterId],
-        }).catch((): Record<string, XIdentityDisplay> => ({}))
-        setAvatar(displays[parsed.twitterId])
-      }
     } catch (err: unknown) {
       setBinding(null)
       setError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setLoading(false)
     }
-  }, [props.signer, props.subject])
+  }, [props.subject])
 
   useEffect(() => {
     void load()
@@ -95,10 +136,6 @@ export default function BindingPanel(props: {
     yours?.pubkey.toLowerCase() === props.signer.toLowerCase()
   const parsed = parseCanonicalTwitterSubject(props.subject.value)
   const accountId = parsed?.type === 'account' ? parsed.twitterId : ''
-  const avatarName =
-    avatar?.displayName?.trim() ||
-    (avatar?.handle ? `@${avatar.handle.replace(/^@+/u, '')}` : accountId)
-  const signerName = signerChrome.name || npubOrHex(props.signer)
 
   const publish = async (next: string): Promise<void> => {
     if (!accountId) return
@@ -120,12 +157,13 @@ export default function BindingPanel(props: {
     }
   }
 
-  const nameFor = (pubkey: string): string => names[pubkey] || npubOrHex(pubkey)
+  const nameFor = (pubkey: string): string =>
+    chromeFor(kind0, pubkey)?.name || npubOrHex(pubkey)
 
   useEffect(() => {
     const keys = [
       ...(binding?.networkSigners ?? []),
-      ...pairs.flatMap((row) => [row.pubkey, ...row.authors]),
+      ...(binding?.pairs ?? []).flatMap((row) => [row.pubkey, ...row.authors]),
     ]
     const unique = [...new Set(keys.map((key) => key.toLowerCase()))]
     if (unique.length === 0) return
@@ -137,18 +175,14 @@ export default function BindingPanel(props: {
     })
       .then((metadata) => {
         if (cancelled) return
-        const next: Record<string, string> = {}
+        const next: Record<string, Kind0Chrome> = {}
         for (const pubkey of unique) {
-          const row = metadata[pubkey] ?? metadata[pubkey.toLowerCase()]
-          const name =
-            row && typeof row.display_name === 'string'
-              ? row.display_name
-              : row && typeof row.name === 'string'
-                ? row.name
-                : ''
-          if (name.trim()) next[pubkey] = name.trim()
+          const row = kind0ChromeFromMetadata(
+            metadata[pubkey] ?? metadata[pubkey.toLowerCase()],
+          )
+          if (row.name || row.picture) next[pubkey] = row
         }
-        setNames(next)
+        setKind0(next)
       })
       .catch(() => undefined)
     return () => {
@@ -161,36 +195,13 @@ export default function BindingPanel(props: {
 
   return (
     <div className={styles.list}>
-      <Button small variant="secondary" onClick={props.onClose}>
-        {t('panel.subjectHeader.historyBack')}
-      </Button>
       <Card>
-        <SectionLabel>{t('panel.binding.title')}</SectionLabel>
         {loading ? <SectionHint>{t('panel.notesLoading')}</SectionHint> : null}
         {error ? (
           <p className={styles.error} role="alert">
             {error}
           </p>
         ) : null}
-        <button
-          type="button"
-          className={styles.rowButton}
-          onClick={() => props.onOpenAvatar(props.subject.value)}
-        >
-          <span>{avatarName}</span>
-        </button>
-        <button
-          type="button"
-          className={styles.rowButton}
-          onClick={() => props.onOpenSigner(props.signer)}
-        >
-          <span>{signerName}</span>
-          <span className={styles.muted}>
-            {pair?.active
-              ? t('panel.binding.active')
-              : t('panel.binding.count', { count: pair?.count ?? 0 })}
-          </span>
-        </button>
         {pair?.authors.map((author) => (
           <button
             key={author}
@@ -228,19 +239,37 @@ export default function BindingPanel(props: {
           </button>
         ) : null}
       </Card>
-      <div className={styles.actions}>
+      <div
+        className={scan.directionRow}
+        role="group"
+        aria-label={t('panel.binding.bindings')}
+      >
         <Button
           small
-          variant={tab === 'yours' ? 'primary' : 'secondary'}
+          variant="secondary"
+          className={
+            tab === 'yours'
+              ? `${scan.directionBtn} ${scan.directionPressed}`
+              : scan.directionBtn
+          }
+          aria-pressed={tab === 'yours'}
           onClick={() => setTab('yours')}
         >
+          <IconUser size={16} aria-hidden="true" />
           {t('panel.binding.yours')}
         </Button>
         <Button
           small
-          variant={tab === 'others' ? 'primary' : 'secondary'}
+          variant="secondary"
+          className={
+            tab === 'others'
+              ? `${scan.directionBtn} ${scan.directionPressed}`
+              : scan.directionBtn
+          }
+          aria-pressed={tab === 'others'}
           onClick={() => setTab('others')}
         >
+          <IconUsers size={16} aria-hidden="true" />
           {t('panel.binding.others')}
         </Button>
       </div>
@@ -248,20 +277,14 @@ export default function BindingPanel(props: {
         {(tab === 'yours' ? yoursRows : otherRows).length === 0 ? (
           <SectionHint>{t('panel.binding.empty')}</SectionHint>
         ) : (
-          <ul className={styles.rows}>
-            {(tab === 'yours' ? yoursRows : otherRows).map((row: BindingPair) => (
-              <li key={row.pubkey}>
-                <button
-                  type="button"
-                  className={styles.rowButton}
-                  onClick={() => props.onSelectSigner(row.pubkey)}
-                >
-                  <span>{nameFor(row.pubkey)}</span>
-                  <span className={styles.muted}>
-                    {t('panel.binding.count', { count: row.count })}
-                  </span>
-                </button>
-              </li>
+          <ul className={scan.list}>
+            {(tab === 'yours' ? yoursRows : otherRows).map((row) => (
+              <BindingPairRow
+                key={row.pubkey}
+                pair={row}
+                chrome={chromeFor(kind0, row.pubkey)}
+                onSelect={props.onSelectSigner}
+              />
             ))}
           </ul>
         )}

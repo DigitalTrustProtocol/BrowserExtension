@@ -8,8 +8,7 @@ import {
   type XIdentitiesState,
 } from '../../../shared/contracts'
 import type { ViewerState } from '../../../shared/session-actor.ts'
-import type { BindingQueryResult, RatingQueryResult, TrustQueryResult } from '../../../graph'
-import { npubFromPubkey } from '../../../identity/x-identity-row'
+import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
 import { parseXProfileHandle, parseXStatusPostId } from '../../../shared/x-status-url'
 import type { SelectedSubject, SelectedSubjectSnapshot } from '../../../shared/selected-subject'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
@@ -25,13 +24,11 @@ import {
 } from '../../../shared/page-entity-store'
 import { usePanelSession } from '../../context/PanelSessionContext'
 import { useViewer } from '../../context/ViewerContext'
-import Avatar from '@components/Avatar/Avatar'
 import Card from '@components/Card/Card'
 import { SectionLabel, SectionHint } from '@components/SectionLabel/SectionLabel'
-import { getInitial, truncateNpub } from '@shared/format/text.ts'
 import BindingPanel from './BindingPanel'
 import CurationActions from './CurationActions'
-import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
+import SignerHero from './SignerHero'
 import StatementScan from './StatementScan'
 import SubjectHeader from './SubjectHeader'
 import { impersonateControlState } from './impersonateControl'
@@ -298,11 +295,18 @@ export default function SubjectNotes(props: {
 
   const waiting =
     kind === 'post' ? loading && !rating : loading && !trust
-  const subjectTwitterId = twitterIdFromSubject(subject) ?? null
+  const headerSubject: SerializableTrustSubject = bindingFocus
+    ? { type: 'i', value: bindingFocus.avatar }
+    : subject
+  const headerIsNotesSubject =
+    headerSubject.type === subject.type && headerSubject.value === subject.value
+  const headerKind = notesPanelKind(headerSubject) ?? kind
+  const headerTwitterId = twitterIdFromSubject(headerSubject) ?? null
+  const focusedBinding = bindingFocus
   const control = impersonateControlState({
     demoMode,
-    panelKind: kind,
-    subjectTwitterId,
+    panelKind: headerKind,
+    subjectTwitterId: headerTwitterId,
     operatorTwitterId,
     impersonating,
   })
@@ -316,38 +320,12 @@ export default function SubjectNotes(props: {
     })
   }
 
-  if (bindingFocus) {
-    return (
-      <div className={styles.root}>
-        <BindingPanel
-          subject={{ type: 'i', value: bindingFocus.avatar }}
-          signer={bindingFocus.signer}
-          operatorPubkey={viewer?.pubkey}
-          operatorTwitterId={operatorTwitterId}
-          onClose={() => setBindingFocus(null)}
-          onOpenSigner={(pubkey) => {
-            setBindingFocus(null)
-            selectSubject({ type: 'p', value: pubkey })
-          }}
-          onOpenAvatar={(avatar) => {
-            setBindingFocus(null)
-            selectSubject({ type: 'i', value: avatar })
-          }}
-          onSelectSigner={(pubkey) =>
-            setBindingFocus({ avatar: bindingFocus.avatar, signer: pubkey })
-          }
-          onChanged={() => void load()}
-        />
-      </div>
-    )
-  }
-
   return (
     <div className={styles.root}>
       <SubjectHeader
-        subject={subject}
-        trust={trust}
-        rating={rating}
+        subject={headerSubject}
+        trust={headerIsNotesSubject ? trust : null}
+        rating={headerIsNotesSubject ? rating : null}
         showHistory
         canGoBack={props.canGoBack}
         canGoForward={props.canGoForward}
@@ -358,158 +336,106 @@ export default function SubjectNotes(props: {
         demoMode={demoMode}
         control={control}
         onImpersonate={() => {
-          if (!subjectTwitterId) return
+          if (!headerTwitterId) return
           setError(null)
-          setViewer(subjectTwitterId)
+          setViewer(headerTwitterId)
         }}
         onRevert={() => {
           setError(null)
           setViewer(null)
         }}
+        bindingSigner={
+          focusedBinding
+            ? {
+                pubkey: focusedBinding.signer,
+                onOpen: () => {
+                  setBindingFocus(null)
+                  selectSubject({ type: 'p', value: focusedBinding.signer })
+                },
+              }
+            : undefined
+        }
+        onOpenAvatar={
+          focusedBinding
+            ? () => {
+                setBindingFocus(null)
+                selectSubject({ type: 'i', value: focusedBinding.avatar })
+              }
+            : undefined
+        }
       />
       {error ? (
         <p className={styles.error} role="alert">
           {error}
         </p>
       ) : null}
-      {waiting ? (
-        <p className={styles.muted}>{t('panel.notesLoading')}</p>
-      ) : null}
-      {kind === 'post' && rating?.rebuilding ? (
-        <p className={styles.muted} role="status">
-          {t('panel.notesRebuilding')}
-        </p>
-      ) : null}
-      <CurationActions
-        panel={kind}
-        subject={subject}
-        trust={kind === 'post' ? null : trust}
-        rating={kind === 'post' ? rating : null}
-        onChanged={() => void load()}
-      />
-      {kind === 'signer' && outgoing.status === 'unavailable' ? (
-        <p className={styles.muted}>{t('panel.notes.outgoingUnavailable')}</p>
-      ) : null}
-      {kind === 'avatar' ? (
-        <BindingHero
-          subject={subject}
-          onOpenSigner={(pubkey) => selectSubject({ type: 'p', value: pubkey })}
-          onOpenBinding={(signer) =>
-            setBindingFocus({ avatar: subject.value, signer })
+      {bindingFocus ? (
+        <BindingPanel
+          subject={{ type: 'i', value: bindingFocus.avatar }}
+          signer={bindingFocus.signer}
+          operatorPubkey={viewer?.pubkey}
+          operatorTwitterId={operatorTwitterId}
+          onOpenSigner={(pubkey) => {
+            setBindingFocus(null)
+            selectSubject({ type: 'p', value: pubkey })
+          }}
+          onSelectSigner={(pubkey) =>
+            setBindingFocus({ avatar: bindingFocus.avatar, signer: pubkey })
           }
+          onChanged={() => void load()}
         />
-      ) : null}
-      {kind !== 'post' && trust ? (
-        <StatementScan
-          variant="users"
-          trust={trust}
-          outgoing={kind === 'signer'}
-          bindings={kind === 'avatar'}
-          signerBindings={kind === 'signer' ? trust.bindingAvatars ?? [] : undefined}
-          onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
-          onOpenBinding={
-            kind === 'avatar'
-              ? (signer) => setBindingFocus({ avatar: subject.value, signer })
-              : undefined
-          }
-        />
-      ) : null}
-      {kind === 'post' && rating ? (
-        <StatementScan variant="ratings" rating={rating} />
-      ) : null}
-    </div>
-  )
-}
-
-function currentBindingPubkey(
-  result: BindingQueryResult | null,
-): string | undefined {
-  if (!result) return undefined
-  const active = result.pairs?.find((row) => row.active)?.pubkey
-  const link = result.identityLink?.trim()
-  const resolved = result.resolvedSigner?.trim()
-  return active || link || resolved || undefined
-}
-
-function BindingHero(props: {
-  subject: SerializableTrustSubject
-  onOpenSigner: (pubkey: string) => void
-  onOpenBinding: (signer: string) => void
-}) {
-  const [binding, setBinding] = useState<BindingQueryResult | null>(null)
-  const [ready, setReady] = useState(false)
-  const [name, setName] = useState<string | undefined>(undefined)
-  const [picture, setPicture] = useState<string | undefined>(undefined)
-  const key = `${props.subject.type}:${props.subject.value}`
-  useEffect(() => {
-    let cancelled = false
-    setReady(false)
-    void axRequest<BindingQueryResult>({
-      type: 'QUERY_BINDING',
-      version: BACKGROUND_API_VERSION,
-      subject: props.subject,
-    })
-      .then(async (result) => {
-        if (cancelled) return
-        setBinding(result)
-        const signer = currentBindingPubkey(result)
-        if (!signer) {
-          setName(undefined)
-          setPicture(undefined)
-          return
-        }
-        const chrome = await loadKind0Chrome(signer).catch((): Kind0Chrome => ({}))
-        if (cancelled) return
-        setName(chrome.name)
-        setPicture(chrome.picture)
-      })
-      .catch(() => {
-        if (cancelled) return
-        setBinding(null)
-        setName(undefined)
-        setPicture(undefined)
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [key, props.subject])
-  const signer = currentBindingPubkey(binding)
-  if (!ready) return null
-  if (!signer) {
-    return (
-      <p className={styles.heroEmpty} role="status">
-        {t('panel.binding.noBinding')}
-      </p>
-    )
-  }
-  const title = name?.trim() || truncateNpub(npubFromPubkey(signer) ?? signer)
-  return (
-    <div className={styles.hero}>
-      <button
-        type="button"
-        className={styles.heroSigner}
-        onClick={() => props.onOpenSigner(signer)}
-      >
-        <span className={styles.heroPhoto}>
-          <Avatar
-            src={picture}
-            fallback={getInitial(name?.trim() || title)}
-            imgClassName={styles.heroAvatar}
-            fallbackClassName={styles.heroFallback}
+      ) : (
+        <>
+          {kind === 'avatar' ? (
+            <SignerHero
+              subject={subject}
+              viewerPubkey={viewer?.pubkey}
+              onOpenSigner={(pubkey) => selectSubject({ type: 'p', value: pubkey })}
+              onOpenBinding={(signer) =>
+                setBindingFocus({ avatar: subject.value, signer })
+              }
+              onChanged={() => void load()}
+            />
+          ) : null}
+          {waiting ? (
+            <p className={styles.muted}>{t('panel.notesLoading')}</p>
+          ) : null}
+          {kind === 'post' && rating?.rebuilding ? (
+            <p className={styles.muted} role="status">
+              {t('panel.notesRebuilding')}
+            </p>
+          ) : null}
+          <CurationActions
+            panel={kind}
+            subject={subject}
+            trust={kind === 'post' ? null : trust}
+            rating={kind === 'post' ? rating : null}
+            onChanged={() => void load()}
           />
-        </span>
-        <span className={styles.heroName}>{title}</span>
-      </button>
-      <button
-        type="button"
-        className={styles.heroLink}
-        onClick={() => props.onOpenBinding(signer)}
-      >
-        {t('panel.binding.hero')}
-      </button>
+          {kind === 'signer' && outgoing.status === 'unavailable' ? (
+            <p className={styles.muted}>{t('panel.notes.outgoingUnavailable')}</p>
+          ) : null}
+          {kind !== 'post' && trust ? (
+            <StatementScan
+              variant="users"
+              trust={trust}
+              outgoing={kind === 'signer'}
+              bindings={kind === 'avatar'}
+              signerBindings={kind === 'signer' ? trust.bindingAvatars ?? [] : undefined}
+              onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
+              onOpenBinding={
+                kind === 'avatar'
+                  ? (signer) => setBindingFocus({ avatar: subject.value, signer })
+                  : undefined
+              }
+            />
+          ) : null}
+          {kind === 'post' && rating ? (
+            <StatementScan variant="ratings" rating={rating} />
+          ) : null}
+        </>
+      )}
     </div>
   )
 }
+

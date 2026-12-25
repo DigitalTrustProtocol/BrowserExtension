@@ -52,6 +52,7 @@ export type {
   BindingAuthorClaim,
   BindingOwnStatement,
   BindingPair,
+  BindingNoneStatement,
   BindingQueryResult,
   SignerBindingAvatar,
   SignerBindingsQueryResult,

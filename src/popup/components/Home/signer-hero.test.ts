@@ -3,12 +3,10 @@ import type { BindingPair, BindingQueryResult } from '../../../graph/types'
 import { npubFromPubkey } from '../../../identity/x-identity-row'
 import {
   currentHeroPubkey,
-  externalSignerQuery,
   pubkeyFromSignerQuery,
   searchableSignerPubkeys,
   signerHeroLabel,
   signerHeroOwnControl,
-  signerPubkeysToLoad,
   signerSearchHits,
 } from './signer-hero'
 
@@ -68,6 +66,21 @@ describe('currentHeroPubkey', () => {
     expect(currentHeroPubkey(result({ resolvedSigner: ` ${bea} ` }))).toBe(bea)
   })
 
+  it('is empty when the operator removed the binding', () => {
+    const none = { eventId: 'e', createdAt: 5, active: true }
+    const bound = {
+      identityLink: ada,
+      verified: true,
+      overruled: true,
+      pairs: [pair(ada)],
+    }
+    expect(currentHeroPubkey(result({ ...bound, none }))).toBeUndefined()
+    // The account confirmed again later, so its pair decides.
+    expect(
+      currentHeroPubkey(result({ ...bound, none: { ...none, active: false } })),
+    ).toBe(ada)
+  })
+
   it('is empty when nothing is bound', () => {
     expect(currentHeroPubkey(result({ pairs: [pair(ada)] }))).toBeUndefined()
     expect(currentHeroPubkey(null)).toBeUndefined()
@@ -87,20 +100,6 @@ describe('searchableSignerPubkeys', () => {
   })
 })
 
-describe('signerPubkeysToLoad', () => {
-  it('puts a current signer that is not in the lists first', () => {
-    expect(
-      signerPubkeysToLoad(
-        result({
-          identityLink: cy,
-          pairs: [pair(ada)],
-          networkSigners: [bea],
-        }),
-      ),
-    ).toEqual([cy, ada, bea])
-  })
-})
-
 describe('pubkeyFromSignerQuery', () => {
   const npub = npubFromPubkey(ada)
 
@@ -108,27 +107,13 @@ describe('pubkeyFromSignerQuery', () => {
     expect(npub).toBeTruthy()
     expect(pubkeyFromSignerQuery(npub!.toUpperCase())).toBe(ada)
     expect(pubkeyFromSignerQuery(ada.toUpperCase())).toBe(ada)
+    expect(pubkeyFromSignerQuery(` nostr:${npub}`)).toBe(ada)
   })
 
   it('rejects a name and a partial key', () => {
     expect(pubkeyFromSignerQuery('Ada')).toBeUndefined()
     expect(pubkeyFromSignerQuery(ada.slice(0, 16))).toBeUndefined()
     expect(pubkeyFromSignerQuery(npub!.slice(0, 12))).toBeUndefined()
-  })
-})
-
-describe('externalSignerQuery', () => {
-  const npub = npubFromPubkey(cy)!
-
-  it('asks for a key that is not already on the avatar', () => {
-    const known = new Set([ada, bea])
-    expect(externalSignerQuery(npub, known)).toBe(cy)
-    expect(externalSignerQuery(cy, known)).toBe(cy)
-  })
-
-  it('skips a key that pairs or network signers already name', () => {
-    expect(externalSignerQuery(npub, new Set([cy]))).toBeUndefined()
-    expect(externalSignerQuery('Ada', new Set([cy]))).toBeUndefined()
   })
 })
 
@@ -153,21 +138,12 @@ describe('signerSearchHits', () => {
     ).toEqual([ada])
   })
 
-  it('appends an external pubkey and ignores a blank query', () => {
-    expect(
-      signerSearchHits({
-        query: npubFromPubkey(cy)!,
-        pubkeys: [ada],
-        names: {},
-        external: cy,
-      }),
-    ).toEqual([cy])
+  it('ignores a blank query', () => {
     expect(
       signerSearchHits({
         query: '  ',
         pubkeys: [ada],
         names: { [ada]: 'Ada' },
-        external: cy,
       }),
     ).toEqual([])
   })

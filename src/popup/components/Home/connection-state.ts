@@ -3,7 +3,8 @@ import { currentHeroPubkey, isKind32011Pair } from './signer-hero'
 
 /**
  * Why this X user and this Nostr user are shown together.
- * `other` means a different Nostr user is the one in use.
+ * `other` means a different Nostr user is the one in use. `removed` means the
+ * operator said that this X user has no Nostr user.
  */
 export type ConnectionState =
   | 'verified'
@@ -11,6 +12,7 @@ export type ConnectionState =
   | 'bio'
   | 'other'
   | 'none'
+  | 'removed'
   | 'empty'
 
 export interface Connection {
@@ -24,18 +26,56 @@ export function connectionFor(
   signer: string | undefined,
 ): Connection {
   const key = signer?.trim().toLowerCase()
-  if (!key) return { state: 'empty', count: 0 }
+  const removed = result?.none?.active === true
+  if (!key) return { state: removed ? 'removed' : 'empty', count: 0 }
   const pair = result?.pairs?.find(
     (row) => row.pubkey.trim().toLowerCase() === key && isKind32011Pair(row),
   )
   const count = pair?.count ?? 0
+  if (removed) return { state: 'removed', count }
   const inBio = result?.identityLink.trim().toLowerCase() === key
-  if (inBio && result?.verified) return { state: 'verified', count }
+  if (inBio && result?.verified && !result.overruled) {
+    return { state: 'verified', count }
+  }
   if (pair?.active) return { state: 'people', count }
-  if (inBio) return { state: 'bio', count }
   const current = currentHeroPubkey(result)
   if (current && current !== key) return { state: 'other', count }
+  if (inBio) return { state: 'bio', count }
   return { state: pair ? 'people' : 'none', count }
+}
+
+/** What each side says about the other, whatever pair is in use. */
+export interface PairEvidence {
+  /** The X bio names this Nostr user. */
+  bio: boolean
+  /** This Nostr user names the X user. */
+  claim: boolean
+}
+
+export function pairEvidence(
+  result: BindingQueryResult | null,
+  signer: string,
+): PairEvidence {
+  const key = signer.trim().toLowerCase()
+  return {
+    bio: !!key && result?.identityLink.trim().toLowerCase() === key,
+    claim: !!key && (result?.selfClaims?.includes(key) ?? false),
+  }
+}
+
+/** Who names this pair: the walk's authors, and the Nostr user itself. */
+export function pairAuthors(
+  result: BindingQueryResult | null,
+  signer: string,
+): string[] {
+  const key = signer.trim().toLowerCase()
+  const authors =
+    result?.pairs?.find((row) => row.pubkey.toLowerCase() === key)?.authors ??
+    []
+  if (!pairEvidence(result, key).claim || authors.includes(key)) {
+    return [...authors]
+  }
+  return [key, ...authors]
 }
 
 type Translate = (
@@ -58,6 +98,8 @@ export function connectionNote(
       return translate('panel.binding.heroSubbinding')
     case 'people':
       return translate('panel.binding.count', { count })
+    case 'removed':
+      return translate('panel.binding.removed')
     case 'none':
     case 'empty':
       return ''

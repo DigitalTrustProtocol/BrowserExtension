@@ -210,7 +210,8 @@ avatar. The strongest evidence is used:
 
 1. **Verified.** `identityLink` is set, and that signer has a binding event of
    its own for this avatar. That signer is the one used. Every other binding for
-   this avatar is ignored.
+   this avatar is ignored, except a newer statement by the asker: a claim for
+   another signer, or "no binding" (empty `p`, `v = "-1"`).
 2. **Claims.** Otherwise the winner is the current binding resolution: nearest
    degree, a strict higher count, and a tie that names no signer. The asker is
    degree `0`, so the asker's own claim comes first. See
@@ -413,15 +414,24 @@ Back returns to the X user. It is not a third profile.
 - **Resolved status** follows [§ 3.5](#35-identity-link). A verified binding
   shows that signer and marks the pair verified. Otherwise the tally winner is
   shown, or contested when the tally ties. A bio pubkey is shown as the winner
-  only when nobody the walk visited has claimed this avatar.
+  only when nobody the walk visited has claimed this avatar. A verified pair has
+  its own green box, **Confirmed by both sides**. For any other pair, two lines say
+  whether the bio names the signer and whether the signer names the avatar.
 - **Confirm this pair** publishes the operator's kind `32011`. On a pair the
   operator already confirmed it is **Withdraw my confirmation**. On the operator's own avatar the default pubkey is the vault key.
-  Accepting another candidate publishes the operator's kind `32011` for that
-  pubkey.
-- **Confirmed by** lists the authors of the kind `32011` claims on this pair.
-  **Other suggested Nostr users** lists the other pairs. **Choose another
-  Nostr user** searches by name or npub. When the pair is verified, those other claims are ignored for
-  this avatar.
+  When another pair is verified it is **Use this one instead**. Every claim gets
+  a new date, later than the claim of the key in the bio, so it overrules that pair.
+  When the account confirmed after the operator's statement, the panel says so and
+  offers to publish it again.
+- **Remove binding** publishes "no binding" for this avatar. **Undo** withdraws it.
+- **Choose another Nostr user** opens a dialog. It offers the pairs, the
+  operator's network, and every stored profile (`SEARCH_NOSTR_USERS`). A pasted
+  npub that is not stored is looked up as kind `0` on the operator's relays, also
+  when loading of external profiles is off. It can be chosen without a profile.
+  Choosing only shows the pair. Nothing is published before it is confirmed.
+- Two tabs. **Confirmed by** lists the authors of the kind `32011` claims on this
+  pair. **Other bindings** lists every other signer the walk recorded for this
+  avatar. Each opens to the people who named it.
 
 ### 4.4 Post panel
 
@@ -770,8 +780,10 @@ is never a hop.
 
 The Binding panel reads one payload for an avatar: the identity-link pubkey,
 whether the pair is verified, the resolved signer, and, when the pair is not
-verified, the tally rows (pubkey, count, whether one claim is a self-bind,
-degree) plus the operator's kind `32011` and the other authors' claims. A tie
+verified or is overruled, the tally rows (pubkey, count, whether one claim is a
+self-bind, degree) plus the operator's kind `32011` and the other authors' claims.
+`overruled` and `none` tell when the operator's own statement decides, and
+`selfClaims` lists the keys that claim the avatar themselves. A tie
 in that tally has no owner. The message is `QUERY_BINDING` with the avatar
 subject. It runs the walk for that avatar on to `maxDepth`
 (`stopWhenFound: false`). The pairs are every pair that walk recorded: one row

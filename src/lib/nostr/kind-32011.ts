@@ -1,6 +1,8 @@
 /**
  * Kind 32011 — one author's acceptance that an avatar (`i` + `s`) is a pubkey.
  * Empty `p` clears the slot. A self-bind is `p` equal to the author.
+ * Empty `p` with `v = "-1"` says the avatar has no pubkey. A reader that does
+ * not know `v` sees an ordinary clear.
  */
 
 import type { Event, EventTemplate } from 'nostr-tools'
@@ -22,7 +24,22 @@ import {
 
 export const BINDING_STATEMENT_KIND = 32011
 
-const RESERVED_TAGS = new Set(['d', 'i', 's', 'p'])
+/** `v` on an event with an empty `p`: the author says there is no pubkey. */
+export const NO_BINDING_VALUE = '-1'
+
+const RESERVED_TAGS = new Set(['d', 'i', 's', 'p', 'v'])
+
+/** True when these tags say "no pubkey", not just "I withdraw". */
+export function isNoBindingTags(tags: readonly string[][]): boolean {
+  const p = tagsNamed(tags, 'p')
+  const v = tagsNamed(tags, 'v')
+  return (
+    p.length === 1 &&
+    p[0]?.[1] === '' &&
+    v.length === 1 &&
+    v[0]?.[1] === NO_BINDING_VALUE
+  )
+}
 
 export interface BuildKind32011Input {
   /** `i` value, for example `user:id:11348282`. */
@@ -30,6 +47,8 @@ export interface BuildKind32011Input {
   scope: string
   /** 64-character hex pubkey, or `""` to unbind. */
   pubkey: string
+  /** With an empty `pubkey`: say the avatar has no pubkey. */
+  none?: boolean
   content?: string
   createdAt: number
   extraTags?: string[][]
@@ -44,6 +63,8 @@ export interface ParsedKind32011 {
   pubkey: string
   /** True when `pubkey` is non-empty and equals the author. */
   selfBind: boolean
+  /** The author says this avatar has no pubkey. */
+  none: boolean
   content: string
 }
 
@@ -93,6 +114,9 @@ function validateBuildInput(input: BuildKind32011Input): void {
   if (!isBindingPubkey(input.pubkey)) {
     throw new Error('p must be 64 lowercase hex or empty')
   }
+  if (input.none && input.pubkey !== '') {
+    throw new Error('A no-binding statement must have an empty p')
+  }
   const contentError = contentLimitError(input.content ?? '')
   if (contentError) throw new Error(contentError)
   if (!Number.isSafeInteger(input.createdAt) || input.createdAt < 0) {
@@ -110,6 +134,7 @@ export async function buildKind32011Event(
     ['i', input.subject],
     ['s', input.scope],
     ['p', input.pubkey],
+    ...(input.none ? [['v', NO_BINDING_VALUE]] : []),
   ]
   tags.push(...(input.extraTags ?? []).map((tag) => [...tag]))
   return {
@@ -170,6 +195,7 @@ async function inspectKind32011(
         scope,
         pubkey,
         selfBind: pubkey !== '' && pubkey === event.pubkey,
+        none: isNoBindingTags(event.tags),
         content: sanitizeTrustContent(event.content, ADDRESSABLE_CONTENT_LIMIT),
       },
     }

@@ -10,7 +10,11 @@ import {
   type TrustSubject,
 } from './kind-32009'
 import { AVATAR_TRUST_KIND } from './kind-32010'
-import { BINDING_STATEMENT_KIND } from './kind-32011'
+import {
+  BINDING_STATEMENT_KIND,
+  NO_BINDING_VALUE,
+  isNoBindingTags,
+} from './kind-32011'
 import {
   HEX_64,
   getTrustSubjectValidationError,
@@ -173,7 +177,11 @@ function fillKind32011Columns(event: SignedNostrEvent): KindColumns | undefined 
   if (pTags.length !== 1 || pTags[0]?.length !== 2) return undefined
   const p = (pTags[0]?.[1] ?? '').toLowerCase()
   if (p !== '' && !HEX_64.test(p)) return undefined
-  return { ...subject, p }
+  return {
+    ...subject,
+    p,
+    ...(isNoBindingTags(event.tags) ? { v: NO_BINDING_VALUE } : {}),
+  }
 }
 
 function fillKind32014Columns(event: SignedNostrEvent): KindColumns | undefined {

@@ -14,6 +14,7 @@ import {
 } from './Edge'
 import { eachPeerEdge, removePeerEdge, Node } from './Node'
 import type { IBindingEvent, ITrustEvent, SubjectType } from './types'
+import { saysNoBinding } from './Bindings'
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
 import { BINDING_STATEMENT_KIND } from '../../lib/nostr/kind-32011'
@@ -244,16 +245,25 @@ export class Graph implements IGraph {
    * `avatarSubject`. An empty `p` is an unbind and is not a bind.
    */
   authorBindsAvatar(authorPubkey: string, avatarSubject: string): boolean {
+    const own = this.bindingBy(authorPubkey, avatarSubject)
+    return own?.p.toLowerCase() === authorPubkey.toLowerCase()
+  }
+
+  /**
+   * What this author says about the avatar's key now: a claim, or "no key"
+   * (`saysNoBinding`). Undefined when they said nothing or withdrew it.
+   */
+  bindingBy(authorPubkey: string, avatarSubject: string): IBindingEvent | undefined {
     const author = this.getNode(authorPubkey)
-    if (!author?.bindings) return false
+    if (!author?.bindings) return undefined
     const avatar = avatarSubject.toLowerCase()
+    let newest: IBindingEvent | undefined
     for (const index of author.bindings) {
       const binding = this.bindingsList[index]
-      if (!binding?.p) continue
-      if (binding.p.toLowerCase() !== authorPubkey.toLowerCase()) continue
-      if (binding.i.toLowerCase() === avatar) return true
+      if (!binding || binding.i.toLowerCase() !== avatar) continue
+      if (!newest || binding.created_at >= newest.created_at) newest = binding
     }
-    return false
+    return newest
   }
 
   applyTrustEvent(trust: ITrustEvent): boolean {
@@ -322,7 +332,8 @@ export class Graph implements IGraph {
    * Kind 32011. The author `p` node indexes the slot (from list), and the
    * bound `p` node indexes it too (to list). A newer bind for another npub
    * moves the to-list entry. An empty bound `p` keeps the tombstone and drops
-   * both indexes. Does not alias the avatar onto a pubkey.
+   * both indexes. "No binding" has an empty `p` too, but it is a statement, so
+   * the author keeps it. Does not alias the avatar onto a pubkey.
    */
   applyBinding(binding: IBindingEvent): boolean {
     if (binding.kind !== BINDING_STATEMENT_KIND) return false
@@ -341,6 +352,8 @@ export class Graph implements IGraph {
       const boundNode = this.addNode(binding.p, 'p')
       if (!boundNode.incomingBindings) boundNode.incomingBindings = new Set()
       boundNode.incomingBindings.add(index)
+    } else if (saysNoBinding(binding)) {
+      authorNode.bindings.add(index)
     } else {
       authorNode.bindings.delete(index)
     }

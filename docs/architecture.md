@@ -796,7 +796,9 @@ IndexedDB.
 
 The **Binding panel** (`QUERY_BINDING`) runs the walk for one avatar with
 `stopWhenFound: false`, out to `maxDepth`, and lists the pairs that walk
-recorded. The **Signer panel** Connected on X block (`QUERY_SIGNER_BINDINGS`) reads
+recorded. Its picker reads stored profiles with `SEARCH_NOSTR_USERS`, and
+`GET_KIND0_PROFILES` with `lookup` asks the relays for one pasted key. The
+**Signer panel** Connected on X block (`QUERY_SIGNER_BINDINGS`) reads
 its candidates from the heap (`Node.incomingBindings`, `Graph.identityAvatars`)
 and walks the same way only when a kind `32011` names that pubkey. Every local
 trust and rating walk passes `sideways: 1` (`WOT_BINDING_SIDEWAYS_DEFAULT`) and

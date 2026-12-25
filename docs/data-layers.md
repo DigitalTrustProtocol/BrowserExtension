@@ -106,7 +106,8 @@ the kind `32011` stream are applied.
   when no binding event from that signer is in memory, and even when other
   claims score higher.
 - `identityLink` is set and a kind `32011` from that signer to this avatar is in
-  memory. The pair is verified. Other bindings for this avatar are ignored.
+  memory. The pair is verified. Other bindings for this avatar are ignored, except
+  a newer statement by the asker.
 - `identityLink` is empty. The winner is the current tally in
   [binding-resolution.md](binding-resolution.md). A tie names no signer.
 

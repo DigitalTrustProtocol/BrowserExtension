@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { BindingPair, BindingQueryResult } from '../../../graph'
 import en from '../../../../public/locales/en.json'
-import { connectionFor, connectionNote } from './connection-state'
+import { connectionFor, connectionNote, pairEvidence } from './connection-state'
 
 const ada = 'ab'.repeat(32)
 const bea = 'cd'.repeat(32)
@@ -76,12 +76,52 @@ describe('connectionFor', () => {
   })
 })
 
+describe('connectionFor, with a statement of my own', () => {
+  it('is not in use when my newer choice overrules both sides', () => {
+    const overruled = result({
+      identityLink: ada,
+      verified: true,
+      overruled: true,
+      pairs: [pair(ada), pair(bea, { active: true, own: true })],
+    })
+    expect(connectionFor(overruled, ada).state).toBe('other')
+    expect(connectionFor(overruled, bea).state).toBe('people')
+  })
+
+  it('is removed, whoever is shown, until the account confirms again', () => {
+    const none = { eventId: 'e', createdAt: 5, active: true }
+    const removed = result({ identityLink: ada, pairs: [pair(ada)], none })
+    expect(connectionFor(removed, '').state).toBe('removed')
+    expect(connectionFor(removed, ada).state).toBe('removed')
+    const later = { ...removed, verified: true, none: { ...none, active: false } }
+    expect(connectionFor(later, ada).state).toBe('verified')
+  })
+
+  it('does not call a bio key in use when I chose another', () => {
+    const mine = result({
+      identityLink: ada,
+      pairs: [pair(bea, { active: true, own: true }), pair(ada, { count: 0 })],
+    })
+    expect(connectionFor(mine, ada).state).toBe('other')
+  })
+})
+
+describe('pairEvidence', () => {
+  it('reads each side on its own', () => {
+    const half = result({ identityLink: ada, selfClaims: [bea] })
+    expect(pairEvidence(half, ada.toUpperCase())).toEqual({ bio: true, claim: false })
+    expect(pairEvidence(half, bea)).toEqual({ bio: false, claim: true })
+    expect(pairEvidence(half, '')).toEqual({ bio: false, claim: false })
+  })
+})
+
 describe('connectionNote', () => {
   it('names the reason in plain words', () => {
     expect(connectionNote({ state: 'verified', count: 1 }, translate)).toBe('Verified')
     expect(connectionNote({ state: 'bio', count: 0 }, translate)).toBe('From X bio')
     expect(connectionNote({ state: 'people', count: 2 }, translate)).toBe('Confirmed by 2')
     expect(connectionNote({ state: 'other', count: 1 }, translate)).toBe('Not in use')
+    expect(connectionNote({ state: 'removed', count: 0 }, translate)).toBe('Removed by you')
     expect(connectionNote({ state: 'none', count: 0 }, translate)).toBe('')
   })
 })

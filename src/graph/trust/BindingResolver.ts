@@ -137,10 +137,6 @@ export class BindingResolver implements IResolveStrategy {
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
     this.graph = graph
-    this.bindings = new Bindings(this.graph)
-    if (this.avatarExpandSideways > 0) {
-      this.bindings.onClaim = (iIndex) => this.wake(iIndex)
-    }
 
     this.time = options.now ?? Math.floor(Date.now() / 1000)
     observerId = observerId.toLowerCase().trim()
@@ -149,6 +145,10 @@ export class BindingResolver implements IResolveStrategy {
     if (!observerNode) return false
 
     this.observerIndex = observerNode.index
+    this.bindings = new Bindings(this.graph, this.observerIndex)
+    if (this.avatarExpandSideways > 0) {
+      this.bindings.onClaim = (iIndex) => this.wake(iIndex)
+    }
     this.scoreKind = options.kind ?? TRUST_STATEMENT_KIND as ScoreKind
     const observerSignerScore = this.scoreMap.getOrCreate(
       { kind: TRUST_STATEMENT_KIND, nodeIndex: this.observerIndex, degree: 0, keepEdges: this.isPath }

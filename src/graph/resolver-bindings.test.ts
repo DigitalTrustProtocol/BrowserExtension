@@ -761,6 +761,66 @@ describe.each(RESOLVERS)('$name bindings', (entry) => {
       })
     })
 
+    // docs/binding-resolution.md § The asker's own statement.
+    const p9 = '9'.repeat(64)
+    const own = (createdAt: number, pubkey: string): IBindingEvent => ({
+      ...binding(ROOT, I1, pubkey),
+      created_at: createdAt,
+      ...(pubkey === '' ? { v: '-1' } : {}),
+    })
+    /** p9 confirmed I1 at time 5, and a1 names p2 for it. */
+    const overruledBy = (statement: IBindingEvent, link = true): Fixture => ({
+      edges: rootTrusts(['a1']),
+      binds: [
+        ...(link ? [{ ...binding(p9, I1, p9), created_at: 5 }] : []),
+        binding('a1', I1, 'p2'),
+        statement,
+      ],
+      nodes: [I1],
+      ...(link ? { identityLinks: { [I1]: p9 } } : {}),
+    })
+
+    spec("the asker's newer claim overrules a verified pair", () => {
+      avatars(overruledBy(own(6, 'p1')), [I1], 2, (views) => {
+        expect(views[I1]).toMatchObject({ signer: 'p1', verified: false, tally: { p1: 1 } })
+      })
+    })
+
+    spec("the asker's older or equally old claim does not", () => {
+      for (const createdAt of [4, 5]) {
+        avatars(overruledBy(own(createdAt, 'p1')), [I1], 2, (views) => {
+          expect(views[I1]).toMatchObject({ signer: p9, verified: true, tally: {} })
+        })
+      }
+    })
+
+    spec('"no binding" by the asker names nobody, over the network and a verified pair', () => {
+      avatars(overruledBy(own(1, ''), false), [I1], 2, (views) => {
+        expect(views[I1]?.signer).toBeUndefined()
+      })
+      avatars(overruledBy(own(6, '')), [I1], 2, (views) => {
+        expect(views[I1]?.signer).toBeUndefined()
+      })
+      avatars(overruledBy(own(4, '')), [I1], 2, (views) => {
+        expect(views[I1]).toMatchObject({ signer: p9, verified: true })
+      })
+    })
+
+    spec('a plain unbind only withdraws, and "no binding" by others adds nothing', () => {
+      const withdrawn: IBindingEvent = { ...binding(ROOT, I1, ''), created_at: 6 }
+      avatars(overruledBy(withdrawn), [I1], 2, (views) => {
+        expect(views[I1]).toMatchObject({ signer: p9, verified: true })
+      })
+      const fixture: Fixture = {
+        edges: rootTrusts(['a1', 'a2']),
+        binds: [binding('a1', I1, 'p2'), { ...binding('a2', I1, ''), v: '-1' }],
+        nodes: [I1],
+      }
+      avatars(fixture, [I1], 2, (views) => {
+        expect(views[I1]).toMatchObject({ signer: 'p2', tally: { p2: 1 } })
+      })
+    })
+
     spec('scenario 8: a farther self-bind does not break a degree-1 tie', () => {
       const fixture: Fixture = {
         edges: [

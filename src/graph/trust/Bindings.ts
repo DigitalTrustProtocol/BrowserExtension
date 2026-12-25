@@ -10,6 +10,12 @@
 import type { BindingFollow } from '../../shared/wot-binding-follow'
 import type { Graph } from './Graph'
 import type { IBindingEvent } from './types'
+import { NO_BINDING_VALUE } from '../../lib/nostr/kind-32011'
+
+/** The author says this avatar has no key. A plain unbind only withdraws. */
+export function saysNoBinding(binding: IBindingEvent): boolean {
+  return binding.p === '' && binding.v === NO_BINDING_VALUE
+}
 
 /**
  * One avatar ↔ npub slot.
@@ -32,6 +38,8 @@ export class Link {
   authorIndexes: number[] = []
   /** Identity-link signer who also has a kind 32011 for this avatar. */
   verified = false
+  /** When that signer claimed the avatar. Set with `verified`. */
+  verifiedAt = 0
 
   constructor(pIndex: number, iIndex: number, degree: number) {
     this.pIndex = pIndex
@@ -109,9 +117,32 @@ export class Bindings {
   onClaim: ((iIndex: number) => void) | undefined
   /** Identity-link answer per avatar. Null is "no link". Read once per walk. */
   private readonly identity = new Map<number, Link | null>()
+  /** The asker's own statement per avatar: a claim, or "no binding". */
+  private readonly own = new Map<number, IBindingEvent>()
 
-  constructor(graph: Graph) {
+  constructor(graph: Graph, askerIndex?: number) {
     this.graph = graph
+    const asker = askerIndex === undefined ? undefined : graph.nodesList[askerIndex]
+    for (const index of asker?.bindings ?? []) {
+      const binding = graph.bindingsList[index]
+      const iIndex = binding ? graph.nodesIndex.get(binding.i) : undefined
+      if (!binding || iIndex === undefined) continue
+      const known = this.own.get(iIndex)
+      if (!known || binding.created_at >= known.created_at) this.own.set(iIndex, binding)
+    }
+  }
+
+  /**
+   * The asker's own statement decides for this avatar. It always does over
+   * the network and a bio alone. Over a verified pair it does only when it is
+   * newer than that key's claim, so the asker can overrule, and the account
+   * can confirm again later.
+   */
+  ownDecides(iIndex: number): boolean {
+    const own = this.own.get(iIndex)
+    if (!own) return false
+    const identity = this.identitySigner(iIndex)
+    return !identity?.verified || own.created_at > identity.verifiedAt
   }
 
   /**
@@ -177,15 +208,18 @@ export class Bindings {
   }
 
   /**
-   * Strongest evidence first: a verified pair, then the strict winner at the
-   * nearest degree, then a key only the bio names. `follow` is the weakest
-   * evidence the caller accepts. The asker is degree 0, so the asker's own
-   * claim is the nearest there can be. A tie names nobody, and a bio does not
-   * settle it.
+   * Strongest evidence first: the asker's own statement when it is newer than a
+   * verified pair, the verified pair, the strict winner at the nearest degree,
+   * then a key only the bio names. `follow` is the weakest evidence the caller
+   * accepts. The asker is degree 0, so the asker's own claim is the nearest
+   * there can be. When the asker says there is no binding, nobody is named. A
+   * tie names nobody, and a bio does not settle it.
    */
   signerFor(iIndex: number, follow: BindingFollow): Link | undefined {
     const identity = this.identitySigner(iIndex)
-    if (identity?.verified) return identity
+    const ownDecides = this.ownDecides(iIndex)
+    if (ownDecides && saysNoBinding(this.own.get(iIndex)!)) return undefined
+    if (identity?.verified && !ownDecides) return identity
     if (follow === 'confirmed') return undefined
     const slots = this.slots.get(iIndex)
     if (slots && slots.rows.size > 0) {
@@ -197,10 +231,11 @@ export class Bindings {
 
   /**
    * Rows that vote for this avatar: the nearest degree plus any self-bind.
-   * Empty when the identity-link pair is verified: those claims are ignored.
+   * Empty when the identity-link pair is verified and decides: those claims
+   * are ignored.
    */
   claims(iIndex: number): Link[] {
-    if (this.identityVerified(iIndex)) return []
+    if (this.identityVerified(iIndex) && !this.ownDecides(iIndex)) return []
     const slots = this.slots.get(iIndex)
     if (!slots) return []
     slots.tally()
@@ -245,8 +280,10 @@ export class Bindings {
     const pNode = this.graph.addNode(pubkey, 'p')
     const link = new Link(pNode.index, iIndex, 0)
     const subject = this.avatarSubject(iIndex)
-    link.verified = subject !== undefined && this.graph.authorBindsAvatar(pubkey, subject)
+    const claim = subject === undefined ? undefined : this.graph.bindingBy(pubkey, subject)
+    link.verified = claim?.p.toLowerCase() === pubkey.toLowerCase()
     if (link.verified) {
+      link.verifiedAt = claim!.created_at
       link.self = 1
       link.votedCount = 1
       link.authorIndexes.push(pNode.index)

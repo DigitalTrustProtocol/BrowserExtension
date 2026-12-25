@@ -43,9 +43,14 @@ async function axRequest<T>(request: ExtensionRequest): Promise<T> {
 const KIND0_PUBKEY = /^[0-9a-f]{64}$/
 const KIND0_BATCH_LIMIT = 50
 
-/** Kind 0 for up to 50 hex pubkeys. Missing rows come back as empty chrome. */
+/**
+ * Kind 0 for up to 50 hex pubkeys. Missing rows come back as empty chrome.
+ * `lookup` is for a key the user pasted: ask the relays for it even when
+ * automatic loading of external profiles is off.
+ */
 export async function loadKind0ChromeBatch(
   pubkeys: readonly string[],
+  options: { lookup?: boolean } = {},
 ): Promise<Record<string, Kind0Chrome>> {
   const unique = [
     ...new Set(
@@ -61,6 +66,7 @@ export async function loadKind0ChromeBatch(
     type: 'GET_KIND0_PROFILES',
     version: BACKGROUND_API_VERSION,
     pubkeys: unique,
+    ...(options.lookup ? { lookup: true } : {}),
   })
   const chrome: Record<string, Kind0Chrome> = {}
   for (const pubkey of unique) {
@@ -71,8 +77,11 @@ export async function loadKind0ChromeBatch(
   return chrome
 }
 
-export async function loadKind0Chrome(pubkey: string): Promise<Kind0Chrome> {
+export async function loadKind0Chrome(
+  pubkey: string,
+  options: { lookup?: boolean } = {},
+): Promise<Kind0Chrome> {
   const key = pubkey.trim().toLowerCase()
-  const batch = await loadKind0ChromeBatch([pubkey])
+  const batch = await loadKind0ChromeBatch([pubkey], options)
   return batch[key] ?? {}
 }

@@ -202,6 +202,14 @@ export interface BindingAuthorClaim {
   degree: number
 }
 
+/** The operator says this avatar has no Nostr user. */
+export interface BindingNoneStatement {
+  eventId: string
+  createdAt: number
+  /** False when a verified pair was confirmed after it. That pair decides. */
+  active: boolean
+}
+
 /** Operator's active kind 32011 for this avatar. */
 export interface BindingOwnStatement {
   pubkey: string
@@ -217,7 +225,14 @@ export interface BindingQueryResult {
   subject: TrustSubject
   /** 64 hex, or empty when the avatar has no identity link. */
   identityLink: string
+  /** The bio names `identityLink`, and that key claims this avatar. */
   verified: boolean
+  /** The asker's newer statement decides instead of the verified pair. */
+  overruled?: boolean
+  /** The operator said "no binding". Exclusive with `yours`. */
+  none?: BindingNoneStatement
+  /** Keys that claim this avatar themselves, trusted or not. Lowercase. */
+  selfClaims?: string[]
   resolvedSigner?: string
   /** Every pair the walk recorded for this avatar, highest count first. */
   pairs?: BindingPair[]

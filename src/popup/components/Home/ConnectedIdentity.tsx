@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { IconChevronRight } from '@assets'
+import { IconChevronRight, IconShieldCheck } from '@assets'
 import { t } from '@lib/i18n.js'
 import type {
   BindingQueryResult,
@@ -35,6 +35,8 @@ function ConnectedRow(props: {
   name: string
   detail?: string
   note: string
+  /** Both sides confirm it. */
+  verified?: boolean
   onOpen: () => void
 }) {
   return (
@@ -46,7 +48,18 @@ function ConnectedRow(props: {
           <span className={styles.detail}>{props.detail}</span>
         ) : null}
       </span>
-      {props.note ? <span className={styles.note}>{props.note}</span> : null}
+      {props.note ? (
+        <span
+          className={
+            props.verified ? `${styles.note} ${styles.verified}` : styles.note
+          }
+        >
+          {props.verified ? (
+            <IconShieldCheck size={16} aria-hidden="true" />
+          ) : null}
+          {props.note}
+        </span>
+      ) : null}
       <IconChevronRight size={16} aria-hidden="true" />
     </button>
   )
@@ -91,9 +104,14 @@ export function ConnectedOnNostr(props: {
 
   if (loaded?.key !== subjectKey) return null
   const signer = currentHeroPubkey(loaded.binding)
+  const connection = connectionFor(loaded.binding, signer)
   const name = signer
     ? signerHeroLabel(signer, loaded.chrome.name)
-    : t('panel.connected.noNostr')
+    : t(
+        connection.state === 'removed'
+          ? 'panel.connected.noNostrChosen'
+          : 'panel.connected.noNostr',
+      )
   return (
     <section className={`${styles.block} ${styles.nostr}`}>
       <h3 className={styles.title}>{t('panel.connected.onNostr')}</h3>
@@ -110,7 +128,8 @@ export function ConnectedOnNostr(props: {
           )
         }
         name={name}
-        note={connectionNote(connectionFor(loaded.binding, signer), t)}
+        note={connectionNote(connection, t)}
+        verified={connection.state === 'verified'}
         onOpen={() => props.onOpenBinding(signer ?? '')}
       />
     </section>

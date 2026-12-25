@@ -13,12 +13,13 @@ function pushUnique(list: string[], seen: Set<string>, pubkey: string | undefine
 
 /**
  * Signer the hero shows before anyone picks. An active pair wins, then the
- * identity link, then the resolved signer.
+ * identity link, then the resolved signer. Nobody when the operator removed
+ * the binding.
  */
 export function currentHeroPubkey(
   result: BindingQueryResult | null,
 ): string | undefined {
-  if (!result) return undefined
+  if (!result || result.none?.active) return undefined
   const active = result.pairs?.find((row) => row.active)?.pubkey?.trim()
   const link = result.identityLink?.trim()
   const resolved = result.resolvedSigner?.trim()
@@ -40,39 +41,13 @@ export function searchableSignerPubkeys(
   return ordered
 }
 
-/** Profile batch: the current signer, then the searchable list. */
-export function signerPubkeysToLoad(
-  result: BindingQueryResult | null,
-): string[] {
-  const ordered = searchableSignerPubkeys(result)
-  const current = currentHeroPubkey(result)
-  if (!current || ordered.includes(current)) return ordered
-  return [current, ...ordered]
-}
-
-/** Full npub or 64-hex pubkey. Anything else is a name fragment. */
+/** Full npub, `nostr:` link, or 64-hex pubkey. Else it is a name fragment. */
 export function pubkeyFromSignerQuery(query: string): string | undefined {
-  const trimmed = query.trim()
+  const trimmed = query.trim().replace(/^nostr:/i, '')
   const fromNpub = pubkeyFromNpub(trimmed)
   if (fromNpub) return fromNpub
   const hex = trimmed.toLowerCase()
   return PUBKEY_HEX.test(hex) ? hex : undefined
-}
-
-/**
- * Pubkey to load from relays. Undefined when the query is not a full key,
- * or that key is already on this avatar's pairs or network signers.
- */
-export function externalSignerQuery(
-  query: string,
-  known: ReadonlySet<string>,
-): string | undefined {
-  const pubkey = pubkeyFromSignerQuery(query)
-  if (!pubkey) return undefined
-  for (const key of known) {
-    if (key.trim().toLowerCase() === pubkey) return undefined
-  }
-  return pubkey
 }
 
 function signerMatches(
@@ -87,27 +62,21 @@ function signerMatches(
   return pubkeyFromSignerQuery(query) === pubkey.toLowerCase()
 }
 
-/** Local name/npub hits, then an external pubkey that was not in the list. */
+/** Keys whose name or npub matches. */
 export function signerSearchHits(input: {
   query: string
   pubkeys: readonly string[]
   names: Readonly<Record<string, string | undefined>>
-  external?: string
 }): string[] {
   const query = input.query.trim().toLowerCase()
   if (!query) return []
-  const hits = input.pubkeys.filter((pubkey) =>
+  return input.pubkeys.filter((pubkey) =>
     signerMatches(
       pubkey,
       query,
       input.names[pubkey] ?? input.names[pubkey.toLowerCase()],
     ),
   )
-  const external = input.external?.trim().toLowerCase()
-  if (external && !hits.some((pubkey) => pubkey.toLowerCase() === external)) {
-    hits.push(external)
-  }
-  return hits
 }
 
 /** Kind 0 name when it is known, otherwise a shortened npub. */

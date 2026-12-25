@@ -197,6 +197,11 @@ import {
   planDemoWotNetwork,
 } from '../shared/demo-wot'
 import {
+  NOSTR_USER_HITS_MAX,
+  nostrUserRanker,
+  type NostrUserHit,
+} from '../shared/nostr-user-search'
+import {
   createDemoWotGrower,
   type DemoWotGrower,
 } from './demo-wot-grow.ts'
@@ -389,6 +394,7 @@ import {
   BINDING_STATEMENT_KIND,
   buildKind32011D,
   buildKind32011Event,
+  NO_BINDING_VALUE,
   isBindingPubkey,
   validateKind32011Event,
 } from '../lib/nostr/kind-32011'
@@ -722,6 +728,9 @@ function assertVersion(request: { version?: unknown }): void {
     throw new Error(`Unsupported background API version: ${String(request.version)}`)
   }
 }
+
+/** How far ahead another author's clock may be before we ignore it. */
+const CLOCK_SKEW_SECONDS = 600
 
 function requireString(
   value: unknown,
@@ -1941,7 +1950,11 @@ export class AttentionXBackend {
         return this.#publishAvatarBind(
           requireString(request.twitterId, 'X account ID', 24),
           request.pubkey,
+          request.none === true,
         )
+      case 'SEARCH_NOSTR_USERS':
+        assertVersion(request)
+        return this.#searchNostrUsers(request.query)
       case 'QUERY_TRUST_BATCH':
         assertVersion(request)
         if (
@@ -2179,7 +2192,7 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid kind 0 profile batch')
         }
-        return this.#getKind0Profiles(request.pubkeys)
+        return this.#getKind0Profiles(request.pubkeys, request.lookup === true)
       case 'GET_WOT_AUTO_LOWER':
         assertVersion(request)
         return { enabled: this.#wotAutoLowerEnabled() }
@@ -4432,18 +4445,54 @@ export class AttentionXBackend {
     })
   }
 
+  /** Stored kind 0 profiles that match a name or npub fragment, best first. */
+  async #searchNostrUsers(query: string): Promise<NostrUserHit[]> {
+    if (typeof query !== 'string' || query.length > 200) {
+      throw new Error('Invalid search')
+    }
+    const rank = nostrUserRanker(query)
+    const hits: Array<{ rank: number; hit: NostrUserHit }> = []
+    await this.#ctx.repository.iterateSigners((record) => {
+      const score = rank(record)
+      if (score === undefined) return
+      const name = record.displayName || record.name
+      hits.push({
+        rank: score,
+        hit: {
+          pubkey: record.pubkey,
+          ...(name ? { name } : {}),
+          ...(record.picture ? { picture: record.picture } : {}),
+        },
+      })
+    })
+    hits.sort(
+      (a, b) =>
+        a.rank - b.rank ||
+        (a.hit.name ?? '').localeCompare(b.hit.name ?? '') ||
+        a.hit.pubkey.localeCompare(b.hit.pubkey),
+    )
+    return hits.slice(0, NOSTR_USER_HITS_MAX).map((row) => row.hit)
+  }
+
   async #publishAvatarBind(
     twitterId: string,
     pubkey: string,
+    none: boolean,
   ): Promise<{ ok: true }> {
     if (!isTwitterNumericId(twitterId)) throw new Error('Invalid X account ID')
     const bound = pubkey.trim().toLowerCase()
     if (!isBindingPubkey(bound)) throw new Error('Invalid bind pubkey')
+    if (none && bound !== '') throw new Error('Invalid bind pubkey')
     const viewer = this.#viewer()
     if (viewer.publish === 'forbidden') {
       throw new Error(VIEWER_FORBIDDEN_ERROR)
     }
-    await this.#publishSelfBind(twitterId, bound)
+    const says = bound !== '' || none
+    await this.#publishSelfBind(twitterId, bound, {
+      none,
+      renew: says,
+      ...(says ? { after: await this.#linkedClaimAt(twitterId) } : {}),
+    })
     return { ok: true }
   }
 
@@ -5370,9 +5419,28 @@ export class AttentionXBackend {
     return false
   }
 
+  /**
+   * When the key in this X user's bio claimed the X user. A statement made now
+   * must be newer to overrule it, also when both fall in the same second or
+   * that key's clock is a little ahead.
+   */
+  async #linkedClaimAt(twitterId: string): Promise<number> {
+    await this.#ensureGraphReady()
+    const avatar = `user:id:${twitterId}`
+    const linked = this.#ctx.graph.identityLinks.get(avatar)
+    const claim = linked ? this.#ctx.graph.bindingBy(linked, avatar) : undefined
+    const at = claim?.created_at ?? 0
+    return at <= Math.floor(this.#now() / 1_000) + CLOCK_SKEW_SECONDS ? at : 0
+  }
+
+  /**
+   * `renew` publishes again with a new date when nothing else changed. The date
+   * is later than `after`.
+   */
   async #publishSelfBind(
     twitterId: string,
     pubkey: string,
+    options: { none?: boolean; renew?: boolean; after?: number } = {},
   ): Promise<void> {
     const viewer = this.#viewer()
     if (viewer.publish === 'forbidden') return
@@ -5391,17 +5459,25 @@ export class AttentionXBackend {
       viewer.publish === 'local' ? { state: DEMO_EVENT_STATE } : {},
     )
     const current = await this.#ctx.repository.getEventByAddressKey(addressKey)
-    if (current !== undefined && current.p === pubkey) {
+    const none = options.none === true
+    if (
+      current !== undefined &&
+      current.p === pubkey &&
+      (current.v === NO_BINDING_VALUE) === none &&
+      !options.renew
+    ) {
       return
     }
     const createdAt = Math.max(
       Math.floor(this.#now() / 1_000),
       (current?.created_at ?? -1) + 1,
+      (options.after ?? -1) + 1,
     )
     const template = await buildKind32011Event({
       subject,
       scope: X_TRUST_SCOPE,
       pubkey,
+      ...(none ? { none } : {}),
       createdAt,
     })
     const event = this.#assembleViewerEvent(template, viewer)
@@ -7925,6 +8001,7 @@ export class AttentionXBackend {
 
   async #getKind0Profiles(
     pubkeys: readonly string[],
+    lookup = false,
   ): Promise<Record<string, Record<string, unknown> | null>> {
     const unique = [
       ...new Set(
@@ -7956,7 +8033,11 @@ export class AttentionXBackend {
           : externalKind0Display(cached)
         continue
       }
-      if (!operatorPubkeys.has(pubkey) && !this.#externalProfilesEnabled()) {
+      if (
+        !lookup &&
+        !operatorPubkeys.has(pubkey) &&
+        !this.#externalProfilesEnabled()
+      ) {
         results[pubkey] = null
         continue
       }

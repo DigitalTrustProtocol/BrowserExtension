@@ -81,6 +81,14 @@
   flex-shrink: 0;
 }
 
+.verified {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 650;
+  color: var(--success);
+}
+
 .noFace {
   flex-shrink: 0;
   width: 36px;

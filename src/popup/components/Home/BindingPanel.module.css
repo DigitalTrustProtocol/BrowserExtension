@@ -180,103 +180,83 @@ button.side:hover .sideName {
   cursor: pointer;
 }
 
-.heading {
-  margin: 0 0 4px;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text-secondary);
+.remove {
+  color: var(--error);
 }
 
-.list {
+.textButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* Both sides name each other: the strongest answer the panel can give. */
+.verified {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--success);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--success) 12%, transparent);
+}
+
+.verified > svg {
+  flex-shrink: 0;
+  color: var(--success);
+}
+
+.verifiedTitle {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
+  font-size: 13px;
+  line-height: 1.4;
 }
 
-.hits {
-  max-height: 240px;
-  overflow: auto;
-  padding: 2px;
-}
-
-.row {
+.evidenceYes,
+.evidenceNo {
   display: flex;
   align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-width: 0;
-  margin: 0;
-  padding: 6px 2px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
+  gap: 8px;
+  color: var(--text-body);
 }
 
-.row:hover .name {
-  text-decoration: underline;
-}
-
-.name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-heading);
-}
-
-.note {
-  flex-shrink: 0;
-  font-size: 12px;
+.evidenceNo {
   color: var(--text-secondary);
 }
 
-.more summary {
-  width: fit-content;
-  font-size: 13px;
-  font-weight: 650;
-  color: var(--brand);
-  cursor: pointer;
+.evidenceYes > svg,
+.evidenceNo > svg {
+  flex-shrink: 0;
 }
 
-.more[open] summary {
-  margin-bottom: 10px;
+.evidenceYes > svg {
+  color: var(--success);
 }
 
-.search {
+.notice {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-}
-
-.searchLabel {
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--text-secondary);
-}
-
-.input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: 8px 10px;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 10px 14px;
   border: 1px solid var(--card-border);
-  border-radius: 8px;
+  border-radius: 14px;
   background: var(--bg-elevated);
-  color: var(--text-heading);
-  font: inherit;
-  font-size: 13px;
 }
 
 .side:focus-visible,
-.row:focus-visible,
-.textButton:focus-visible,
-.input:focus-visible,
-.more summary:focus-visible {
+.textButton:focus-visible {
   outline: 2px solid var(--brand);
   outline-offset: 2px;
   border-radius: 8px;

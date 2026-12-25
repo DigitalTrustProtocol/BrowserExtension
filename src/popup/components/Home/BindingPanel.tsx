@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { IconLink } from '@assets'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { IconLink, IconMinusCircle, IconShieldCheck } from '@assets'
 import Button from '@components/Button/Button'
 import { SectionHint } from '@components/SectionLabel/SectionLabel'
 import { t } from '@lib/i18n.js'
@@ -12,30 +12,24 @@ import {
 } from '../../../shared/contracts'
 import { useUser } from '../../../shared/hooks/useUser'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
+import BindingTabs from './BindingTabs'
 import {
   connectionFor,
   connectionNote,
+  pairAuthors,
+  pairEvidence,
   type ConnectionState,
 } from './connection-state'
-import {
-  loadKind0Chrome,
-  loadKind0ChromeBatch,
-  type Kind0Chrome,
-} from './kind0Chrome'
+import { loadKind0ChromeBatch, type Kind0Chrome } from './kind0Chrome'
+import NostrUserPicker from './NostrUserPicker'
 import { IdentityFace, PanelKindBadge } from './PanelKind'
 import {
-  externalSignerQuery,
+  currentHeroPubkey,
   searchableSignerPubkeys,
   signerHeroLabel,
   signerHeroOwnControl,
-  signerPubkeysToLoad,
-  signerSearchHits,
 } from './signer-hero'
-import {
-  loadXAuthorDisplays,
-  xIdentityToAuthorDisplay,
-  type StatementAuthorDisplay,
-} from './StatementScan'
+import { xIdentityToAuthorDisplay } from './StatementScan'
 import { SubjectHistory } from './SubjectHeader'
 import styles from './BindingPanel.module.css'
 
@@ -57,6 +51,8 @@ function explain(state: ConnectionState): string {
       return t('panel.binding.explainBio')
     case 'other':
       return t('panel.binding.explainOther')
+    case 'removed':
+      return t('panel.binding.explainRemoved')
     case 'none':
       return t('panel.binding.explainNone')
     case 'empty':
@@ -66,6 +62,19 @@ function explain(state: ConnectionState): string {
       return _exhaustive
     }
   }
+}
+
+function EvidenceLine(props: { ok: boolean; yes: string; no: string }) {
+  return (
+    <li className={props.ok ? styles.evidenceYes : styles.evidenceNo}>
+      {props.ok ? (
+        <IconShieldCheck size={16} aria-hidden="true" />
+      ) : (
+        <IconMinusCircle size={16} aria-hidden="true" />
+      )}
+      {props.ok ? props.yes : props.no}
+    </li>
+  )
 }
 
 /**
@@ -86,15 +95,11 @@ export default function BindingPanel(props: {
   onSelectSigner: (pubkey: string) => void
   onChanged: () => void
 }) {
-  const searchId = useId()
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [binding, setBinding] = useState<BindingQueryResult | null>(null)
   const [kind0, setKind0] = useState<Record<string, Kind0Chrome>>({})
-  const [people, setPeople] = useState<Record<string, StatementAuthorDisplay>>(
-    {},
-  )
-  const [query, setQuery] = useState('')
+  const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const loadGen = useRef(0)
   const subjectValue = props.subject.value
@@ -102,7 +107,7 @@ export default function BindingPanel(props: {
   const accountId = parsed?.type === 'account' ? parsed.twitterId : ''
   const { user } = useUser(accountId || undefined)
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (): Promise<BindingQueryResult | null> => {
     const gen = ++loadGen.current
     try {
       const result = await axRequest<BindingQueryResult>({
@@ -110,12 +115,14 @@ export default function BindingPanel(props: {
         version: BACKGROUND_API_VERSION,
         subject: { type: 'i', value: subjectValue },
       })
-      if (loadGen.current !== gen) return
+      if (loadGen.current !== gen) return null
       setBinding(result)
+      return result
     } catch (err: unknown) {
-      if (loadGen.current !== gen) return
+      if (loadGen.current !== gen) return null
       setBinding(null)
       setError(err instanceof Error ? err.message : t('common.error'))
+      return null
     } finally {
       if (loadGen.current === gen) setLoading(false)
     }
@@ -129,19 +136,17 @@ export default function BindingPanel(props: {
   }, [load, props.viewerPubkey])
 
   const signer = props.signer.trim().toLowerCase()
-  const known = searchableSignerPubkeys(binding)
-  const external = externalSignerQuery(query, new Set(known))
   const pairs = binding?.pairs ?? []
   const pair = pairs.find((row) => row.pubkey.toLowerCase() === signer)
-  const authors = pair?.authors ?? []
-  const others = pairs.filter((row) => row.pubkey.toLowerCase() !== signer)
+  const authors = pairAuthors(binding, signer)
+  const others = pairs
+    .filter((row) => row.pubkey.toLowerCase() !== signer)
+    .map((row) => ({ ...row, authors: pairAuthors(binding, row.pubkey) }))
 
-  // The picked and the pasted key can sit outside this avatar's own list.
   const kind0Keys = [
     ...new Set([
       ...(signer ? [signer] : []),
-      ...(external ? [external] : []),
-      ...signerPubkeysToLoad(binding),
+      ...pairs.map((row) => row.pubkey.toLowerCase()),
     ]),
   ].join('\0')
   const requested = useRef(new Set<string>())
@@ -151,28 +156,10 @@ export default function BindingPanel(props: {
       .filter((key) => key && !requested.current.has(key))
     if (keys.length === 0) return
     for (const key of keys) requested.current.add(key)
-    const only = keys.length === 1 ? keys[0] : undefined
-    void (only
-      ? loadKind0Chrome(only).then((row) => ({ [only]: row }))
-      : loadKind0ChromeBatch(keys)
-    )
+    void loadKind0ChromeBatch(keys)
       .then((batch) => setKind0((current) => ({ ...current, ...batch })))
       .catch(() => undefined)
   }, [kind0Keys])
-
-  const authorKeys = authors.join('\0')
-  useEffect(() => {
-    if (!authorKeys) return
-    let cancelled = false
-    void loadXAuthorDisplays(authorKeys.split('\0'))
-      .then((next) => {
-        if (!cancelled) setPeople(next)
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [authorKeys])
 
   const names: Record<string, string | undefined> = {}
   for (const [pubkey, row] of Object.entries(kind0)) names[pubkey] = row.name
@@ -192,13 +179,21 @@ export default function BindingPanel(props: {
   const ownThis =
     pair?.own === true || binding?.yours?.pubkey.toLowerCase() === signer
   const active = pairs.find((row) => row.active)?.pubkey
-  const hits = (
-    query.trim()
-      ? signerSearchHits({ query, pubkeys: known, names, external })
-      : known
-  ).filter((pubkey) => pubkey !== signer)
+  const evidence = pairEvidence(binding, signer)
+  const overruled = binding?.overruled === true
+  // A pair both sides confirmed decides instead of an older statement of mine.
+  const beaten = binding?.verified === true && !overruled
+  const yours = binding?.yours?.pubkey.toLowerCase()
+  const outdated =
+    beaten && yours && yours !== binding.identityLink.toLowerCase()
+      ? yours
+      : undefined
 
-  const publish = async (next: string): Promise<void> => {
+  /** `follow` moves the panel to the pair that is in use afterwards. */
+  const publish = async (
+    statement: { pubkey: string; none?: boolean },
+    follow = false,
+  ): Promise<void> => {
     if (!accountId) return
     setBusy(true)
     setError(null)
@@ -207,72 +202,65 @@ export default function BindingPanel(props: {
         type: 'PUBLISH_AVATAR_BIND',
         version: BACKGROUND_API_VERSION,
         twitterId: accountId,
-        pubkey: next,
+        ...statement,
       })
       props.onChanged()
-      await load()
+      const next = await load()
+      if (follow && next) props.onSelectSigner(currentHeroPubkey(next) ?? '')
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t('common.error'))
     } finally {
       setBusy(false)
     }
   }
+  const remove = (): void => void publish({ pubkey: '', none: true }, true)
 
-  const pick = (pubkey: string): void => {
-    setQuery('')
-    props.onSelectSigner(pubkey)
-  }
-
-  const search = (
-    <search className={styles.search}>
-      <label className={styles.searchLabel} htmlFor={searchId}>
-        {t('panel.binding.findSigner')}
-      </label>
-      <input
-        id={searchId}
-        name="signerQuery"
-        type="search"
-        className={styles.input}
-        value={query}
-        placeholder={t('panel.binding.findSignerPlaceholder')}
-        autoComplete="off"
-        autoCorrect="off"
-        autoCapitalize="none"
-        spellCheck={false}
-        enterKeyHint="search"
-        onChange={(event) => setQuery(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-          const only = hits.length === 1 ? hits[0] : undefined
-          if (!only) return
-          event.preventDefault()
-          pick(only)
-        }}
-      />
-      {hits.length > 0 ? (
-        <ul className={`${styles.list} ${styles.hits}`}>
-          {hits.map((pubkey) => (
-            <li key={pubkey}>
-              <button
-                type="button"
-                className={styles.row}
-                onClick={() => pick(pubkey)}
-              >
-                <IdentityFace
-                  network="nostr"
-                  src={kind0[pubkey]?.picture}
-                  name={nostrName(pubkey)}
-                />
-                <span className={styles.name}>{nostrName(pubkey)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : query.trim() ? (
-        <SectionHint>{t('panel.binding.noSignerMatch')}</SectionHint>
-      ) : null}
-    </search>
-  )
+  /** My own statement, when it changes what is used or is no longer used. */
+  const ownNotice = ((): {
+    text: string
+    action?: { label: string; run: () => void }
+  } | null => {
+    if (binding?.none?.active) {
+      return {
+        text: t('panel.binding.explainRemoved'),
+        action: {
+          label: t('panel.binding.undoRemove'),
+          run: () => void publish({ pubkey: '' }, true),
+        },
+      }
+    }
+    if (binding?.none) {
+      return {
+        text: t('panel.binding.removeOutdated'),
+        action: { label: t('panel.binding.removeAgain'), run: remove },
+      }
+    }
+    if (overruled && yours) {
+      return {
+        text: t('panel.binding.choiceOverrules', { name: nostrName(yours) }),
+      }
+    }
+    if (outdated) {
+      return {
+        text: t('panel.binding.choiceOutdated', { name: nostrName(outdated) }),
+        action: {
+          label: t('panel.binding.useMyChoice'),
+          run: () => void publish({ pubkey: outdated }, true),
+        },
+      }
+    }
+    return null
+  })()
+  const verdict =
+    connection.state === 'other' && beaten
+      ? t('panel.binding.explainOtherVerified')
+      : explain(connection.state)
+  const pickLabel = signer
+    ? t('panel.binding.pickSigner')
+    : t('panel.binding.chooseSigner')
+  const confirmLabel = beaten && !evidence.bio
+    ? t('panel.binding.bindInstead')
+    : t('panel.binding.bind')
 
   return (
     <article className={styles.root} aria-label={t('panel.role.binding')}>
@@ -343,7 +331,11 @@ export default function BindingPanel(props: {
           <div className={`${styles.side} ${styles.sideNostr} ${styles.sideEmpty}`}>
             <span className={styles.sideKind}>{t('panel.role.signer')}</span>
             <span className={styles.sideName}>
-              {t('panel.connected.noNostr')}
+              {t(
+                connection.state === 'removed'
+                  ? 'panel.connected.noNostrChosen'
+                  : 'panel.connected.noNostr',
+              )}
             </span>
           </div>
         )}
@@ -351,134 +343,138 @@ export default function BindingPanel(props: {
 
       {loading ? (
         <SectionHint>{t('panel.notesLoading')}</SectionHint>
+      ) : connection.state === 'verified' ? (
+        <div className={styles.verified} role="status">
+          <IconShieldCheck size={28} aria-hidden="true" />
+          <div className={styles.verdict}>
+            <p className={styles.verifiedTitle}>
+              {t('panel.binding.bothSides')}
+            </p>
+            <p className={styles.explain}>{verdict}</p>
+          </div>
+        </div>
       ) : (
         <div className={styles.verdict} role="status">
           {status ? <p className={styles.status}>{status}</p> : null}
-          <p className={styles.explain}>{explain(connection.state)}</p>
+          {connection.state !== 'removed' ? (
+            <p className={styles.explain}>{verdict}</p>
+          ) : null}
           {connection.state === 'other' && active ? (
             <button
               type="button"
               className={styles.textButton}
-              onClick={() => pick(active)}
+              onClick={() => props.onSelectSigner(active)}
             >
               {t('panel.binding.openCurrent')}
             </button>
           ) : null}
         </div>
       )}
+      {signer && !loading && connection.state !== 'verified' ? (
+        <ul className={styles.evidence}>
+          <EvidenceLine
+            ok={evidence.bio}
+            yes={t('panel.binding.evidenceBio')}
+            no={t('panel.binding.evidenceNoBio')}
+          />
+          <EvidenceLine
+            ok={evidence.claim}
+            yes={t('panel.binding.evidenceClaim')}
+            no={t('panel.binding.evidenceNoClaim')}
+          />
+        </ul>
+      ) : null}
+      {ownNotice && !loading ? (
+        <div className={styles.notice}>
+          <p className={styles.explain}>{ownNotice.text}</p>
+          {ownNotice.action ? (
+            <button
+              type="button"
+              className={styles.textButton}
+              disabled={busy || !accountId}
+              onClick={ownNotice.action.run}
+            >
+              {ownNotice.action.label}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {error ? (
         <p className={styles.error} role="alert">
           {error}
         </p>
       ) : null}
 
-      {signer && !loading ? (
+      {!loading ? (
         <div className={styles.actions}>
+          {signer ? (
+            <Button
+              small
+              type="button"
+              variant={
+                ownThis || connection.state === 'verified'
+                  ? 'secondary'
+                  : undefined
+              }
+              disabled={busy || !accountId}
+              onClick={() => void publish({ pubkey: ownThis ? '' : signer })}
+            >
+              {ownThis
+                ? t(
+                    own?.action === 'cancelAll'
+                      ? 'panel.binding.cancelAll'
+                      : 'panel.binding.cancel',
+                  )
+                : confirmLabel}
+            </Button>
+          ) : null}
           <Button
             small
-            variant={ownThis ? 'secondary' : undefined}
-            disabled={busy || !accountId}
-            onClick={() => void publish(ownThis ? '' : signer)}
+            type="button"
+            variant={signer ? 'secondary' : undefined}
+            aria-haspopup="dialog"
+            disabled={busy}
+            onClick={() => setPicking(true)}
           >
-            {ownThis
-              ? t(
-                  own?.action === 'cancelAll'
-                    ? 'panel.binding.cancelAll'
-                    : 'panel.binding.cancel',
-                )
-              : t('panel.binding.bind')}
+            {pickLabel}
           </Button>
-          {own?.action === 'hasBinding' ? (
+          {!binding?.none && (binding?.identityLink || pairs.length > 0) ? (
             <button
               type="button"
-              className={styles.textButton}
-              onClick={() => pick(own.pubkey)}
+              className={`${styles.textButton} ${styles.remove}`}
+              title={t('panel.binding.removeHint')}
+              disabled={busy || !accountId}
+              onClick={remove}
             >
-              {t('panel.binding.youHaveBinding')}
+              {t('panel.binding.remove')}
             </button>
           ) : null}
         </div>
       ) : null}
 
-      {authors.length > 0 ? (
-        <section>
-          <h3 className={styles.heading}>{t('panel.binding.saidBy')}</h3>
-          <ul className={styles.list}>
-            {authors.map((author) => {
-              const person = people[author] ?? people[author.toLowerCase()]
-              const twitterId = person?.twitterId
-              const name = person?.name ?? signerHeroLabel(author, undefined)
-              const isViewer =
-                author.toLowerCase() === props.viewerPubkey?.toLowerCase()
-              return (
-                <li key={author}>
-                  <button
-                    type="button"
-                    className={styles.row}
-                    onClick={() =>
-                      twitterId
-                        ? props.onOpenAvatar(`user:id:${twitterId}`)
-                        : props.onOpenSigner(author)
-                    }
-                  >
-                    <IdentityFace
-                      network={twitterId ? 'x' : 'nostr'}
-                      src={person?.picture}
-                      name={name}
-                    />
-                    <span className={styles.name}>{name}</span>
-                    {isViewer ? (
-                      <span className={styles.note}>
-                        {t('panel.binding.yours')}
-                      </span>
-                    ) : null}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        </section>
+      {!loading ? (
+        <BindingTabs
+          key={`${subjectValue} ${signer}`}
+          signer={signer}
+          authors={authors}
+          others={others}
+          viewerPubkey={props.viewerPubkey}
+          kind0={kind0}
+          onOpenAvatar={props.onOpenAvatar}
+          onOpenSigner={props.onOpenSigner}
+          onShowPair={props.onSelectSigner}
+        />
       ) : null}
 
-      {others.length > 0 ? (
-        <section>
-          <h3 className={styles.heading}>
-            {t('panel.binding.otherCandidates')}
-          </h3>
-          <ul className={styles.list}>
-            {others.map((row) => (
-              <li key={row.pubkey}>
-                <button
-                  type="button"
-                  className={styles.row}
-                  onClick={() => pick(row.pubkey)}
-                >
-                  <IdentityFace
-                    network="nostr"
-                    src={kind0[row.pubkey.toLowerCase()]?.picture}
-                    name={nostrName(row.pubkey)}
-                  />
-                  <span className={styles.name}>{nostrName(row.pubkey)}</span>
-                  <span className={styles.note}>
-                    {row.active
-                      ? t('panel.binding.active')
-                      : t('panel.binding.count', { count: row.count })}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {picking ? (
+        <NostrUserPicker
+          title={pickLabel}
+          suggested={searchableSignerPubkeys(binding)}
+          exclude={signer}
+          onPick={props.onSelectSigner}
+          onClose={() => setPicking(false)}
+        />
       ) : null}
-
-      {signer ? (
-        <details className={styles.more}>
-          <summary>{t('panel.binding.pickSigner')}</summary>
-          {search}
-        </details>
-      ) : (
-        search
-      )}
     </article>
   )
 }

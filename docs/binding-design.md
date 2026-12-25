@@ -61,9 +61,9 @@ These are the ways it can learn it, strongest first.
 
 | | Evidence | How safe | Followed by default |
 | --- | --- | --- | --- |
-| 1 | The bio names the key, and that key claims the account | Best proof that both have the same owner | Yes |
-| 2 | Your own claim | Reasonably safe. It is your own opinion | Yes |
-| 3 | Claims by people you trust | Reasonable, slightly less safe than your own. Can carry a warning | Yes. The nearest degree decides |
+| 1 | Your own statement, when it is newer than row 2 | It is your own decision | Yes |
+| 2 | The bio names the key, and that key claims the account | Best proof that both have the same owner | Yes |
+| 3 | Claims by people you trust | Reasonable, less safe than your own. Can carry a warning | Yes. The nearest degree decides |
 | 4 | The bio names a key, and nothing else | Very unsafe. Anyone can put someone else's key in a bio | **No** |
 
 **Stop at the first degree that has a claim.** The closer a person is to you, the
@@ -71,7 +71,21 @@ more their opinion counts. The walk does not look further out for more claims,
 and claims further out never change the answer. Within that degree the key with
 the most claims wins. If the top is shared, no key is used.
 
-Your own claim is degree 0, so row 2 is this same rule and not an exception.
+### Only you can overrule a confirmed account
+
+When the bio and the key confirm each other, nobody in your network can change
+that. You can, in two ways: choose another Nostr user, or say that the account has
+none. Your statement counts when it is **newer than the key's own claim**. If the
+account confirms again after that, its pair is used again. The panel then says so,
+and one click makes your choice the newest.
+
+We compare with the date of the key's claim, because X does not say when a bio was
+written. A bio that changed later without a new claim by its key does not beat your
+choice.
+
+"This account has no Nostr user" is a statement and not a withdrawal. Withdrawing
+only takes your word back, and the account then falls back to what the others say.
+It speaks for you alone. It adds nothing for those who trust you.
 
 ### The user decides how strict
 
@@ -83,13 +97,14 @@ includes the ones above it.
 
 | Choice | Follows rows |
 | --- | --- |
-| Only when the X bio and the key confirm each other | 1 |
+| Only when the X bio and the key confirm each other | 2 |
 | Also when I confirmed the key myself | 1, 2 |
 | **Also when people I trust confirmed the key (default)** | 1, 2, 3 |
 | Also when only the X bio names the key (unsafe) | 1, 2, 3, 4 |
 
 It is one ordered choice and not four switches, because the evidence is ordered:
-accepting a bio alone while refusing your own claim makes no sense.
+accepting a bio alone while refusing your own claim makes no sense. On the first
+choice, a confirmed account that you overruled is not followed at all.
 
 The setting decides whom your trust reaches. It does not hide anything. The
 panels still show the key with its state, also when it is not followed. It is
@@ -220,6 +235,9 @@ and distrust the account, and from the warning to those who trusted it earlier.
 | Lists and the graph show the X account, and a key only when it has none | Built |
 | Self-bind published when your bio matches | Built |
 | The order of bindings, and claims further out never change the answer | Built |
+| You can overrule a confirmed account, or say it has no Nostr user | Built |
+| Binding panel: a clear mark when both sides confirm, a dialog to choose, and tabs for who confirmed what | Built |
+| Finding a Nostr user by name beyond the profiles stored on this machine | Not built. A pasted npub is looked up on your relays |
 | The setting for how strict to be, with a bio alone off | Built |
 | Sync fetches what a followed X account's key says | Not built. See [Known gaps](#known-gaps) |
 | Signed mark beside the name. Today it is the word "Verified" in the Connected row | Not built |
@@ -229,7 +247,8 @@ and distrust the account, and from the warning to those who trusted it earlier.
 | Linking as the normal onboarding path, with the notice before step 3 | Not built |
 | Warnings when the people you trust disagree | Partly built. [trust-warnings.md](trust-warnings.md) |
 
-Nothing here needs a new event kind or a new tag.
+Nothing here needs a new event kind. "No Nostr user" uses `v = "-1"` on kind
+`32011` ([NIP-32011.md](NIP-32011.md)).
 
 ## Known gaps
 
@@ -258,10 +277,9 @@ The setting is not sent to a graph server. The server decides for itself.
 
 ## Open questions
 
-1. **What if Signed disagrees with your own claim?** Signed is the stronger proof,
-   so it wins. But you said something else, and this is what a sold or hacked
-   account looks like. *Proposed:* use the Signed key, and show "You confirmed
-   another signature for this account".
+1. **What if Signed disagrees with your own claim?** *Decided 2026-12-25:* the
+   newest of the two. See
+   [Only you can overrule a confirmed account](#only-you-can-overrule-a-confirmed-account).
 2. **What warning does a claim from your network carry?** *Proposed:* name the
    people and the degree, "Suggested by Bob, 1 step away", and nothing louder
    unless people disagree.

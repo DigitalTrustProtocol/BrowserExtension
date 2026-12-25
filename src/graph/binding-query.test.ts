@@ -460,3 +460,89 @@ describe('X users shown in place of keys', () => {
     expect(signer('user:id:99')).toBeUndefined()
   })
 })
+
+describe('executeBindingQuery, the asker\'s own statement', () => {
+  const CAROL = hex(4)
+
+  /** ALICE is confirmed by both sides at time 5. ROOT then speaks. */
+  function ask(own?: IBindingEvent) {
+    const harness = new HeapTrustHarness([
+      trustRecord('root-avatar', ROOT, user(AVATAR), 1),
+    ])
+    harness.trustGraph.setIdentityLink(AVATAR, ALICE)
+    harness.trustGraph.applyBinding(bind(ALICE, AVATAR, ALICE, 5))
+    harness.trustGraph.applyBinding(bind(CAROL, AVATAR, CAROL, 5))
+    if (own) harness.trustGraph.applyBinding(own)
+    const query = { rootPubkey: ROOT, subject: user(AVATAR), now: NOW }
+    return {
+      result: executeBindingQuery(
+        harness.graph,
+        stepResolver,
+        query,
+        harness.graphVersion,
+        ROOT,
+      ),
+      avatarsOf: (key: string) =>
+        executeSignerBindingsQuery(harness.graph, stepResolver, {
+          ...query,
+          subject: pubkey(key),
+        }).avatars.map((row) => row.avatar),
+      signer: executeAvatarSignerQuery(harness.graph, stepResolver, query, AVATAR),
+    }
+  }
+  const none = (createdAt: number): IBindingEvent => ({
+    ...bind(ROOT, AVATAR, '', createdAt),
+    v: '-1',
+  })
+  const active = (result: { pairs?: readonly { active: boolean; pubkey: string }[] }) =>
+    result.pairs?.filter((row) => row.active).map((row) => row.pubkey)
+
+  it('lists the keys that name the account themselves', () => {
+    const { result } = ask()
+    expect(result.selfClaims?.toSorted()).toEqual([ALICE, CAROL])
+    expect(result.overruled).toBeUndefined()
+    expect(result.none).toBeUndefined()
+  })
+
+  it('uses a newer claim instead of the verified pair', () => {
+    const { result, avatarsOf, signer } = ask(bind(ROOT, AVATAR, BOB, 6))
+    expect(result).toMatchObject({
+      verified: true,
+      overruled: true,
+      resolvedSigner: BOB,
+      yours: { pubkey: BOB },
+    })
+    expect(active(result)).toEqual([BOB])
+    expect(signer).toBe(BOB)
+    expect(avatarsOf(BOB)).toEqual([AVATAR])
+    expect(avatarsOf(ALICE)).toEqual([])
+  })
+
+  it('keeps the verified pair when the claim is older or names the same key', () => {
+    const older = ask(bind(ROOT, AVATAR, BOB, 4)).result
+    expect(older).toMatchObject({ verified: true, yours: { pubkey: BOB } })
+    expect(older.overruled).toBeUndefined()
+    expect(active(older)).toEqual([ALICE])
+    const same = ask(bind(ROOT, AVATAR, ALICE, 6)).result
+    expect(same.overruled).toBeUndefined()
+    expect(active(same)).toEqual([ALICE])
+  })
+
+  it('connects nobody after "no binding", until the account confirms later', () => {
+    const removed = ask(none(6))
+    expect(removed.result).toMatchObject({
+      overruled: true,
+      none: { active: true, createdAt: 6 },
+    })
+    expect(removed.result.resolvedSigner).toBeUndefined()
+    expect(removed.result.yours).toBeUndefined()
+    expect(active(removed.result)).toEqual([])
+    expect(removed.signer).toBeUndefined()
+    expect(removed.avatarsOf(ALICE)).toEqual([])
+
+    const outdated = ask(none(4))
+    expect(outdated.result.none).toMatchObject({ active: false })
+    expect(active(outdated.result)).toEqual([ALICE])
+    expect(outdated.avatarsOf(ALICE)).toEqual([AVATAR])
+  })
+})

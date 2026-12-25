@@ -10,7 +10,8 @@ Resolve one avatar at a time.
 
 A verified pair is checked first: the identity-link column on `avatars` names an
 npub, and that npub has a kind `32011` for this avatar. Other claims are then not
-part of the contest. Otherwise the procedure below is the winner. An npub that
+part of the contest. Only the asker's own statement can overrule it, when it is
+newer than that npub's claim. Otherwise the procedure below is the winner. An npub that
 only the identity-link column names is the answer when there are no claims. The
 three cases are in [design.md § Identity link](design.md#35-identity-link) and
 [wot-bindings.md](wot-bindings.md).
@@ -65,7 +66,12 @@ and each index can be larger than 32 bits. `slots[avatar].get(npub)`.
 
 ```text
 resolve(avatar):
-  if identityLink(avatar) is set and that pubkey claims this avatar:
+  verified = identityLink(avatar) is set and that pubkey claims this avatar
+  own = the asker's kind 32011 for this avatar: a claim, or "no binding"
+  ownDecides = own exists and (not verified or own.created_at > claim.created_at)
+  if ownDecides and own says "no binding":
+    return none
+  if verified and not ownDecides:
     return that pubkey    # verified
   slots = slots[avatar]
   if slots is empty:
@@ -76,6 +82,17 @@ resolve(avatar):
     return that npub
   return none    # a tie. The bio does not settle it
 ```
+
+### The asker's own statement
+
+The asker's claim is recorded at degree 0, so it is the nearest there can be. It
+needs a date only against a verified pair. Equal dates keep the verified pair.
+The date compared is that of the kind `32011` by the bio's key. The bio itself
+has no date.
+
+"No binding" is a kind `32011` with an empty `p` and `v = "-1"`. It is read only
+from the asker. By anyone else it adds nothing, as an unbind does. A plain unbind
+is not a statement, so a verified pair is used again after it.
 
 Whether the walk may hop through that answer is a separate question, asked with
 `bindings.follow`:
@@ -192,8 +209,10 @@ Verified: i1 ↔ p9.
 
 Degree 0: p1 ↔ i1, count 1. Degree 1: p2 ↔ i1, count 4.
 
-resolve(i1) returns p9 before any slot is read. Other avatars still use
-their own slots. p9 can also be the result of another avatar's tally.
+When the claim at degree 0 is not newer than p9's own claim, resolve(i1) returns
+p9 before any slot is read. When it is newer, resolve(i1) returns p1. If the asker
+says "no binding" later than p9's claim, resolve(i1) returns none. Other avatars
+still use their own slots. p9 can also be the result of another avatar's tally.
 
 ### 8. Farther self-bind
 

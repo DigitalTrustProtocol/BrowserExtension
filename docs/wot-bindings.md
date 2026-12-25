@@ -14,6 +14,8 @@ Signer stays kind [32009](NIP-32009.md). Trust of the avatar stays kind
 A binding counts inside the asking user's web of trust.
 
 Two lists answer. A verified pair is checked first, then the unverified list.
+The asker's own statement overrules a verified pair when it is newer
+([binding-resolution.md](binding-resolution.md#the-askers-own-statement)).
 A key that only the bio names comes last.
 
 ## Verified list
@@ -23,7 +25,8 @@ The walk does not build this list. It checks it first, in
 `src/graph/trust/Bindings.ts`.
 
 The pair is verified when that signer also has a kind `32011` for this avatar in
-memory. Every other claim is then ignored. Without it, the bio is only a hint:
+memory. Every other claim is then ignored, except a newer statement by the asker.
+Without it, the bio is only a hint:
 any claim in the unverified list is used before it.
 The product rules are in [design.md § Identity link](design.md#35-identity-link).
 

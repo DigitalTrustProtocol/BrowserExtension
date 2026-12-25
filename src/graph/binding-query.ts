@@ -8,10 +8,9 @@ import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import { graphSubjectId } from './adapter'
 import { executeTrustQuery, walkAvatarSubjects } from './query'
 import type { Graph } from './trust/Graph'
-import type { Link } from './trust/Bindings'
+import { saysNoBinding, type Link } from './trust/Bindings'
 import type { IResolveStrategy } from './trust/IResolveStrategy'
 import { AvatarScore } from './trust/Score'
-import type { IBindingEvent } from './trust/types'
 import type {
   BindingAuthorClaim,
   BindingOwnStatement,
@@ -63,22 +62,24 @@ function operatorBinding(
   operatorPubkey: string,
   avatar: string,
 ): BindingOwnStatement | undefined {
-  const author = graph.getNode(operatorPubkey)
-  if (!author?.bindings) return undefined
-  const avatarKey = avatar.toLowerCase()
-  let best: IBindingEvent | undefined
-  for (const index of author.bindings) {
-    const binding = graph.bindingsList[index]
-    if (!binding?.p) continue
-    if (binding.i.toLowerCase() !== avatarKey) continue
-    if (!best || binding.created_at >= best.created_at) best = binding
-  }
-  if (!best?.p) return undefined
+  const own = graph.bindingBy(operatorPubkey, avatar)
+  if (!own?.p) return undefined
   return {
-    pubkey: best.p.toLowerCase(),
-    eventId: best.id,
-    createdAt: best.created_at,
+    pubkey: own.p.toLowerCase(),
+    eventId: own.id,
+    createdAt: own.created_at,
   }
+}
+
+/** Keys that claim this avatar themselves. A claim, not proof of the avatar. */
+function selfClaims(graph: Graph, avatar: string): string[] {
+  const keys = new Set<string>()
+  for (const binding of graph.bindingsList) {
+    if (!binding?.p || binding.i.toLowerCase() !== avatar) continue
+    const key = binding.p.toLowerCase()
+    if (key === binding.pubkey.toLowerCase()) keys.add(key)
+  }
+  return [...keys]
 }
 
 function trustedAuthors(graph: Graph, root: string): Set<string> {
@@ -127,10 +128,13 @@ function ensureClaimedNode(graph: Graph, avatar: string): void {
   if (graph.nodesIndex.get(avatar) === undefined) graph.addNode(avatar, 'i')
 }
 
-/** Whether any active kind 32011 names a key for this avatar. */
+/** Whether any active kind 32011 names a key, or "no binding", for this avatar. */
 function hasClaim(graph: Graph, avatar: string): boolean {
   return graph.bindingsList.some(
-    (binding) => !!binding?.p && binding.i.toLowerCase() === avatar,
+    (binding) =>
+      !!binding &&
+      (binding.p !== '' || saysNoBinding(binding)) &&
+      binding.i.toLowerCase() === avatar,
   )
 }
 
@@ -155,12 +159,39 @@ export function executeBindingQuery(
     nodeIndex !== undefined
       ? graph.identityLinkFor(nodeIndex)
       : (graph.identityLinks.get(avatar) ?? '')
+  const linkClaim =
+    identityLink.length > 0 ? graph.bindingBy(identityLink, avatar) : undefined
   const verified =
-    identityLink.length > 0 && graph.authorBindsAvatar(identityLink, avatar)
+    linkClaim !== undefined &&
+    linkClaim.p.toLowerCase() === identityLink.toLowerCase()
+  // Same rule as `Bindings.ownDecides`, for the asker of this walk.
+  const newerThanLink = (author: string): boolean => {
+    const own = graph.bindingBy(author, avatar)
+    return !!own && (!verified || own.created_at > linkClaim.created_at)
+  }
+  const ownDecides = newerThanLink(query.rootPubkey)
+  const overruled =
+    verified &&
+    ownDecides &&
+    graph.bindingBy(query.rootPubkey, avatar)?.p.toLowerCase() !==
+      identityLink.toLowerCase()
+  const ownRow = graph.bindingBy(operatorPubkey, avatar)
+  const none =
+    ownRow && saysNoBinding(ownRow)
+      ? {
+          eventId: ownRow.id,
+          createdAt: ownRow.created_at,
+          active: newerThanLink(operatorPubkey),
+        }
+      : undefined
+  const claimedBy = selfClaims(graph, avatar)
   const yours = operatorBinding(graph, operatorPubkey, avatar)
   const operator = operatorPubkey.toLowerCase()
-  // The walk ranks the evidence: a verified pair, the nearest claims, then the bio.
-  const active = (verified ? identityLink : (trust.resolvedSigner ?? '')).toLowerCase()
+  // The walk ranks the evidence: the asker's newer statement, a verified pair,
+  // the nearest claims, then the bio.
+  const active = (
+    verified && !overruled ? identityLink : (trust.resolvedSigner ?? '')
+  ).toLowerCase()
   const recorded = resolver.recordedClaims(avatar)
   // The picker offers the operator's direct trustees and every recorded author.
   const allowed = trustedAuthors(graph, query.rootPubkey)
@@ -196,12 +227,15 @@ export function executeBindingQuery(
     subject: { ...query.subject },
     identityLink,
     verified,
+    ...(overruled ? { overruled } : {}),
+    ...(none ? { none } : {}),
+    ...(claimedBy.length > 0 ? { selfClaims: claimedBy } : {}),
     ...(trust.resolvedSigner ? { resolvedSigner: trust.resolvedSigner } : {}),
     ...(pairs.length > 0 ? { pairs } : {}),
     networkSigners: [...allowed].sort(),
     ...(yours ? { yours } : {}),
   }
-  if (verified) return result
+  if (verified && !overruled) return result
 
   const tally: BindingTallyRow[] = []
   const others: BindingAuthorClaim[] = []
@@ -267,7 +301,8 @@ function signerAvatarRows(
   }
   if (unconfirmed.size > 0) {
     for (const binding of graph.bindingsList) {
-      const avatar = binding?.p ? binding.i.toLowerCase() : ''
+      const speaks = binding && (binding.p !== '' || saysNoBinding(binding))
+      const avatar = speaks ? binding.i.toLowerCase() : ''
       if (unconfirmed.has(avatar)) claimed.add(avatar)
     }
   }

@@ -4,8 +4,10 @@ import {
   buildKind32011D,
   buildKind32011Event,
   buildKind32011Material,
+  NO_BINDING_VALUE,
   parseKind32011Event,
 } from './kind-32011'
+import { fillEventRecordColumns } from './nip32009'
 
 const secretKey = generateSecretKey()
 const author = getPublicKey(secretKey)
@@ -61,6 +63,26 @@ describe('kind 32011 protocol', () => {
     expect((await parseKind32011Event(external)).selfBind).toBe(false)
   })
 
+  it('says "no binding" with an empty p and v -1', async () => {
+    const input = { subject, scope: 'x.com', createdAt: 1_700_000_000, none: true }
+    const event = finalizeEvent(
+      await buildKind32011Event({ ...input, pubkey: '' }),
+      secretKey,
+    )
+    // A reader that does not know v sees a plain unbind.
+    expect(event.tags.filter((tag) => tag[0] === 'p')).toEqual([['p', '']])
+    expect(event.tags).toContainEqual(['v', NO_BINDING_VALUE])
+    expect(await parseKind32011Event(event)).toMatchObject({
+      pubkey: '',
+      none: true,
+      selfBind: false,
+    })
+    expect(fillEventRecordColumns(event)).toMatchObject({ p: '', v: '-1' })
+    await expect(
+      buildKind32011Event({ ...input, pubkey: other }),
+    ).rejects.toThrow('empty p')
+  })
+
   it('clears the bind with an empty p', async () => {
     const event = finalizeEvent(
       await buildKind32011Event({
@@ -74,5 +96,6 @@ describe('kind 32011 protocol', () => {
     const parsed = await parseKind32011Event(event)
     expect(parsed.pubkey).toBe('')
     expect(parsed.selfBind).toBe(false)
+    expect(parsed.none).toBe(false)
   })
 })

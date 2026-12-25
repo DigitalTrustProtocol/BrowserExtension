@@ -979,11 +979,19 @@ export type ExtensionRequest =
   | (VersionedRequest & {
       /**
        * Publish, replace, or clear the operator's kind 32011 for this X id.
-       * Empty `pubkey` clears the slot.
+       * Empty `pubkey` clears the slot. With `none` it says that this X user
+       * has no Nostr user. Repeating a statement renews its date, which is
+       * how the operator overrules a pair both sides confirmed.
        */
       type: 'PUBLISH_AVATAR_BIND'
       twitterId: string
       pubkey: string
+      none?: boolean
+    })
+  | (VersionedRequest & {
+      /** Nostr users whose profile is stored here, by name or npub. */
+      type: 'SEARCH_NOSTR_USERS'
+      query: string
     })
   | (VersionedRequest & {
       type: 'QUERY_TRUST_BATCH'
@@ -1141,6 +1149,11 @@ export type ExtensionRequest =
   | (VersionedRequest & {
       type: 'GET_KIND0_PROFILES'
       pubkeys: string[]
+      /**
+       * The user asked for this key by pasting it. Ask the relays even when
+       * automatic loading of external profiles is off.
+       */
+      lookup?: boolean
     })
   | (VersionedRequest & { type: 'GET_WOT_AUTO_LOWER' })
   | (VersionedRequest & {

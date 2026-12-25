@@ -2742,6 +2742,56 @@ describe('AttentionXBackend integration', () => {
     expect(settings.value).toMatchObject({ externalProfilesEnabled: false })
   })
 
+  it('looks up a pasted key on the relays also when external profiles are off', async () => {
+    const strangerKey = generateSecretKey()
+    const stranger = getPublicKey(strangerKey)
+    const relay = new FakeRelay()
+    relay.queryResults = [
+      finalizeEvent(
+        {
+          kind: 0,
+          created_at: 300,
+          tags: [],
+          content: JSON.stringify({ name: 'Pasted Person' }),
+        },
+        strangerKey,
+      ),
+    ]
+    const backend = await AttentionXBackend.create({
+      repository: await repository('pasted-key-lookup'),
+      settingsStore: new MemorySettings({
+        secretKeyHex: hex(generateSecretKey()),
+        relays: ['wss://relay.example'],
+        externalProfilesEnabled: false,
+      }),
+      relay,
+      now: () => 400_000,
+    })
+    const profiles = (lookup: boolean) =>
+      backend.handleRequest({
+        type: 'GET_KIND0_PROFILES',
+        version: 1,
+        pubkeys: [stranger],
+        ...(lookup ? { lookup } : {}),
+      })
+    expect(await profiles(false)).toEqual({ [stranger]: null })
+    expect(relay.queryEventFilters).toEqual([])
+    expect(await profiles(true)).toMatchObject({
+      [stranger]: { name: 'Pasted Person' },
+    })
+    expect(relay.queryEventFilters).toMatchObject([
+      { kinds: [0], authors: [stranger] },
+    ])
+    // It is stored now, so the picker finds it by name.
+    expect(
+      await backend.handleRequest({
+        type: 'SEARCH_NOSTR_USERS',
+        version: 1,
+        query: 'pasted',
+      }),
+    ).toMatchObject([{ pubkey: stranger, name: 'Pasted Person' }])
+  })
+
   it('defaults, clamps, and persists storage retention knobs', async () => {
     const settings = new MemorySettings({
       secretKeyHex: hex(generateSecretKey()),
@@ -5071,6 +5121,59 @@ describe('AttentionXBackend integration', () => {
     expect(await resolutionOf('13298072')).not.toBe('trusted')
     expect(await setFollow('nonsense')).toEqual({ follow: 'network' })
     await expectDemoPanels(backend)
+
+    // Elon's pair is confirmed by both sides. My newer choice, and "no
+    // binding", are used instead. Withdrawing brings the pair back.
+    const elonId = identity.verifiedAvatarId
+    const elonPair = () =>
+      backend.handleRequest({
+        type: 'QUERY_BINDING',
+        version: 1,
+        subject: { type: 'i', value: `user:id:${elonId}` },
+      }) as Promise<BindingQueryResult>
+    const say = (pubkey: string, none?: boolean) =>
+      backend.handleRequest({
+        type: 'PUBLISH_AVATAR_BIND',
+        version: 1,
+        twitterId: elonId,
+        pubkey,
+        ...(none ? { none } : {}),
+      })
+    await say(identity.tallyWinnerPubkey)
+    const chosen = await elonPair()
+    expect(chosen).toMatchObject({
+      verified: true,
+      overruled: true,
+      resolvedSigner: identity.tallyWinnerPubkey,
+    })
+    await say(identity.tallyWinnerPubkey)
+    expect((await elonPair()).yours!.createdAt).toBeGreaterThan(
+      chosen.yours!.createdAt,
+    )
+    await say('', true)
+    const removed = await elonPair()
+    expect(removed).toMatchObject({ overruled: true, none: { active: true } })
+    expect(removed.resolvedSigner).toBeUndefined()
+    await expect(say(identity.tallyWinnerPubkey, true)).rejects.toThrow()
+    await say('')
+    const restored = await elonPair()
+    expect(restored).toMatchObject({
+      verified: true,
+      resolvedSigner: demoActorPubkey(elonId),
+    })
+    expect(restored.none).toBeUndefined()
+    expect(restored.yours).toBeUndefined()
+
+    // The picker finds stored profiles by name.
+    const search = (query: string) =>
+      backend.handleRequest({ type: 'SEARCH_NOSTR_USERS', version: 1, query } as never) as Promise<
+        { pubkey: string; name?: string }[]
+      >
+    const everyone = await search('')
+    expect(everyone.length).toBeGreaterThan(1)
+    const someone = everyone.find((hit) => hit.name)!
+    expect((await search(someone.name!.toUpperCase()))[0]!.name).toBe(someone.name)
+    expect(await search('nobody has this name')).toEqual([])
 
     expect(
       avatarEvents.every(

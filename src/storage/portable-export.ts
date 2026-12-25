@@ -1,3 +1,4 @@
+import type { BindingFollow } from '../shared/wot-binding-follow'
 import type { AppMode } from '../shared/app-mode'
 import { normalizeRelayList } from '../shared/relay-list'
 import type { StorageRetentionSettings } from '../shared/storage-retention'
@@ -43,6 +44,7 @@ export interface ExportedSettings {
   wotMaxDegree?: number
   followTrustRed?: number
   followTrustGreen?: number
+  bindingFollow?: BindingFollow
   followTrustThreshold?: number
   syncIntervalMinutes?: number
   timelineRefreshSeconds?: number
@@ -91,6 +93,7 @@ interface SettingsSource {
   wotMaxDegree?: number
   followTrustRed?: number
   followTrustGreen?: number
+  bindingFollow?: BindingFollow
   followTrustThreshold?: number
   syncIntervalMinutes?: number
   timelineRefreshSeconds?: number
@@ -169,6 +172,9 @@ export function exportedSettings(
       : {}),
     ...(settings.followTrustGreen !== undefined
       ? { followTrustGreen: settings.followTrustGreen }
+      : {}),
+    ...(settings.bindingFollow !== undefined
+      ? { bindingFollow: settings.bindingFollow }
       : {}),
     ...(settings.followTrustThreshold !== undefined
       ? { followTrustThreshold: settings.followTrustThreshold }

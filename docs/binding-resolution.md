@@ -8,12 +8,12 @@ the procedure and the scenarios.
 
 Resolve one avatar at a time.
 
-The identity-link column on `avatars` is checked first. The three cases are
-in [design.md § Identity link](design.md#35-identity-link) and
-[wot-bindings.md](wot-bindings.md). When that column is set, return that npub.
-A kind `32011` from that signer to this avatar makes the pair verified, and
-other claims for this avatar are not part of the contest. When the column is
-empty, the procedure below is the winner.
+A verified pair is checked first: the identity-link column on `avatars` names an
+npub, and that npub has a kind `32011` for this avatar. Other claims are then not
+part of the contest. Otherwise the procedure below is the winner. An npub that
+only the identity-link column names is the answer when there are no claims. The
+three cases are in [design.md § Identity link](design.md#35-identity-link) and
+[wot-bindings.md](wot-bindings.md).
 
 One npub may have many avatars. Each avatar has its own tally. The winner
 of avatar i1 does not change the tally of avatar i2, and it does not remove
@@ -65,19 +65,27 @@ and each index can be larger than 32 bits. `slots[avatar].get(npub)`.
 
 ```text
 resolve(avatar):
-  if identityLink(avatar) is set:
-    return that pubkey
-    # A kind 32011 from that signer to this avatar marks the pair verified.
-    # Other claims for this avatar are then ignored.
+  if identityLink(avatar) is set and that pubkey claims this avatar:
+    return that pubkey    # verified
   slots = slots[avatar]
   if slots is empty:
-    return none
+    return identityLink(avatar), or none    # a bio alone
   nearest = minimum slot.degree
   tally = counts of slots whose degree is nearest
   if one npub has a strictly higher count:
     return that npub
-  return none
+  return none    # a tie. The bio does not settle it
 ```
+
+Whether the walk may hop through that answer is a separate question, asked with
+`bindings.follow`:
+
+| `follow` | Hops through |
+| --- | --- |
+| `confirmed` | A verified pair |
+| `own` | Also a claim at degree 0, the asker's own |
+| `network` (default) | Also the winner at the nearest degree |
+| `bio` | Also a bio alone |
 
 Degree 0 is a real degree. The test is `slot.degree < current`, including
 when the stored degree is 0.
@@ -189,19 +197,25 @@ their own slots. p9 can also be the result of another avatar's tally.
 
 ### 8. Farther self-bind
 
-This is the only vote that crosses a degree.
+A self-bind is one claim, at the degree where its author was visited. It has no
+vote at any other degree.
 
-Nearest degree for i1 is 1: p1 count 1, p2 count 1.
+Nearest degree for i1 is 1: p1 count 1, p2 count 1. p1's own kind 32011 for i1
+was visited at degree 2. It is stored and adds nothing. i1 stays a tie.
 
-The npub p1's own kind 32011 for i1 was visited at degree 2. Add 1 to p1.
-Tally is p1: 2, p2: 1. i1 resolves to p1.
+The asker claims p1 at degree 0. p2 claims i1 for itself at degree 3. i1 resolves
+to p1.
 
-A farther claim whose author is some other npub adds nothing. Three
-degree-1 claims for p1 and one degree-2 self-bind for p2 produce p1: 3,
-p2: 1. p1 wins, and the tally still shows p2.
+If the only claim is a self-bind, its degree is the nearest degree and the
+ordinary rule applies.
 
-If the only claim is that self-bind, its degree is the nearest degree and
-the ordinary rule applies.
+### 9. A bio alone
+
+i1's bio names p9, and p9 has no kind 32011 for i1.
+
+With no claims, resolve(i1) returns p9, not verified. With the default `follow`
+the walk does not hop through it. With one claim for p1 at any visited degree,
+i1 resolves to p1.
 
 ## What the resolver does with a result
 
@@ -225,8 +239,8 @@ a layer for claims, and no avatar searches.
 - **Resolving is a lookup.** An avatar in the layer reads its own slots.
   The tally is redone only after a claim changed one of its rows.
 - **Self-bind.** A row holds `external`, the authors at the row's degree,
-  and `self`, the npub's own claim at any degree. Votes at the nearest
-  degree are `external` when the row's degree is the nearest, plus `self`.
+  and `self`, the npub's own claim, met at `selfDegree`. Only claims at the
+  avatar's nearest degree vote.
 - **Sideways.** A signer bound in this degree is recorded after the first
   pass, at depth 1. Each claim wakes the avatar it names when that avatar is
   waiting. `bindings.expand.sideways` is the depth allowed inside one
@@ -238,8 +252,10 @@ a layer for claims, and no avatar searches.
 - **First resolution stands.** A claim recorded sideways after an avatar
   bound does not reopen that avatar in the same degree. The stored tally
   still shows every row.
-- **Subjects.** An avatar subject resolves when the walk ends: identity
-  link, then the tally. `stopWhenFound: false` walks on to `maxDepth`, so
+- **Bio last.** With `follow: 'bio'`, an avatar that no claim could bind in this
+  degree is bound to its bio key after the sideways step.
+- **Subjects.** An avatar subject resolves when the walk ends, from the
+  strongest evidence recorded, whatever `follow` is. `stopWhenFound: false` walks on to `maxDepth`, so
   claims out to that depth are recorded first.
 - **Product default.** Every local trust and rating walk passes
   `sideways: 1` (`WOT_BINDING_SIDEWAYS_DEFAULT` in

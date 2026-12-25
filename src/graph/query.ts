@@ -6,6 +6,7 @@ import { graphSubjectId } from './adapter'
 import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../shared/wot-max-degree'
 import { WOT_BINDING_SIDEWAYS_DEFAULT } from '../shared/wot-binding-sideways'
+import { normalizeBindingFollow, type BindingFollow } from '../shared/wot-binding-follow'
 import { trustScoreResolution } from '../shared/trust-score'
 import {
   clampFollowTrustRed,
@@ -196,6 +197,7 @@ interface PreparedTrustQuery {
   format: TrustQueryFormat
   followTrustThreshold: number
   followTrustRed: number
+  bindingFollow: BindingFollow
 }
 
 function prepareTrustQuery(
@@ -226,6 +228,7 @@ function prepareTrustQuery(
       query.followTrustRed,
       followTrustThreshold,
     ),
+    bindingFollow: normalizeBindingFollow(query.bindingFollow),
   }
 }
 
@@ -235,6 +238,7 @@ function trustWalkKey(prepared: PreparedTrustQuery): string {
     prepared.context,
     prepared.maxDepth,
     prepared.followTrustThreshold,
+    prepared.bindingFollow,
     prepared.now,
     trustWalkKind(prepared.query.subject),
   ].join('|')
@@ -255,7 +259,10 @@ function trustResolveOptions(
     followTrustThreshold: prepared.followTrustThreshold,
     now: prepared.now,
     kind: trustWalkKind(prepared.query.subject),
-    bindings: { expand: { sideways: WOT_BINDING_SIDEWAYS_DEFAULT } },
+    bindings: {
+      follow: prepared.bindingFollow,
+      expand: { sideways: WOT_BINDING_SIDEWAYS_DEFAULT },
+    },
     ...(walk.stopWhenFound === false ? { stopWhenFound: false } : {}),
   }
 }

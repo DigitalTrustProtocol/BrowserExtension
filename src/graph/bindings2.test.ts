@@ -205,8 +205,8 @@ describe('binding-resolution scenarios', () => {
     )
   })
 
-  describe('8. farther self-bind', () => {
-    it('breaks a tie at the nearest degree', () => {
+  describe('8. a self-bind is one claim at its own degree', () => {
+    it('does not break a tie at a nearer degree', () => {
       const graph = new Graph()
       const bindings = new Bindings(graph)
       const [i1, p1, p2] = [avatar(1), hex(1), hex(2)]
@@ -217,11 +217,24 @@ describe('binding-resolution scenarios', () => {
 
       selfBind(graph, bindings, 1, i1, 2)
 
-      expect(bindings.findSigner(index(graph, i1))?.pIndex).toBe(index(graph, p1))
-      expect(tally(graph, bindings, i1)).toEqual({ [p1]: 2, [p2]: 1 })
+      expect(bindings.findSigner(index(graph, i1))).toBeUndefined()
+      expect(tally(graph, bindings, i1)).toEqual({ [p1]: 1, [p2]: 1 })
     })
 
-    it('adds one vote for a new npub, and the winner keeps the tally row', () => {
+    it("cannot cancel the asker's own claim or a nearer one", () => {
+      for (const degree of [0, 1]) {
+        const graph = new Graph()
+        const bindings = new Bindings(graph)
+        const [i1, p1] = [avatar(1), hex(1)]
+        claim(graph, bindings, 100, i1, p1, degree)
+        selfBind(graph, bindings, 2, i1, 3)
+
+        expect(bindings.findSigner(index(graph, i1))?.pIndex).toBe(index(graph, p1))
+        expect(tally(graph, bindings, i1)).toEqual({ [p1]: 1 })
+      }
+    })
+
+    it('is stored without a vote when a nearer claim exists', () => {
       const graph = new Graph()
       const bindings = new Bindings(graph)
       const [i1, p1, p2] = [avatar(1), hex(1), hex(2)]
@@ -229,9 +242,9 @@ describe('binding-resolution scenarios', () => {
       selfBind(graph, bindings, 2, i1, 2)
 
       expect(bindings.findSigner(index(graph, i1))?.pIndex).toBe(index(graph, p1))
-      expect(tally(graph, bindings, i1)).toEqual({ [p1]: 3, [p2]: 1 })
+      expect(tally(graph, bindings, i1)).toEqual({ [p1]: 3 })
       const row = bindings.recorded(index(graph, i1)).find((l) => l.pIndex === index(graph, p2))
-      expect(row).toMatchObject({ degree: 2, external: 0, self: 1, votedCount: 1 })
+      expect(row).toMatchObject({ degree: 2, external: 0, self: 1, votedCount: 0 })
     })
 
     it('a farther external claim adds nothing', () => {
@@ -339,24 +352,63 @@ describe('recording', () => {
 })
 
 describe('identity link', () => {
-  it('keeps the identity-link signer when another signer has more claims', () => {
+  it('lets any claim beat a key that only the bio names', () => {
     const graph = new Graph()
     const bindings = new Bindings(graph)
     const avatarId = avatar(1)
     const linked = hex(9)
     const other = hex(2)
     graph.setIdentityLink(avatarId, linked)
-    claims(graph, bindings, 5, avatarId, other, 1, 10)
+    claims(graph, bindings, 1, avatarId, other, 3, 10)
 
     const avatarIndex = index(graph, avatarId)
     const winner = bindings.findSigner(avatarIndex)
-    expect(winner?.pIndex).toBe(index(graph, linked))
+    expect(winner?.pIndex).toBe(index(graph, other))
     expect(winner?.verified).toBe(false)
     expect(graph.identityLinkFor(avatarIndex)).toBe(linked)
     expect(graph.iToP.has(avatarId)).toBe(false)
     expect(graph.getNode(avatarId)?.type).toBe('i')
-    // The contest is still shown while the pair is not verified.
     expect(bindings.claims(avatarIndex).map((link) => link.pIndex)).toEqual([index(graph, other)])
+  })
+
+  it('names the bio key when nobody claims the avatar, and leaves a tie a tie', () => {
+    const graph = new Graph()
+    const bindings = new Bindings(graph)
+    const [quiet, split, linked] = [avatar(1), avatar(2), hex(9)]
+    for (const id of [quiet, split]) {
+      graph.addNode(id, 'i')
+      graph.setIdentityLink(id, linked)
+    }
+    claim(graph, bindings, 100, split, hex(1), 1)
+    claim(graph, bindings, 101, split, hex(2), 1)
+
+    expect(bindings.findSigner(index(graph, quiet))?.pIndex).toBe(index(graph, linked))
+    expect(bindings.findSigner(index(graph, split))).toBeUndefined()
+  })
+
+  it('accepts evidence down to the follow level and no further', () => {
+    const levels = ['confirmed', 'own', 'network', 'bio'] as const
+    const accepted = (setup: (graph: Graph, bindings: Bindings) => void) => {
+      const graph = new Graph()
+      const bindings = new Bindings(graph)
+      graph.addNode(avatar(1), 'i')
+      setup(graph, bindings)
+      return levels.filter((level) => bindings.signerFor(index(graph, avatar(1)), level))
+    }
+    const linked = hex(9)
+    expect(
+      accepted((graph) => {
+        graph.setIdentityLink(avatar(1), linked)
+        graph.applyBinding(bindEvent(linked, avatar(1), linked, 1))
+      }),
+    ).toEqual(['confirmed', 'own', 'network', 'bio'])
+    expect(
+      accepted((graph, bindings) => claim(graph, bindings, 100, avatar(1), linked, 0)),
+    ).toEqual(['own', 'network', 'bio'])
+    expect(
+      accepted((graph, bindings) => claim(graph, bindings, 100, avatar(1), linked, 1)),
+    ).toEqual(['network', 'bio'])
+    expect(accepted((graph) => graph.setIdentityLink(avatar(1), linked))).toEqual(['bio'])
   })
 
   it('names the signer with a strictly higher count at the nearest degree', () => {

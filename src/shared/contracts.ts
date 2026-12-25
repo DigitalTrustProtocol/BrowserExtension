@@ -1,3 +1,4 @@
+import type { BindingFollow } from './wot-binding-follow'
 import type {
   GraphBounds,
   GraphVisId,
@@ -73,6 +74,8 @@ export interface PublicExtensionState {
   followTrustRed: number
   /** Yellow/green (hop) boundary percent (0–100). Default 75. */
   followTrustGreen: number
+  /** Weakest evidence that lets an X account lead to its Nostr key. */
+  bindingFollow?: BindingFollow
   /** Resolve timing summary for popup soft hint. */
   resolveTimingHint?: {
     heaviestDegree: number
@@ -1094,6 +1097,10 @@ export type ExtensionRequest =
       type: 'SET_WOT_FOLLOW_TRUST_BAND'
       red: number
       green: number
+    })
+  | (VersionedRequest & {
+      type: 'SET_WOT_BINDING_FOLLOW'
+      follow: BindingFollow
     })
   | (VersionedRequest & { type: 'GET_WOT_SYNC_INTERVAL' })
   | (VersionedRequest & {

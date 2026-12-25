@@ -13,24 +13,23 @@ Signer stays kind [32009](NIP-32009.md). Trust of the avatar stays kind
 
 A binding counts inside the asking user's web of trust.
 
-Two lists answer. The verified list is checked first. The unverified list
-is checked second.
+Two lists answer. A verified pair is checked first, then the unverified list.
+A key that only the bio names comes last.
 
 ## Verified list
 
-The verified list is checked first. Attention stores it as
-`avatars.identityLink`, the signer pubkey read from that account's bio.
+`avatars.identityLink` is the signer pubkey read from that account's bio.
 The walk does not build this list. It checks it first, in
 `src/graph/trust/Bindings.ts`.
 
-When the column is set, that npub is the avatar's pair. Other kind `32011`
-claims do not replace it. When a kind `32011` from that signer to this avatar
-is also in memory, the pair is verified and those other claims are ignored.
+The pair is verified when that signer also has a kind `32011` for this avatar in
+memory. Every other claim is then ignored. Without it, the bio is only a hint:
+any claim in the unverified list is used before it.
 The product rules are in [design.md § Identity link](design.md#35-identity-link).
 
 One npub may have several avatars, including several on the same scope. One
-avatar has one identity-link npub. When the column is empty, this list does
-not name the avatar, and the unverified list below is the resolution.
+avatar has one identity-link npub. When the pair is not verified, the
+unverified list below is the resolution.
 
 ## Unverified list
 
@@ -128,22 +127,25 @@ current.
 
 Each author at the nearest degree counts once, on the one npub their kind
 `32011` names. A self-bind is one of those claims when its signer was
-visited at that degree. When the signer was visited farther out, the
-self-bind still adds one vote, and no other claim from that farther degree
-is added. A farther external claim stays unused.
+visited at that degree. A claim from a farther degree stays unused, and a
+self-bind is no exception.
 
 The score carries the tally. Each row is an npub, its vote count, and
 whether one claim is a self-bind. More than one npub in the tally is a
 conflict. The client shows that disagreement when a winner was chosen and
 when the count was tied.
 
-1. The identity-link column names this avatar's signer. That npub is the result. Other claims do not replace it. When that signer's kind `32011` for this avatar is in memory, the other claims are ignored.
-2. The tally is empty. There is no binding.
+1. The identity-link column names this avatar's signer, and that signer's kind `32011` for this avatar is in memory. That npub is the result. The other claims are ignored.
+2. The tally is empty. The identity-link npub is the result, not confirmed. Without one there is no binding.
 3. One npub has strictly more votes than each other npub. That npub is the result.
 4. Two or more npubs share the highest count. There is no resolution. The avatar joins no npub, and the resolver does not merge scores for it.
 
 From the npub side, collect every avatar whose result is this npub. An
 avatar with no resolution adds nothing.
+
+The walk hops through a result only when the `bindingFollow` setting accepts its
+evidence. A key that only the bio names is not accepted by default. See
+[binding-design.md](binding-design.md#how-strong-a-binding-is).
 
 When the avatar resolves, that avatar and that npub are one subject for the
 score at this degree. The resolver merges the pair's score into the current
@@ -201,10 +203,10 @@ both rows, so the client can show that Y was also claimed.
 ## Relation to kind 32010
 
 Kind [32010](NIP-32010.md) still applies an author's own kind `32011` when
-that author's avatar trust falls through to a pubkey. An active kind `32010`
-with `delegate="1"` uses that same bind as the hop target. The lists here
-answer the asker's question during the walk: which avatar and which npub
-are one subject. They do not choose that hop.
+that author's avatar trust falls through to a pubkey. The lists here answer the
+asker's question during the walk: which avatar and which npub are one subject.
+That npub is also the hop target of an active kind `32010` with `delegate="1"`,
+when the `bindingFollow` setting accepts its evidence.
 
 ## In this repository
 

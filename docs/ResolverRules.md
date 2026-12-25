@@ -90,6 +90,10 @@ A missing observer, or a subject list with no known nodes, returns no scores. Un
 
 `format: 'path'` backtracks each found subject through stored edge authors, as kind `32009`. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.
 
+## Which bindings are hops
+
+`bindings.follow` is the weakest evidence that lets an avatar lead to its npub: `confirmed`, `own`, `network` (default), or `bio`. The caller passes the user's setting. See [binding-resolution.md](binding-resolution.md#how-one-avatar-resolves).
+
 ## Sideways passes
 
 `bindings.expand.sideways` is how deep a chain of binds may go inside one degree. Claims of the layer's signers are depth `0`. A signer bound from those claims records its own claims at depth `1`, and so on. A claim deeper than `sideways` binds its avatar when the next degree opens. `0` binds from the claims recorded when the degree opens and nothing else, and an unbound avatar does not wait. The product default is `1` (`WOT_BINDING_SIDEWAYS_DEFAULT`), for every local trust and rating walk. This is not the context-path rule. Context paths never move sideways to a sibling segment.
@@ -100,10 +104,10 @@ These describe the same walk, or a piece of it. They are not copies of this file
 
 | Document | What it says about the walk |
 |----------|------------------------------|
-| [architecture.md § Local WoT](architecture.md#local-wot-and-synchronization) | Bounded breadth-first walk. `p` subjects are traversable. An avatar is traversable only as the pubkey that author’s kind `32011` names when the kind `32010` delegates. Post `i` subjects stay terminal. Ratings never expand traversal. |
-| [context.md § Walk](context.md#walk) and [§ Delegation](context.md#delegation) | Context lookup walks left: exact path, then parents, then omitted `c`. Neutral occupies a slot. Kind `32010` `delegate="1"` enters the pubkey that author’s kind `32011` names. Without that bind the statement is an endpoint. `delegate` is read only when `v` is `"1"`. The sentence “the walk never moves sideways” is about context segments, not avatar bind passes. |
+| [architecture.md § Local WoT](architecture.md#local-wot-and-synchronization) | Bounded breadth-first walk. `p` subjects are traversable. An avatar is traversable only as the pubkey it resolves to for the asker, when the kind `32010` delegates. Post `i` subjects stay terminal. Ratings never expand traversal. |
+| [context.md § Walk](context.md#walk) and [§ Delegation](context.md#delegation) | Context lookup walks left: exact path, then parents, then omitted `c`. Neutral occupies a slot. Kind `32010` `delegate="1"` enters the pubkey the avatar resolves to for the asker. Without one the statement is an endpoint. `delegate` is read only when `v` is `"1"`. The sentence “the walk never moves sideways” is about context segments, not avatar bind passes. |
 | [NIP-32009.md](NIP-32009.md) | Wire format of Signer trust. `v` is `1`, `0`, `-1`, or empty. |
-| [NIP-32010.md § The layer rule](NIP-32010.md#the-layer-rule) and [§ Delegation](NIP-32010.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey in that author’s kind `32011`. No bind, or `delegate` omitted or `"0"`, is an endpoint. An active kind `32010` hides that author’s kind `32009` for that avatar. Another author’s bind does not reinterpret this author’s trust. |
+| [NIP-32010.md § The layer rule](NIP-32010.md#the-layer-rule) and [§ Delegation](NIP-32010.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey the avatar resolves to for the asker. No accepted pubkey, or `delegate` omitted or `"0"`, is an endpoint. An active kind `32010` hides that author’s kind `32009` for that avatar. Another author’s bind does not reinterpret what this author trusted. |
 | [NIP-32011.md](NIP-32011.md) | Wire format of the avatar bind. No `c`, no `v`. Not a hop. |
 | [wot-bindings.md](wot-bindings.md) | How the asker records avatar ↔ npub pairs by degree. Kind `32011` is read from visited nodes and does not add hops. Identifying a pair merges that avatar and that npub into one score at the current degree. |
 | [binding-resolution.md § What the resolver does](binding-resolution.md#what-the-resolver-does-with-a-result) | A resolved avatar and its npub are one subject for the score at this degree. A slot whose degree is above the current degree is invisible. |

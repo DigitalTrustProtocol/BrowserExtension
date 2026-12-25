@@ -143,7 +143,8 @@ export function executeBindingQuery(
     identityLink.length > 0 && graph.authorBindsAvatar(identityLink, avatar)
   const yours = operatorBinding(graph, operatorPubkey, avatar)
   const operator = operatorPubkey.toLowerCase()
-  const active = (identityLink || trust.resolvedSigner || '').toLowerCase()
+  // The walk ranks the evidence: a verified pair, the nearest claims, then the bio.
+  const active = (verified ? identityLink : (trust.resolvedSigner ?? '')).toLowerCase()
   const recorded = resolver.recordedClaims(avatar)
   // The picker offers the operator's direct trustees and every recorded author.
   const allowed = trustedAuthors(graph, query.rootPubkey)
@@ -170,7 +171,7 @@ export function executeBindingQuery(
       count: 0,
       authors: [],
       own: false,
-      active: true,
+      active: pubkey === active,
     })
   }
   pairs.sort((a, b) => b.count - a.count || a.pubkey.localeCompare(b.pubkey))
@@ -184,7 +185,7 @@ export function executeBindingQuery(
     networkSigners: [...allowed].sort(),
     ...(yours ? { yours } : {}),
   }
-  if (identityLink.length > 0) return result
+  if (verified) return result
 
   const tally: BindingTallyRow[] = []
   const others: BindingAuthorClaim[] = []
@@ -219,11 +220,10 @@ function signerPairCount(
 
 /**
  * Signer panel Bindings: every avatar whose resolution is this pubkey.
- * Candidates come from the heap: the avatars whose identity link names it
- * (always its own), and the avatars a kind 32011 names it for (the npub's
- * to list). Only the claimed ones need the walk. It runs once, on to
- * `maxDepth`, with those avatars as subjects, and only when some kind 32011
- * names this pubkey.
+ * Candidates come from the heap: the avatars whose identity link names it, and
+ * the avatars a kind 32011 names it for. A bio that no claim speaks about is
+ * settled without a walk. The rest go into one walk, on to `maxDepth`, and are
+ * listed when that walk resolves them to this pubkey.
  */
 export function executeSignerBindingsQuery(
   graph: Graph,
@@ -233,11 +233,18 @@ export function executeSignerBindingsQuery(
   const signer = query.subject.value.toLowerCase()
   const linked = graph.identityAvatars.get(signer)
   const rows = new Map<string, SignerBindingAvatar>()
+  const claimed = new Set<string>()
+  const unconfirmed = new Set<string>()
   for (const avatar of linked ?? []) {
     rows.set(avatar, { avatar, count: 0, verified: false })
+    if (!graph.authorBindsAvatar(signer, avatar)) unconfirmed.add(avatar)
   }
-
-  const claimed = new Set<string>()
+  if (unconfirmed.size > 0) {
+    for (const binding of graph.bindingsList) {
+      const avatar = binding?.p ? binding.i.toLowerCase() : ''
+      if (unconfirmed.has(avatar)) claimed.add(avatar)
+    }
+  }
   for (const index of graph.getNode(signer)?.incomingBindings ?? []) {
     const avatar = graph.bindingsList[index]?.i
     if (avatar) claimed.add(avatar.toLowerCase())
@@ -245,8 +252,12 @@ export function executeSignerBindingsQuery(
   if (claimed.size > 0) {
     for (const score of walkAvatarSubjects(graph, resolver, query, [...claimed])) {
       const avatar = score.subject
-      if (!avatar || !(score instanceof AvatarScore) || !score.signerLink) continue
-      if (graph.nodesList[score.signerLink.pIndex]?.id.toLowerCase() !== signer) continue
+      if (!avatar || !(score instanceof AvatarScore)) continue
+      const resolved = score.signerLink && graph.nodesList[score.signerLink.pIndex]?.id
+      if (resolved?.toLowerCase() !== signer) {
+        rows.delete(avatar) // The network names another npub, or is split
+        continue
+      }
       rows.set(avatar, { avatar, count: 0, verified: false })
     }
     for (const row of rows.values()) {

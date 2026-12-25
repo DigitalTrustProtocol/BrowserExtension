@@ -11,7 +11,8 @@
  * 32011 claims onto the avatar they name. Avatars in the layer bind with one
  * lookup. A claim recorded later wakes the avatar it names, so a bound signer
  * can bind a sibling (sideways) and a later degree can bind an avatar the walk
- * left unbound. Nothing rescans the layer.
+ * left unbound. Nothing rescans the layer. `bindings.follow` is the weakest
+ * evidence that may lead from an avatar to its npub.
  */
 
 import { IEdge, isValidAt } from './Edge'
@@ -31,6 +32,7 @@ import {
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
 import { FOLLOW_TRUST_GREEN_DEFAULT } from '../../shared/wot-follow-trust-threshold'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
+import { BINDING_FOLLOW_DEFAULT, type BindingFollow } from '../../shared/wot-binding-follow'
 import { Node } from './Node'
 import { Bindings, type Link } from './Bindings'
 import { AVATAR_TRUST_KIND } from '@lib/nostr'
@@ -75,6 +77,8 @@ export class BindingResolver implements IResolveStrategy {
   private followTrustThreshold = FOLLOW_TRUST_GREEN_DEFAULT
   private layer: LayerMap = new Map()
   private avatarExpandSideways = 0
+  /** Weakest binding evidence this walk hops through. */
+  private follow: BindingFollow = BINDING_FOLLOW_DEFAULT
   /** Avatars the walk met and could not bind. A later claim may still bind them. */
   private waiting = new Map<number, IAvatarScore>()
   /** Avatars a new claim woke, with the sideways depth of that claim's source. */
@@ -118,6 +122,7 @@ export class BindingResolver implements IResolveStrategy {
     this.followTrustThreshold = this.options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
     this.layer = new Map()
     this.avatarExpandSideways = options.bindings?.expand?.sideways ?? 0
+    this.follow = options.bindings?.follow ?? BINDING_FOLLOW_DEFAULT
     this.waiting = new Map()
     this.wokenScores = []
     this.wokenDepths = []
@@ -326,7 +331,8 @@ export class BindingResolver implements IResolveStrategy {
    * opened, then drain: record the claims of the signers just bound, bind the
    * avatars those claims woke, repeat. Claims are pushed to the avatar they
    * name, so no avatar searches and the layer is read once. `sideways` is the
-   * depth of that chain inside one degree.
+   * depth of that chain inside one degree. A key that only a bio names is
+   * the weakest evidence, so it is tried last, on what no claim could bind.
    */
   private bindAvatars(avatarLayer: Map<number, IAvatarScore>): void {
     for (const score of this.deferred) {
@@ -339,7 +345,18 @@ export class BindingResolver implements IResolveStrategy {
       if (score.visited || score.signerLink) continue
       this.tryBind(score, 0, avatarLayer)
     }
+    this.drainBindings(avatarLayer)
 
+    if (this.follow !== 'bio') return
+    for (const score of avatarLayer.values()) {
+      if (score.visited || score.signerLink) continue
+      this.tryBind(score, 0, avatarLayer, 'bio')
+    }
+    this.drainBindings(avatarLayer)
+  }
+
+  /** Record the claims of signers just bound, bind the avatars those woke, repeat. */
+  private drainBindings(avatarLayer: Map<number, IAvatarScore>): void {
     const degree = this.layerDegree()
     while (this.boundSigners.length > 0 || this.wokenScores.length > 0) {
       while (this.boundSigners.length > 0) {
@@ -361,8 +378,13 @@ export class BindingResolver implements IResolveStrategy {
    * joins this layer through its signer. The signer's own claims are
    * recorded by the drain, one sideways step deeper.
    */
-  private tryBind(score: IAvatarScore, depth: number, avatarLayer: Map<number, IAvatarScore>): void {
-    const link = this.bindings!.findSigner(score.subjectIndex)
+  private tryBind(
+    score: IAvatarScore,
+    depth: number,
+    avatarLayer: Map<number, IAvatarScore>,
+    follow: BindingFollow = this.follow === 'bio' ? 'network' : this.follow,
+  ): void {
+    const link = this.bindings!.signerFor(score.subjectIndex, follow)
     if (!link) {
       if (this.bindings!.onClaim) this.waiting.set(score.subjectIndex, score)
       return
@@ -372,6 +394,7 @@ export class BindingResolver implements IResolveStrategy {
     // Read before the merge: the avatar's degree follows its signer once linked.
     const validDegree = signerScore.degree >= score.degree
 
+    this.waiting.delete(score.subjectIndex)
     score.signerLink = link
     score.signerScore = signerScore
     const bound = signerScore.avatars ?? new Set<Link>()
@@ -489,9 +512,10 @@ export class BindingResolver implements IResolveStrategy {
   }
 
   /**
-   * Name the npub of each avatar subject: identity link first, then the tally
-   * this walk recorded. Subjects are terminal, so this is the one place they
-   * resolve. The signer score is not merged into the subject here.
+   * Name the npub of each avatar subject from the strongest evidence this walk
+   * recorded, even when `follow` would not hop through it. Subjects are
+   * terminal, so this is the one place they resolve. The signer score is not
+   * merged into the subject here.
    */
   private resolveSubjectAvatars(): void {
     const bindings = this.bindings

@@ -267,8 +267,8 @@ local X binding.
 
 `avatars.identityLink` is the signer pubkey from that account's bio
 (64 lowercase hex). `identityLinkAt` is when it was observed. The three
-cases are in [design.md § Identity link](design.md#35-identity-link). That
-column is the verified list. The walk applies it in
+cases are in [design.md § Identity link](design.md#35-identity-link). A bio
+alone does not verify a pair. The walk applies the order in
 [`Bindings.ts`](../src/graph/trust/Bindings.ts). GraphManager streams the
 column onto the heap and does not pick a second winner.
 
@@ -291,8 +291,8 @@ the subjects Attention asks about.
   `v` is `"1"` and `delegate` is `"1"`.
 - **Avatar** — kind [`32010`](NIP-32010.md). One `i` and one `s`. On X that is
   `user:id:<digits>` and `s=x.com`. An active statement hides that author's
-  kind `32009` for that avatar. A hop only through that author's own kind
-  `32011` when `delegate` is `"1"`.
+  kind `32009` for that avatar. A hop only when `delegate` is `"1"`,
+  through the pubkey the avatar resolves to for the asker.
 - **Post** — kind [`32014`](NIP-32014.md). A rating of an artifact. On X that
   is `post:id:<digits>` and `s=x.com`. Never a hop. `"0"` is a rating; empty
   `score` Deletes.
@@ -799,7 +799,10 @@ The **Binding panel** (`QUERY_BINDING`) runs the walk for one avatar with
 recorded. The **Signer panel** Connected on X block (`QUERY_SIGNER_BINDINGS`) reads
 its candidates from the heap (`Node.incomingBindings`, `Graph.identityAvatars`)
 and walks the same way only when a kind `32011` names that pubkey. Every local
-trust and rating walk passes `sideways: 1` (`WOT_BINDING_SIDEWAYS_DEFAULT`).
+trust and rating walk passes `sideways: 1` (`WOT_BINDING_SIDEWAYS_DEFAULT`) and
+the user's `bindingFollow` setting (`src/shared/wot-binding-follow.ts`), the
+weakest evidence that lets an X account lead to its key. It is set in Settings →
+Graph (`SET_WOT_BINDING_FOLLOW`). Server mode does not send it.
 
 ### GraphManager is the query facade
 
@@ -825,7 +828,10 @@ hitting degree. It is not a universal score.
 Relay synchronization starts from the configured local pubkey (the unlocked
 vault key, or the public local-account mirror when the vault is locked) and
 expands on active kind `32009` hops (`v` is `"1"` and `delegate` is `"1"`),
-and on kind `32010` hops through that author's kind `32011`. Depth, fan-out,
+and on X accounts aliased to a pubkey on the heap, which is only the operator's own.
+It does **not** yet expand through the pubkey of a trusted X account, so that
+key's own statements are not requested (see
+[binding-design.md § Known gaps](binding-design.md#known-gaps)). Depth, fan-out,
 total authors, and event counts are bounded. Each relay/scope cursor advances after EOSE
 and an unsaturated final page; failures persist retry/backoff and remain
 partial. The next query uses an overlap window; event IDs deduplicate overlap
@@ -862,8 +868,8 @@ fields when External Nostr profiles is on.
 
 Ingest writes the slot winner to IndexedDB and applies it to the heap in the
 same pass. The graph performs deterministic bounded breadth-first traversal.
-`p` subjects are traversable. An avatar is traversable only as the pubkey
-that author's kind `32011` names when the kind `32010` delegates. Post `i`
+`p` subjects are traversable. An avatar is traversable only as the pubkey the avatar resolves to for the asker,
+when the kind `32010` delegates. Post `i`
 subjects remain terminal evidence.
 
 ## Server mode

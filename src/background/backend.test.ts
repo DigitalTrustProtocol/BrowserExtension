@@ -163,7 +163,7 @@ async function expectDemoPanels(backend: AttentionXBackend): Promise<void> {
     { avatar: `user:id:${identity.verifiedAvatarId}`, count: 1, verified: true },
   ])
   expect(await signerList(spacexKey)).toEqual([
-    { avatar: `user:id:${identity.bioAvatarId}`, count: 0, verified: false },
+    { avatar: `user:id:${identity.bioAvatarId}`, count: 1, verified: false },
   ])
   expect(await signerList(winner)).toEqual([
     { avatar: `user:id:${identity.tallyAvatarId}`, count: 2, verified: false },
@@ -471,6 +471,7 @@ describe('AttentionXBackend integration', () => {
       wotMaxDegree: 4,
       followTrustRed: 25,
       followTrustGreen: 75,
+      bindingFollow: 'network',
       syncIntervalMinutes: 15,
       timelineRefreshSeconds: 5,
       wotAutoLower: true,
@@ -5032,6 +5033,26 @@ describe('AttentionXBackend integration', () => {
 
     await expectDemoChainDegrees(storage, root.rootPubkey)
     await expectDemoPanels(backend)
+
+    // SpaceX's key rests on a witness claim. On `confirmed` the walk still
+    // finds SpaceX through Elon, but no longer goes on to Tesla.
+    const setFollow = (follow: string) =>
+      backend.handleRequest({ type: 'SET_WOT_BINDING_FOLLOW', version: 1, follow } as never)
+    const resolutionOf = async (twitterId: string) =>
+      ((await backend.handleRequest({
+        type: 'QUERY_TRUST',
+        version: 1,
+        subject: { type: 'i', value: `user:id:${twitterId}` },
+      })) as TrustQueryResult).resolution
+    expect(await setFollow('confirmed')).toEqual({ follow: 'confirmed' })
+    expect(await backend.handleRequest({ type: 'GET_STATE' })).toMatchObject({
+      bindingFollow: 'confirmed',
+    })
+    expect(await resolutionOf('34743251')).toBe('trusted')
+    expect(await resolutionOf('13298072')).not.toBe('trusted')
+    expect(await setFollow('nonsense')).toEqual({ follow: 'network' })
+    await expectDemoPanels(backend)
+
     expect(
       avatarEvents.every(
         (event) =>

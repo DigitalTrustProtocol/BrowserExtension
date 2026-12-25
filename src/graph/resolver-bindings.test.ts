@@ -562,7 +562,7 @@ describe.each(RESOLVERS)('$name bindings', (entry) => {
       })
     })
 
-    spec('the identity link answers first', () => {
+    spec('a claim answers before a key that only the bio names', () => {
       const linked = 'y'.repeat(64)
       const fixture: Fixture = {
         edges: [avatarEdge('root-avatar', ROOT, AVATAR, 1), signerEdge('root-a1', ROOT, 'a1', 1)],
@@ -570,8 +570,92 @@ describe.each(RESOLVERS)('$name bindings', (entry) => {
         identityLinks: { [AVATAR]: linked },
       }
       avatars(fixture, [AVATAR], 2, (views) => {
+        expect(views[AVATAR]!.signer).toBe('x')
+        expect(views[AVATAR]!.verified).toBe(false)
+      })
+      // Still named for the panel when it is all there is.
+      avatars({ ...fixture, binds: [] }, [AVATAR], 2, (views) => {
         expect(views[AVATAR]!.signer).toBe(linked)
         expect(views[AVATAR]!.verified).toBe(false)
+      })
+    })
+  })
+
+  // docs/binding-design.md § How strong a binding is. root trusts the avatar.
+  // The avatar's key trusts target. Which evidence leads from one to the other?
+  describe('the follow level decides which binding is a hop', () => {
+    const key = 'c'.repeat(64)
+    const levels = ['confirmed', 'own', 'network', 'bio'] as const
+    const base: Fixture = {
+      edges: [
+        avatarEdge('root-avatar', ROOT, AVATAR, 1),
+        signerEdge('root-alice', ROOT, 'alice', 1),
+        signerEdge('key-target', key, 'target', 1),
+      ],
+    }
+    const link = { [AVATAR]: key }
+    const cases: [string, Fixture, readonly string[]][] = [
+      ['bio and the key confirm each other', { ...base, identityLinks: link, binds: [binding(key, AVATAR, key)] }, levels],
+      ["the asker's own claim", { ...base, binds: [binding(ROOT, AVATAR, key)] }, ['own', 'network', 'bio']],
+      ['a claim by someone the asker trusts', { ...base, binds: [binding('alice', AVATAR, key)] }, ['network', 'bio']],
+      ['the bio alone', { ...base, identityLinks: link }, ['bio']],
+      ['the bio and a claim by a stranger', { ...base, identityLinks: link, binds: [binding('stranger', AVATAR, 'x')] }, ['bio']],
+      ["the key's claim alone", { ...base, binds: [binding(key, AVATAR, key)] }, []],
+    ]
+    for (const [title, fixture, accepted] of cases) {
+      spec(`${title}: ${accepted.join(', ') || 'never'}`, () => {
+        inBothOrders(fixture, (graph) => {
+          for (const sideways of [0, 1]) {
+            const reached = levels.filter((follow) => {
+              const scores = entry.create().resolve(ROOT, 'target', options(graph, sideways, {
+                bindings: { follow, expand: { sideways } },
+              }))
+              return scores.some((row) => row.subject === 'target' && row.connected)
+            })
+            expect(reached).toEqual(accepted)
+            // The default is `network`.
+            const byDefault = entry.create().resolve(ROOT, 'target', options(graph, sideways))
+            expect(byDefault.some((row) => row.connected)).toBe(accepted.includes('network'))
+          }
+        })
+      })
+    }
+
+    spec('a bio is tried last, after claims made sideways in the same degree', () => {
+      // alice binds a1 → bob, and bob binds the avatar → key. The bio says x.
+      const fixture: Fixture = {
+        edges: [...base.edges, avatarEdge('root-a1', ROOT, 'user:id:a1', 1)],
+        binds: [binding('alice', 'user:id:a1', 'bob'), binding('bob', AVATAR, key)],
+        identityLinks: { [AVATAR]: 'd'.repeat(64) },
+      }
+      inBothOrders(fixture, (graph) => {
+        const scores = entry.create().resolve(ROOT, 'target', options(graph, 1, {
+          bindings: { follow: 'bio', expand: { sideways: 1 } },
+        }))
+        expect(scores.some((row) => row.connected)).toBe(true)
+      })
+    })
+
+    spec('a fake account does not borrow trust from the key in its bio', () => {
+      // root trusts jack's key. bob is Neutral on the fake account.
+      const fixture: Fixture = {
+        edges: [
+          signerEdge('root-jack', ROOT, key, 1),
+          signerEdge('root-bob', ROOT, 'bob', 1),
+          avatarEdge('bob-fake', 'bob', AVATAR, 0),
+        ],
+        identityLinks: link,
+      }
+      inBothOrders(fixture, (graph) => {
+        const trustAt = (follow: 'network' | 'bio'): number => {
+          const scores = entry.create().resolve(ROOT, AVATAR, options(graph, 1, {
+            kind: AVATAR_TRUST_KIND,
+            bindings: { follow, expand: { sideways: 1 } },
+          }))
+          return (scores.find((row) => row.subject === AVATAR) as AvatarScore).trust
+        }
+        expect(trustAt('network')).toBe(0)
+        expect(trustAt('bio')).toBe(1)
       })
     })
   })
@@ -677,7 +761,7 @@ describe.each(RESOLVERS)('$name bindings', (entry) => {
       })
     })
 
-    spec('scenario 8: a farther self-bind breaks a degree-1 tie', () => {
+    spec('scenario 8: a farther self-bind does not break a degree-1 tie', () => {
       const fixture: Fixture = {
         edges: [
           avatarEdge('root-avatar', ROOT, AVATAR, 1),
@@ -686,13 +770,14 @@ describe.each(RESOLVERS)('$name bindings', (entry) => {
         ],
         binds: [binding('a1', AVATAR, 'x'), binding('a2', AVATAR, 'y'), binding('x', AVATAR, 'x')],
       }
-      // x's own claim is at degree 2. Walked to 2, it is not recorded yet.
+      // x's own claim is at degree 2. It is stored, and the nearest degree decides.
       avatars(fixture, [AVATAR], 2, (views) => {
         expect(views[AVATAR]!.signer).toBeUndefined()
         expect(views[AVATAR]!.tally).toEqual({ x: 1, y: 1 })
       })
       avatars(fixture, [AVATAR], 3, (views) => {
-        expect(views[AVATAR]).toMatchObject({ signer: 'x', tally: { x: 2, y: 1 } })
+        expect(views[AVATAR]!.signer).toBeUndefined()
+        expect(views[AVATAR]!.tally).toEqual({ x: 1, y: 1 })
       })
     })
   })

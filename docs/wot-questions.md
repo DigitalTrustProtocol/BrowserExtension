@@ -43,7 +43,7 @@ The kinds are specified in [NIP-32009.md](NIP-32009.md),
 | --- | --- | --- |
 | Question | Is this subject worth my trust? | Is this artifact worth my time? |
 | Value | `v` = `1` / `0` / `-1` / `""` (Delete) | `score` = `""` (Delete) or `0`–`100` |
-| Graph | A hop only when `delegate` is `"1"`. An Avatar hop also needs that author's kind `32011`. | **Never** a hop; never grants access |
+| Graph | A hop only when `delegate` is `"1"`. An Avatar hop also needs a Signer the avatar resolves to. | **Never** a hop; never grants access |
 | Feel | Hard, controllable | Soft, familiar (stars) |
 
 A named context can open a door (`c=security:access:…`) or expand whose
@@ -54,7 +54,7 @@ related subjects is allowed; they mean different things.
 ## Who signs
 
 A Signer signs every statement. An avatar is a subject. The walk expands an
-avatar only through the signer that author's kind `32011` names. A post is an
+avatar only through the signer it resolves to for the asker. A post is an
 artifact: a post, product, or page. It cannot issue trust.
 
 Binding elements belong with the Avatar and the Signer. A rating may target a

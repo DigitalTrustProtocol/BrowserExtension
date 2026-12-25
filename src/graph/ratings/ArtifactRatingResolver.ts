@@ -34,6 +34,7 @@ import type {
 import { CURATE_INFORMATION_CONTEXT } from '../../shared/trust-context'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import { WOT_BINDING_SIDEWAYS_DEFAULT } from '../../shared/wot-binding-sideways'
+import { normalizeBindingFollow, type BindingFollow } from '../../shared/wot-binding-follow'
 import {
   clampFollowTrustRed,
   clampFollowTrustThreshold,
@@ -105,6 +106,7 @@ interface PreparedRatingQuery {
   labels: string[]
   followTrustThreshold: number
   followTrustRed: number
+  bindingFollow: BindingFollow
 }
 
 function prepareRatingQuery(
@@ -133,11 +135,18 @@ function prepareRatingQuery(
       query.followTrustRed,
       followTrustThreshold,
     ),
+    bindingFollow: normalizeBindingFollow(query.bindingFollow),
   }
 }
 
 function ratingWalkKey(prepared: PreparedRatingQuery): string {
-  return [prepared.root, prepared.context, prepared.maxDepth, prepared.now].join('|')
+  return [
+    prepared.root,
+    prepared.context,
+    prepared.maxDepth,
+    prepared.bindingFollow,
+    prepared.now,
+  ].join('|')
 }
 
 function ratingResolveOptions(
@@ -154,7 +163,10 @@ function ratingResolveOptions(
     followTrustThreshold: 1,
     now: prepared.now,
     kind: RATING_STATEMENT_KIND as 32014,
-    bindings: { expand: { sideways: WOT_BINDING_SIDEWAYS_DEFAULT } },
+    bindings: {
+      follow: prepared.bindingFollow,
+      expand: { sideways: WOT_BINDING_SIDEWAYS_DEFAULT },
+    },
   }
 }
 

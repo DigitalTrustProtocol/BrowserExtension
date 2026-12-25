@@ -22,11 +22,13 @@ streams `identityLink` with `setIdentityLink`. It does not bind an avatar to
 | Avatar | Id | `identityLink` | Kind `32011` |
 |--------|----|----------------|--------------|
 | Elon (verified pair) | `44196397` | `demoActorPubkey` of that id | One event from that signer: author = `p` = that key, `i` = `user:id:44196397`. The bio column and this self-bind are the verified pair |
-| SpaceX (bio winner, not verified) | `34743251` | `demoActorPubkey` of that id | No event whose author is that signer, whose `p` is that signer, and whose `i` is this avatar |
+| SpaceX (confirmed by a witness, not verified) | `34743251` | `demoActorPubkey` of that id | One claim, by the first witness, that names the bio key. No event by that key itself |
 | NASA (tally winner) | `11348282` | `""` | Three claims from witness signers the root trusts at one degree. Two name the same winner. One names a loser. That is a strict nearest-degree tally, not a tie |
 
-Tesla (`13298072`) also has a bio link and no self-bind, so a later avatar
-walk can continue the spine. The signed-in X, when it is not NASA, gets
+Tesla (`13298072`) is a verified pair like Elon. The walk does not follow a key
+that only a bio names, so every avatar on the way to NASA has a kind `32011`
+behind it. With Settings → Graph on "Only when the X bio and the key confirm each
+other", the walk stops at SpaceX. The signed-in X, when it is not NASA, gets
 `identityLink` set to its derived key and no self-bind. Witness ids
 `880001`, `880002`, and `880003` are signers only. They are not avatar rows.
 The tally winner is the first witness key. The loser is the third.
@@ -39,8 +41,8 @@ The live walk gives this after a seed. `expectDemoPanels` in
 | Panel | Result |
 |-------|--------|
 | Avatar trust | Elon at degree 1, SpaceX 2, Tesla 3, NASA 4. NASA has 3 trust and 1 distrust |
-| Binding panel | Elon is verified. SpaceX uses the bio link and is not verified. NASA resolves to the first witness with 2 claims; the loser is listed with 1 |
-| Nostr user panel, Connected on X | Elon's key lists Elon, Verified with 1 claim. SpaceX's key lists SpaceX with no note. The first witness lists NASA with 2 claims. The loser and NASA's own key list nothing |
+| Binding panel | Elon is verified. SpaceX resolves to its bio key with 1 claim and is not verified. NASA resolves to the first witness with 2 claims; the loser is listed with 1 |
+| Nostr user panel, Connected on X | Elon's key lists Elon, Verified with 1 claim. SpaceX's key lists SpaceX with 1 claim. The first witness lists NASA with 2 claims. The loser and NASA's own key list nothing |
 | Signer trust of a chain key | `none`. No kind `32009` names it; the walk reaches it through the avatar |
 
 ## Authors and subjects

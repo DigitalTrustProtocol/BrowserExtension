@@ -8,6 +8,10 @@ the walk cannot do what Attention needs, **ask** and state the missing
 capability. Do not write compensation code or a second resolver outside this
 folder.
 
+`bindings.follow` (`src/shared/wot-binding-follow.ts`) is how sure the walk
+must be of an avatar's npub before it hops through it. Order and default:
+[docs/binding-design.md](../../../docs/binding-design.md).
+
 `BindingResolver` (exported as `StepResolver`) is the trust walk, including
 path backtrack. `ScoreResolver.ts` is an earlier walk and is not used. Attention
 `query.ts` maps `Score[]` to DTOs only. Do not add another `IResolveStrategy`

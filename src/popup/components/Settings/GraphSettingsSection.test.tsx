@@ -61,6 +61,41 @@ describe('GraphSettingsSection', () => {
     const ranges = host.querySelectorAll('input[type="range"]')
     expect(ranges.length).toBeGreaterThanOrEqual(2)
   })
+
+  it('starts on the network level and warns when a bio alone is enough', async () => {
+    const sent: unknown[] = []
+    const answer = chrome.runtime.sendMessage
+    chrome.runtime.sendMessage = (async (request: { type?: string }) => {
+      sent.push(request)
+      return (answer as unknown as (value: unknown) => Promise<unknown>)(request)
+    }) as unknown as typeof chrome.runtime.sendMessage
+    const { default: GraphSettingsSection } = await import(
+      './GraphSettingsSection'
+    )
+    await act(async () => {
+      root.render(createElement(GraphSettingsSection))
+    })
+    const select = host.querySelector('select')!
+    expect(select.value).toBe('network')
+    expect([...select.options].map((option) => option.value)).toEqual([
+      'confirmed',
+      'own',
+      'network',
+      'bio',
+    ])
+    expect(host.textContent).not.toContain('bindingFollowBioWarning')
+
+    await act(async () => {
+      select.value = 'bio'
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(sent).toContainEqual({
+      type: 'SET_WOT_BINDING_FOLLOW',
+      version: BACKGROUND_API_VERSION,
+      follow: 'bio',
+    })
+    expect(host.textContent).toContain('bindingFollowBioWarning')
+  })
 })
 
 function mockResponse(type: string | undefined): unknown {

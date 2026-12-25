@@ -7,16 +7,18 @@
  * a new claim touched, so a waiting avatar can be bound without a rescan.
  */
 
+import type { BindingFollow } from '../../shared/wot-binding-follow'
 import type { Graph } from './Graph'
 import type { IBindingEvent } from './types'
 
 /**
  * One avatar ↔ npub slot.
  *
- * `degree` is the degree that opened the row. `external` counts the authors
- * recorded at that degree. `self` is the npub's own kind 32011: one vote at
- * whatever degree the walk met it. `votedCount` is this row's votes at the
- * avatar's nearest degree, written by the last tally.
+ * `degree` is the nearest degree that named this pair. `external` counts the
+ * authors recorded at that degree. `self` is the npub's own kind 32011, met at
+ * `selfDegree`: one claim like any other, so it votes only at that degree.
+ * `votedCount` is this row's votes at the avatar's nearest degree, written by
+ * the last tally.
  */
 export class Link {
   readonly pIndex: number
@@ -24,6 +26,7 @@ export class Link {
   degree: number
   external = 0
   self: 0 | 1 = 0
+  selfDegree = 0
   votedCount = 0
   /** Every author recorded on this row, in visit order. */
   authorIndexes: number[] = []
@@ -43,7 +46,8 @@ export class Link {
 
   /** Votes this row casts when `nearest` is the avatar's nearest degree. */
   votes(nearest: number): number {
-    return (this.degree === nearest ? this.external : 0) + this.self
+    if (this.degree !== nearest) return 0
+    return this.external + (this.self === 1 && this.selfDegree === nearest ? 1 : 0)
   }
 
   equals(other: Link): boolean {
@@ -146,6 +150,12 @@ export class Bindings {
 
     if (author === pIndex) {
       row.self = 1
+      row.selfDegree = degree
+      if (degree < row.degree) {
+        row.degree = degree
+        row.external = 0
+        row.authorIndexes = []
+      }
     } else if (row.degree === degree) {
       row.external += 1
     } else if (row.degree > degree) {
@@ -161,14 +171,28 @@ export class Bindings {
     this.onClaim?.(iIndex)
   }
 
-  /** Identity link first, then the strict winner at the nearest degree. */
+  /** The npub to name for this avatar, whatever the evidence. */
   findSigner(iIndex: number): Link | undefined {
+    return this.signerFor(iIndex, 'bio')
+  }
+
+  /**
+   * Strongest evidence first: a verified pair, then the strict winner at the
+   * nearest degree, then a key only the bio names. `follow` is the weakest
+   * evidence the caller accepts. The asker is degree 0, so the asker's own
+   * claim is the nearest there can be. A tie names nobody, and a bio does not
+   * settle it.
+   */
+  signerFor(iIndex: number, follow: BindingFollow): Link | undefined {
     const identity = this.identitySigner(iIndex)
-    if (identity) return identity
+    if (identity?.verified) return identity
+    if (follow === 'confirmed') return undefined
     const slots = this.slots.get(iIndex)
-    if (!slots) return undefined
-    slots.tally()
-    return slots.top
+    if (slots && slots.rows.size > 0) {
+      slots.tally()
+      return follow === 'own' && slots.nearest > 0 ? undefined : slots.top
+    }
+    return follow === 'bio' ? identity : undefined
   }
 
   /**

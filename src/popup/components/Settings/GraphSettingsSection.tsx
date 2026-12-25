@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { t } from '@lib/i18n.js'
+import Select from '@components/Select/Select'
 import Toggle from '@components/Toggle/Toggle'
 import { SectionLabel } from '@components/SectionLabel/SectionLabel'
 import {
@@ -15,6 +16,12 @@ import {
   DEFAULT_FOLLOW_TRUST_BAND,
   type FollowTrustBand,
 } from '../../../shared/wot-follow-trust-threshold'
+import {
+  BINDING_FOLLOW_DEFAULT,
+  BINDING_FOLLOW_LEVELS,
+  normalizeBindingFollow,
+  type BindingFollow,
+} from '../../../shared/wot-binding-follow'
 import WotMaxDegreeControl from './WotMaxDegreeControl'
 import WotFollowTrustThresholdControl from './WotFollowTrustThresholdControl'
 import styles from './Settings.module.css'
@@ -32,6 +39,9 @@ export default function GraphSettingsSection() {
   const [degreeSaving, setDegreeSaving] = useState(false)
   const [followTrust, setFollowTrust] = useState(DEFAULT_FOLLOW_TRUST_BAND)
   const [followTrustSaving, setFollowTrustSaving] = useState(false)
+  const [bindingFollow, setBindingFollow] = useState<BindingFollow>(
+    BINDING_FOLLOW_DEFAULT,
+  )
   const [resolveHint, setResolveHint] =
     useState<PublicExtensionState['resolveTimingHint']>()
   const [autoLower, setAutoLower] = useState(true)
@@ -59,6 +69,7 @@ export default function GraphSettingsSection() {
           red: state.followTrustRed ?? DEFAULT_FOLLOW_TRUST_BAND.red,
           green: state.followTrustGreen ?? DEFAULT_FOLLOW_TRUST_BAND.green,
         })
+        setBindingFollow(normalizeBindingFollow(state.bindingFollow))
         setResolveHint(state.resolveTimingHint)
         setAutoLower(auto.enabled)
         setAppMode(mode.mode)
@@ -111,6 +122,19 @@ export default function GraphSettingsSection() {
       .finally(() => setFollowTrustSaving(false))
   }
 
+  const commitBindingFollow = (follow: BindingFollow) => {
+    const previous = bindingFollow
+    setBindingFollow(follow)
+    void axRequest<{ follow: BindingFollow }>({
+      type: 'SET_WOT_BINDING_FOLLOW',
+      version: BACKGROUND_API_VERSION,
+      follow,
+    }).catch((error: unknown) => {
+      setBindingFollow(previous)
+      setMessage(error instanceof Error ? error.message : String(error))
+    })
+  }
+
   const commitAutoLower = (enabled: boolean) => {
     setAutoLower(enabled)
     void axRequest<{ enabled: boolean }>({
@@ -145,6 +169,25 @@ export default function GraphSettingsSection() {
         onCommit={commitFollowTrust}
         description={t('settings.graph.followTrustHint')}
       />
+
+      <SectionLabel>{t('settings.graph.bindingFollow')}</SectionLabel>
+      <p className={styles.hint}>{t('settings.graph.bindingFollowHint')}</p>
+      <Select
+        value={bindingFollow}
+        aria-label={t('settings.graph.bindingFollow')}
+        onChange={(event) =>
+          commitBindingFollow(normalizeBindingFollow(event.target.value))
+        }
+        options={BINDING_FOLLOW_LEVELS.map((level) => ({
+          value: level,
+          label: t(`settings.graph.bindingFollow.${level}`),
+        }))}
+      />
+      {bindingFollow === 'bio' ? (
+        <p className={styles.hint} role="note">
+          {t('settings.graph.bindingFollowBioWarning')}
+        </p>
+      ) : null}
 
       <SectionLabel>{t('settings.graph.autoLower')}</SectionLabel>
       <p className={styles.hint}>{t('settings.graph.autoLowerDesc')}</p>

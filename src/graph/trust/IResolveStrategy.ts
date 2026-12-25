@@ -3,6 +3,7 @@
  * Attention: resolve returns Score[] (no server ApiEnvelope).
  */
 
+import type { BindingFollow } from '../../shared/wot-binding-follow'
 import type { IGraph } from './Graph'
 import type { Score } from './Score'
 
@@ -46,6 +47,12 @@ export interface IResolveStrategyOptions {
   /** Set when `deadline` stops the walk before a degree. */
   timeStop?: { truncated?: 'time' }
   bindings?: {
+    /**
+     * Weakest evidence that lets an avatar lead to its npub. Default:
+     * `network`. It limits hops only: an avatar subject still names the npub
+     * that the strongest evidence points to.
+     */
+    follow?: BindingFollow
     expand?: {
       /**
        * Sideways bind depth inside one degree. `0`: avatars bind only from

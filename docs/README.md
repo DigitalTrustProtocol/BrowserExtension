@@ -14,10 +14,12 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Implement or review kind `32009` Signer trust | [NIP-32009.md](NIP-32009.md) |
 | Implement or review kind `32010` avatar trust | [NIP-32010.md](NIP-32010.md) |
 | Implement or review kind `32011` avatar bind | [NIP-32011.md](NIP-32011.md) |
+| Understand how people meet bindings: one person with a signature, the Signed mark, and known gaps | [binding-design.md](binding-design.md) |
 | Resolve an avatar ↔ npub pair inside the asker's WoT | [wot-bindings.md](wot-bindings.md) |
 | Identify bindings by degree (scenarios and the procedure) | [binding-resolution.md](binding-resolution.md) |
 | Check the local trust walk rules | [ResolverRules.md](ResolverRules.md) |
 | Understand Signer, Avatar, and Post (the three questions) | [wot-questions.md](wot-questions.md) |
+| Warn a user when people they trust disagree with their own trust (not built) | [trust-warnings.md](trust-warnings.md) |
 | Implement or review kind `32014` ratings | [NIP-32014.md](NIP-32014.md) |
 | Attention `s` rules on x.com (Signer has no `s`; Avatar, bind, and ratings use `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
 | Decide how / whether trust events get free-text reasons | [design.md § Trust statement content](design.md#trust-statement-content-human-reasons) |
@@ -49,11 +51,13 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [NIP-32009.md](NIP-32009.md) | Kind `32009` Signer trust, and why avatar trust is a separate kind |
 | [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust, the layer rule, and why it stays separate from kind `32009` |
 | [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |
+| [binding-design.md](binding-design.md) | Product design of bindings: states, words, screens, what a binding does to trust, gaps. Partly built |
 | [wot-bindings.md](wot-bindings.md) | Asker's verified and unverified avatar ↔ npub lists inside a WoT walk |
 | [binding-resolution.md](binding-resolution.md) | Per-avatar binding resolution by degree, with scenarios |
 | [ResolverRules.md](ResolverRules.md) | Trust walk rules: degree, hops, avatar bind, evidence |
 | [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (wire format unchanged) |
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post: the three questions |
+| [trust-warnings.md](trust-warnings.md) | Trust warnings: when they show, how re-issuing clears them, limits. Agreed design, not built |
 | [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |
 | [nostr-protocol.md](nostr-protocol.md) | Project map of kinds `32009`, `32010`, `32011`, `32014`, and `10011` |
 | [data-layers.md](data-layers.md) | Avatar, Signer, and Post keys; selection bus; page cache; `s=x.com` on Avatar, bind, and ratings |

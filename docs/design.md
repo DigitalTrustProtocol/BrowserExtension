@@ -198,25 +198,29 @@ the column stores the first parsed npub. One column, one pubkey.
 The same ingest that records a bio npub writes `identityLink`. `postNpub`,
 `eventNpub`, and `proofSource` are not columns on `avatars`.
 
-`identityLink` is the verified list in
-[wot-bindings.md](wot-bindings.md). The walk applies the three rules below
-inside [`src/graph/trust`](../src/graph/trust) (`Bindings.ts`). The column is
+The walk applies the order below inside
+[`src/graph/trust`](../src/graph/trust) (`Bindings.ts`). The column is
 stored and streamed onto the heap as data. GraphManager does not tally these
 claims again, and it does not pick a second winner beside the walk.
 
-A binding event is a kind `32011` in memory whose author is that signer and
-whose avatar is this account.
+A binding event is a kind `32011` in memory that names a signer for this
+avatar. The strongest evidence is used:
 
-1. `identityLink` is set, and no binding event from that signer to this avatar
-   is in memory. The walk binds this avatar to that signer. That signer is the
-   winner. Other claims do not replace it, whatever their score.
-2. `identityLink` is empty, and binding events exist. The winner is the
-   current binding resolution: nearest degree, a strict higher count, and a
-   tie that names no signer. See
+1. **Verified.** `identityLink` is set, and that signer has a binding event of
+   its own for this avatar. That signer is the one used. Every other binding for
+   this avatar is ignored.
+2. **Claims.** Otherwise the winner is the current binding resolution: nearest
+   degree, a strict higher count, and a tie that names no signer. The asker is
+   degree `0`, so the asker's own claim comes first. See
    [binding-resolution.md](binding-resolution.md).
-3. `identityLink` is set, and a binding event from that signer to this avatar
-   is in memory. The pair is a **verified binding**. That signer is the one
-   used. Every other binding for this avatar is ignored.
+3. **Bio alone.** `identityLink` is set, and no recorded claim names a signer for
+   this avatar. That signer is shown, marked as not confirmed.
+
+How much of this the walk may hop through is the `bindingFollow` setting:
+`confirmed` (1), `own` (1 and the asker's own claim), `network` (1 and 2, the
+default), or `bio` (all three). Anyone can write any key in a bio, so `bio` is
+off until the user picks it. It limits hops only. The panels still name the
+signer. Why: [binding-design.md](binding-design.md#how-strong-a-binding-is).
 
 Kind `10011` by that same key is an extra signed check on a verified binding.
 It does not choose the signer. The operator publishes, replaces, and clears
@@ -232,7 +236,8 @@ Kind `32011` joins an avatar to a Signer and carries no trust value. Kind
 or rating statement. They are not hops and they are not part of `d`.
 
 - `v = "1"` means trust. It is a hop only when `delegate` is `"1"`. On kind
-  `32010` the hop enters the pubkey in that author's kind `32011`.
+  `32010` the hop enters the pubkey the avatar resolves to for the asker
+  ([§ 3.5](#35-identity-link)).
 - `v = "0"` means Neutral (active; not a hop; may carry a reason).
 - `v = "-1"` means distrust.
 - An empty `v` Deletes the slot.
@@ -280,7 +285,8 @@ A post rating:
 
 Signer trust names a `p` tag and has no `s`. A post does not create a
 traversable edge. An avatar creates a traversable edge only when `v` is
-`"1"`, `delegate` is `"1"`, and that author's kind `32011` names the pubkey.
+`"1"`, `delegate` is `"1"`, and the avatar resolves to a pubkey that the
+`bindingFollow` setting accepts.
 
 #### Trust statement content (human reasons)
 
@@ -383,14 +389,17 @@ shows the npub inside that Signer frame.
 
 ### 4.3 Binding panel
 
+The direction for this panel, and for how much of the key people see, is
+[binding-design.md](binding-design.md). This section is what runs today.
+
 Opened from the **Connected on Nostr** row. It asks whether this X user and
 this Nostr user belong to the same person. Each side opens its own panel.
 Back returns to the X user. It is not a third profile.
 
 - **Resolved status** follows [§ 3.5](#35-identity-link). A verified binding
-  shows that signer and marks the pair verified. A bio pubkey with no binding
-  event from that signer still shows that signer as the winner. An empty
-  identity link shows the tally winner, or contested when the tally ties.
+  shows that signer and marks the pair verified. Otherwise the tally winner is
+  shown, or contested when the tally ties. A bio pubkey is shown as the winner
+  only when nobody the walk visited has claimed this avatar.
 - **Confirm this pair** publishes the operator's kind `32011`. On a pair the
   operator already confirmed it is **Withdraw my confirmation**. On the operator's own avatar the default pubkey is the vault key.
   Accepting another candidate publishes the operator's kind `32011` for that
@@ -424,6 +433,10 @@ popup:
 
 `PUBLISH_TRUST_STATEMENT` carries `delegate?: boolean`. When `value` is `"1"`
 and the field is omitted, the publish writes `delegate="1"`.
+
+When people you trust come to disagree with your own statement, the panel will
+say so. That is specified in [trust-warnings.md](trust-warnings.md) and is not
+built yet.
 
 ### 4.6 Graph
 
@@ -674,7 +687,7 @@ Node types:
 Edge and statement rules:
 
 - a hop is `v = "1"` with `delegated` on kind `32009`, or the same on kind
-  `32010` through that author's kind `32011`;
+  `32010` through the pubkey the avatar resolves to for the asker;
 - `v = "-1"` is evidence about a subject, not a negative traversal edge;
 - `v = "0"` is Neutral: stored in the graph, shown in evidence lists, not a hop;
 - an empty `v` or an empty `score` Deletes the slot and contributes no active
@@ -733,8 +746,8 @@ hitting degree, the operator's own score when present, and degree. A rating
 is never a hop.
 
 The Binding panel reads one payload for an avatar: the identity-link pubkey,
-whether the pair is verified, the resolved signer, and, when the identity link
-is empty, the tally rows (pubkey, count, whether one claim is a self-bind,
+whether the pair is verified, the resolved signer, and, when the pair is not
+verified, the tally rows (pubkey, count, whether one claim is a self-bind,
 degree) plus the operator's kind `32011` and the other authors' claims. A tie
 in that tally has no owner. The message is `QUERY_BINDING` with the avatar
 subject. It runs the walk for that avatar on to `maxDepth`
@@ -745,10 +758,9 @@ the resolved signer, so a farther pair can outnumber it. The inverse list on a S
 is that pubkey, including avatars whose identity link names it. The message
 is `QUERY_SIGNER_BINDINGS` with the pubkey subject, sent when the Bindings tab
 opens. Candidates come from the heap: the avatars whose identity link names
-the pubkey (always its own) and the avatars a kind `32011` names it for (its
-to list). Only the claimed avatars need the walk. When a kind `32011` names
-the pubkey, one walk runs on to `maxDepth` with those avatars as subjects, and
-the list keeps the ones that resolve to it. With no such claim there is no
+the pubkey and the avatars a kind `32011` names it for. A bio that no kind
+`32011` speaks about needs no walk. For the others, one walk runs on to `maxDepth` with those avatars as subjects, and
+the list keeps the ones that resolve to it. With no claim there is no
 walk. The request is not timed and not memoized with `QUERY_TRUST`.
 
 ### 6.7 Publisher and outbox

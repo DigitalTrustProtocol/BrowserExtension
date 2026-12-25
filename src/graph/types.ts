@@ -3,6 +3,7 @@ import {
   DEFAULT_FOLLOW_TRUST_BAND,
   type FollowTrustBand,
 } from '../shared/wot-follow-trust-threshold'
+import type { BindingFollow } from '../shared/wot-binding-follow'
 
 export type TrustValue = -1 | 0 | 1
 
@@ -245,6 +246,8 @@ export interface TrustQuery {
   followTrustThreshold?: number
   /** Red/yellow boundary percent. Default 25. */
   followTrustRed?: number
+  /** Weakest binding evidence a hop accepts. Default `network`. */
+  bindingFollow?: BindingFollow
 }
 
 export interface RatingClaimEvidence {
@@ -279,6 +282,8 @@ export interface RatingQuery {
   followTrustThreshold?: number
   /** Echoed red knob for rating tones. */
   followTrustRed?: number
+  /** Weakest binding evidence a hop accepts. Default `network`. */
+  bindingFollow?: BindingFollow
 }
 
 export interface RatingQueryResult {

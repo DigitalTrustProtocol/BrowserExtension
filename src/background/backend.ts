@@ -292,6 +292,11 @@ import {
   type FollowTrustBand,
 } from '../shared/wot-follow-trust-threshold'
 import {
+  BINDING_FOLLOW_DEFAULT,
+  normalizeBindingFollow,
+  type BindingFollow,
+} from '../shared/wot-binding-follow'
+import {
   STATE_TOPICS,
   stateTopicMessage,
   type StateTopic,
@@ -479,6 +484,8 @@ export interface StoredBackgroundSettings {
   followTrustRed?: number
   /** Yellow/green hop boundary percent (0–100). Default 75. */
   followTrustGreen?: number
+  /** Weakest evidence that lets an X account lead to its key. Default `network`. */
+  bindingFollow?: BindingFollow
   /** @deprecated Migrated to followTrustGreen. */
   followTrustThreshold?: number
   /** Periodic network refresh interval in minutes; 0 = paused (manual). */
@@ -600,6 +607,7 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
       wotMaxDegree: WOT_MAX_DEGREE_DEFAULT,
       followTrustRed: FOLLOW_TRUST_RED_DEFAULT,
       followTrustGreen: FOLLOW_TRUST_GREEN_DEFAULT,
+      bindingFollow: BINDING_FOLLOW_DEFAULT,
       syncIntervalMinutes: WOT_SYNC_INTERVAL_DEFAULT_MINUTES,
       timelineRefreshSeconds: TIMELINE_REFRESH_DEFAULT_SECONDS,
       wotAutoLower: true,
@@ -635,6 +643,7 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
     wotMaxDegree: clampWotMaxDegree(stored.wotMaxDegree),
     followTrustRed: band.red,
     followTrustGreen: band.green,
+    bindingFollow: normalizeBindingFollow(stored.bindingFollow),
     syncIntervalMinutes: normalizeSyncIntervalMinutes(
       stored.syncIntervalMinutes,
     ),
@@ -1044,6 +1053,7 @@ export class AttentionXBackend {
     wotMaxDegree: WOT_MAX_DEGREE_DEFAULT,
     followTrustRed: FOLLOW_TRUST_RED_DEFAULT,
     followTrustGreen: FOLLOW_TRUST_GREEN_DEFAULT,
+    bindingFollow: BINDING_FOLLOW_DEFAULT,
     syncIntervalMinutes: WOT_SYNC_INTERVAL_DEFAULT_MINUTES,
     timelineRefreshSeconds: TIMELINE_REFRESH_DEFAULT_SECONDS,
     wotAutoLower: true,
@@ -1239,6 +1249,7 @@ export class AttentionXBackend {
       wotMaxDegree: clampWotMaxDegree(legacy.wotMaxDegree),
       followTrustRed: band.red,
       followTrustGreen: band.green,
+      bindingFollow: normalizeBindingFollow(legacy.bindingFollow),
       syncIntervalMinutes: normalizeSyncIntervalMinutes(
         legacy.syncIntervalMinutes,
       ),
@@ -2094,6 +2105,11 @@ export class AttentionXBackend {
       case 'SET_WOT_FOLLOW_TRUST_BAND':
         assertVersion(request)
         return this.#setWotFollowTrustBand(request.red, request.green)
+      case 'SET_WOT_BINDING_FOLLOW':
+        assertVersion(request)
+        return this.#setWotBindingFollow(request.follow).then((follow) => ({
+          follow,
+        }))
       case 'GET_WOT_SYNC_INTERVAL':
         assertVersion(request)
         return { intervalMinutes: this.#syncIntervalMinutes() }
@@ -2211,6 +2227,7 @@ export class AttentionXBackend {
       wotMaxDegree: this.#wotMaxDegree(),
       followTrustRed: this.#followTrustBand().red,
       followTrustGreen: this.#followTrustBand().green,
+      bindingFollow: this.#bindingFollow(),
       ...(heaviest && heaviest.avgMs >= WOT_RESOLVE_SOFT_HINT_MS
         ? {
             resolveTimingHint: {
@@ -3134,7 +3151,7 @@ export class AttentionXBackend {
         rootPubkey: root,
         subject,
         context: '',
-        ...this.#followTrustBandFields(),
+        ...this.#ratingWalkFields(),
       })
       const hasEvidence =
         result.resolution !== 'none' ||
@@ -3235,7 +3252,7 @@ export class AttentionXBackend {
         rootPubkey: root,
         subject,
         context: '',
-        ...this.#followTrustBandFields(),
+        ...this.#ratingWalkFields(),
       })
       return (
         result.resolution !== 'none' ||
@@ -3433,6 +3450,7 @@ export class AttentionXBackend {
       wotMaxDegree: this.#wotMaxDegree(),
       followTrustRed: this.#followTrustBand().red,
       followTrustGreen: this.#followTrustBand().green,
+      bindingFollow: this.#bindingFollow(),
       syncIntervalMinutes: this.#syncIntervalMinutes(),
       timelineRefreshSeconds: this.#timelineRefreshSeconds(),
       wotAutoLower: this.#wotAutoLowerEnabled(),
@@ -4347,6 +4365,7 @@ export class AttentionXBackend {
           context: trustQueryContextForSubject(subject),
           now,
           bounds,
+          bindingFollow: this.#bindingFollow(),
         },
         operator,
       )
@@ -4380,6 +4399,7 @@ export class AttentionXBackend {
         context: trustQueryContextForSubject(subject),
         now,
         bounds,
+        bindingFollow: this.#bindingFollow(),
       })
     })
   }
@@ -4773,7 +4793,7 @@ export class AttentionXBackend {
           now,
           bounds,
           ...(format ? { format } : {}),
-          ...this.#followTrustBandFields(),
+          ...this.#ratingWalkFields(),
         }),
       )
     })
@@ -4857,7 +4877,7 @@ export class AttentionXBackend {
               ...(item.labels !== undefined ? { labels: item.labels } : {}),
               now,
               bounds,
-              ...this.#followTrustBandFields(),
+              ...this.#ratingWalkFields(),
             },
           })
         } catch (error) {
@@ -4922,6 +4942,7 @@ export class AttentionXBackend {
       bounds: { ...query.bounds, maxDepth },
       followTrustThreshold,
       followTrustRed,
+      bindingFollow: this.#bindingFollow(),
     }
     // Only default-bounded "now" queries are memoized; callers that pass custom
     // bounds, format:path, or a pinned timestamp always get a fresh resolve.
@@ -4932,7 +4953,7 @@ export class AttentionXBackend {
     return {
       resolved,
       memoKey: canMemo
-        ? `${query.rootPubkey}|${query.subject.type}:${query.subject.value}|${query.context}|${maxDepth}|${followTrustRed}|${followTrustThreshold}|${query.format ?? 'default'}`
+        ? `${query.rootPubkey}|${query.subject.type}:${query.subject.value}|${query.context}|${maxDepth}|${followTrustRed}|${followTrustThreshold}|${resolved.bindingFollow}|${query.format ?? 'default'}`
         : undefined,
     }
   }
@@ -8051,12 +8072,34 @@ export class AttentionXBackend {
     )
   }
 
-  #followTrustBandFields(): {
+  #bindingFollow(): BindingFollow {
+    return normalizeBindingFollow(this.#settings.bindingFollow)
+  }
+
+  /** Changes which hops exist, so every resolved score is asked for again. */
+  async #setWotBindingFollow(follow: unknown): Promise<BindingFollow> {
+    const next = normalizeBindingFollow(follow)
+    if (next === this.#bindingFollow()) return next
+    this.#settings.bindingFollow = next
+    await this.#persistSettings()
+    this.#trustMemo.clear()
+    this.#trustMemoVersion = 0
+    this.#publishStateChange('trustGraph')
+    return next
+  }
+
+  /** Settings every rating walk carries. */
+  #ratingWalkFields(): {
     followTrustRed: number
     followTrustThreshold: number
+    bindingFollow: BindingFollow
   } {
     const band = this.#followTrustBand()
-    return { followTrustRed: band.red, followTrustThreshold: band.green }
+    return {
+      followTrustRed: band.red,
+      followTrustThreshold: band.green,
+      bindingFollow: this.#bindingFollow(),
+    }
   }
 
   async #setWotFollowTrustBand(
@@ -8932,6 +8975,7 @@ export class AttentionXBackend {
       wotMaxDegree: WOT_MAX_DEGREE_DEFAULT,
       followTrustRed: FOLLOW_TRUST_RED_DEFAULT,
       followTrustGreen: FOLLOW_TRUST_GREEN_DEFAULT,
+      bindingFollow: BINDING_FOLLOW_DEFAULT,
       syncIntervalMinutes: WOT_SYNC_INTERVAL_DEFAULT_MINUTES,
       timelineRefreshSeconds: TIMELINE_REFRESH_DEFAULT_SECONDS,
       wotAutoLower: true,
@@ -8959,6 +9003,7 @@ export class AttentionXBackend {
       wotMaxDegree: WOT_MAX_DEGREE_DEFAULT,
       followTrustRed: FOLLOW_TRUST_RED_DEFAULT,
       followTrustGreen: FOLLOW_TRUST_GREEN_DEFAULT,
+      bindingFollow: BINDING_FOLLOW_DEFAULT,
       syncIntervalMinutes: WOT_SYNC_INTERVAL_DEFAULT_MINUTES,
       timelineRefreshSeconds: TIMELINE_REFRESH_DEFAULT_SECONDS,
       wotAutoLower: true,

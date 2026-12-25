@@ -51,12 +51,14 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | Kind 32009 Signer trust | [docs/NIP-32009.md](docs/NIP-32009.md) |
 | Kind 32010 avatar trust | [docs/NIP-32010.md](docs/NIP-32010.md) |
 | Kind 32011 avatar bind | [docs/NIP-32011.md](docs/NIP-32011.md) |
+| Product design of bindings (one person, with a signature) | [docs/binding-design.md](docs/binding-design.md) |
 | Avatar ↔ npub inside the asker's WoT | [docs/wot-bindings.md](docs/wot-bindings.md) |
 | Binding resolution by degree | [docs/binding-resolution.md](docs/binding-resolution.md) |
 | Demo WoT seed / Elon chain | [docs/demo-wot.md](docs/demo-wot.md) |
 | Local Nostr test relay | [docs/test-relay.md](docs/test-relay.md) |
 | Kind 32014 ratings | [docs/NIP-32014.md](docs/NIP-32014.md) |
 | Trust vs rating (the two questions) | [docs/wot-questions.md](docs/wot-questions.md) |
+| Trust warnings (your circle disagrees with you; not built) | [docs/trust-warnings.md](docs/trust-warnings.md) |
 | NIP-39 X identity linking | [docs/NIP-39.md](docs/NIP-39.md) |
 | Protocol overview | [docs/nostr-protocol.md](docs/nostr-protocol.md) |
 | Doc index by topic | [docs/README.md](docs/README.md) |

@@ -44,6 +44,7 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 |------|------------|
 | Debug Chrome + reload extension | `npm run ax -- go` — see [.cursor/skills/attentionx-dev-browser/SKILL.md](.cursor/skills/attentionx-dev-browser/SKILL.md) |
 | Observe X + popup/cockpit | `npm run ax` / `npm run ax -- x` (AXI). Same Chrome: Playwright MCP `playwright-debug` — never the isolated plugin. |
+| Why this exists, and the principles behind it | [docs/principles.md](docs/principles.md) |
 | Overall design and runtime | [docs/architecture.md](docs/architecture.md) |
 | X.com page chrome (UserHero / Author / Row / Rail) | [docs/x-page-chrome.md](docs/x-page-chrome.md) — atoms shared, **mount slots per X name/handle layout** (Who to follow ≠ timeline) |
 | Product intent and phases | [docs/design.md](docs/design.md) |

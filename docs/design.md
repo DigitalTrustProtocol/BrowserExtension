@@ -11,6 +11,8 @@ Attention is a TypeScript Chrome Manifest V3 extension that adds a
 decentralized trust and context layer to X timelines, profiles, search results,
 and post pages.
 
+The ideas behind it, beyond X, are in [principles.md](principles.md).
+
 **Product analogy:** Attention is a decentralized Community Report. People
 mark accounts and posts they trust or distrust, optionally with a short human
 reason, and others see that evidence through their own web of trust. Each

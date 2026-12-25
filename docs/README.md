@@ -6,6 +6,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 
 | I want to… | Read |
 |------------|------|
+| Understand why this exists and the ideas every feature should follow | [principles.md](principles.md) |
 | Understand runtime components, security boundaries, and the four trust kinds | [architecture.md](architecture.md) · [§ Digital Trust Protocol](architecture.md#digital-trust-protocol) |
 | Understand product surfaces (Avatar, Signer, Binding, Post), the database, and the heap load | [design.md](design.md) |
 | See which code still implements the previous schema and user panel | [panel-rewrite.md](panel-rewrite.md) |
@@ -43,6 +44,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 
 | File | Contents |
 |------|----------|
+| [principles.md](principles.md) | The problem, the one question, the principles, email as an example, and what is built |
 | [architecture.md](architecture.md) | MV3 components, Digital Trust Protocol (Signer, Avatar, bind, Post), Trust Graph heap, stream load, WoT sync, the trust walk, timeline CPU |
 | [design.md](design.md) | Avatar, Signer, Binding, and Post panels; `nEvents` columns; stream into the heap; trust query |
 | [panel-rewrite.md](panel-rewrite.md) | Code that still implements the previous schema and the single user panel, in change order |

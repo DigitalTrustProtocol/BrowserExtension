@@ -329,9 +329,17 @@ and the protocol say Avatar and Signer. **The UI never does.** It says
 | Post | X post, post mark | X banner, author photo, stars |
 
 Round is always an X user and square purple is always a Nostr user, in lists
-as well. A list shows an author as their X user only when both sides name
-each other (`verifiedTwitterIdForPubkey`). A bio alone does not count: anyone
-can put another person's npub in a bio.
+and in the graph as well.
+
+**X user first.** A key is shown as its X user wherever people are listed or
+drawn, and as a Nostr user only when no X user stands in for it. An X user
+stands in for a key when the pair is verified, when someone in the viewer's
+network has confirmed it, or when the viewer follows a bio alone (Settings →
+Graph). Otherwise a bio alone does not count: anyone can put another person's
+npub in a bio. The same rule names the key behind an X user.
+`GET_SIGNER_AVATARS` answers it for a list of keys in one walk
+(`executeSignerAvatarsQuery`). Every row opens the panel of the person it
+shows.
 
 ```mermaid
 flowchart LR
@@ -366,10 +374,14 @@ photo, display name, @handle, and the **X user** label.
   name, and why it is shown (Verified, From X bio, or how many confirmed it).
   With no binding it says so. The row opens the Binding panel. Choosing and
   searching for a Nostr user happens there, not here.
-- The list shows incoming kind `32010` statements.
+- **Trusted** lists the statements about this X user, and those about the key
+  behind it.
+- **Trusts** lists what the key behind this X user has said. Without such a
+  key it says that outgoing trust is unavailable.
 - **Trust this X user** publishes kind `32010` only.
 
-Outgoing trust belongs on the Signer panel. The avatar does not author it.
+An avatar still authors nothing. The list is the key's statements, shown under
+the person who made them.
 
 ### 4.2 Signer panel
 
@@ -445,7 +457,7 @@ The cockpit graph and the path view are the surfaces. Nodes are labeled
 
 ```mermaid
 flowchart TD
-  signerNode[Signer] --> resolved{Any avatar resolves to this signer}
+  signerNode[Signer] --> resolved{Does an X user stand in for this key}
   resolved -->|no| showSigner[Draw the Signer with kind 0 chrome]
   resolved -->|yes| showAvatars[Draw each resolved Avatar and omit the Signer]
 ```
@@ -455,7 +467,11 @@ flowchart TD
   those avatars, matching `AvatarScore` adding the signer's counts onto the
   avatar.
 - A signer with no resolved avatar stays a Signer node, with kind 0 chrome.
-  The label is Nostr user.
+  The label is Nostr user. It is a smaller, square purple node. X users are
+  round.
+- The view asks `GET_SIGNER_AVATARS` before it draws, so a key is not drawn and
+  then swapped for its X user.
+- Opening an X user's node draws what the key behind it has said.
 - When the signed-in X avatar resolves to the vault key, that avatar is the
   **You** node. The vault pubkey is not a second node.
 - An avatar node opens the Avatar panel. A signer node opens the Signer
@@ -799,7 +815,7 @@ version `1`. The groups below are the API. Names match
 | Operator setup | `GET_OPERATOR_X_BINDINGS`, `PUBLISH_X_BINDING`, `MARK_X_BINDING_SETUP`, `GET_KIND0_PROFILES` |
 | Trust | `PUBLISH_TRUST_STATEMENT`, `CANCEL_TRUST_STATEMENT`, `QUERY_TRUST`, `QUERY_TRUST_BATCH`, `QUERY_INCOMING_TRUST`, `QUERY_OUTGOING_TRUST` |
 | Ratings | `PUBLISH_RATING_STATEMENT`, `CANCEL_RATING_STATEMENT`, `QUERY_RATING`, `QUERY_RATING_BATCH` |
-| Graph | `GET_GRAPH_SNAPSHOT`, `GET_GRAPH_NEIGHBORHOOD`, `OPEN_GRAPH_PAGE` |
+| Graph | `GET_GRAPH_SNAPSHOT`, `GET_GRAPH_NEIGHBORHOOD`, `GET_SIGNER_AVATARS`, `OPEN_GRAPH_PAGE` |
 | Sync and outbox | `START_WOT_SYNC`, `STOP_WOT_SYNC`, `GET_WOT_SYNC_STATUS`, `GET_OUTBOX`, `PUBLISH_OUTBOX_NOW` |
 
 This specification adds two fields the panels require:
@@ -871,7 +887,7 @@ The order of the work is:
 
 1. **Data architecture.** Replace the stores, fill the `nEvents` columns before insert, and stream rows into the heap. This is [panel-rewrite.md](panel-rewrite.md) step 1.
 2. **Test data and demo data.** After that schema is in place, and before any panel or graph UI work, rewrite the fixtures and the Demo seed so they use `nEvents`, `avatars`, `signers`, and `posts`. The demo must be loadable in Demo mode and must include an avatar with `identityLink` only, a verified pair, and an avatar whose signer comes from the kind `32011` tally. That is the data the UI is built against.
-3. **Remove unused code.** Once the new stores are the ones tests and the demo call, delete the old data path. No compatibility shim and no second writer. `src/graph/trust` stays locked.
+3. **Remove unused code.** Once the new stores are the ones tests and the demo call, delete the old data path. No compatibility shim and no second writer.
 4. **Panels and graph labels.** Avatar, Signer, Binding, Post, and the graph filter. They start only after the rewritten demo loads. Each of those increments deletes the screen or branch it replaces.
 
 Modules that still implement the previous schema, the single user panel, or the previous publish routing are listed in [panel-rewrite.md](panel-rewrite.md), in that order. Live X and live relay behavior still need manual verification. Passing automated tests do not establish that.

@@ -29,17 +29,20 @@ session pattern is operational, not heap data.
   from chrome caches on the Graph.
 - Details: [docs/architecture.md § Trust graph heap](../../docs/architecture.md#trust-graph-heap-runtime-source-of-truth).
 
-## Trust folder: ask, do not compensate
+## Trust folder: fix it there, do not compensate
 
-[`src/graph/trust`](../../src/graph/trust) is locked. If Graph or the walk
-cannot do what the product needs, **ask permission** and state the missing
-capability. Do **not** write a workaround graph, a second resolver, or extra
-hop logic outside this folder.
+[`src/graph/trust`](../../src/graph/trust) may be edited. If Graph or the walk
+cannot do what the product needs, change it there. Do **not** write a
+workaround graph, a second resolver, or extra hop logic outside this folder.
+
+A change to the walk needs a test, a green shared suite, and
+[ResolverRules.md](../../docs/ResolverRules.md) updated. Say so in the hand-off
+when it alters who is trusted. Do not regenerate the equality corpus only to
+make a test pass.
 
 **Do not invent a Trust Graph resolver outside `src/graph/trust`.**
 `BindingResolver` is the walk, including path backtrack. It is highly complex on
-purpose. When hops or scores look odd, the user cannot fix a custom resolver
-sitting outside Trust. `query.ts` may map `Score[]` to DTOs. Do not grow
+purpose. When hops or scores look odd, there must be one place to look. `query.ts` may map `Score[]` to DTOs. Do not grow
 `identity-index-resolver.ts` or add another `IResolveStrategy`. Rating overlay
 (`ratings/`) must not clone the walk.
 
@@ -49,7 +52,7 @@ give the same results on the shared suite (walk, path, equality corpus,
 bindings). Expectations come from the docs, not from one resolver. A known
 miss is listed by case title in `KNOWN_GAPS` and runs as `it.fails`.
 
-Wrappers that are allowed without Trust edits: `src/graph/graph.ts`,
+Wrappers around Trust: `src/graph/graph.ts`,
 `adapter.ts`, `query.ts`, `ratings/` (overlay only), and GraphManager — attach
 identity / chrome caches on the Graph instance; compose one round-trip
 payloads.

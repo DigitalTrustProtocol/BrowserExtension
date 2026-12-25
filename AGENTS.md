@@ -26,7 +26,7 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 
 **Done this increment:** happy path plus empty/error states you touched; tests for behavior you changed; every locale if copy changed; docs if a contract, permission, or privacy rule changed; `npm run check`; `npm run ax` / AXI when user-visible.
 
-**Do not:** stub a handler; `en.json` only; change `contracts.ts` without the background switch; skip tests “because it’s UI”; stop at first green compile; swallow “make this and this” as one mega-plan; stack the next increment before the user has tested; put publish rules in a React tree; add a UI-only field because the schema felt frozen; ship easy-but-slow hot-path work (per-cell RPC, extra observers, React on X, IndexedDB on scroll); edit `src/graph/trust` without permission; invent a Trust resolver outside that folder.
+**Do not:** stub a handler; `en.json` only; change `contracts.ts` without the background switch; skip tests “because it’s UI”; stop at first green compile; swallow “make this and this” as one mega-plan; stack the next increment before the user has tested; put publish rules in a React tree; add a UI-only field because the schema felt frozen; ship easy-but-slow hot-path work (per-cell RPC, extra observers, React on X, IndexedDB on scroll); invent a Trust resolver outside `src/graph/trust`.
 
 ## Before you change code
 
@@ -69,7 +69,7 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 ```text
 src/background/   Service worker: signing, messaging, sync, graph orchestration
 src/content/      X DOM discovery, Shadow DOM panel (vanilla TS, not React)
-src/graph/        Bounded local trust graph and evidence queries (`trust/` is vendored — do not edit without permission)
+src/graph/        Bounded local trust graph and evidence queries (`trust/` is the heap and the only walk)
 src/identity/     Avatar identity link and kind 10011 confirmation
 src/lib/          Shared libraries (`nostr/` = kinds 32009/32010/32011/32014/10011)
 src/page-world/   MAIN-world passive X JSON observer
@@ -101,7 +101,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
 | `x-identity.mdc` | `src/identity/**`, `src/storage/**`, identity backend adapters | `avatars.identityLink`, kind `10011`, bio ingest |
 | `content-page-world.mdc` | `src/content/**`, `src/page-world/**` | Shadow DOM panel, SPA scan, page↔content bridge |
 | `vault-nip07.mdc` | `src/vault/**`, `src/lib/nostr/nip07/**` | Key vault and in-extension signing |
-| `graph-wot.mdc` | `src/graph/**`, `src/relay/**` | Heap is runtime truth; GraphManager facade; the trust walk only (ask to change Trust; no compensation resolvers) |
+| `graph-wot.mdc` | `src/graph/**`, `src/relay/**` | Heap is runtime truth; GraphManager facade; the trust walk only (fix Trust in its folder; no compensation resolvers) |
 | `extension-build.mdc` | `vite*.ts`, `public/manifest.json`, `package.json` | Multi-Vite MV3 build and manifest alignment |
 | `chrome-extension.mdc` | background, content, page-world, UI, manifest | MV3 coding: isolated runtimes, SW lifetime, permissions, messaging, CSP |
 | `typescript-extension.mdc` | `src/**/*.{ts,tsx}` | TS conventions, messaging contracts, tests |
@@ -136,7 +136,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
   app gets slow, nothing else matters — see
   [docs/architecture.md § Timeline CPU](docs/architecture.md#timeline-cpu-and-responsiveness-product-rule).
 - Trust results are subjective evidence, not objective scores.
-- **`src/graph/trust` freeze:** locked. If the walk/Graph cannot do the job, ask permission and state what you need — do not compensate with a second resolver or hop walk outside the folder. `query.ts` maps `Score[]` only. See [`src/graph/trust/README.md`](src/graph/trust/README.md).
+- **`src/graph/trust` is the only walk.** The folder may be edited. If the walk/Graph cannot do the job, change it there with tests on the shared resolver suite — do not compensate with a second resolver or hop walk outside the folder. Say so in the hand-off when a change alters who is trusted. `query.ts` maps `Score[]` only. See [`src/graph/trust/README.md`](src/graph/trust/README.md).
 - **Graph heap is runtime truth:** no trust-event lists or identity/chrome catalogs beside `Graph`. Writes update IndexedDB and the heap together; reads look at the Graph first (IndexedDB on miss). Backend asks GraphManager; GraphManager returns one payload for UI/content. Current user / panel director is operational, not Graph data. See [docs/architecture.md § Trust graph heap](docs/architecture.md#trust-graph-heap-runtime-source-of-truth).
 - **Minimal disk and memory:** keep only data required for current trust,
   identity, sync, and publish. Do not retain superseded addressable events or

@@ -17,6 +17,7 @@ import Button from '@components/Button/Button'
 import Card from '@components/Card/Card'
 import { SectionLabel } from '@components/SectionLabel/SectionLabel'
 import { downloadJson } from '../download-json'
+import { openSidePanel } from '../graph/graph-rpc'
 import styles from '../CockpitApp.module.css'
 
 const PAGE_SIZE = 50
@@ -512,7 +513,16 @@ export default function UsersPage({
                 return (
                   <div key={row.pubkey} className={styles.userTableRow} role="row">
                     <div className={styles.userCell} role="cell">
-                      <span className={styles.userIdentity}>
+                      <button
+                        type="button"
+                        className={`${styles.userIdentity} ${styles.userOpens}`}
+                        title="Open the Nostr user panel"
+                        onClick={() =>
+                          void openSidePanel({
+                            subject: { type: 'p', value: row.pubkey },
+                          }).catch(() => undefined)
+                        }
+                      >
                         <span className={styles.nostrPhoto}>
                           <Avatar
                             key={row.picture ?? ''}
@@ -524,7 +534,7 @@ export default function UsersPage({
                           <span className={styles.userDisplayName}>{name}</span>
                           <span className={styles.userHandleSub}>Nostr user</span>
                         </span>
-                      </span>
+                      </button>
                     </div>
                     <div className={styles.userCell} role="cell">
                       —

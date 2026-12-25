@@ -342,6 +342,64 @@ describe('graph display helpers', () => {
     })
   })
 
+  it('draws an X user once when an expand brings it in under a second id', () => {
+    const key = 'c'.repeat(64)
+    const index = {
+      avatarsBySigner: new Map([[key, ['user:id:7']]]),
+    }
+    const link = (id: string, source: number, target: number | string) => ({
+      id,
+      source,
+      target,
+      value: 1 as const,
+      context: 'curate:information',
+      eventId: id,
+      depth: 1,
+    })
+    const first = projectResolvedAvatars(
+      {
+        nodes: [
+          { id: 0, kind: 'pubkey', depth: 0, label: 'You', isRoot: true },
+          {
+            id: 1,
+            kind: 'pubkey',
+            depth: 1,
+            label: 'key',
+            subject: { type: 'p', value: key },
+          },
+        ],
+        links: [link('a', 0, 1)],
+      },
+      index,
+    )
+    const drawn = first.nodes.find((node) => node.subject?.type === 'i')!
+    // The id is a wire id, so a double-click can load what is around it.
+    expect(drawn.id).toBe('i:user:id:7')
+
+    const merged = projectResolvedAvatars(
+      {
+        nodes: [
+          ...first.nodes,
+          {
+            id: 9,
+            kind: 'twitter_id',
+            depth: 2,
+            label: 'X user',
+            subject: { type: 'i', value: 'user:id:7' },
+          },
+        ],
+        links: [...first.links, link('b', 0, 9)],
+      },
+      index,
+    )
+    expect(merged.nodes.map((node) => node.id)).toEqual([0, 'i:user:id:7'])
+    expect(merged.links.map((row) => row.target)).toEqual([
+      'i:user:id:7',
+      'i:user:id:7',
+    ])
+    expect(findGraphVizNode(merged.nodes, 9)?.id).toBe('i:user:id:7')
+  })
+
   it('leaves unbound pubkey hops and the root on their heap indexes', () => {
     const unbound = 'b'.repeat(64)
     const data = projectResolvedAvatars(

@@ -1057,6 +1057,19 @@ describe('AttentionXBackend integration', () => {
     await storage.ingestEvent({ event: hopMesh })
     await storage.ingestEvent({ event: userDistrust })
     await storage.ingestEvent({ event: userNeutral })
+    // The key confirms the bio. Without this, trust in the key is not listed
+    // on the X user: a bio can name anyone's key.
+    await storage.ingestEvent({
+      event: finalizeEvent(
+        await buildKind32011Event({
+          subject: 'user:id:13298072',
+          scope: 'x.com',
+          pubkey: teslaPubkey,
+          createdAt: 12,
+        }),
+        teslaKey,
+      ),
+    })
     const backend = await AttentionXBackend.create({
       repository: storage,
       settingsStore: new MemorySettings({
@@ -4890,10 +4903,10 @@ describe('AttentionXBackend integration', () => {
       true,
     )
     // Demo never synthesizes posts. Elon's latest is rated by hop-1 extras
-    // You does not hop to, so prune drops it. SpaceX's latest stays because
-    // Elon, whom You trusts, rated it. The older Elon post never had evidence.
+    // whose X users You trusts and whose keys are connected to them. SpaceX's
+    // latest is rated by Elon. The older Elon post never had evidence.
     const xPosts = await storage.getAllPosts()
-    expect(xPosts.map((row) => row.postId).sort()).toEqual(['8001'])
+    expect(xPosts.map((row) => row.postId).sort()).toEqual(['8001', '9002'])
 
     const events = await storage.getEventsByKind(32009)
     expect(events.every((event) =>
@@ -5020,6 +5033,25 @@ describe('AttentionXBackend integration', () => {
 
     await expectDemoChainDegrees(storage, root.rootPubkey)
     await expectDemoPanels(backend)
+
+    // People in the lists are X users. NASA's claims name witness keys, so its
+    // own key is the one Nostr user left.
+    const elonTrustedBy = (await backend.handleRequest({
+      type: 'QUERY_INCOMING_TRUST',
+      version: 1,
+      subject: { type: 'i', value: 'user:id:44196397' },
+    })) as { statements: { author: string }[] }
+    const listed = [...new Set(elonTrustedBy.statements.map((row) => row.author))]
+    const standIns = (await backend.handleRequest({
+      type: 'GET_SIGNER_AVATARS',
+      version: 1,
+      pubkeys: [...listed, identity.tallyLoserPubkey],
+    })) as Record<string, string[]>
+    expect(listed.filter((author) => !standIns[author])).toEqual([
+      demoActorPubkey(identity.tallyAvatarId),
+    ])
+    expect(standIns[root.rootPubkey]).toEqual(['user:id:100'])
+    expect(standIns[identity.tallyLoserPubkey]).toBeUndefined()
 
     // SpaceX's key rests on a witness claim. On `confirmed` the walk still
     // finds SpaceX through Elon, but no longer goes on to Tesla.
@@ -5913,7 +5945,7 @@ describe('AttentionXBackend integration', () => {
     })
   })
 
-  it('normalizes mapped p: OPEN_SIDE_PANEL subjects to user:id', async () => {
+  it('opens the Nostr user panel for a key, also one bound to an X user', async () => {
     const secretKey = generateSecretKey()
     const pubkeyHex = getPublicKey(secretKey)
     const npub = nip19.npubEncode(pubkeyHex).toLowerCase()
@@ -6842,7 +6874,7 @@ describe('Demo-first onboarding gates', () => {
     expect(
       aliceOut.statements.every(
         (row) =>
-          row.subject.type === 'i' && row.subject.value.startsWith('user:id:'),
+          row.subject.type === 'p' || row.subject.value.startsWith('user:id:'),
       ),
     ).toBe(true)
     expect(

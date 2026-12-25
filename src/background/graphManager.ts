@@ -19,7 +19,7 @@ import {
   pubkeyForTwitterId as pubkeyForTwitterIdOnGraph,
   resetGraphChrome,
   twitterIdForPubkey as twitterIdForPubkeyOnGraph,
-  verifiedTwitterIdForPubkey as verifiedTwitterIdForPubkeyOnGraph,
+  verifiedTwitterIdForPubkey,
 } from '../graph/chrome'
 import { edgeSubject } from '../graph/trust/Edge'
 import {
@@ -27,7 +27,12 @@ import {
   type NeighborhoodOptions,
   type NeighborhoodResult,
 } from '../graph/graph'
-import { executeBindingQuery, executeSignerBindingsQuery } from '../graph/binding-query'
+import {
+  executeAvatarSignerQuery,
+  executeBindingQuery,
+  executeSignerAvatarsQuery,
+  executeSignerBindingsQuery,
+} from '../graph/binding-query'
 import { executeTrustQuery, executeTrustQueryBatch } from '../graph/query'
 import { stepResolver } from '../graph/trust'
 import type {
@@ -83,8 +88,6 @@ function stripHeapRecord(record: EventRecord): void {
 export type NeighborhoodPayload = NeighborhoodResult & {
   identities: Record<string, XIdentityDisplay>
   posts: Record<string, XPostDisplay>
-  /** Heap identityLinks: avatar subject → pubkey. */
-  identityLinks: Record<string, string>
 }
 
 export class GraphManager {
@@ -230,10 +233,6 @@ export class GraphManager {
   }
 
   /** Both sides name each other. Safe to show the X user as the author. */
-  verifiedTwitterIdForPubkey(hex: string): string | undefined {
-    return verifiedTwitterIdForPubkeyOnGraph(this.#ctx.graph, hex)
-  }
-
   pubkeyForTwitterId(twitterId: string): string | undefined {
     return pubkeyForTwitterIdOnGraph(this.#ctx.graph, twitterId)
   }
@@ -402,36 +401,81 @@ export class GraphManager {
     })
   }
 
-  /** Pubkey → avatar subjects from the heap identity-link map. Not a walk. */
-  identityLinkRecord(): Record<string, string> {
-    return Object.fromEntries(this.#ctx.graph.identityLinks)
+  /**
+   * X users shown in place of these keys, strongest first. Without a viewer
+   * there is no network to ask, so only verified pairs count.
+   */
+  signerAvatars(
+    query: TrustQuery | undefined,
+    pubkeys: Iterable<string>,
+  ): Map<string, string[]> {
+    if (query) {
+      return executeSignerAvatarsQuery(
+        this.#ctx.graph,
+        stepResolver,
+        { ...query, bounds: { ...this.defaultBounds, ...query.bounds } },
+        pubkeys,
+      )
+    }
+    const verified = new Map<string, string[]>()
+    for (const pubkey of pubkeys) {
+      const twitterId = verifiedTwitterIdForPubkey(this.#ctx.graph, pubkey)
+      if (twitterId) {
+        verified.set(pubkey.toLowerCase(), [identitySubject(twitterId)])
+      }
+    }
+    return verified
+  }
+
+  /** The key behind an X user, by the same rule as `signerAvatars`. */
+  avatarSigner(
+    query: TrustQuery | undefined,
+    twitterId: string,
+  ): string | undefined {
+    const avatar = identitySubject(twitterId)
+    if (query) {
+      return executeAvatarSignerQuery(
+        this.#ctx.graph,
+        stepResolver,
+        { ...query, bounds: { ...this.defaultBounds, ...query.bounds } },
+        avatar,
+      )
+    }
+    const linked = this.#ctx.graph.identityLinks.get(avatar)
+    return linked && this.#ctx.graph.authorBindsAvatar(linked, avatar)
+      ? linked
+      : undefined
+  }
+
+  /** Every pubkey node in the heap. */
+  signerPubkeys(): string[] {
+    const pubkeys: string[] = []
+    for (const node of this.#ctx.graph.nodesList) {
+      if (node?.type !== 'p') continue
+      const pubkey = node.id.toLowerCase()
+      if (PUBKEY_HEX.test(pubkey)) pubkeys.push(pubkey)
+    }
+    return pubkeys
   }
 
   /**
-   * Signer nodes whose pubkey is not an identity-link target.
+   * Signer nodes no X user stands in for. `hidden` is the keys that have one.
    * Kind 0 chrome comes from the signer cache. No invented twitter id.
    */
-  unboundSigners(): Array<{
+  unboundSigners(hidden: { has(pubkey: string): boolean }): Array<{
     pubkey: string
     name?: string
     picture?: string
     banner?: string
   }> {
-    const claimed = new Set<string>()
-    for (const pubkey of this.#ctx.graph.identityLinks.values()) {
-      claimed.add(pubkey.toLowerCase())
-    }
     const rows: Array<{
       pubkey: string
       name?: string
       picture?: string
       banner?: string
     }> = []
-    for (const node of this.#ctx.graph.nodesList) {
-      if (!node || node.type !== 'p') continue
-      const pubkey = node.id.toLowerCase()
-      if (!/^[0-9a-f]{64}$/.test(pubkey)) continue
-      if (claimed.has(pubkey)) continue
+    for (const pubkey of this.signerPubkeys()) {
+      if (hidden.has(pubkey)) continue
       const chrome = graphSigners(this.#ctx.graph).get(pubkey)
       const name = chrome?.displayName?.trim() || chrome?.name?.trim()
       rows.push({
@@ -504,7 +548,6 @@ export class GraphManager {
       ...result,
       identities: chrome.identities,
       posts: chrome.posts,
-      identityLinks: this.identityLinkRecord(),
     }
   }
 

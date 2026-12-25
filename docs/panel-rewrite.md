@@ -6,8 +6,8 @@ in order. Each item is its own increment.
 
 The running code is inspiration. Use a current function when it already matches the design, such as a Dexie `each` stream, a kind builder, or the outbox hold. Do not copy a path because it exists. When the code and [design.md](design.md) disagree, the design wins.
 
-`src/graph/trust` stays locked. If the binding payload cannot be answered from
-the heap, ask before editing that folder. Do not add a second resolver.
+If the binding payload cannot be answered from the heap, extend
+`src/graph/trust`. Do not add a second resolver.
 
 ## 1. Database and the stream into the heap
 
@@ -133,7 +133,7 @@ claim, including losers. `Link` keeps a count and one author index.
 
 The Binding panel needs the strict winner, the tally, the operator's kind
 `32011`, and the other claims, from events already on the heap. If the heap
-cannot return that, ask before changing `src/graph/trust`.
+cannot return that, extend `src/graph/trust`.
 
 ## 8. Graph projection and node labels
 

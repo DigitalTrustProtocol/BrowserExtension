@@ -69,7 +69,7 @@ describe('isOutgoingUserStatement', () => {
     ).toBe(true)
   })
 
-  it('drops posts, other authors, and pubkey subjects', () => {
+  it('drops posts and other authors, and keeps trust in a key', () => {
     expect(
       isOutgoingUserStatement(
         statement({
@@ -102,7 +102,7 @@ describe('isOutgoingUserStatement', () => {
         }),
         authors,
       ),
-    ).toBe(false)
+    ).toBe(true)
   })
 })
 

@@ -93,8 +93,7 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
     const {
       clearDisplayRequestCaches,
       hydrateFromCache,
-      setIdentityLinks,
-      addQueryBindings,
+      resolveSignerAvatars,
     } = useGraphNodeEnrichment(
       rawData,
       setRawData,
@@ -131,7 +130,6 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
             next[key] = summarizeTrust(result)
           }
           setSummaries((prev) => ({ ...prev, ...next }))
-          addQueryBindings(Object.values(batch.results))
           setRawData((prev) => ({
             ...prev,
             nodes: prev.nodes.map((n) => ({
@@ -144,7 +142,7 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
           // Non-fatal for display.
         }
       },
-      [addQueryBindings],
+      [],
     )
 
     const loadPath = useCallback(async () => {
@@ -177,12 +175,12 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
           snap.rootPubkey,
         )
         clearDisplayRequestCaches()
-        setIdentityLinks(snap.identityLinks)
-        const data = hydrateFromCache(pathsToGraph(result, snap.rootPubkey))
+        const path = pathsToGraph(result, snap.rootPubkey)
+        await resolveSignerAvatars(path.nodes)
+        const data = hydrateFromCache(path)
         setRawData(data)
         setColumnPage({})
         setTruncated(result.truncated)
-        addQueryBindings([trustResult])
         const focusNode = data.nodes.find((node) => node.isFocus)
         setSummaries(
           focusNode
@@ -198,12 +196,11 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
         setBusy(false)
       }
     }, [
-      addQueryBindings,
       applyResolutions,
       clearDisplayRequestCaches,
       hydrateFromCache,
       pathSubject,
-      setIdentityLinks,
+      resolveSignerAvatars,
     ])
 
     useEffect(() => {

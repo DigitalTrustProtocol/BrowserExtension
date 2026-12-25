@@ -167,10 +167,11 @@ purple, the npub, and the X accounts it signs for. "Trust this key" lives here.
 It says that the name and photo come from Nostr. The way in is the signature
 view. It is not offered as an equal of the X user panel.
 
-**Lists.** Each author is shown as their X account when the state is Signed.
-Otherwise the name and square photo from the key are used. A bio alone, or a
-suggestion from your network, is not enough here: the wrong face on someone's
-statement is worse than an unknown one.
+**Lists and graph.** Each person is shown as their X account when the state is
+Signed, or when someone in your network has confirmed the pair. Otherwise the
+name and square photo from the key are used. A bio alone is not enough, unless
+you chose to follow it: the wrong face on someone's statement is worse than an
+unknown one. Every row opens the panel of the person it shows.
 
 **Words.** Avatar, Signer, bind, npub, and kind numbers belong in code and
 protocol documents. In the main screens, say X user and signature. Nostr is
@@ -216,7 +217,7 @@ and distrust the account, and from the warning to those who trusted it earlier.
 | --- | --- |
 | X user, Nostr user, Binding, and Post panels look different | Built |
 | Search and key choice only in the Binding panel | Built |
-| Lists show an X account only when both sides confirm | Built |
+| Lists and the graph show the X account, and a key only when it has none | Built |
 | Self-bind published when your bio matches | Built |
 | The order of bindings, and claims further out never change the answer | Built |
 | The setting for how strict to be, with a bio alone off | Built |

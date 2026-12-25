@@ -1,7 +1,8 @@
 import type { XIdentityDisplay, XPostDisplay } from '../../shared/contracts'
 import type { GraphVisId, TrustSubject } from '../../graph'
 import { visIdRecordKey } from '../../graph'
-import { npubFromPubkey } from '../../identity/x-identity-row'
+import { subjectNodeId } from '../../shared/graph-deeplink'
+import { truncateNpub } from '../../shared/format/text'
 import { buildXProfileIconUrl } from '../../shared/x-profile-display'
 import { linkEndpointId, type GraphVizData, type GraphVizLink, type GraphVizNode } from './types'
 
@@ -262,13 +263,11 @@ export function hydrateGraphNodeChrome<T extends GraphChromeNode>(
   const subject = subjectOfGraphNode(node)
   if (subject?.type !== 'p' || node.isRoot) return node
   const profile = caches.profileByPubkey.get(subject.value)
-  const npub = npubFromPubkey(subject.value)
-  if (!profile && !npub) return node
   const next = {
     ...node,
     ...(profile?.name ? { label: profile.name } : {}),
     ...(profile?.picture ? { picture: profile.picture } : {}),
-    ...(npub && !node.subtitle ? { subtitle: npub } : {}),
+    ...(node.subtitle ? {} : { subtitle: truncateNpub(subject.value) }),
   }
   delete next.unidentifiedKind
   return next
@@ -303,44 +302,13 @@ function uniqueIds(ids: readonly GraphVisId[]): GraphVisId[] {
 }
 
 export interface ResolvedAvatarIndex {
-  /** Pubkey hex → avatar subjects (`user:id:`) whose resolution is that signer. */
+  /** Pubkey hex → avatar subjects (`user:id:`) shown in place of that key. */
   avatarsBySigner: ReadonlyMap<string, readonly string[]>
   /**
    * Signed-in X avatar. When it resolves to the root pubkey, that avatar is
    * the You node and the vault pubkey is not drawn beside it.
    */
   youAvatar?: string
-}
-
-export function indexFromIdentityLinks(
-  links: Record<string, string> | undefined,
-): Map<string, string[]> {
-  const map = new Map<string, string[]>()
-  if (!links) return map
-  for (const [avatar, pubkey] of Object.entries(links)) {
-    if (!avatar.startsWith('user:id:')) continue
-    addResolvedAvatar(map, pubkey, avatar)
-  }
-  return map
-}
-
-/** @returns true when the avatar was not already listed for this signer. */
-export function addResolvedAvatar(
-  map: Map<string, string[]>,
-  signer: string,
-  avatar: string,
-): boolean {
-  if (!avatar.startsWith('user:id:')) return false
-  const key = signer.toLowerCase()
-  const list = map.get(key)
-  if (!list) {
-    map.set(key, [avatar])
-    return true
-  }
-  if (list.includes(avatar)) return false
-  list.push(avatar)
-  list.sort()
-  return true
 }
 
 function signerAvatarList(
@@ -355,28 +323,34 @@ function signerAvatarList(
 }
 
 function avatarVisId(subject: string): string {
-  return `avatar:${subject}`
+  return subjectNodeId({ type: 'i', value: subject })
 }
 
 /**
  * Omit a signer that has resolved avatars. Draw each avatar, and draw that
  * signer's edges on every one of those avatars. A signer with none stays.
+ * An avatar is one node, also when an expand brings it in under another id.
  * When youAvatar resolves to the root pubkey, that avatar is the You node.
  */
 export function projectResolvedAvatars(
   data: GraphVizData,
   index: ResolvedAvatarIndex,
 ): GraphVizData {
-  const needs = data.nodes.some((node) => signerAvatarList(node, index))
-  if (!needs) return data
-
   const existingByAvatar = new Map<string, GraphVizNode>()
+  const duplicates = new Map<GraphVisId, string>() // node id → avatar
   for (const node of data.nodes) {
     const subject = subjectOfGraphNode(node)
-    if (subject?.type === 'i' && subject.value.startsWith('user:id:')) {
+    if (subject?.type !== 'i' || !subject.value.startsWith('user:id:')) continue
+    if (existingByAvatar.has(subject.value)) {
+      duplicates.set(node.id, subject.value)
+    } else {
       existingByAvatar.set(subject.value, node)
     }
   }
+  const needs =
+    duplicates.size > 0 ||
+    data.nodes.some((node) => signerAvatarList(node, index))
+  if (!needs) return data
 
   const byId = new Map<GraphVisId, GraphVizNode>()
   const replacements = new Map<GraphVisId, GraphVisId[]>()
@@ -420,6 +394,11 @@ export function projectResolvedAvatars(
   }
 
   for (const node of data.nodes) {
+    const duplicateOf = duplicates.get(node.id)
+    if (duplicateOf) {
+      replacements.set(node.id, [ensureAvatar(duplicateOf, node, false)])
+      continue
+    }
     const avatars = signerAvatarList(node, index)
     if (!avatars) {
       if (!byId.has(node.id)) byId.set(node.id, node)

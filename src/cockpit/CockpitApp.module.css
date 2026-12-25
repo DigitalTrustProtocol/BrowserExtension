@@ -469,6 +469,10 @@
   color: inherit;
 }
 
+.userOpens {
+  cursor: pointer;
+}
+
 .userIdentity:hover .userDisplayName,
 .userIdentity:focus-visible .userDisplayName {
   color: var(--brand);

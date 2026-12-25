@@ -18,10 +18,7 @@ import {
   contextField,
   trustQueryContextForSubject,
 } from '../../../shared/trust-context'
-import {
-  getPageEntityStore,
-  type OutgoingTrustState,
-} from '../../../shared/page-entity-store'
+import { getPageEntityStore } from '../../../shared/page-entity-store'
 import { usePanelSession } from '../../context/PanelSessionContext'
 import { useViewer } from '../../context/ViewerContext'
 import Card from '@components/Card/Card'
@@ -124,9 +121,6 @@ export default function SubjectNotes(props: {
   const [subject, setSubject] = useState<SerializableTrustSubject | null>(null)
   const [trust, setTrust] = useState<TrustQueryResult | null>(null)
   const [rating, setRating] = useState<RatingQueryResult | null>(null)
-  const [outgoing, setOutgoing] = useState<OutgoingTrustState>({
-    status: 'idle',
-  })
   const [bindingFocus, setBindingFocus] = useState<{
     avatar: string
     signer: string
@@ -222,19 +216,7 @@ export default function SubjectNotes(props: {
   }, [subject?.type, subject?.value])
 
   useEffect(() => {
-    const store = getPageEntityStore()
-    const selected = props.selected
-    store.prefetchSelection(selected)
-    const stop = store.subscribe(() => {
-      const current = subjectRef.current
-      setOutgoing(
-        current ? store.getOutgoing(current) : { status: 'idle' },
-      )
-    })
-    if (subjectRef.current) {
-      setOutgoing(store.getOutgoing(subjectRef.current))
-    }
-    return stop
+    getPageEntityStore().prefetchSelection(props.selected)
   }, [props.selected])
 
   useEffect(() => {
@@ -397,15 +379,8 @@ export default function SubjectNotes(props: {
         rating={kind === 'post' ? rating : null}
         onChanged={() => void load()}
       />
-      {kind === 'signer' && outgoing.status === 'unavailable' ? (
-        <p className={styles.muted}>{t('panel.notes.outgoingUnavailable')}</p>
-      ) : null}
       {kind !== 'post' && trust ? (
-        <StatementScan
-          variant="users"
-          trust={trust}
-          outgoing={kind === 'signer'}
-        />
+        <StatementScan variant="users" trust={trust} />
       ) : null}
       {kind === 'post' && rating ? (
         <StatementScan variant="ratings" rating={rating} />

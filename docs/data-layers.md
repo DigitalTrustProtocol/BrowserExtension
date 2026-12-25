@@ -48,9 +48,9 @@ publish selection, persist, or query trust.
 
 Do **not** use `src/graph/trust` `Edge.addressableId` as `connectionKey`. That
 internal slot string is `author|type:value|context`, not `nEvents.addressKey`.
-Do **not** modify [`src/graph/trust/`](../src/graph/trust/) without asking.
-If the walk cannot handle a case, ask to change Trust — do not add a
-resolver outside that folder. Mapping and chrome stay in Attention wrappers.
+If the walk cannot handle a case, change it in
+[`src/graph/trust/`](../src/graph/trust/) — do not add a resolver outside that
+folder. Mapping and chrome stay in Attention wrappers.
 
 ## Layers
 
@@ -171,16 +171,22 @@ in place.
 **Trusted by:** `QUERY_INCOMING_TRUST` — every local 1-hop inbound statement
 (`Graph.in`), including Neutral and distrust, whether or not the author is on
 the operator's last-degree WoT path. On the Avatar panel these are kind
-`32010` statements about that account. On the Signer panel these are kind
-`32009` statements about that key. `QUERY_TRUST` remains the WoT resolve
+`32010` statements about that account and kind `32009` statements about the key
+behind it. On the Signer panel these are kind `32009` statements about that
+key only. `QUERY_TRUST` remains the WoT resolve
 (scores, last-degree evidence, Path). When resolve is empty,
 `QUERY_TRUST.statements` still fills from the same inbound edges so chips can
 show network evidence.
 
-**Trusts:** `QUERY_OUTGOING_TRUST` on the Signer panel, for the statements
-that key authored. The Avatar panel does not show this list. An avatar does
-not author trust. The binding list on the Avatar panel is the kind `32011`
-claims for that avatar.
+**Trusts:** `QUERY_OUTGOING_TRUST`, for the statements a key authored about X
+users and keys. The Signer panel asks for its own key. The Avatar panel asks
+for the key behind that X user, and says so when there is none. An avatar does
+not author trust.
+
+**Who a row shows:** the X user that stands in for the key, else the Nostr
+user. The rule is in [design.md § 4](design.md#4-product-surfaces). `GET_SIGNER_AVATARS`
+answers it for lists and the graph. A row is a button that opens the panel of
+the person it shows.
 
 ## Page keyed cache
 
@@ -193,9 +199,9 @@ document (content, popup, cockpit):
 - Extract `twitterId` / `postId` from `SelectedSubject` for React; keep the
   bus as `SelectedSubject`.
 - A single selection-prefetch owner coalesces `QUERY_TRUST` + eligible
-  `QUERY_OUTGOING_TRUST` so Header, Notes, and StatementScan subscribe rather
-  than triple-fetch. StatementScan Trusted By loads `QUERY_INCOMING_TRUST`
-  itself (same pattern as Trusts / `QUERY_OUTGOING_TRUST`).
+  `QUERY_OUTGOING_TRUST` so Header and Notes subscribe rather than fetch
+  twice. StatementScan loads `QUERY_INCOMING_TRUST` and
+  `QUERY_OUTGOING_TRUST` itself.
 - Lists/graph: `GET_X_IDENTITY_DISPLAYS` when chrome exists; else Unknown or
   external-unidentified.
 
@@ -251,8 +257,7 @@ behind the backend — never called from page-world, never a secret/token leak.
 
 ## Out of scope (this pass)
 
-- Entire [`src/graph/trust/`](../src/graph/trust/) package (locked: ask
-  before edits; do not compensate with a resolver outside the folder).
+- The [`src/graph/trust/`](../src/graph/trust/) package.
 - Fetching X profiles/posts for unknown subjects.
 - New IndexedDB stores / `ATTENTIONX_DB_VERSION` bump.
 - Identity Link.

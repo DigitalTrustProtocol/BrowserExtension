@@ -10,7 +10,6 @@ import {
   formatPolarityChipLabel,
   formatPolarityLabel,
   hopDistance,
-  incomingStatementRowId,
   isOwnStatement,
   labelProse,
   matchesAuthorFilter,
@@ -25,11 +24,13 @@ import {
   mergeAuthorDisplay,
   shortenPubkey,
   signerBindingNote,
+  personSubject,
   sortAuthorsByName,
-  sortIncomingStatements,
+  statementPeople,
+  statementRowId,
+  statementRows,
   statementSubjectKind,
   uniqueStatementAuthors,
-  uniqueOutgoingTwitterIds,
   statementContentLine,
   statementScanListPhase,
   windowedItems,
@@ -272,7 +273,7 @@ describe('uniqueStatementAuthors', () => {
   })
 })
 
-describe('sortIncomingStatements', () => {
+describe('statementRows', () => {
   it('keeps hop-mesh Trust and user:id distrust from the same author', () => {
     const trust = statement({
       eventId: 'p-trust',
@@ -286,12 +287,36 @@ describe('sortIncomingStatements', () => {
       author: 'aa'.repeat(32),
       value: -1,
     })
-    const rows = sortIncomingStatements([trust, distrust], {})
-    expect(rows.map((row) => incomingStatementRowId(row)).sort()).toEqual([
+    const rows = statementRows([trust, distrust], {}, 'in')
+    expect(rows.map((row) => statementRowId(row.statement)).sort()).toEqual([
       'k:i',
       'k:p',
     ])
-    expect(rows.map((row) => row.value).sort()).toEqual([-1, 1])
+    expect(rows.map((row) => row.statement.value).sort()).toEqual([-1, 1])
+  })
+
+  it('lists trust in an X user and in the key behind it once', () => {
+    const author = 'aa'.repeat(32)
+    const key = 'bb'.repeat(32)
+    const onX = statement({
+      eventId: 'x',
+      author,
+      value: 1,
+      subject: { type: 'i', value: 'user:id:1' },
+    })
+    const onKey = (value: 1 | -1) =>
+      statement({
+        eventId: `p${value}`,
+        author,
+        value,
+        subject: { type: 'p', value: key },
+      })
+    const bound = { [key]: { twitterId: '1' } }
+    expect(statementRows([onX, onKey(1)], bound, 'out')).toHaveLength(1)
+    // A different value about the same person is news, not a repeat.
+    expect(statementRows([onX, onKey(-1)], bound, 'out')).toHaveLength(2)
+    // An unconnected key is a Nostr user of its own.
+    expect(statementRows([onX, onKey(1)], {}, 'out')).toHaveLength(2)
   })
 })
 
@@ -503,11 +528,37 @@ describe('statementContentLine', () => {
   })
 })
 
-describe('uniqueOutgoingTwitterIds', () => {
-  it('keeps user:id targets and drops posts', () => {
+describe('personSubject', () => {
+  const key = 'AB'.repeat(32)
+
+  it('opens the X user when the key has one, else the Nostr user', () => {
+    expect(personSubject(key, { twitterId: '7' })).toEqual({
+      type: 'i',
+      value: 'user:id:7',
+    })
+    expect(personSubject('7', undefined)).toEqual({
+      type: 'i',
+      value: 'user:id:7',
+    })
+    expect(personSubject(key, undefined)).toEqual({
+      type: 'p',
+      value: key.toLowerCase(),
+    })
+  })
+})
+
+describe('statementPeople', () => {
+  it('keeps X users and keys once, and drops posts', () => {
     const author = 'aa'.repeat(32)
+    const key = 'bb'.repeat(32)
     expect(
-      uniqueOutgoingTwitterIds([
+      statementPeople([
+        statement({
+          eventId: 'p',
+          author,
+          value: 1,
+          subject: { type: 'p', value: key },
+        }),
         statement({
           eventId: 'a',
           author,
@@ -526,8 +577,8 @@ describe('uniqueOutgoingTwitterIds', () => {
           value: -1,
           subject: { type: 'i', value: 'post:id:9' },
         }),
-      ]),
-    ).toEqual(['1'])
+      ], 'out'),
+    ).toEqual([key, '1'])
   })
 })
 

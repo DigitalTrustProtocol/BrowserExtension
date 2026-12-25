@@ -113,8 +113,7 @@ const GraphNeighborhoodView = forwardRef<
   const {
     clearDisplayRequestCaches,
     hydrateFromCache,
-    setIdentityLinks,
-    addQueryBindings,
+    resolveSignerAvatars,
     ingestNeighborhoodChromePayload,
   } = useGraphNodeEnrichment(
       rawData,
@@ -150,7 +149,6 @@ const GraphNeighborhoodView = forwardRef<
         for (const [key, result] of Object.entries(batch.results)) {
           next[key] = summarizeTrust(result)
         }
-        addQueryBindings(Object.values(batch.results))
         setSummaries((prev) => ({ ...prev, ...next }))
           setRawData((prev) => ({
             ...prev,
@@ -164,7 +162,7 @@ const GraphNeighborhoodView = forwardRef<
         // Non-fatal for display.
       }
     },
-    [addQueryBindings],
+    [],
   )
 
   const seedGraph = useCallback(async () => {
@@ -198,11 +196,11 @@ const GraphNeighborhoodView = forwardRef<
       })
       if (run !== seedRunRef.current) return
       clearDisplayRequestCaches()
-      setIdentityLinks(neighborhood.identityLinks ?? snap.identityLinks)
       ingestNeighborhoodChromePayload(neighborhood)
-      const data = hydrateFromCache(
-        neighborhoodToGraph(neighborhood, snap.rootPubkey),
-      )
+      const seeded = neighborhoodToGraph(neighborhood, snap.rootPubkey)
+      await resolveSignerAvatars(seeded.nodes)
+      if (run !== seedRunRef.current) return
+      const data = hydrateFromCache(seeded)
       seedId =
         neighborhood.centerId ??
         data.nodes.find((node) => node.isFocus)?.id
@@ -228,7 +226,7 @@ const GraphNeighborhoodView = forwardRef<
     focusId,
     hydrateFromCache,
     ingestNeighborhoodChromePayload,
-    setIdentityLinks,
+    resolveSignerAvatars,
     settings.direction,
   ])
 
@@ -384,6 +382,7 @@ const GraphNeighborhoodView = forwardRef<
           context: CURATE_INFORMATION_CONTEXT,
         })
         ingestNeighborhoodChromePayload(neighborhood)
+        await resolveSignerAvatars(neighborhood.nodes)
         const neighborNodes = neighborhood.nodes
           .filter((n) => n.id !== node.id)
           .map((n) => ({
@@ -441,6 +440,7 @@ const GraphNeighborhoodView = forwardRef<
       applyResolutions,
       hydrateFromCache,
       ingestNeighborhoodChromePayload,
+      resolveSignerAvatars,
       settings.direction,
     ],
   )

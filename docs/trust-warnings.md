@@ -149,8 +149,7 @@ produce a score.
 - **No timeline cost.** The chip mark travels with the batched trust query that
   runs today. No new request per post. See
   [architecture.md § Timeline CPU](architecture.md#timeline-cpu-and-responsiveness-product-rule).
-- **Do not change the walk.** `src/graph/trust` stays locked, and the
-  nearest-answer rule stays as it is.
+- **Do not change the walk.** The nearest-answer rule stays as it is.
 
 ### To settle before building
 

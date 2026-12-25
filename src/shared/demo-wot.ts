@@ -1407,7 +1407,14 @@ export function planDemoWotNetwork(input: {
     }
   }
 
-  const otherUserIds = twitterIds.filter((id) => !chainIds.has(id))
+  // A later author already has the network's opinion on its key. Its X user is
+  // the same person, so a second, different opinion here would contradict it.
+  const laterAuthorIds = new Set(
+    authors.filter((slot) => slot.hop > 1).map((slot) => slot.twitterId),
+  )
+  const otherUserIds = twitterIds.filter(
+    (id) => !chainIds.has(id) && !laterAuthorIds.has(id),
+  )
   const chainPostIdSet = new Set(
     resolvedChain.flatMap((member) => member.postIds),
   )
@@ -1733,6 +1740,22 @@ export function planDemoIdentity(): DemoIdentityPlan {
     ],
     witnessPubkeys: witnesses,
   }
+}
+
+/**
+ * Connects a demo author's X user to its key, so the panels and the graph show
+ * the X user. The key says so itself and the first witness confirms it. The
+ * claims are demo events: the X user's stored bio is left alone.
+ */
+export function planDemoAuthorBindings(
+  twitterId: string,
+): DemoIdentityBindingRow[] {
+  const pubkey = demoActorPubkey(twitterId)
+  const witness = demoActorPubkey(DEMO_TALLY_WITNESS_IDS[0])
+  return [
+    { authorPubkey: pubkey, pubkey, twitterId },
+    { authorPubkey: witness, pubkey, twitterId },
+  ]
 }
 
 /** One kind 32010 `user:id` row. Never a `p` hop. */

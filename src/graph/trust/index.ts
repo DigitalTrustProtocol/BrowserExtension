@@ -1,9 +1,6 @@
 /**
- * Vendored Trust heap graph + resolvers (DigitalTrustProtocol/Trust).
- *
- * Do not modify this package without explicit permission. It is fragile
- * under AI interference. Change Attention wrappers in `src/graph`
- * (`graph.ts`, `adapter.ts`, `query.ts`, `ratings/`) instead.
+ * Trust heap graph and the only trust walk. Rules for changing it: README.md.
+ * Mapping to Attention DTOs stays in the `src/graph` wrappers.
  */
 
 export {

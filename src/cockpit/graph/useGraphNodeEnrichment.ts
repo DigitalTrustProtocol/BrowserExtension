@@ -6,11 +6,9 @@ import {
   type SetStateAction,
 } from 'react'
 import type { XIdentityDisplay, XPostDisplay } from '../../shared/contracts'
-import type { GraphVisId, TrustQueryResult, TrustSubject } from '../../graph'
+import type { GraphVisId, TrustSubject } from '../../graph'
 import { xIdentityDisplayHasChrome } from '../../identity/x-identity-display'
 import {
-  addResolvedAvatar,
-  indexFromIdentityLinks,
   projectResolvedAvatars,
   hydrateGraphDataChrome,
   ingestNeighborhoodChrome,
@@ -26,6 +24,7 @@ import {
 import {
   GRAPH_DISPLAY_BATCH,
   loadProfileDisplays,
+  loadSignerAvatars,
   loadViewerXDisplay,
   loadXIdentityDisplays,
   loadXPostDisplays,
@@ -45,8 +44,9 @@ export function useGraphNodeEnrichment(
 ): {
   clearDisplayRequestCaches: () => void
   hydrateFromCache: (data: GraphVizData) => GraphVizData
-  setIdentityLinks: (links: Record<string, string> | undefined) => void
-  addQueryBindings: (results: Iterable<TrustQueryResult>) => void
+  resolveSignerAvatars: (
+    nodes: readonly { subject?: TrustSubject; isRoot?: boolean }[],
+  ) => Promise<void>
   ingestNeighborhoodChromePayload: (payload: {
     identities?: Record<string, XIdentityDisplay>
     posts?: Record<string, XPostDisplay>
@@ -58,6 +58,7 @@ export function useGraphNodeEnrichment(
   const postById = useRef(new Map<string, XPostDisplay>())
   const rootXDisplay = useRef<XIdentityDisplay | undefined>(undefined)
   const avatarsBySigner = useRef(new Map<string, string[]>())
+  const signersAsked = useRef(new Set<string>())
   const youTwitterId = useRef<string | undefined>(undefined)
 
   const xDisplayInFlight = useRef(new Set<string>())
@@ -116,47 +117,35 @@ export function useGraphNodeEnrichment(
     [resolutionIndex, snapshotCaches],
   )
 
-  const setIdentityLinks = useCallback(
-    (links: Record<string, string> | undefined) => {
-      avatarsBySigner.current = indexFromIdentityLinks(links)
-    },
-    [],
-  )
-
-  const addQueryBindings = useCallback(
-    (results: Iterable<TrustQueryResult>) => {
-      let changed = false
-      for (const result of results) {
-        if (result.subject.type === 'p' && result.boundAvatars) {
-          for (const avatar of result.boundAvatars) {
-            if (
-              addResolvedAvatar(
-                avatarsBySigner.current,
-                result.subject.value,
-                avatar,
-              )
-            ) {
-              changed = true
-            }
-          }
-        }
-        if (
-          result.resolvedSigner &&
-          result.subject.type === 'i' &&
-          result.subject.value.startsWith('user:id:') &&
-          addResolvedAvatar(
-            avatarsBySigner.current,
-            result.resolvedSigner,
-            result.subject.value,
-          )
-        ) {
-          changed = true
+  /**
+   * Ask which X users stand in for the keys on these nodes. Call it before
+   * `hydrateFromCache`, so a key is never drawn and then swapped away.
+   */
+  const resolveSignerAvatars = useCallback(
+    async (
+      nodes: readonly { subject?: TrustSubject; isRoot?: boolean }[],
+    ): Promise<void> => {
+      const pubkeys = new Set<string>()
+      for (const node of nodes) {
+        if (node.subject?.type !== 'p') continue
+        const pubkey = node.subject.value.toLowerCase()
+        if (!signersAsked.current.has(pubkey)) pubkeys.add(pubkey)
+      }
+      if (pubkeys.size > 0) {
+        const found = await loadSignerAvatars([...pubkeys]).catch(() => null)
+        if (!found) return
+        for (const pubkey of pubkeys) {
+          signersAsked.current.add(pubkey)
+          const avatars = found[pubkey]
+          if (avatars) avatarsBySigner.current.set(pubkey, avatars)
         }
       }
-      if (!changed) return
-      setRawData((current) => hydrateFromCache(current))
+      const root = nodes.find((node) => node.isRoot)
+      if (root?.subject?.type !== 'p') return
+      const you = avatarsBySigner.current.get(root.subject.value.toLowerCase())
+      if (you?.[0]) youTwitterId.current ??= you[0].slice('user:id:'.length)
     },
-    [hydrateFromCache, setRawData],
+    [],
   )
 
   const clearDisplayRequestCaches = useCallback(() => {
@@ -166,6 +155,7 @@ export function useGraphNodeEnrichment(
     postById.current.clear()
     rootXDisplay.current = undefined
     avatarsBySigner.current = new Map()
+    signersAsked.current.clear()
     youTwitterId.current = undefined
     xDisplayInFlight.current.clear()
     pubkeyXDisplayInFlight.current.clear()
@@ -478,8 +468,7 @@ export function useGraphNodeEnrichment(
   return {
     clearDisplayRequestCaches,
     hydrateFromCache,
-    setIdentityLinks,
-    addQueryBindings,
+    resolveSignerAvatars,
     ingestNeighborhoodChromePayload,
   }
 }

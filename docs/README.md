@@ -27,7 +27,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Implement or review NIP-39 X identity proofs and kind `10011` | [NIP-39.md](NIP-39.md) |
 | See how Attention uses Nostr event kinds and tags | [nostr-protocol.md](nostr-protocol.md) |
 | Check whether new work will hitch the X timeline | [architecture.md § Timeline CPU](architecture.md#timeline-cpu-and-responsiveness-product-rule) |
-| Know that `src/graph/trust` is locked (ask before edits; no compensation resolvers) | [architecture.md § Trust graph heap](architecture.md#trust-graph-heap-runtime-source-of-truth) · [`src/graph/trust/README.md`](../src/graph/trust/README.md) |
+| Change the trust heap or the walk (only in `src/graph/trust`; no compensation resolvers) | [architecture.md § Trust graph heap](architecture.md#trust-graph-heap-runtime-source-of-truth) · [`src/graph/trust/README.md`](../src/graph/trust/README.md) |
 | Treat the Graph heap as runtime source of truth (GraphManager facade) | [architecture.md § Trust graph heap](architecture.md#trust-graph-heap-runtime-source-of-truth) |
 | Design hot-graph / scroll performance for the service worker | [architecture.md § Hot trust graph](architecture.md#hot-trust-graph-and-scroll-performance) |
 | Apply minimal storage / prune replaced addressable events | [architecture.md § Minimal data and memory](architecture.md#minimal-data-and-memory-product-rule) |

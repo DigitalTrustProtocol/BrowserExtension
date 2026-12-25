@@ -4,7 +4,12 @@
  */
 import { describe, expect, it } from 'vitest'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
-import { executeBindingQuery, executeSignerBindingsQuery } from './binding-query'
+import {
+  executeAvatarSignerQuery,
+  executeBindingQuery,
+  executeSignerAvatarsQuery,
+  executeSignerBindingsQuery,
+} from './binding-query'
 import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import { stepResolver } from './trust'
 import type { IBindingEvent } from './trust/types'
@@ -363,5 +368,95 @@ describe('executeSignerBindingsQuery', () => {
     expect(signerBindings(harness, BOB).avatars).toEqual([
       { avatar: AVATAR, count: 1, verified: true },
     ])
+  })
+})
+
+describe('X users shown in place of keys', () => {
+  const CAROL = hex(4)
+  const STRANGER = hex(9)
+  const VERIFIED = 'user:id:21'
+  const CLAIMED = 'user:id:22'
+  const BIO_ONLY = 'user:id:23'
+
+  /** ALICE self-binds a bio, ALICE claims BOB's X user, only a bio names CAROL. */
+  function network() {
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('root-verified', ROOT, user(VERIFIED), 1),
+      trustRecord('root-claimed', ROOT, user(CLAIMED), 1),
+      trustRecord('root-bio', ROOT, user(BIO_ONLY), 1),
+    ])
+    harness.trustGraph.setIdentityLink(VERIFIED, ALICE)
+    harness.trustGraph.setIdentityLink(BIO_ONLY, CAROL)
+    harness.trustGraph.applyBinding(bind(ALICE, VERIFIED, ALICE, 2))
+    harness.trustGraph.applyBinding(bind(ALICE, CLAIMED, BOB, 3))
+    return harness
+  }
+  const query = (bindingFollow?: 'bio') => ({
+    rootPubkey: ROOT,
+    subject: pubkey(ROOT),
+    now: NOW,
+    ...(bindingFollow ? { bindingFollow } : {}),
+  })
+
+  it('takes a verified pair or a trusted claim, and not a bio alone', () => {
+    const harness = network()
+    const ask = (follow?: 'bio') =>
+      Object.fromEntries(
+        executeSignerAvatarsQuery(harness.graph, stepResolver, query(follow), [
+          ALICE,
+          BOB,
+          CAROL,
+        ]),
+      )
+    expect(ask()).toEqual({ [ALICE]: [VERIFIED], [BOB]: [CLAIMED] })
+    expect(ask('bio')).toEqual({
+      [ALICE]: [VERIFIED],
+      [BOB]: [CLAIMED],
+      [CAROL]: [BIO_ONLY],
+    })
+  })
+
+  it('uses a trusted claim for an X user nobody has rated', () => {
+    const harness = network()
+    const unrated = 'user:id:24'
+    harness.trustGraph.applyBinding(bind(ALICE, unrated, CAROL, 4))
+    expect(
+      Object.fromEntries(
+        executeSignerAvatarsQuery(harness.graph, stepResolver, query(), [CAROL]),
+      ),
+    ).toEqual({ [CAROL]: [unrated] })
+
+    const panel = network()
+    panel.trustGraph.applyBinding(bind(ALICE, unrated, CAROL, 4))
+    const result = executeBindingQuery(
+      panel.graph,
+      stepResolver,
+      { ...query(), subject: user(unrated) },
+      1,
+      ROOT,
+    )
+    expect(result.resolvedSigner).toBe(CAROL)
+  })
+
+  it('ignores a claim from outside the trusted network', () => {
+    const harness = network()
+    harness.trustGraph.applyBinding(bind(STRANGER, BIO_ONLY, STRANGER, 4))
+    expect(
+      executeSignerAvatarsQuery(harness.graph, stepResolver, query(), [
+        STRANGER,
+      ]).size,
+    ).toBe(0)
+  })
+
+  it('finds the key behind an X user by the same rule', () => {
+    const harness = network()
+    const signer = (avatar: string, follow?: 'bio') =>
+      executeAvatarSignerQuery(harness.graph, stepResolver, query(follow), avatar)
+    expect(signer(VERIFIED)).toBe(ALICE)
+    expect(signer(CLAIMED)).toBe(BOB)
+    expect(signer(BIO_ONLY)).toBeUndefined()
+    expect(signer(BIO_ONLY, 'bio')).toBe(CAROL)
+    expect(signer('user:id:99')).toBeUndefined()
   })
 })

@@ -27,9 +27,14 @@ streams `identityLink` with `setIdentityLink`. It does not bind an avatar to
 
 Tesla (`13298072`) is a verified pair like Elon. The walk does not follow a key
 that only a bio names, so every avatar on the way to NASA has a kind `32011`
-behind it. With Settings → Graph on "Only when the X bio and the key confirm each
+behind it.
+
+Every other demo author gets two kind `32011` rows for its own X user: one by
+its own key and one by the first witness. So the lists and the graph show X
+users. NASA's own demo key and two of the witnesses have none, and stay as the
+examples of a Nostr user without an X user. With Settings → Graph on "Only when the X bio and the key confirm each
 other", the walk stops at SpaceX. The signed-in X, when it is not NASA, gets
-`identityLink` set to its derived key and no self-bind. Witness ids
+`identityLink` set to its derived key, plus the same two rows. Witness ids
 `880001`, `880002`, and `880003` are signers only. They are not avatar rows.
 The tally winner is the first witness key. The loser is the third.
 
@@ -72,6 +77,8 @@ of an avatar. The positive spine is root → Elon → SpaceX → Tesla → NASA.
 Root does not trust SpaceX, Tesla, or NASA directly. Kind `32009` (`p`, no
 `s`) is trust of a signer: the hop mesh between extras, plus root's three
 witness trusts. A `user:id` statement is not rewritten into a `p` statement.
+One person gets one opinion: an author that the mesh already trusts or
+distrusts by key gets no second statement about its X user.
 
 Kind `32014` rates only the latest observed post of each chain account.
 Elon and SpaceX posts are rated from hop 1. Tesla's latest is hop 2. NASA's
@@ -86,7 +93,8 @@ not verify that signature.
 After the seed, a newly observed X account is woven in the background. The
 current demo key authors one kind `32010` onto that account. That account's
 derived key authors kind `32010` toward Elon and up to two peers. Growth
-does not write a `p` row for the same person, does not run in Live, and
+writes the two kind `32011` rows for a new author, does not write a `p` row for
+the same person, does not run in Live, and
 stops at `DEMO_WOT_MAX_STATEMENTS`. `trustGraph` is published on a trailing
 debounce.
 

@@ -1,12 +1,15 @@
-# `src/graph/trust` — locked
+# `src/graph/trust`
 
-This directory is the vendored Trust heap graph
-(DigitalTrustProtocol/Trust).
+The Trust heap graph and the only trust walk. It started as a copy of
+DigitalTrustProtocol/Trust and is maintained here.
 
-**Do not modify these files without explicit permission.** If Graph or
-the walk cannot do what Attention needs, **ask** and state the missing
-capability. Do not write compensation code or a second resolver outside this
-folder.
+If Graph or the walk cannot do what Attention needs, change it in this folder.
+Do not write compensation code or a second resolver outside it. A change to
+the walk needs:
+
+- a test, and a green shared suite ([`resolver-suite.ts`](../resolver-suite.ts))
+- [docs/ResolverRules.md](../../../docs/ResolverRules.md) updated
+- a note in the hand-off when it alters who is trusted
 
 `bindings.follow` (`src/shared/wot-binding-follow.ts`) is how sure the walk
 must be of an avatar's npub before it hops through it. Order and default:

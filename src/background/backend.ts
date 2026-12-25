@@ -158,6 +158,7 @@ import {
   type QueryIncomingTrustResult,
   type QueryRatingBatchItem,
   type QueryRatingBatchResult,
+  MAX_SIGNER_AVATAR_PUBKEYS,
   MAX_TRUST_BATCH_ITEMS,
   MAX_RATING_BATCH_ITEMS,
   type DeleteUserDataMode,
@@ -191,6 +192,7 @@ import {
   isDemoWotChainTwitterId,
   isDemoWotEvent,
   materializeDemoSubject,
+  planDemoAuthorBindings,
   planDemoIdentity,
   planDemoWotNetwork,
 } from '../shared/demo-wot'
@@ -237,7 +239,10 @@ import {
   selectGraphServer,
   type GraphServerSelection,
 } from '../shared/server-list'
-import { chromeForNeighborhoodNodes } from '../graph/chrome'
+import {
+  chromeForNeighborhoodNodes,
+  twitterIdFromISubject,
+} from '../graph/chrome'
 import {
   ResolverClient,
   ResolverUnavailable,
@@ -434,7 +439,6 @@ import {
   trustQueryContextForSubject,
   trustStatementDelegates,
 } from '../shared/trust-context'
-import { normalizeNpubOrHex } from '../shared/npub-lookup'
 import {
   RepositoryOutboxAdapter,
   RepositorySyncAdapter,
@@ -1720,6 +1724,16 @@ export class AttentionXBackend {
           throw new Error('Invalid X identity pubkey display batch')
         }
         return this.#getXIdentityDisplaysForPubkeys(request.pubkeys)
+      case 'GET_SIGNER_AVATARS':
+        assertVersion(request)
+        if (
+          !Array.isArray(request.pubkeys) ||
+          request.pubkeys.length === 0 ||
+          request.pubkeys.length > MAX_SIGNER_AVATAR_PUBKEYS
+        ) {
+          throw new Error('Invalid signer avatar batch')
+        }
+        return Object.fromEntries(await this.#signerAvatars(request.pubkeys))
       case 'GET_OPERATOR_X_BINDINGS':
         assertVersion(request)
         return this.#getOperatorXBindings()
@@ -2281,7 +2295,6 @@ export class AttentionXBackend {
       graphVersion: this.#ctx.graphManager.graphVersion,
       rootPubkey,
       ...(rootIndex !== undefined ? { rootIndex } : {}),
-      identityLinks: this.#ctx.graphManager.identityLinkRecord(),
     }
   }
 
@@ -2306,10 +2319,19 @@ export class AttentionXBackend {
         throw new Error('centerId is required')
       }
       const parsedCenter = parseWireCenterId(centerId)
-      const index =
+      let index =
         parsedCenter === undefined
           ? undefined
           : this.#ctx.graph.nodesIndex.get(parsedCenter.graphId)
+      const rated =
+        index !== undefined &&
+        (this.#ctx.graph.nodesList[index]?.inbound.size ?? 0) > 0
+      if (!rated && parsedCenter?.kind === 'twitter_id') {
+        // Nobody rated this X user yet, so every statement is about its key.
+        const twitterId = twitterIdFromISubject(parsedCenter.graphId)
+        const signer = twitterId ? await this.#avatarSigner(twitterId) : undefined
+        if (signer) index = this.#ctx.graph.nodesIndex.get(signer) ?? index
+      }
       if (index === undefined) {
         return {
           generatedAt: this.#now(),
@@ -2324,7 +2346,15 @@ export class AttentionXBackend {
       }
       heapIndex = index
     }
+    // An X user speaks through its key: draw what that key trusts from here.
+    const centerTwitterId = twitterIdFromISubject(
+      this.#ctx.graph.nodesList[heapIndex]?.id ?? '',
+    )
+    const signer = centerTwitterId
+      ? await this.#avatarSigner(centerTwitterId)
+      : undefined
     const result = this.#ctx.graphManager.neighborhood(heapIndex, {
+      ...(signer ? { outboundPubkeys: [signer] } : {}),
       direction: options.direction ?? 'both',
       valueFilter: options.valueFilter ?? 'both',
       context: CURATE_INFORMATION_CONTEXT,
@@ -2341,7 +2371,6 @@ export class AttentionXBackend {
       edges: result.edges,
       identities: result.identities,
       posts: result.posts,
-      identityLinks: result.identityLinks,
     }
   }
 
@@ -2913,7 +2942,9 @@ export class AttentionXBackend {
     let signers: UnboundSignerRow[] = []
     try {
       await this.#ctx.graphManager.ensureLoaded()
-      signers = this.#ctx.graphManager.unboundSigners()
+      signers = this.#ctx.graphManager.unboundSigners(
+        await this.#signerAvatars(this.#ctx.graphManager.signerPubkeys()),
+      )
     } catch {
       signers = []
     }
@@ -4247,10 +4278,8 @@ export class AttentionXBackend {
       authors.add(hex)
     } else if (parsed?.type === 'account') {
       await this.#ensureGraphReady()
-      const bound = this.#ctx.graphManager.pubkeyForTwitterId(parsed.twitterId)
-      if (bound) authors.add(bound)
-      const identity = await this.#ctx.repository.getAvatar(parsed.twitterId)
-      if (identity?.identityLink) authors.add(identity.identityLink)
+      const signer = await this.#avatarSigner(parsed.twitterId)
+      if (signer) authors.add(signer)
     } else {
       return { subject: { ...subject }, statements: [], truncated: false }
     }
@@ -4583,14 +4612,8 @@ export class AttentionXBackend {
   }> {
     const keys = incomingSubjectKeys(subject)
     if (!keys.twitterId) return keys
-    const bound = this.#ctx.graphManager.pubkeyForTwitterId(keys.twitterId)
-    if (bound) keys.pubkeyHexes.add(bound)
-    try {
-      const identity = await this.#ctx.repository.getAvatar(keys.twitterId)
-      if (identity?.identityLink) keys.pubkeyHexes.add(identity.identityLink)
-    } catch {
-      /* identity row optional */
-    }
+    const signer = await this.#avatarSigner(keys.twitterId)
+    if (signer) keys.pubkeyHexes.add(signer)
     return keys
   }
 
@@ -4631,10 +4654,8 @@ export class AttentionXBackend {
       if (!/^[0-9a-f]{64}$/.test(hex)) throw new Error('Invalid pubkey')
       authors.add(hex)
     } else if (parsed?.type === 'account') {
-      const bound = this.#ctx.graphManager.pubkeyForTwitterId(parsed.twitterId)
-      if (bound) authors.add(bound)
-      const identity = await this.#ctx.repository.getAvatar(parsed.twitterId)
-      if (identity?.identityLink) authors.add(identity.identityLink)
+      const signer = await this.#avatarSigner(parsed.twitterId)
+      if (signer) authors.add(signer)
     } else {
       return { subject: { ...subject }, statements: [], truncated: false }
     }
@@ -5056,6 +5077,78 @@ export class AttentionXBackend {
     return this.#withDemoChainConfirmation(displays)
   }
 
+  /** Root and follow setting of a binding lookup. None while there is no viewer. */
+  #bindingLookup(): TrustQuery | undefined {
+    const root = this.#viewerState().pubkey?.toLowerCase()
+    if (!root) return undefined
+    return {
+      rootPubkey: root,
+      subject: { type: 'p', value: root },
+      context: CURATE_INFORMATION_CONTEXT,
+      bindingFollow: this.#bindingFollow(),
+    }
+  }
+
+  /**
+   * The viewer's own X account. A demo or impersonated key is derived from
+   * that account. The vault's own keys are bound in the heap instead.
+   */
+  #viewerOwnPair(): { pubkey: string; twitterId: string } | undefined {
+    const viewer = this.#viewerState()
+    if (!viewer.pubkey || !viewer.twitterId) return undefined
+    if (viewer.origin !== 'impersonation' && this.#appMode() !== 'demo') {
+      return undefined
+    }
+    return {
+      pubkey: viewer.pubkey.toLowerCase(),
+      twitterId: viewer.twitterId,
+    }
+  }
+
+  /** X users shown in place of these keys, strongest first. */
+  async #signerAvatars(
+    pubkeys: Iterable<string>,
+  ): Promise<Map<string, string[]>> {
+    const wanted = new Set<string>()
+    for (const raw of pubkeys) {
+      const hex = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+      if (/^[0-9a-f]{64}$/.test(hex)) wanted.add(hex)
+    }
+    if (wanted.size === 0) return new Map()
+    await this.#ctx.graphManager.ensureLoaded()
+    const avatars = this.#ctx.graphManager.signerAvatars(
+      this.#bindingLookup(),
+      wanted,
+    )
+    const own = this.#viewerOwnPair()
+    for (const hex of wanted) {
+      const twitterId =
+        own?.pubkey === hex
+          ? own.twitterId
+          : this.#ctx.graphManager.twitterIdForPubkey(hex)
+      if (!twitterId) continue
+      const mine = `user:id:${twitterId}`
+      const rest = (avatars.get(hex) ?? []).filter((avatar) => avatar !== mine)
+      avatars.set(hex, [mine, ...rest])
+    }
+    return avatars
+  }
+
+  /** The key behind an X user, by the same rule as `#signerAvatars`. */
+  async #avatarSigner(twitterId: string): Promise<string | undefined> {
+    const own = this.#viewerOwnPair()
+    if (own?.twitterId === twitterId) return own.pubkey
+    await this.#ctx.graphManager.ensureLoaded()
+    const bound = this.#ctx.graphManager.pubkeyForTwitterId(twitterId)
+    if (bound) return bound
+    if (this.#appMode() === 'server') {
+      // Claims stay on the server. The bio is all this worker can read.
+      const row = await this.#ctx.repository.getAvatar(twitterId)
+      return row?.identityLink || undefined
+    }
+    return this.#ctx.graphManager.avatarSigner(this.#bindingLookup(), twitterId)
+  }
+
   async #getXIdentityDisplaysForPubkeys(
     pubkeys: readonly string[],
   ): Promise<Record<string, XIdentityDisplay>> {
@@ -5067,10 +5160,9 @@ export class AttentionXBackend {
     }
     const displays: Record<string, XIdentityDisplay> = {}
     if (wanted.size === 0) return displays
-    await this.#ctx.graphManager.ensureLoaded()
+    const avatars = await this.#signerAvatars(wanted)
     for (const hex of wanted) {
-      const twitterId =
-        this.#ctx.graphManager.verifiedTwitterIdForPubkey(hex)
+      const twitterId = twitterIdFromISubject(avatars.get(hex)?.[0] ?? '')
       if (!twitterId) continue
       const fromGraph = this.#ctx.graphManager.identityDisplay(twitterId)
       if (fromGraph) {
@@ -8558,7 +8650,14 @@ export class AttentionXBackend {
       created += 1
     }
 
-    created += await this.#seedDemoIdentity(rootPubkey, baseCreatedAt + created)
+    const knownIds = new Set(identities.map((row) => row.twitterId))
+    created += await this.#seedDemoIdentity(
+      rootPubkey,
+      baseCreatedAt + created,
+      plan.authors
+        .map((slot) => slot.twitterId)
+        .filter((id) => knownIds.has(id) && !isDemoWotChainTwitterId(id)),
+    )
 
     await this.#reloadGraph()
     await this.#pruneOrphanXPosts()
@@ -8659,7 +8758,11 @@ export class AttentionXBackend {
    * Bio link, verified self-bind, and the empty-link tally. Witnesses are
    * signers the root trusts at one degree. No avatar is aliased to a key.
    */
-  async #seedDemoIdentity(rootPubkey: string, createdAt: number): Promise<number> {
+  async #seedDemoIdentity(
+    rootPubkey: string,
+    createdAt: number,
+    authorTwitterIds: readonly string[],
+  ): Promise<number> {
     const identity = planDemoIdentity()
     let created = 0
     const now = this.#now()
@@ -8707,8 +8810,12 @@ export class AttentionXBackend {
       created += 1
     }
 
-    for (let index = 0; index < identity.bindings.length; index += 1) {
-      const row = identity.bindings[index]!
+    const bindings = [
+      ...identity.bindings,
+      ...authorTwitterIds.flatMap((id) => planDemoAuthorBindings(id)),
+    ]
+    for (let index = 0; index < bindings.length; index += 1) {
+      const row = bindings[index]!
       await this.#ingestUnsignedDemoBinding({
         authorPubkey: row.authorPubkey,
         twitterId: row.twitterId,
@@ -8746,7 +8853,7 @@ export class AttentionXBackend {
     pubkey: string
     createdAt: number
     validate?: boolean
-  }): Promise<void> {
+  }): Promise<EventRecord> {
     const template = await buildKind32011Event({
       subject: `user:id:${input.twitterId}`,
       scope: X_TRUST_SCOPE,
@@ -8759,7 +8866,7 @@ export class AttentionXBackend {
       const validation = await validateKind32011Event(event, { verifyEvent: false })
       if (!validation.valid) throw new Error(validation.errors.join('; '))
     }
-    await this.#ctx.repository.ingestEvent({
+    return this.#ctx.repository.ingestEvent({
       event,
       state: DEMO_EVENT_STATE,
     })
@@ -8785,7 +8892,18 @@ export class AttentionXBackend {
           await this.#ctx.graphManager.ensureLoaded()
         },
         ensureAuthorKind0: async (twitterId) => {
-          await this.#ensureDemoActorKind0(twitterId, demoActorPubkey(twitterId))
+          const pubkey = demoActorPubkey(twitterId)
+          await this.#ensureDemoActorKind0(twitterId, pubkey)
+          if (this.#ctx.graph.authorBindsAvatar(pubkey, `user:id:${twitterId}`)) {
+            return
+          }
+          for (const row of planDemoAuthorBindings(twitterId)) {
+            const stored = await this.#ingestUnsignedDemoBinding({
+              ...row,
+              createdAt: Math.floor(this.#now() / 1_000),
+            })
+            this.#ctx.graphManager.applyRecord(stored)
+          }
         },
         ingestUserTrust: async (row) => {
           const stored = await this.#ingestUnsignedDemo32009({
@@ -9165,25 +9283,6 @@ export class AttentionXBackend {
   }
 
   /** Heap translation only. Miss → undefined. */
-  async #twitterIdForNpub(npubOrHex: string): Promise<string | undefined> {
-    const wanted = normalizeNpubOrHex(npubOrHex)
-    if (!wanted.hex) return undefined
-    await this.#ctx.graphManager.ensureLoaded()
-    return this.#ctx.graphManager.twitterIdForPubkey(wanted.hex)
-  }
-
-  async #normalizeSelectedSubject(
-    selected: SelectedSubject,
-  ): Promise<SelectedSubject> {
-    if (selected.subject.type !== 'p') return selected
-    const twitterId = await this.#twitterIdForNpub(selected.subject.value)
-    if (!twitterId) return selected
-    return {
-      ...selected,
-      subject: { type: 'i', value: `user:id:${twitterId}` },
-    }
-  }
-
   async #pruneIneligibleRatingEvents(): Promise<void> {
     const events = await this.#ctx.repository.getEventsByKind(RATING_STATEMENT_KIND)
     for (const event of events) {
@@ -9212,10 +9311,9 @@ export class AttentionXBackend {
     } catch {
       /* session storage unavailable */
     }
-    const normalized = await this.#normalizeSelectedSubject(selected)
-    await this.#commitSelectedSubject(normalized)
-    await this.#rememberOpenedPost(normalized.subject, postChrome)
-    return { opened: typeof tabId === 'number', subject: normalized.subject }
+    await this.#commitSelectedSubject(selected)
+    await this.#rememberOpenedPost(selected.subject, postChrome)
+    return { opened: typeof tabId === 'number', subject: selected.subject }
   }
 
   /**
@@ -9262,9 +9360,8 @@ export class AttentionXBackend {
     } catch {
       /* session storage unavailable */
     }
-    const normalized = await this.#normalizeSelectedSubject(selected)
-    await this.#commitSelectedSubject(normalized)
-    return { subject: normalized.subject }
+    await this.#commitSelectedSubject(selected)
+    return { subject: selected.subject }
   }
 
   #selectedSubjectFromRequest(

@@ -286,8 +286,6 @@ export interface GraphSnapshot {
   rootPubkey: string
   /** Heap index of the observer pubkey; Path/Graph seed uses `rootIndex`. */
   rootIndex?: number
-  /** Heap identityLinks: `user:id:` → pubkey. */
-  identityLinks?: Record<string, string>
 }
 
 export type GraphNeighborhoodDirection = 'out' | 'in' | 'both'
@@ -304,8 +302,6 @@ export interface GraphNeighborhood {
   identities: Record<string, XIdentityDisplay>
   /** xPosts chrome keyed by postId. */
   posts: Record<string, XPostDisplay>
-  /** Heap identityLinks: `user:id:` → pubkey. */
-  identityLinks?: Record<string, string>
 }
 
 export interface AppRelayHealthRow {
@@ -647,6 +643,8 @@ export type SerializableTrustSubject = GraphTrustSubject
 
 /** Cap for subjects resolved in one QUERY_TRUST_BATCH request. */
 export const MAX_TRUST_BATCH_ITEMS = 200
+/** Largest neighborhood the graph draws. */
+export const MAX_SIGNER_AVATAR_PUBKEYS = 500
 
 /** Cap for artifacts resolved in one QUERY_RATING_BATCH request. */
 export const MAX_RATING_BATCH_ITEMS = 200
@@ -823,6 +821,14 @@ export type ExtensionRequest =
     })
   | (VersionedRequest & {
       type: 'GET_X_IDENTITY_DISPLAYS_FOR_PUBKEYS'
+      pubkeys: string[]
+    })
+  /**
+   * X users shown in place of these keys: `user:id:` subjects, strongest
+   * first. A key without one is absent and is shown as a Nostr user.
+   */
+  | (VersionedRequest & {
+      type: 'GET_SIGNER_AVATARS'
       pubkeys: string[]
     })
   | (VersionedRequest & {

@@ -88,7 +88,7 @@ A missing observer, or a subject list with no known nodes, returns no scores. Un
 
 ## Path
 
-`format: 'path'` backtracks each found subject through stored edge authors, as kind `32009`. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.
+`format: 'path'` backtracks each found subject through stored edge authors, as kind `32009`. When the walk reached a signer through its avatar, the trust edges point at the avatar, so the path goes signer, avatar, then the authors that trust the avatar. An avatar the walk did not go through (not trusted enough, or met later than its signer) is left out. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.
 
 ## Which bindings are hops
 

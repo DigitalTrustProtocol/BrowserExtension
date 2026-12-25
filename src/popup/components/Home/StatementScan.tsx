@@ -16,8 +16,10 @@ import {
 import { useAnimatedVisible } from '@shared/hooks/useAnimatedVisible.js'
 import {
   BACKGROUND_API_VERSION,
+  MAX_TRUST_BATCH_ITEMS,
   type ExtensionRequest,
   type ExtensionResponse,
+  type SerializableTrustSubject,
   type QueryIncomingTrustResult,
   type QueryOutgoingTrustResult,
   type QueryTrustBatchResult,
@@ -228,45 +230,95 @@ export function uniqueStatementAuthors(
   return authors
 }
 
-/** Graph inbound is per edge, not per author. */
-export function incomingStatementRowId(
+/** One row per edge, not per author. */
+export function statementRowId(
   statement: Pick<ResolvedStatement, 'connectionKey' | 'eventId'>,
 ): string {
   return statement.connectionKey ?? statement.eventId
 }
 
-export function sortIncomingStatements(
-  statements: readonly ResolvedStatement[],
-  profiles: Record<string, StatementAuthorDisplay>,
-): ResolvedStatement[] {
-  return [...statements].sort((left, right) => {
-    const cmp = authorSortKey(
-      left.author,
-      lookupProfile(profiles, left.author),
-    ).localeCompare(
-      authorSortKey(right.author, lookupProfile(profiles, right.author)),
-      undefined,
-      { sensitivity: 'base' },
-    )
-    if (cmp !== 0) return cmp
-    return incomingStatementRowId(left).localeCompare(
-      incomingStatementRowId(right),
-    )
-  })
+/**
+ * Who a row is about: the author of incoming trust, the target of outgoing
+ * trust. A numeric X id, or a pubkey. Undefined for anything that is not a
+ * person.
+ */
+export function statementPerson(
+  statement: Pick<ResolvedStatement, 'author' | 'subject'>,
+  direction: StatementDirection,
+): string | undefined {
+  if (direction === 'in') return statement.author
+  if (statement.subject.type === 'p') return statement.subject.value
+  return outgoingTargetTwitterId(statement)
 }
 
-export function uniqueOutgoingTwitterIds(
-  statements: readonly Pick<ResolvedStatement, 'subject'>[],
-): string[] {
+/** The panel a row opens: the X user when there is one, else the Nostr user. */
+export function personSubject(
+  person: string,
+  profile: Pick<StatementAuthorDisplay, 'twitterId'> | undefined,
+): SerializableTrustSubject {
+  const twitterId = profile?.twitterId ?? (isXId(person) ? person : undefined)
+  return twitterId
+    ? { type: 'i', value: `user:id:${twitterId}` }
+    : { type: 'p', value: person.toLowerCase() }
+}
+
+function isXId(person: string): boolean {
+  return /^\d{1,24}$/u.test(person)
+}
+
+export interface StatementRow {
+  person: string
+  statement: ResolvedStatement
+}
+
+/**
+ * Rows sorted by name. Outgoing trust in an X user and in the key behind that
+ * X user is one person: the same value is listed once, a different value stays.
+ */
+export function statementRows(
+  statements: readonly ResolvedStatement[],
+  profiles: Record<string, StatementAuthorDisplay>,
+  direction: StatementDirection,
+): StatementRow[] {
+  const rows: StatementRow[] = []
   const seen = new Set<string>()
-  const ids: string[] = []
   for (const statement of statements) {
-    const twitterId = outgoingTargetTwitterId(statement)
-    if (!twitterId || seen.has(twitterId)) continue
-    seen.add(twitterId)
-    ids.push(twitterId)
+    const person = statementPerson(statement, direction)
+    if (!person) continue
+    if (direction === 'out') {
+      const subject = personSubject(person, lookupProfile(profiles, person))
+      const key = `${subject.value}:${statement.value}`
+      if (seen.has(key)) continue
+      seen.add(key)
+    }
+    rows.push({ person, statement })
   }
-  return ids
+  const nameOf = (row: StatementRow): string =>
+    authorSortKey(row.person, lookupProfile(profiles, row.person))
+  return rows.sort(
+    (left, right) =>
+      nameOf(left).localeCompare(nameOf(right), undefined, {
+        sensitivity: 'base',
+      }) ||
+      statementRowId(left.statement).localeCompare(
+        statementRowId(right.statement),
+      ),
+  )
+}
+
+/** Distinct people in these statements, in first-seen order. */
+export function statementPeople(
+  statements: readonly ResolvedStatement[],
+  direction: StatementDirection,
+): string[] {
+  const people = new Map<string, string>()
+  for (const statement of statements) {
+    const person = statementPerson(statement, direction)
+    if (person && !people.has(person.toLowerCase())) {
+      people.set(person.toLowerCase(), person)
+    }
+  }
+  return [...people.values()]
 }
 
 export function statementContentLine(
@@ -533,7 +585,6 @@ export type StatementScanProps =
   | {
       variant: 'users'
       trust: TrustQueryResult
-      outgoing?: boolean
     }
   | { variant: 'ratings'; rating: RatingQueryResult }
 
@@ -625,25 +676,23 @@ export async function loadXAuthorDisplays(
   return profiles
 }
 
-async function loadAuthorTrustScores(
+/** Trust in each person, keyed by the value of the subject their row opens. */
+async function loadPersonTrustScores(
+  people: readonly string[],
   profiles: Record<string, StatementAuthorDisplay>,
 ): Promise<Record<string, TrustQueryResult>> {
-  const items: { key: string; subject: { type: 'i'; value: string } }[] = []
-  const seen = new Set<string>()
-  for (const profile of Object.values(profiles)) {
-    const twitterId = profile.twitterId
-    if (!twitterId || seen.has(twitterId)) continue
-    seen.add(twitterId)
-    items.push({
-      key: twitterId,
-      subject: { type: 'i', value: `user:id:${twitterId}` },
-    })
+  const subjects = new Map<string, SerializableTrustSubject>()
+  for (const person of people) {
+    const subject = personSubject(person, lookupProfile(profiles, person))
+    subjects.set(subject.value, subject)
   }
-  if (items.length === 0) return {}
+  if (subjects.size === 0) return {}
   const batch = await axRequest<QueryTrustBatchResult>({
     type: 'QUERY_TRUST_BATCH',
     version: BACKGROUND_API_VERSION,
-    items,
+    items: [...subjects]
+      .slice(0, MAX_TRUST_BATCH_ITEMS)
+      .map(([key, subject]) => ({ key, subject })),
   })
   return batch.results
 }
@@ -673,6 +722,18 @@ async function loadXTargetDisplays(
     }
   }
   return profiles
+}
+
+/** Name, photo, and X user for each person. An X id reads X chrome directly. */
+async function loadPeople(
+  people: readonly string[],
+): Promise<StatementChromeBundle> {
+  const [xUsers, authors] = await Promise.all([
+    loadXTargetDisplays(people.filter(isXId)),
+    loadXAuthorDisplays(people.filter((person) => !isXId(person))),
+  ])
+  const profiles = { ...xUsers, ...authors }
+  return { profiles, scores: await loadPersonTrustScores(people, profiles) }
 }
 
 function LabelTokens({
@@ -812,14 +873,13 @@ function UserChromeRow(props: {
   profile: StatementAuthorDisplay | undefined
   percent: string | undefined
   polarity: ReactNode
-  onFocus: (twitterId: string) => void
   detail: ReactNode
 }) {
-  const { chromeKey, profile, percent, polarity, onFocus, detail } = props
+  const { chromeKey, profile, percent, polarity, detail } = props
   const title = authorTitle(chromeKey, profile?.name)
   const handleLabel = authorHandleLabel(profile)
-  const twitterId = profile?.twitterId
-  const clickable = Boolean(twitterId)
+  const subject = personSubject(chromeKey, profile)
+  const onX = subject.type === 'i'
   const score = percent
     ? t('panel.statementScan.scorePercent', { percent })
     : undefined
@@ -829,13 +889,13 @@ function UserChromeRow(props: {
     <>
       <div
         className={
-          clickable ? styles.photo : `${styles.photo} ${styles.photoNostr}`
+          onX ? styles.photo : `${styles.photo} ${styles.photoNostr}`
         }
-        title={clickable ? undefined : t('panel.role.signer')}
+        title={onX ? undefined : t('panel.role.signer')}
       >
         <Avatar
           src={profile?.picture}
-          fallback={clickable ? getInitial(title) : <IconNostrProfile />}
+          fallback={onX ? getInitial(title) : <IconNostrProfile />}
           imgClassName={styles.avatar}
           fallbackClassName={styles.avatarFallback}
         />
@@ -868,17 +928,13 @@ function UserChromeRow(props: {
   return (
     <li className={styles.item}>
       <div className={styles.userBlock}>
-        {clickable && twitterId ? (
-          <button
-            type="button"
-            className={styles.userButton}
-            onClick={() => onFocus(twitterId)}
-          >
-            <div className={styles.row}>{identity}</div>
-          </button>
-        ) : (
+        <button
+          type="button"
+          className={styles.userButton}
+          onClick={() => openPerson(subject)}
+        >
           <div className={styles.row}>{identity}</div>
-        )}
+        </button>
         <div className={styles.detailOffset}>{detail}</div>
       </div>
     </li>
@@ -890,13 +946,11 @@ function UserStatementRow({
   profile,
   percent,
   chromeKey,
-  onFocus,
 }: {
   statement: ResolvedStatement
   profile: StatementAuthorDisplay | undefined
   percent: string | undefined
   chromeKey: string
-  onFocus: (twitterId: string) => void
 }) {
   const title = authorTitle(chromeKey, profile?.name)
   return (
@@ -904,7 +958,6 @@ function UserStatementRow({
       chromeKey={chromeKey}
       profile={profile}
       percent={percent}
-      onFocus={onFocus}
       polarity={
         <span
           className={`${styles.polarity} ${polarityClass(statement.value)}`}
@@ -929,12 +982,10 @@ function RatingStatementRow({
   claim,
   profile,
   percent,
-  onFocus,
 }: {
   claim: RatingClaimEvidence
   profile: StatementAuthorDisplay | undefined
   percent: string | undefined
-  onFocus: (twitterId: string) => void
 }) {
   const title = authorTitle(claim.author, profile?.name)
   const stars = starsFromScore(claim.score)
@@ -943,7 +994,6 @@ function RatingStatementRow({
       chromeKey={claim.author}
       profile={profile}
       percent={percent}
-      onFocus={onFocus}
       polarity={
         <span
           className={styles.starLine}
@@ -1000,23 +1050,13 @@ function useStatementChrome(
       store(EMPTY_STATEMENT_CHROME)
       return
     }
-    const load =
-      mode === 'out'
-        ? loadXTargetDisplays(keyList).then(async (next) => ({
-            profiles: next,
-            scores: await loadAuthorTrustScores(next),
-          }))
-        : loadXAuthorDisplays(keyList).then(async (next) => ({
-            profiles: next,
-            scores: await loadAuthorTrustScores(next),
-          }))
-    void load.then(store).catch(() => {
-      store(EMPTY_STATEMENT_CHROME)
-    })
+    void loadPeople(keyList)
+      .then(store)
+      .catch(() => store(EMPTY_STATEMENT_CHROME))
     return () => {
       cancelled = true
     }
-  }, [enabled, keySig, mode, sig])
+  }, [enabled, keySig, sig])
 
   const chrome = cache[sig] ?? EMPTY_STATEMENT_CHROME
   const ready = !enabled || keySig.length === 0 || cache[sig] !== undefined
@@ -1040,11 +1080,7 @@ function useAuthorChrome(authors: string[]) {
       setScores({})
       return
     }
-    void loadXAuthorDisplays(keys)
-      .then(async (next) => {
-        const trustScores = await loadAuthorTrustScores(next)
-        return { profiles: next, scores: trustScores }
-      })
+    void loadPeople(keys)
       .then((next) => {
         if (cancelled) return
         setProfiles(next.profiles)
@@ -1063,11 +1099,11 @@ function useAuthorChrome(authors: string[]) {
   return { profiles, scores }
 }
 
-function focusUser(twitterId: string): void {
+function openPerson(subject: SerializableTrustSubject): void {
   void axRequest({
     type: 'SELECT_SUBJECT',
     version: BACKGROUND_API_VERSION,
-    subject: { type: 'i', value: `user:id:${twitterId}` },
+    subject,
   }).catch(() => undefined)
 }
 
@@ -1177,13 +1213,7 @@ export function signerBindingNote(
   return parts.join(' · ')
 }
 
-function UserStatementScan({
-  trust,
-  showOutgoing = true,
-}: {
-  trust: TrustQueryResult
-  showOutgoing?: boolean
-}) {
+function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
   const { viewer } = useViewer()
   const [direction, setDirection] = useState<StatementDirection>('in')
   const subjectKey = `${trust.subject.type}:${trust.subject.value}`
@@ -1193,48 +1223,37 @@ function UserStatementScan({
   const [incomingKey, setIncomingKey] = useState<string | null>(null)
   const [outgoing, setOutgoing] = useState<ResolvedStatement[]>([])
   const [outgoingKey, setOutgoingKey] = useState<string | null>(null)
-  const outgoingMode = showOutgoing && direction === 'out'
+  /** No key is known for this X user, so nothing can be signed by it. */
+  const [noSigner, setNoSigner] = useState(false)
+  const outgoingMode = direction === 'out'
   const incomingLoaded = incomingKey === subjectKey
   const outgoingLoaded = outgoingKey === subjectKey
   const statementsReady = outgoingMode ? outgoingLoaded : incomingLoaded
   const statements = outgoingMode ? outgoing : incoming
-  const incomingAuthors = useMemo(
-    () => uniqueStatementAuthors(incoming),
+  const incomingPeople = useMemo(
+    () => statementPeople(incoming, 'in'),
     [incoming],
   )
-  const outgoingIds = useMemo(
-    () => uniqueOutgoingTwitterIds(outgoing),
+  const outgoingPeople = useMemo(
+    () => statementPeople(outgoing, 'out'),
     [outgoing],
   )
   const incomingChrome = useStatementChrome(
     incomingLoaded,
     'in',
-    incomingAuthors,
+    incomingPeople,
     viewer?.pubkey,
   )
   const outgoingChrome = useStatementChrome(
     outgoingLoaded,
     'out',
-    outgoingIds,
+    outgoingPeople,
     viewer?.pubkey,
   )
-  const profiles = outgoingMode
-    ? outgoingChrome.chrome.profiles
-    : incomingChrome.chrome.profiles
-  const scores = outgoingMode
-    ? outgoingChrome.chrome.scores
-    : incomingChrome.chrome.scores
-  const chromeReady = outgoingMode ? outgoingChrome.ready : incomingChrome.ready
-  const statementByTarget = useMemo(() => {
-    const map = new Map<string, ResolvedStatement>()
-    for (const statement of statements) {
-      const twitterId = outgoingTargetTwitterId(statement)
-      if (!twitterId || map.has(twitterId)) continue
-      map.set(twitterId, statement)
-    }
-    return map
-  }, [statements])
-  const chromeKeys = outgoingMode ? outgoingIds : incomingAuthors
+  const { chrome: people, ready: chromeReady } = outgoingMode
+    ? outgoingChrome
+    : incomingChrome
+  const { profiles, scores } = people
   const [filter, setFilter] = useState('')
   const [polarity, setPolarity] = useState<StatementPolarity | null>(null)
   const { loaded, loadMore } = usePagedWindow(
@@ -1260,13 +1279,6 @@ function UserStatementScan({
         setIncoming([])
         setIncomingKey(key)
       })
-    if (!showOutgoing) {
-      setOutgoing([])
-      setOutgoingKey(key)
-      return () => {
-        cancelled = true
-      }
-    }
     void axRequest<QueryOutgoingTrustResult>({
       type: 'QUERY_OUTGOING_TRUST',
       version: BACKGROUND_API_VERSION,
@@ -1275,85 +1287,58 @@ function UserStatementScan({
       .then((result) => {
         if (cancelled) return
         setOutgoing(result.statements)
+        setNoSigner(result.unavailable === true)
         setOutgoingKey(key)
       })
       .catch(() => {
         if (cancelled) return
         setOutgoing([])
+        setNoSigner(false)
         setOutgoingKey(key)
       })
     return () => {
       cancelled = true
     }
-  }, [showOutgoing, subjectKey, trust])
+  }, [subjectKey, trust])
 
-  const namedIncoming = useMemo(() => {
-    if (outgoingMode) return [] as ResolvedStatement[]
-    return sortIncomingStatements(statements, profiles).filter((statement) =>
-      matchesAuthorFilter(
-        statement.author,
-        lookupProfile(profiles, statement.author),
-        filter,
+  const named = useMemo(
+    () =>
+      statementRows(statements, profiles, direction).filter((row) =>
+        matchesAuthorFilter(
+          row.person,
+          lookupProfile(profiles, row.person),
+          filter,
+        ),
       ),
-    )
-  }, [filter, outgoingMode, profiles, statements])
-
-  const namedKeys = useMemo(() => {
-    if (!outgoingMode) return [] as string[]
-    return sortAuthorsByName(outgoingIds, profiles).filter((key) => {
-      const statement = statementByTarget.get(key)
-      if (!statement) return false
-      return matchesAuthorFilter(key, lookupProfile(profiles, key), filter)
-    })
-  }, [filter, outgoingIds, outgoingMode, profiles, statementByTarget])
-
-  const counts = useMemo(() => {
-    if (!outgoingMode) {
-      return polarityCounts(namedIncoming.map((row) => row.value))
-    }
-    const values: ActiveTrustValue[] = []
-    for (const key of namedKeys) {
-      const statement = statementByTarget.get(key)
-      if (statement) values.push(statement.value)
-    }
-    return polarityCounts(values)
-  }, [namedIncoming, namedKeys, outgoingMode, statementByTarget])
+    [direction, filter, profiles, statements],
+  )
+  const counts = useMemo(
+    () => polarityCounts(named.map((row) => row.statement.value)),
+    [named],
+  )
 
   useEffect(() => {
     if (polarity !== null && counts[polarity] === 0) setPolarity(null)
   }, [counts, polarity])
 
-  const matchedIncoming = useMemo(() => {
-    return namedIncoming.filter((statement) =>
-      matchesPolarityFilter(statement.value, polarity),
-    )
-  }, [namedIncoming, polarity])
-
-  const matchedKeys = useMemo(() => {
-    if (!outgoingMode) return [] as string[]
-    return namedKeys.filter((key) => {
-      const statement = statementByTarget.get(key)
-      if (!statement) return false
-      return matchesPolarityFilter(statement.value, polarity)
-    })
-  }, [namedKeys, outgoingMode, polarity, statementByTarget])
-
-  const visibleIncoming = windowedItems(matchedIncoming, loaded)
-  const visibleKeys = windowedItems(matchedKeys, loaded)
+  const matched = useMemo(
+    () =>
+      named.filter((row) =>
+        matchesPolarityFilter(row.statement.value, polarity),
+      ),
+    [named, polarity],
+  )
+  const visible = windowedItems(matched, loaded)
   const listPhase = statementScanListPhase({
     statementsReady,
     chromeReady,
     statementCount: statements.length,
-    visibleCount: outgoingMode ? visibleKeys.length : visibleIncoming.length,
+    visibleCount: visible.length,
   })
-  const skeletonCount = Math.min(
-    8,
-    Math.max(1, windowedItems(chromeKeys, loaded).length || 6),
-  )
+  const skeletonCount = Math.min(8, Math.max(1, statements.length || 6))
 
   return (
     <section className={styles.root} aria-labelledby="statement-scan-title">
-      {showOutgoing ? (
       <div
         className={styles.directionRow}
         role="group"
@@ -1388,7 +1373,6 @@ function UserStatementScan({
             {t('panel.statementScan.trusts')}
           </Button>
       </div>
-      ) : null}
       <input
         className={styles.filter}
         type="search"
@@ -1420,55 +1404,35 @@ function UserStatementScan({
         <p className={styles.empty} role="status">
           {listPhase === 'empty'
             ? outgoingMode
-              ? t('panel.statementScan.emptyOutgoing')
+              ? t(
+                  noSigner
+                    ? 'panel.notes.outgoingUnavailable'
+                    : 'panel.statementScan.emptyOutgoing',
+                )
               : t('panel.statementScan.empty')
             : t('panel.statementScan.emptyFilter')}
         </p>
       ) : (
         <>
           <ul className={styles.list}>
-            {outgoingMode
-              ? visibleKeys.map((key) => {
-                  const statement = statementByTarget.get(key)
-                  if (!statement) return null
-                  const profile = lookupProfile(profiles, key)
-                  const percent = formatGreenTrustPercent(scores[key])
-                  return (
-                    <UserStatementRow
-                      key={`${statement.connectionKey ?? statement.eventId}:${key}`}
-                      statement={statement}
-                      profile={{
-                        ...profile,
-                        twitterId: profile?.twitterId ?? key,
-                      }}
-                      percent={percent}
-                      chromeKey={key}
-                      onFocus={focusUser}
-                    />
-                  )
-                })
-              : visibleIncoming.map((statement) => {
-                  const profile = lookupProfile(profiles, statement.author)
-                  const percent = profile?.twitterId
-                    ? formatGreenTrustPercent(scores[profile.twitterId])
-                    : undefined
-                  return (
-                    <UserStatementRow
-                      key={incomingStatementRowId(statement)}
-                      statement={statement}
-                      profile={profile}
-                      percent={percent}
-                      chromeKey={statement.author}
-                      onFocus={focusUser}
-                    />
-                  )
-                })}
+            {visible.map(({ person, statement }) => {
+              const profile = lookupProfile(profiles, person)
+              return (
+                <UserStatementRow
+                  key={statementRowId(statement)}
+                  statement={statement}
+                  profile={profile}
+                  percent={formatGreenTrustPercent(
+                    scores[personSubject(person, profile).value],
+                  )}
+                  chromeKey={person}
+                />
+              )
+            })}
           </ul>
           <LoadMoreControl
             loaded={loaded}
-            total={
-              outgoingMode ? matchedKeys.length : matchedIncoming.length
-            }
+            total={matched.length}
             onLoadMore={loadMore}
           />
         </>
@@ -1538,16 +1502,15 @@ function RatingStatementScan({ rating }: { rating: RatingQueryResult }) {
               const claim = claimByAuthor.get(author.toLowerCase())
               if (!claim) return null
               const profile = lookupProfile(profiles, author)
-              const percent = profile?.twitterId
-                ? formatGreenTrustPercent(scores[profile.twitterId])
-                : undefined
+              const percent = formatGreenTrustPercent(
+                scores[personSubject(author, profile).value],
+              )
               return (
                 <RatingStatementRow
                   key={`${claim.eventId}:${author}`}
                   claim={claim}
                   profile={profile}
                   percent={percent}
-                  onFocus={focusUser}
                 />
               )
             })}
@@ -1566,12 +1529,7 @@ function RatingStatementScan({ rating }: { rating: RatingQueryResult }) {
 export default function StatementScan(props: StatementScanProps) {
   switch (props.variant) {
     case 'users':
-      return (
-        <UserStatementScan
-          trust={props.trust}
-          showOutgoing={props.outgoing !== false}
-        />
-      )
+      return <UserStatementScan trust={props.trust} />
     case 'ratings':
       return <RatingStatementScan rating={props.rating} />
     default: {

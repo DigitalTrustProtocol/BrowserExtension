@@ -1,5 +1,6 @@
 import {
   BACKGROUND_API_VERSION,
+  MAX_SIGNER_AVATAR_PUBKEYS,
   type ExtensionResponse,
   type GraphNeighborhood,
   type GraphNeighborhoodDirection,
@@ -172,13 +173,14 @@ export async function loadXIdentityDisplays(
   })
 }
 
-export async function loadXIdentityDisplaysForPubkeys(
+/** X users shown in place of these keys: `user:id:` subjects, strongest first. */
+export async function loadSignerAvatars(
   pubkeys: string[],
-): Promise<Record<string, XIdentityDisplay>> {
+): Promise<Record<string, string[]>> {
   if (pubkeys.length === 0) return {}
-  return send<Record<string, XIdentityDisplay>>({
-    type: 'GET_X_IDENTITY_DISPLAYS_FOR_PUBKEYS',
-    pubkeys: pubkeys.slice(0, GRAPH_DISPLAY_BATCH),
+  return send<Record<string, string[]>>({
+    type: 'GET_SIGNER_AVATARS',
+    pubkeys: pubkeys.slice(0, MAX_SIGNER_AVATAR_PUBKEYS),
   })
 }
 

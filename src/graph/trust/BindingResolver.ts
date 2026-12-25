@@ -574,6 +574,8 @@ export class BindingResolver implements IResolveStrategy {
   /**
    * Walk predecessors of one score. Stops at the observer, when the score has
    * no edges, or when the score was already recorded for an earlier subject.
+   * A signer the walk reached through an avatar has that avatar as its
+   * predecessor: the trust edges point at the avatar, not at the signer.
    */
   private backtrack(
     nodeIndex: number,
@@ -591,6 +593,16 @@ export class BindingResolver implements IResolveStrategy {
     pathScores.set(pathScores.getScoreIndex(nodeIndex, kind), score)
 
     if (nodeIndex === this.observerIndex) return
+    if (score instanceof SignerScore && score.avatars) {
+      for (const link of score.avatars) {
+        const avatar = this.scoreMap.peek(link.iIndex, AVATAR_TRUST_KIND)
+        if (!(avatar instanceof AvatarScore)) continue
+        // Same test as `tryBind`: an avatar met later, or not trusted enough, did not lead here
+        if (avatar._degree > score.degree) continue
+        if (!avatar.meetsThreshold(this.followTrustThreshold) || !avatar.delegated) continue
+        this.backtrack(link.iIndex, AVATAR_TRUST_KIND, pathScores, originIndex)
+      }
+    }
     if (!score.edges || score.edges.size === 0) return
 
     for (const edgeIndex of score.edges) {

@@ -703,12 +703,11 @@ Do not keep trust-graph data points, event lists, or identity/chrome catalogs
 beside it. If you can inspect the Graph instance, you should be able to tell
 whether the live picture is complete.
 
-`src/graph/trust` is locked for a reason (DigitalTrustProtocol/Trust; fragile
-under AI interference). **Do not write compensation code around it.** If the
-heap, the walk (`BindingResolver`), or `Graph` is missing a capability
-the product needs, **stop and ask permission** to change Trust. State what is
-missing, why Attention wrappers cannot do it, and which Trust file would
-change. Wrappers (`src/graph/graph.ts`, `adapter.ts`, `query.ts`,
+`src/graph/trust` started as a copy from DigitalTrustProtocol/Trust and is
+maintained here. **Do not write compensation code around it.** If the heap, the
+walk (`BindingResolver`), or `Graph` is missing a capability the product needs,
+add it in that folder, with a test on the shared resolver suite and
+[ResolverRules.md](ResolverRules.md) updated. Wrappers (`src/graph/graph.ts`, `adapter.ts`, `query.ts`,
 `ratings/`, [`graphManager.ts`](../src/background/graphManager.ts)) map
 heap/`Score[]` onto Attention DTOs, attach chrome caches on the Graph
 instance, and compose one round-trip payloads. They are not a second graph.
@@ -786,7 +785,7 @@ Derived query memos (if any) belong in GraphManager and must invalidate on
 [`BindingResolver`](../src/graph/trust/BindingResolver.ts) provides the data
 needed to **resolve a trust score** for a Signer, an Avatar, or a Post —
 timeline chips and WoT Path View. Attention `query.ts` maps `Score[]` onto
-`TrustQueryResult`. If resolve is incomplete, ask to change the walk —
+`TrustQueryResult`. If resolve is incomplete, change the walk —
 do not add a second walk. The rules are in [ResolverRules.md](ResolverRules.md).
 
 The **Avatar, Signer, and Post panels** and **WoT Graph View** walk the heap

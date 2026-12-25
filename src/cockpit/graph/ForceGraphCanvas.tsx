@@ -59,8 +59,29 @@ function isPersonIconNode(node: GraphVizNode): boolean {
 function nodeVisualRadius(node: GraphVizNode): number {
   if (node.kind === 'aggregate') return 14
   if (node.isRoot) return 11
+  // A key nobody connected to an X user stays behind the X users.
+  if (node.kind === 'pubkey') return 7
   if (nodeSupportsIcon(node)) return 9
   return 7
+}
+
+/**
+ * Same shapes as the panels: an X user is round, a Nostr user is a square
+ * with soft corners.
+ */
+function traceNodeShape(
+  ctx: CanvasRenderingContext2D,
+  node: Pick<GraphVizNode, 'kind'>,
+  x: number,
+  y: number,
+  radius: number,
+): void {
+  ctx.beginPath()
+  if (node.kind === 'pubkey') {
+    ctx.roundRect(x - radius, y - radius, radius * 2, radius * 2, radius * 0.44)
+  } else {
+    ctx.arc(x, y, radius, 0, Math.PI * 2)
+  }
 }
 
 /** Closest node whose painted disc contains the graph-space point. */
@@ -347,10 +368,9 @@ function drawNostrProfile(
   radius: number,
 ): void {
   nostrMark ??= new Path2D(NOSTR_MARK_PATH)
-  const size = radius * 1.7
+  const size = radius * 2
   ctx.save()
-  ctx.beginPath()
-  ctx.arc(x, y, radius, 0, Math.PI * 2)
+  traceNodeShape(ctx, { kind: 'pubkey' }, x, y, radius)
   ctx.fillStyle = NOSTR_MARK_BACKGROUND
   ctx.fill()
   ctx.translate(x - size / 2, y - size / 2)
@@ -655,8 +675,7 @@ export default function ForceGraphCanvas({
           if (n.expanded && !(n.kind === 'post' && settings.showUserIcons)) {
             fill = fill === NEUTRAL_FALLBACK ? '#a8b0c0' : fill
           }
-          ctx.beginPath()
-          ctx.arc(x, y, radius, 0, Math.PI * 2)
+          traceNodeShape(ctx, n, x, y, radius)
           ctx.fillStyle = fill
           ctx.fill()
 
@@ -671,8 +690,7 @@ export default function ForceGraphCanvas({
           if (picture?.complete && picture.naturalWidth > 0) {
             // Icon fills the disc flush — no inset gap under the border.
             ctx.save()
-            ctx.beginPath()
-            ctx.arc(x, y, radius, 0, Math.PI * 2)
+            traceNodeShape(ctx, n, x, y, radius)
             ctx.clip()
             ctx.drawImage(
               picture,
@@ -698,8 +716,7 @@ export default function ForceGraphCanvas({
                   lineWidth: selected ? 2.25 : 1.6,
                 }
               : iconBorderStyle(selected, darkTheme)
-            ctx.beginPath()
-            ctx.arc(x, y, radius, 0, Math.PI * 2)
+            traceNodeShape(ctx, n, x, y, radius)
             ctx.strokeStyle = border.stroke
             ctx.lineWidth = border.lineWidth / scale
             if (n.unidentifiedKind) ctx.setLineDash([3 / scale, 3 / scale])

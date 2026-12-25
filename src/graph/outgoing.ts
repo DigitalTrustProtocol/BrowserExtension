@@ -5,23 +5,27 @@ import { trustEdgeValue } from './trust/Edge'
 import type { EventRecord } from '../storage/types'
 import type { ResolvedStatement } from './types'
 
-/** Cap for outgoing user:id statements returned to Notes. */
+/** Cap for outgoing statements about people returned to Notes. */
 export const MAX_OUTGOING_TRUST_STATEMENTS = 200
 
 function authorKey(author: string): string {
   return author.trim().toLowerCase()
 }
 
-/** True when this winner is an active user:id statement by one of `authorPubkeys`. */
+/** True when one of `authorPubkeys` made this active statement about an X user or a key. */
 export function isOutgoingUserStatement(
   statement: EventRecord,
   authorPubkeys: ReadonlySet<string>,
 ): boolean {
   if (!authorPubkeys.has(authorKey(statement.pubkey))) return false
-  if (!statement.i) return false
-  const parsed = parseCanonicalTwitterSubject(statement.i)
-  if (parsed?.type !== 'account') return false
-  return trustEdgeValue(statement) !== undefined
+  if (trustEdgeValue(statement) === undefined) return false
+  const subject = eventRecordSubject(statement)
+  if (!subject) return false
+  if (subject.type === 'p') return true
+  return (
+    subject.type === 'i' &&
+    parseCanonicalTwitterSubject(subject.value)?.type === 'account'
+  )
 }
 
 export function toOutgoingResolvedStatement(

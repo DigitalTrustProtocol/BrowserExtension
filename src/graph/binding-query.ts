@@ -120,6 +120,21 @@ function walkPairs(
 }
 
 /**
+ * The walk records claims only for avatars that have a node. An avatar that a
+ * claim names and nobody has rated yet has none, so it gets one here.
+ */
+function ensureClaimedNode(graph: Graph, avatar: string): void {
+  if (graph.nodesIndex.get(avatar) === undefined) graph.addNode(avatar, 'i')
+}
+
+/** Whether any active kind 32011 names a key for this avatar. */
+function hasClaim(graph: Graph, avatar: string): boolean {
+  return graph.bindingsList.some(
+    (binding) => !!binding?.p && binding.i.toLowerCase() === avatar,
+  )
+}
+
+/**
  * Runs the avatar trust walk on to `maxDepth`, then reads the claims that
  * walk stored. `operatorPubkey` is the vault key that authors Yours.
  */
@@ -130,10 +145,11 @@ export function executeBindingQuery(
   graphVersion: number,
   operatorPubkey: string,
 ): BindingQueryResult {
+  const avatar = avatarSubjectId(query.subject)
+  if (hasClaim(graph, avatar)) ensureClaimedNode(graph, avatar)
   const trust = executeTrustQuery(graph, resolver, query, graphVersion, {
     stopWhenFound: false,
   })
-  const avatar = avatarSubjectId(query.subject)
   const nodeIndex = graph.nodesIndex.get(avatar)
   const identityLink =
     nodeIndex !== undefined
@@ -218,26 +234,36 @@ function signerPairCount(
   return 0
 }
 
+/** An avatar that resolves to `signer`, before the rows are grouped by key. */
+interface SignerAvatarRow extends SignerBindingAvatar {
+  signer: string
+}
+
 /**
- * Signer panel Bindings: every avatar whose resolution is this pubkey.
- * Candidates come from the heap: the avatars whose identity link names it, and
- * the avatars a kind 32011 names it for. A bio that no claim speaks about is
- * settled without a walk. The rest go into one walk, on to `maxDepth`, and are
- * listed when that walk resolves them to this pubkey.
+ * Every avatar that resolves to one of these keys. Candidates come from the
+ * heap: the avatars whose identity link names a key, and the avatars a kind
+ * 32011 names a key for. A bio that no claim speaks about is settled without a
+ * walk. The rest go into one walk, on to `maxDepth`, however many keys were
+ * asked for.
  */
-export function executeSignerBindingsQuery(
+function signerAvatarRows(
   graph: Graph,
   resolver: ClaimsResolver,
   query: TrustQuery,
-): SignerBindingsQueryResult {
-  const signer = query.subject.value.toLowerCase()
-  const linked = graph.identityAvatars.get(signer)
-  const rows = new Map<string, SignerBindingAvatar>()
+  signers: ReadonlySet<string>,
+): SignerAvatarRow[] {
+  const owner = new Map<string, string>() // avatar → signer
   const claimed = new Set<string>()
   const unconfirmed = new Set<string>()
-  for (const avatar of linked ?? []) {
-    rows.set(avatar, { avatar, count: 0, verified: false })
-    if (!graph.authorBindsAvatar(signer, avatar)) unconfirmed.add(avatar)
+  for (const signer of signers) {
+    for (const avatar of graph.identityAvatars.get(signer) ?? []) {
+      owner.set(avatar, signer)
+      if (!graph.authorBindsAvatar(signer, avatar)) unconfirmed.add(avatar)
+    }
+    for (const index of graph.getNode(signer)?.incomingBindings ?? []) {
+      const avatar = graph.bindingsList[index]?.i
+      if (avatar) claimed.add(avatar.toLowerCase())
+    }
   }
   if (unconfirmed.size > 0) {
     for (const binding of graph.bindingsList) {
@@ -245,29 +271,104 @@ export function executeSignerBindingsQuery(
       if (unconfirmed.has(avatar)) claimed.add(avatar)
     }
   }
-  for (const index of graph.getNode(signer)?.incomingBindings ?? []) {
-    const avatar = graph.bindingsList[index]?.i
-    if (avatar) claimed.add(avatar.toLowerCase())
-  }
   if (claimed.size > 0) {
+    for (const avatar of claimed) ensureClaimedNode(graph, avatar)
     for (const score of walkAvatarSubjects(graph, resolver, query, [...claimed])) {
       const avatar = score.subject
       if (!avatar || !(score instanceof AvatarScore)) continue
-      const resolved = score.signerLink && graph.nodesList[score.signerLink.pIndex]?.id
-      if (resolved?.toLowerCase() !== signer) {
-        rows.delete(avatar) // The network names another npub, or is split
-        continue
-      }
-      rows.set(avatar, { avatar, count: 0, verified: false })
-    }
-    for (const row of rows.values()) {
-      row.count = signerPairCount(graph, resolver, row.avatar, signer)
-      row.verified = linked?.has(row.avatar) === true && graph.authorBindsAvatar(signer, row.avatar)
+      const resolved = score.signerLink
+        ? graph.nodesList[score.signerLink.pIndex]?.id.toLowerCase()
+        : undefined
+      if (resolved && signers.has(resolved)) owner.set(avatar, resolved)
+      else owner.delete(avatar) // The network names another npub, or is split
     }
   }
+  const rows: SignerAvatarRow[] = []
+  for (const [avatar, signer] of owner) {
+    rows.push({
+      avatar,
+      signer,
+      count: claimed.size > 0 ? signerPairCount(graph, resolver, avatar, signer) : 0,
+      verified:
+        graph.identityAvatars.get(signer)?.has(avatar) === true &&
+        graph.authorBindsAvatar(signer, avatar),
+    })
+  }
+  return rows
+}
 
-  const avatars = [...rows.values()].sort(
-    (a, b) => b.count - a.count || a.avatar.localeCompare(b.avatar),
-  )
+/** Signer panel Bindings: every avatar whose resolution is this pubkey. */
+export function executeSignerBindingsQuery(
+  graph: Graph,
+  resolver: ClaimsResolver,
+  query: TrustQuery,
+): SignerBindingsQueryResult {
+  const signer = query.subject.value.toLowerCase()
+  const avatars = signerAvatarRows(graph, resolver, query, new Set([signer]))
+    .map(({ avatar, count, verified }) => ({ avatar, count, verified }))
+    .sort((a, b) => b.count - a.count || a.avatar.localeCompare(b.avatar))
   return { subject: { ...query.subject }, avatars }
+}
+
+/**
+ * Whether an X user may stand in for a key. A bio alone is not enough: anyone
+ * can put another person's npub in a bio and take over how their statements
+ * look. The user can accept it with the `bio` follow setting.
+ */
+function standsIn(
+  row: Pick<SignerBindingAvatar, 'count' | 'verified'>,
+  query: TrustQuery,
+): boolean {
+  return row.verified || row.count > 0 || query.bindingFollow === 'bio'
+}
+
+/**
+ * The X users shown in place of each key, strongest first. A key with none is
+ * absent and is shown as a Nostr user. One walk for the whole list.
+ */
+export function executeSignerAvatarsQuery(
+  graph: Graph,
+  resolver: ClaimsResolver,
+  query: TrustQuery,
+  signers: Iterable<string>,
+): Map<string, string[]> {
+  const wanted = new Set<string>()
+  for (const signer of signers) wanted.add(signer.toLowerCase())
+  const rows = signerAvatarRows(graph, resolver, query, wanted)
+    .filter((row) => standsIn(row, query))
+    .sort(
+      (a, b) =>
+        Number(b.verified) - Number(a.verified) ||
+        b.count - a.count ||
+        a.avatar.localeCompare(b.avatar),
+    )
+  const result = new Map<string, string[]>()
+  for (const row of rows) {
+    const list = result.get(row.signer)
+    if (list) list.push(row.avatar)
+    else result.set(row.signer, [row.avatar])
+  }
+  return result
+}
+
+/** The key behind an X user, by the same rule as `executeSignerAvatarsQuery`. */
+export function executeAvatarSignerQuery(
+  graph: Graph,
+  resolver: ClaimsResolver,
+  query: TrustQuery,
+  avatar: string,
+): string | undefined {
+  const key = avatar.toLowerCase()
+  const candidates = new Set<string>()
+  const linked = graph.identityLinks.get(key)
+  if (linked) candidates.add(linked.toLowerCase())
+  for (const binding of graph.bindingsList) {
+    if (binding?.p && binding.i.toLowerCase() === key) {
+      candidates.add(binding.p.toLowerCase())
+    }
+  }
+  if (candidates.size === 0) return undefined
+  return signerAvatarRows(graph, resolver, query, candidates).find(
+    (row) => row.avatar === key && standsIn(row, query),
+  )?.signer
 }

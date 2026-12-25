@@ -394,8 +394,10 @@ export default function CurationActions(props: {
   trust: TrustQueryResult | null
   rating: RatingQueryResult | null
   onChanged: () => void
+  onOpenSigner: (pubkey: string) => void
 }) {
   const { panel, subject, trust, rating, onChanged } = props
+  const nostrUser = panel === 'avatar' ? trust?.resolvedSigner : undefined
   const { active, activeXTwitterId } = useAccount()
   const { viewer } = useViewer()
   const noteId = useId()
@@ -862,6 +864,19 @@ export default function CurationActions(props: {
                     ) : null}
                     {overlayIntent === 'retract' ? null : overlayPills}
                     {overlayRetract}
+                    {nostrUser ? (
+                      <button
+                        type="button"
+                        className={styles.nostrUser}
+                        title={t('content.dialog.openNostrUserHint')}
+                        onClick={() => {
+                          closeTrustOverlay()
+                          props.onOpenSigner(nostrUser)
+                        }}
+                      >
+                        {t('content.dialog.openNostrUser')} →
+                      </button>
+                    ) : null}
                   </>
                 )}
                 <div className={styles.status} aria-live="polite">

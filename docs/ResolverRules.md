@@ -86,6 +86,10 @@ Traversal uses `trustContext`. Evidence uses `scoreContext`. Both default to the
 
 A missing observer, or a subject list with no known nodes, returns no scores. Unknown subject ids are omitted.
 
+## Your own answer and your circle
+
+With `circle: true`, a subject the asker trusts or distrusts itself is asked about once more, at degree 2, against the layer the asker trusts directly. Those edges are stored on `score.circle`. They do not touch the score, its degree, or its edges, and no later degree is asked. A person counts only when the walk would hop through them: trusted enough, and delegated. A key that is both trusted and bound counts once. The asker and the subject's own key do not count. The other subjects of the same walk are not affected. See [trust-warnings.md](trust-warnings.md).
+
 ## Path
 
 `format: 'path'` backtracks each found subject through stored edge authors, as kind `32009`. When the walk reached a signer through its avatar, the trust edges point at the avatar, so the path goes signer, avatar, then the authors that trust the avatar. An avatar the walk did not go through (not trusted enough, or met later than its signer) is left out. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.

@@ -341,6 +341,27 @@ describe('structure-independent author anchors', () => {
     expect(meta?.parentElement).toBe(name)
   })
 
+  it('mounts outside the area that opens the X user card', () => {
+    const article = document.createElement('article')
+    article.innerHTML = `
+      <div data-row="">
+        <div data-anchor-to-hovered-child="">
+          <div><a href="/starlink"><img alt="" src="about:blank"></a></div>
+          <div id="x-author"><span><a href="/starlink">Starlink</a></span><span><a href="/starlink">@Starlink</a></span></div>
+        </div>
+        <span data-time=""><a href="/starlink/status/2081627240777895998">1h</a></span>
+      </div>
+    `
+    document.body.append(article)
+    const area = article.querySelector('[data-anchor-to-hovered-child]')!
+    const meta = ensureAuthorNameMetaMount(article)
+    expect(area.contains(meta!)).toBe(false)
+    expect(area.nextElementSibling).toBe(meta)
+    expect(meta?.nextElementSibling?.hasAttribute('data-time')).toBe(true)
+    expect(ensureAuthorNameMetaMount(article)).toBe(meta)
+    expect(article.querySelectorAll(`[${AUTHOR_META_ATTR}]`)).toHaveLength(1)
+  })
+
   it('mounts on the first inner row when User-Name is a column', () => {
     const article = document.createElement('article')
     article.dataset.testid = 'tweet'

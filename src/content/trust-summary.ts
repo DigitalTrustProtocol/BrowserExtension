@@ -1,4 +1,4 @@
-import type { TrustQueryResult, TrustResolution } from '../graph'
+import type { TrustCircle, TrustQueryResult, TrustResolution } from '../graph'
 import { trustScoreResolution } from '../shared/trust-score'
 import type { TrustTone } from './types'
 import type { FollowTrustBand } from '../shared/wot-follow-trust-threshold'
@@ -16,6 +16,10 @@ export interface TrustSummary {
   distrustCount: number
   /** Hitting-degree Neutral count. Not in the percent. Missing means 0. */
   neutralCount?: number
+  /** What the people you trust directly say, when you answered yourself. */
+  circle?: TrustCircle
+  /** The key behind this X user, when one is known. */
+  signer?: string
   /** Unused leftover of TrustPath counting; always 0. */
   paths: number
   truncated: boolean
@@ -84,6 +88,8 @@ export function summarizeTrust(result: TrustQueryResult): TrustSummary {
     trustCount,
     distrustCount,
     neutralCount,
+    ...(result.circle ? { circle: result.circle } : {}),
+    ...(result.resolvedSigner ? { signer: result.resolvedSigner } : {}),
     paths: 0,
     truncated: result.truncated,
   }

@@ -227,7 +227,7 @@ and distrust the account, and from the warning to those who trusted it earlier.
 | Disputed state. Today a tie reads as no connection | Not built |
 | Key details as a background page. Today it is an equal panel | Not built |
 | Linking as the normal onboarding path, with the notice before step 3 | Not built |
-| Warnings when your network disagrees | Not built. [trust-warnings.md](trust-warnings.md) |
+| Warnings when the people you trust disagree | Partly built. [trust-warnings.md](trust-warnings.md) |
 
 Nothing here needs a new event kind or a new tag.
 

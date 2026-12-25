@@ -88,6 +88,11 @@ Statements carry a short `content` quote and the `test:attentionx-demo` tag.
 Signatures are the unsigned demo sentinel (`sig` of 128 zeros). Ingest does
 not verify that signature.
 
+One recent account is the example for [trust-warnings.md](trust-warnings.md):
+You trust it, and afterwards two of three hop-1 authors distrust it. It is an X
+user that is neither an author nor on the chain. With too few observed accounts
+there is none.
+
 ## Growth
 
 After the seed, a newly observed X account is woven in the background. The

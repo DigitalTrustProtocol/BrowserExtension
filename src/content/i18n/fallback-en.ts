@@ -81,6 +81,14 @@ export const CONTENT_EN: Record<string, string> = {
   'content.card.trustedByYou': 'Trusted by you',
   'content.card.distrustedByYou': 'Distrusted by you',
   'content.card.neutralByYou': 'Neutral by you',
+  'content.card.circleHeading':
+    'People you trust',
+  'content.card.circleNone':
+    'No one you trust has said anything about this yet.',
+  'content.card.warnDistrustedSince':
+    '{count} people you trust have distrusted this since you trusted it.',
+  'content.card.warnTrustedSince':
+    '{count} people you trust have trusted this since you distrusted it.',
   'content.card.authorChipTitle': 'Attention author trust',
   'content.card.postChipTitle': 'Attention post trust',
   'content.card.postRebuilding': 'Rebuilding web of trust for this post…',
@@ -130,6 +138,10 @@ export const CONTENT_EN: Record<string, string> = {
   'content.dialog.delegateHint':
     'Also follow the people they trust. Unchecked stops here.',
   'content.dialog.trustUser': 'Trust this user',
+  'content.dialog.openNostrUser':
+    'Go to the Nostr user',
+  'content.dialog.openNostrUserHint':
+    'You can trust the key itself there. That is separate from trusting this X user.',
   'content.dialog.authorId': 'Account ID {id}',
   'content.dialog.postId': 'Post {id}',
   'content.dialog.holdNotice':

@@ -112,6 +112,41 @@ describe('feature-driven article presets', () => {
     expect(article.dataset.attentionxPostTone).toBeUndefined()
   })
 
+  it('puts a warning sign in the check mark place beside Trusted by you', () => {
+    const article = createArticle()
+    const preset = createPreset({ ...DEFAULT_X_AUGMENTATION_FEATURES })
+    preset.mount(article, targets)
+    const own = { ...summaries.author, degree: 1, direct: 1 as const }
+    const mark = () =>
+      article
+        .querySelector('[data-attentionx-chip="author"]')
+        ?.shadowRoot?.querySelector('button svg')
+        ?.getAttribute('data-tone')
+
+    preset.update(article, targets, { ...summaries, author: own })
+    expect(mark()).toBe('trust')
+
+    const circle = {
+      trust: 3,
+      distrust: 6,
+      resolution: 'mixed' as const,
+      changed: 6,
+      warning: true,
+    }
+    preset.update(article, targets, { ...summaries, author: { ...own, circle } })
+    expect(mark()).toBe('warning')
+    expect(
+      article
+        .querySelector('[data-attentionx-score]')
+        ?.shadowRoot?.querySelector('.score')?.textContent,
+    ).toBe('Trusted by you')
+
+    // A recycled article shows someone else: no sign left behind.
+    preset.update(article, targets, summaries)
+    expect(mark()).toBe('neutral')
+    preset.unmount(article)
+  })
+
   it('mounts detail and chip in the last User-Name meta div', () => {
     const article = createArticle()
     const name = article.querySelector('[data-testid="User-Name"]')

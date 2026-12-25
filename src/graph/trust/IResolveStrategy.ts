@@ -21,6 +21,12 @@ export interface IResolveStrategyOptions {
    * claims are recorded out to that depth. BindingResolver only.
    */
   stopWhenFound?: boolean
+  /**
+   * When the asker has a trust or distrust of its own on a subject, also
+   * record what the asker's direct trustees say about it (`score.circle`).
+   * That is at most one more degree. It never changes a score or a degree.
+   */
+  circle?: boolean
   trustContext?: string // Default: identity
   scoreContext?: string // Default: undefined
   followTrustThreshold?: number // Default: 75

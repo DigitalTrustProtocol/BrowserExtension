@@ -574,6 +574,31 @@ describe('planDemoWotNetwork', () => {
     }
   })
 
+  it('has one account You trust that your people distrust afterwards', () => {
+    const plan = planDemoWotNetwork({
+      users: Array.from({ length: 60 }, (_, index) => ({
+        twitterId: String(9_000 + index),
+        lastSeen: 1_000 - index,
+      })),
+    })
+    const disputed = plan.statements.flatMap((row, at) => {
+      if (row.authorIndex !== -1 || row.subject.type !== 'user') return []
+      const id = row.subject.twitterId
+      const later = plan.statements
+        .slice(at + 1)
+        .filter(
+          (other) =>
+            other.subject.type === 'user' &&
+            other.subject.twitterId === id &&
+            plan.authors[other.authorIndex]?.hop === 1,
+        )
+      const distrust = later.filter((other) => other.value === '-1').length
+      const trust = later.filter((other) => other.value === '1').length
+      return distrust >= 2 && distrust > trust ? [id] : []
+    })
+    expect(disputed).toHaveLength(1)
+  })
+
   it('scales toward 2000 when many users are present', () => {
     const users = Array.from({ length: 500 }, (_, i) => ({
       twitterId: String(10_000 + i),

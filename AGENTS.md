@@ -59,7 +59,7 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | Local Nostr test relay | [docs/test-relay.md](docs/test-relay.md) |
 | Kind 32014 ratings | [docs/NIP-32014.md](docs/NIP-32014.md) |
 | Trust vs rating (the two questions) | [docs/wot-questions.md](docs/wot-questions.md) |
-| Trust warnings (your circle disagrees with you; not built) | [docs/trust-warnings.md](docs/trust-warnings.md) |
+| Trust warnings (your circle disagrees with you; partly built) | [docs/trust-warnings.md](docs/trust-warnings.md) |
 | NIP-39 X identity linking | [docs/NIP-39.md](docs/NIP-39.md) |
 | Protocol overview | [docs/nostr-protocol.md](docs/nostr-protocol.md) |
 | Doc index by topic | [docs/README.md](docs/README.md) |

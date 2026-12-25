@@ -378,6 +378,7 @@ export default function SubjectNotes(props: {
         trust={kind === 'post' ? null : trust}
         rating={kind === 'post' ? rating : null}
         onChanged={() => void load()}
+        onOpenSigner={(pubkey) => selectSubject({ type: 'p', value: pubkey })}
       />
       {kind !== 'post' && trust ? (
         <StatementScan variant="users" trust={trust} />

@@ -51,6 +51,31 @@ describe('createTrustChip', () => {
     chip.destroy()
   })
 
+  it('swaps the check mark for a warning sign and back', () => {
+    const chip = createTrustChip({ title: 'Author trust', onClick: vi.fn() })
+    const button = chip.host.shadowRoot!.querySelector('button')!
+    const mark = () => button.querySelector('svg')?.getAttribute('data-tone')
+    chip.setTone('trust')
+    chip.setLabel('Trusted by you')
+    expect(mark()).toBe('trust')
+
+    chip.setWarning('6 people you trust disagree')
+    expect(mark()).toBe('warning')
+    expect(button.title).toBe('Trusted by you. 6 people you trust disagree')
+
+    // A tone repaint or a loading round keeps the sign.
+    chip.setTone('misleading')
+    chip.setLoading(true)
+    chip.setLoading(false)
+    expect(mark()).toBe('warning')
+    expect(button.getAttribute('aria-label')).toContain('disagree')
+
+    chip.setWarning(undefined)
+    expect(mark()).toBe('misleading')
+    expect(button.title).toBe('Trusted by you')
+    chip.destroy()
+  })
+
   it('does not open while loading', () => {
     const onClick = vi.fn()
     const chip = createTrustChip({

@@ -4,6 +4,7 @@ import {
   placeAfterDisplayNameIcons,
   rememberObservedHandle,
 } from '../scanner'
+import { trustWarningText } from '../../shared/trust-score-format'
 import { detailScoreParts } from '../../shared/x-augmentation'
 import { trustDescriptor } from '../trust-helpers'
 import { descriptorKey, trustStore } from '../trust-store'
@@ -551,6 +552,7 @@ export class UserCellAugmentor {
     const chipTone = summary ? chipToneForSummary(summary) : 'neutral'
     state.chip?.setLoading(loading)
     state.chip?.setTone(chipTone)
+    state.chip?.setWarning(summary ? trustWarningText(summary, t) : undefined)
     const scoreParts = this.#scoreParts()
     const chipTitle =
       summary && summary.resolution !== 'none'

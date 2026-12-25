@@ -397,4 +397,39 @@ describe('openTrustDialog actions', () => {
       )
     })
   })
+
+  it('links to the Nostr user behind the X user, and only when one is known', async () => {
+    const link = () =>
+      panel().querySelector<HTMLButtonElement>('[data-action="open-nostr-user"]')
+    seed(profileTarget, ownTrustResult(profileTarget))
+    openTrustDialog({ target: profileTarget, variant: 'author', title: 'NASA' })
+    expect(link()?.hidden).toBe(true)
+
+    const signer = 'a'.repeat(64)
+    sendMessage.mockImplementation(async (request: { type: string }) =>
+      request.type === 'OPEN_SIDE_PANEL'
+        ? {
+            ok: true,
+            version: BACKGROUND_API_VERSION,
+            data: { opened: true, subject: { type: 'p', value: signer } },
+          }
+        : queryOk(profileTarget, ownTrustResult(profileTarget)),
+    )
+    seed(profileTarget, {
+      ...ownTrustResult(profileTarget),
+      resolvedSigner: signer,
+    })
+    openTrustDialog({ target: profileTarget, variant: 'author', title: 'NASA' })
+    expect(link()?.hidden).toBe(false)
+    link()?.click()
+    await vi.waitFor(() => {
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'OPEN_SIDE_PANEL',
+          subject: { type: 'p', value: signer },
+        }),
+      )
+      expect(dialogHost()).toBeNull()
+    })
+  })
 })

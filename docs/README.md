@@ -20,7 +20,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Identify bindings by degree (scenarios and the procedure) | [binding-resolution.md](binding-resolution.md) |
 | Check the local trust walk rules | [ResolverRules.md](ResolverRules.md) |
 | Understand Signer, Avatar, and Post (the three questions) | [wot-questions.md](wot-questions.md) |
-| Warn a user when people they trust disagree with their own trust (not built) | [trust-warnings.md](trust-warnings.md) |
+| Warn a user when people they trust disagree with their own trust (partly built) | [trust-warnings.md](trust-warnings.md) |
 | Implement or review kind `32014` ratings | [NIP-32014.md](NIP-32014.md) |
 | Attention `s` rules on x.com (Signer has no `s`; Avatar, bind, and ratings use `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
 | Decide how / whether trust events get free-text reasons | [design.md § Trust statement content](design.md#trust-statement-content-human-reasons) |
@@ -59,7 +59,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [ResolverRules.md](ResolverRules.md) | Trust walk rules: degree, hops, avatar bind, evidence |
 | [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (wire format unchanged) |
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post: the three questions |
-| [trust-warnings.md](trust-warnings.md) | Trust warnings: when they show, how re-issuing clears them, limits. Agreed design, not built |
+| [trust-warnings.md](trust-warnings.md) | Trust warnings: when they show, how re-issuing clears them, limits. Partly built |
 | [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |
 | [nostr-protocol.md](nostr-protocol.md) | Project map of kinds `32009`, `32010`, `32011`, `32014`, and `10011` |
 | [data-layers.md](data-layers.md) | Avatar, Signer, and Post keys; selection bus; page cache; `s=x.com` on Avatar, bind, and ratings |

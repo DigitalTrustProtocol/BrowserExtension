@@ -314,7 +314,13 @@ function sameTrustChrome(left: TrustQueryResult, right: TrustQueryResult): boole
     left.connected === right.connected &&
     left.truncated === right.truncated &&
     left.followTrustThreshold === right.followTrustThreshold &&
-    left.followTrustRed === right.followTrustRed
+    left.followTrustRed === right.followTrustRed &&
+    left.direct?.value === right.direct?.value &&
+    left.resolvedSigner === right.resolvedSigner &&
+    left.circle?.trust === right.circle?.trust &&
+    left.circle?.distrust === right.circle?.distrust &&
+    left.circle?.changed === right.circle?.changed &&
+    left.circle?.warning === right.circle?.warning
   )
 }
 

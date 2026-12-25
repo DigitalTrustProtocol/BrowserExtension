@@ -21,6 +21,61 @@ const disconnected: TrustScoreSummary = {
   connected: false,
 }
 
+const trustedByYou = (
+  circle: Partial<NonNullable<TrustScoreSummary['circle']>>,
+): TrustScoreSummary => ({
+  resolution: 'trusted',
+  connected: true,
+  direct: 1,
+  degree: 1,
+  trustCount: 1,
+  distrustCount: 0,
+  circle: {
+    trust: 0,
+    distrust: 0,
+    resolution: 'none',
+    changed: 0,
+    warning: false,
+    ...circle,
+  },
+})
+
+describe('your own answer', () => {
+  it('shows what the people you trust say, and warns beside your verdict', () => {
+    const view = trustScoreBoardView(
+      trustedByYou({
+        trust: 1,
+        distrust: 3,
+        resolution: 'distrusted',
+        changed: 3,
+        warning: true,
+      }),
+      t,
+    )
+    expect(view).toMatchObject({
+      verdict: 'Trusted by you',
+      heading: 'People you trust',
+      percentLabel: '25%',
+      percentResolution: 'distrusted',
+      total: 'Total 4',
+      warning:
+        '3 people you trust have distrusted this since you trusted it.',
+    })
+  })
+
+  it('says so when nobody you trust has spoken, instead of 100%', () => {
+    const view = trustScoreBoardView(trustedByYou({}), t)
+    expect(view).toMatchObject({
+      verdict: 'Trusted by you',
+      percentLabel: '',
+      showBars: false,
+      footnote: 'No one you trust has said anything about this yet.',
+    })
+    expect(view.heading).toBeUndefined()
+    expect(view.warning).toBeUndefined()
+  })
+})
+
 describe('formatTrustScore', () => {
   it('hides disconnected scores by default', () => {
     expect(formatTrustScore(disconnected, t)).toBeUndefined()

@@ -1,6 +1,8 @@
 # Trust warnings
 
-**Status: agreed design, not built.** Nothing in `src/` implements this yet.
+**Status: partly built.** The rule runs in the worker, and the warning shows in
+both score popups and in the trust dialog on X. What is still missing is listed
+under [Where it shows](#where-it-shows).
 
 A trust warning tells you that people you trust have come to disagree with a
 statement you made yourself.
@@ -26,6 +28,17 @@ everyone who follows them keeps seeing their old trust.
 
 Your own statement should still win. The warning only makes sure you hear the
 others.
+
+## You against your degree 1, and nobody further out
+
+The comparison is always between **you** and **the people you trust directly**.
+When degree 2 disagrees with degree 1, that is not a warning. It is their
+disagreement, and the normal score already settles it.
+
+For the same reason, the score popup on a subject you trust or distrust yourself
+shows the **degree 1 score**: what the people you trust directly say. Your own
+answer alone would always read 100% or 0%, which tells you nothing. The heading
+stays "Trusted by you". When nobody you trust has said anything, it says that.
 
 ## When it shows
 
@@ -123,12 +136,14 @@ people's text. Show them as plain text, exactly as the statement list does.
 
 ## Where it shows
 
-| Place | What |
-| --- | --- |
-| X user panel | The warning or the quiet line, directly above the trust button |
-| Nostr user panel | The same, about statements on that key |
-| Timeline and profile chip | A small mark on the existing chip. Warning only, never the quiet line |
-| Notifications, badges, sounds | **Never.** An app that protects attention does not compete for it |
+| Place | What | Status |
+| --- | --- | --- |
+| Score popup, on X and in the panel | The degree 1 score, a sign beside "Trusted by you", and one line that says why | Built |
+| Beside "Trusted by you" in the X user panel and the Nostr user panel | The sign. The popup on it has the words | Built |
+| Trust dialog on X | The sign and the line, where you can answer it | Built |
+| X user panel and Nostr user panel | The quiet line, the reasons, and "I checked, I still trust it", directly above the trust button | Not built |
+| Timeline, wide user lists, and profile header | The sign takes the place of the check mark beside "Trusted by you". The words are in its tooltip and label. Warning only, never the quiet line | Built |
+| Notifications, badges, sounds | **Never.** An app that protects attention does not compete for it | |
 
 The mark must differ from the Distrust color, or it reads as a verdict. It also
 needs a text label for screen readers. Every new string goes in every locale.
@@ -140,28 +155,24 @@ Post ratings have no warnings. A rating is about one post and is not trust.
 The rule is a plain comparison of statements. It is not a walk and does not
 produce a score.
 
-- **Inputs exist.** Incoming statements on a subject already carry author,
-  value, date, and note (`QUERY_INCOMING_TRUST`, `ResolvedStatement`). Read them
-  from the Graph heap, in full, before the list cap in
-  [`incoming.ts`](../src/graph/incoming.ts) is applied.
-- **Compute it in the worker,** beside the trust query, and return it as an
-  optional field on the same result. The UI does not decide the rule.
+- **The walk asks one more degree.** On a subject you answered yourself,
+  `BindingResolver` goes on to the people you trust directly, records their
+  statements (`score.circle`), and stops. The score and the degree do not
+  change. This also settles how a trusted X account leads to its key: by the
+  same bindings as every other hop.
+- **The rule is one function,** `trustCircle` in
+  [`circle.ts`](../src/graph/circle.ts). The result carries it as the optional
+  field `circle`. The UI does not decide the rule.
+- **Not in Server mode.** The server's answer has no `circle`, so the popup
+  shows the score as before.
 - **No timeline cost.** The chip mark travels with the batched trust query that
   runs today. No new request per post. See
   [architecture.md § Timeline CPU](architecture.md#timeline-cpu-and-responsiveness-product-rule).
-- **Do not change the walk.** The nearest-answer rule stays as it is.
+- **The nearest-answer rule stays as it is.**
 
-### To settle before building
-
-1. **From a trusted X account to its key.** People mostly trust X accounts, but
-   only keys sign statements. When the X bio names the key, the heap has the
-   answer. When only other people's bindings name it, the answer comes from the
-   walk. Check that it can be read without a second walk. If it cannot, ask
-   before touching `src/graph/trust`.
-2. **A renewed old opinion looks new.** Only the newest statement in a slot is
-   kept. Someone who distrusted the account for years and re-issues it today
-   counts as new. This is acceptable, since they did look again, but it should
-   be a known choice.
+**A renewed old opinion looks new.** Only the newest statement in a slot is
+kept. Someone who distrusted the account for years and re-issues it today counts
+as new. This is a known choice: they did look again.
 
 ## Limits
 

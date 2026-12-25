@@ -72,6 +72,10 @@ const STYLE_TEXT =
 [data-attentionx-author-meta],
 [data-attentionx-profile-score] {
   text-decoration: none !important;
+}
+/* X draws a "·" before each item of its name row. Ours is not one of them. */
+[data-attentionx-author-meta]::before {
+  content: none !important;
 }`
 
 export function ensureSignalStylesheet(): void {

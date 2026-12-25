@@ -448,9 +448,14 @@ popup:
 `PUBLISH_TRUST_STATEMENT` carries `delegate?: boolean`. When `value` is `"1"`
 and the field is omitted, the publish writes `delegate="1"`.
 
-When people you trust come to disagree with your own statement, the panel will
-say so. That is specified in [trust-warnings.md](trust-warnings.md) and is not
-built yet.
+- When a key is known behind the X user, the dialog has a link, **Go to the
+  Nostr user**. It opens the Signer panel, where the key can be trusted by
+  itself.
+
+On a subject you trust or distrust yourself, the score popup shows the degree 1
+score: what the people you trust directly say. When they have come to disagree
+with you, a warning sign stands beside "Trusted by you". See
+[trust-warnings.md](trust-warnings.md).
 
 ### 4.6 Graph
 

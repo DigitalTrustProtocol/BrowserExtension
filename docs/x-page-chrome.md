@@ -28,7 +28,7 @@ Live nav note (2026-08): Bookmarks live under **History** (`/i/history`, tabs Bo
 | Profile header | `UserName` + Follow/Edit | **UserHero** |
 | Wide UserCell | Search People, Followers, Connect People — name, handle, bio, Follow | **UserRow** |
 | Narrow UserCell | Who to follow, sidebar Relevant people, in-timeline / profile **You might like** (`button` UserCell, no bio) | **UserRail** |
-| HoverCard | `[data-testid="HoverCard"]` | **UserHover** |
+| HoverCard | `[data-testid="HoverCard"]`; newer layout: a `[data-base-ui-portal]` popup that links to `/<handle>/following` | **UserHover** |
 | Notification row | `[data-testid="notification"]` — avatars + excerpt, often **no** article | **UserNotice** (later) |
 | Nested quote | `[data-testid="quoteTweet"]` inside an article | **PostQuote** (later) |
 
@@ -44,7 +44,7 @@ Define **User chromes** once; pick one per visible account.
 | **UserAuthor** | feed | Ambient + compact score + chip last on that tweet’s `User-Name` row (after @handle / time) | `article` `[data-testid="User-Name"]` | Home, Explore posts, Search Top/Latest/Media, History, Lists, Community posts, profile tweets, status + replies |
 | **UserRow** | list | Ambient + compact score (`Trusted · n°`) + chip last on the name line after verified/affiliation icons | Wide `UserCell` with bio / room beside Follow | Search People, Followers/Following, `/i/connect_people`, list members |
 | **UserRail** | narrow | **Ambient underline + degree (`n°`) only. No chip.** Degree is the click target. Unknown/none: no underline, no degree; HoverCard still works | Tight `UserCell`: name fills the row next to Follow | Home **Who to follow** rail, in-timeline Who-to-follow module, Explore/profile Relevant people / sidebar suggestions |
-| **UserHover** | overlay | HoverCard trust strip | `[data-testid="HoverCard"]` that is a user popup | Any page X shows a user hovercard (fallback when UserRail has no chip). Skip the account menu HoverCard (`AccountSwitcher_*`) |
+| **UserHover** | overlay | HoverCard trust strip | `[data-testid="HoverCard"]` that is a user popup, or the newer layout's portal popup (no test ids; the numeric id comes from the banner URL) | Any page X shows a user hovercard (fallback when UserRail has no chip). Skip the account menu HoverCard (`AccountSwitcher_*`) |
 | **UserNotice** | later | Compact actor chips on avatars | `[data-testid="notification"]` | Notifications All (likes/follows) |
 
 Atoms (chip, ambient underline, score/degree label, trust dialog) are shared. A chrome is a **preset of atoms + that host’s mount slot**. Do not copy a slot from another chrome because the atoms look similar.
@@ -53,10 +53,14 @@ Atoms (chip, ambient underline, score/degree label, trust dialog) are shared. A 
 
 | Chrome | How X draws name / handle here | Attention slot |
 |--------|--------------------------------|-----------------|
-| **UserAuthor** | Timeline `User-Name`: display name (+ verified) then `@handle` · time; Grok/more often sit as siblings | Last on the `User-Name` row, after handle/time — `ensureAuthorNameMetaMount`. Never `placeAfterDisplayNameIcons`. |
+| **UserAuthor** | Timeline `User-Name`: display name (+ verified) then `@handle` · time; Grok/more often sit as siblings | Last on the `User-Name` row, after handle/time — `ensureAuthorNameMetaMount`. Never `placeAfterDisplayNameIcons`. Newer layout: directly after `[data-anchor-to-hovered-child]`, before the time. Inside that element, hovering our text opens X's user card. |
 | **UserHero** | Profile `UserName`: large display name + verified; handle on another row | Last on the display-name line after verified/affiliation icons |
 | **UserRow** | Wide `UserCell`: display name (+ verified), handle and bio below | Last on the display-name line after verified icons — `placeAfterDisplayNameIcons`. Compact score + chip (timeline pieces, Connect People slot). |
 | **UserRail** | Tight `UserCell`: display name fills the row next to Follow; handle often below or truncated | Degree after display name + verified icons. No chip. Not the timeline slot. |
+
+**Hover on a post.** The name and avatar open X's user card (UserHover). Our
+trust text opens our own score card (`score-card.ts`) with the same score board.
+A click on the text opens the user panel.
 
 Pick **UserRail vs UserRow** from layout, not URL:
 

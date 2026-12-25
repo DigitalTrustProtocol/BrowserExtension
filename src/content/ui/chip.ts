@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import type { TrustTone } from '../types'
-import { brandChipIcon } from './icons'
+import { brandChipIcon, warningChipIcon } from './icons'
 
 /** Delay before swapping the brand mark for a spinner (avoids flash on fast trust). */
 export const CHIP_LOADING_DELAY_MS = 160
@@ -76,6 +76,8 @@ export interface TrustChip {
   host: HTMLElement
   setTone(tone: TrustTone): void
   setLabel(label: string): void
+  /** Shows the warning sign instead of the tone mark; the text joins the label. */
+  setWarning(text: string | undefined): void
   setLoading(loading: boolean): void
   destroy(): void
 }
@@ -193,6 +195,7 @@ export function createTrustChip(options: {
 
   let currentTone: TrustTone = 'neutral'
   let currentLabel = options.title
+  let currentWarning: string | undefined
   let loading = false
   /** True only after the delayed spinner paint actually ran. */
   let spinnerVisible = false
@@ -200,7 +203,17 @@ export function createTrustChip(options: {
 
   function paintIcon(): void {
     button.className = `tone-${currentTone}`
-    button.innerHTML = brandChipIcon(currentTone, iconSize)
+    button.innerHTML = currentWarning
+      ? warningChipIcon(iconSize)
+      : brandChipIcon(currentTone, iconSize)
+  }
+
+  function paintLabel(): void {
+    const label = currentWarning
+      ? `${currentLabel}. ${currentWarning}`
+      : currentLabel
+    button.title = label
+    button.setAttribute('aria-label', label)
   }
 
   function paintSpinner(): void {
@@ -257,8 +270,14 @@ export function createTrustChip(options: {
       if (currentLabel === label) return
       currentLabel = label
       if (loading) return
-      button.title = label
-      button.setAttribute('aria-label', label)
+      paintLabel()
+    },
+    setWarning(text) {
+      if (currentWarning === text) return
+      currentWarning = text
+      if (loading) return
+      paintIcon()
+      paintLabel()
     },
     setLoading(next) {
       if (loading === next) return
@@ -281,8 +300,7 @@ export function createTrustChip(options: {
         button.removeAttribute('aria-busy')
       }
       paintIcon()
-      button.title = currentLabel
-      button.setAttribute('aria-label', currentLabel)
+      paintLabel()
     },
     destroy() {
       clearLoadingTimer()

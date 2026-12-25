@@ -3,6 +3,7 @@ import {
   trustScoreBoardView,
   type TrustScoreSummary,
 } from '../../../shared/trust-score-format'
+import { IconWarning } from '@assets'
 import styles from './TrustScoreBoard.module.css'
 
 function toneClassForResolution(
@@ -29,10 +30,25 @@ export default function TrustScoreBoard(props: { summary: TrustScoreSummary }) {
   const toneClass = toneClassForResolution(props.summary.resolution)
   return (
     <div className={styles.root}>
-      <p className={`${styles.percent} ${toneClass}`.trim()}>
-        {view.percentLabel}
+      <p className={`${styles.verdict} ${toneClass}`.trim()}>
+        {view.verdict}
+        {view.warning ? (
+          <IconWarning
+            className={styles.warnSign}
+            size={14}
+            aria-hidden="true"
+          />
+        ) : null}
       </p>
-      <p className={`${styles.verdict} ${toneClass}`.trim()}>{view.verdict}</p>
+      {view.warning ? <p className={styles.warning}>{view.warning}</p> : null}
+      {view.heading ? <p className={styles.heading}>{view.heading}</p> : null}
+      {view.percentLabel ? (
+        <p
+          className={`${styles.percent} ${toneClassForResolution(view.percentResolution)}`.trim()}
+        >
+          {view.percentLabel}
+        </p>
+      ) : null}
       {view.showBars ? (
         <div className={styles.rows}>
           <div className={`${styles.row} ${styles.trust}`}>

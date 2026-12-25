@@ -138,6 +138,8 @@ export function createTrustScoreLabel(options?: {
   compact?: boolean
   /** Narrow UserRail: 12px degree-only, does not grow the name row. */
   rail?: boolean
+  /** A score card opens on hover, so no tooltip on top of it. */
+  hoverCard?: boolean
 }): TrustScoreLabel {
   const rail = Boolean(options?.rail)
   const compact = Boolean(options?.compact) || rail
@@ -148,7 +150,7 @@ export function createTrustScoreLabel(options?: {
   const root = host.attachShadow({ mode: 'open' })
   root.innerHTML = `
     <style>${scoreStyle(compact, rail)}</style>
-    <button type="button" class="score" hidden title="${t('content.card.openPanel')}" aria-label="${t('content.card.openPanel')}"></button>
+    <button type="button" class="score" hidden ${options?.hoverCard ? '' : `title="${t('content.card.openPanel')}"`} aria-label="${t('content.card.openPanel')}"></button>
   `
   const score = root.querySelector('.score') as HTMLButtonElement
   let onOpenPath: (() => void) | undefined

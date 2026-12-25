@@ -91,6 +91,8 @@ export class BindingResolver implements IResolveStrategy {
   private deferred: IAvatarScore[] = []
   /** Sideways depth of the signer whose claims are being recorded. 0 is a layer signer. */
   private recordDepth = 0
+  /** Subjects the asker answered, waiting for what the asker's own trustees say. */
+  private circlePending: IScore[] = []
 
 
   /**
@@ -130,6 +132,7 @@ export class BindingResolver implements IResolveStrategy {
     this.boundDepths = []
     this.deferred = []
     this.recordDepth = 0
+    this.circlePending = []
 
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
@@ -237,8 +240,9 @@ export class BindingResolver implements IResolveStrategy {
 
     // Match the subjects to the scores in the layer
     this.matchSubjects(signerLayer, avatarLayer)
+    this.matchCircle(signerLayer, avatarLayer)
 
-    if (this.releaseFoundSubjects() && this.stopWhenFound) return true // We got a hit!
+    if (this.releaseFoundSubjects() && this.stopWhenFound && this.circlePending.length === 0) return true // We got a hit!
 
     this.layer = this.expandLayer(signerLayer, avatarLayer)
 
@@ -253,11 +257,12 @@ export class BindingResolver implements IResolveStrategy {
     this.nodeCounter += layerSize
 
     if (this.degree >= this.maxDepth || layerSize === 0) return false
-    if (this.subjectsToProcess.length === 0 && this.stopWhenFound) return false
+    const settled = this.subjectsToProcess.length === 0 && this.stopWhenFound
+    if (settled && this.circlePending.length === 0) return false
 
     this.degreeStarts += 1
     if (this.options.deadline !== undefined && this.degreeStarts > this.options.deadline) {
-      if (this.options.timeStop) this.options.timeStop.truncated = 'time'
+      if (this.options.timeStop && !settled) this.options.timeStop.truncated = 'time' // Every answer is in, only the circle is missing
       return false
     }
 
@@ -300,6 +305,40 @@ export class BindingResolver implements IResolveStrategy {
       if (score.visited) continue // If the score has been visited, continue next node
       matchSubject(score as ISignerScore)
     }
+  }
+
+  /**
+   * What the asker's own trustees say about a subject the asker answered.
+   * The first degree notes those subjects, the second one asks its layer, and
+   * no later degree is asked. The subject's score is not touched.
+   */
+  private matchCircle(signerLayer: Map<number, ISignerScore>, avatarLayer: Map<number, IAvatarScore>): void {
+    if (!this.options.circle || this.degree > 2) return
+    if (this.degree === 1) {
+      this.circlePending = this.subjectsToProcess.filter((subject) => subject.count > 0)
+      return
+    }
+    if (this.circlePending.length === 0) return
+
+    const signers = new Set<ISignerScore>() // A key that is trusted and bound counts once
+    for (const score of avatarLayer.values()) {
+      if (!score.visited && score.signerScore) signers.add(score.signerScore)
+    }
+    for (const score of signerLayer.values()) {
+      if (!score.visited) signers.add(score)
+    }
+    for (const subject of this.circlePending) {
+      const circle = new Set<number>()
+      for (const signer of signers) {
+        if (signer.subjectIndex === this.observerIndex) continue
+        if (signer.subjectIndex === subject.subjectIndex) continue // Self-loops are not evidence
+        if (speaksFor(signer, subject.subjectIndex)) continue
+        const edge = subject.incomingEdges?.get(signer.subjectIndex)
+        if (edge?.index !== undefined) circle.add(edge.index)
+      }
+      subject.circle = circle
+    }
+    this.circlePending = []
   }
 
   /** Drop subjects that received evidence this degree. Returns true when none remain. */
@@ -679,6 +718,14 @@ export class BindingResolver implements IResolveStrategy {
     if (index === undefined) return []
     return bindings.recordedAvatars(index)
   }
+}
+
+/** The signer is the npub of this avatar, so its word about it is its own. */
+function speaksFor(signer: ISignerScore, avatarIndex: number): boolean {
+  for (const link of signer.avatars ?? []) {
+    if (link.iIndex === avatarIndex) return true
+  }
+  return false
 }
 
 /** Signer and avatar scores both keep a Neutral-only pass. Ratings do not. */

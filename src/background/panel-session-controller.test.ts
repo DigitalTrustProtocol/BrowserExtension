@@ -43,6 +43,36 @@ describe('PanelSessionController', () => {
     expect(snapshot.revision).toBeGreaterThan(0)
   })
 
+  it('keeps counting revisions after Chrome stops the idle worker', async () => {
+    await seedIdentifiedXSession()
+    await getPanelSessionSnapshot()
+    for (let i = 0; i < 5; i += 1) requestPanelSessionRecompute()
+    await vi.waitFor(() =>
+      expect(currentPanelSessionRevisionForTests()).toBeGreaterThan(5),
+    )
+    await resetPanelSessionControllerForTests()
+    const shown = (
+      (await chrome.storage.session.get(PANEL_SESSION_SNAPSHOT_KEY)) as Record<
+        string,
+        { revision: number }
+      >
+    )[PANEL_SESSION_SNAPSHOT_KEY]!.revision
+
+    // The panel stayed open on `shown`. A click wakes a new worker.
+    await chrome.storage.session.set({
+      [OPEN_NOTES_ON_LAUNCH_KEY]: true,
+      [SELECTED_SUBJECT_STORAGE_KEY]: {
+        subject: { type: 'i', value: 'user:id:13298072' },
+      },
+    })
+    requestPanelSessionRecompute()
+    await vi.waitFor(() =>
+      expect(currentPanelSessionRevisionForTests()).toBeGreaterThan(shown),
+    )
+    const next = await getPanelSessionSnapshot()
+    expect(next.intent.selected?.subject.value).toBe('user:id:13298072')
+  })
+
   it('serializes recomputes so revisions stay monotonic', async () => {
     const first = await getPanelSessionSnapshot()
     const second = await getPanelSessionSnapshot()
@@ -430,6 +460,34 @@ describe('PanelSessionController', () => {
       (stored[PANEL_SESSION_SNAPSHOT_KEY] as { route?: string } | undefined)
         ?.route,
     ).toBe('xHome')
+  })
+
+  it('still switches to a clicked user while the new tab identifies', async () => {
+    await seedConnectedXTab({
+      status: 'identified',
+      navigationEpoch: 1,
+      twitterId: '44196397',
+      handle: 'elonmusk',
+    })
+    const home = await getPanelSessionSnapshot()
+    setChromeQueriedTabs([
+      { id: 9, windowId: 1, url: 'https://x.com/home', active: true },
+    ])
+    await chrome.storage.session.set({
+      [OPEN_NOTES_ON_LAUNCH_KEY]: true,
+      [SELECTED_SUBJECT_STORAGE_KEY]: {
+        subject: { type: 'i', value: 'user:id:13298072' },
+      },
+    })
+    requestPanelSessionRecompute()
+    await vi.waitFor(() =>
+      expect(currentPanelSessionRevisionForTests()).toBeGreaterThan(
+        home.revision,
+      ),
+    )
+    const next = await getPanelSessionSnapshot()
+    expect(next.route).toBe('xHome')
+    expect(next.intent.selected?.subject.value).toBe('user:id:13298072')
   })
 
   it('adopts the new x.com tab identity after the hold', async () => {

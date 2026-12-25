@@ -6,6 +6,7 @@ import {
   profileHandleFromPathname,
   X_RESERVED_PATH_SEGMENTS,
 } from '../scanner'
+import { trustWarningText } from '../../shared/trust-score-format'
 import { trustDescriptor } from '../trust-helpers'
 import { descriptorKey, trustStore } from '../trust-store'
 import { summarizeTrust, chipToneForSummary, type TrustSummary } from '../trust-summary'
@@ -253,6 +254,7 @@ export class ProfileHeaderAugmentor {
 
     this.#chip?.setLoading(loading)
     this.#chip?.setTone(chipTone)
+    this.#chip?.setWarning(summary ? trustWarningText(summary, t) : undefined)
     const scoreParts = detailScoreParts(this.#detailScoreParts())
     const chipTitle =
       summary && summary.resolution !== 'none'

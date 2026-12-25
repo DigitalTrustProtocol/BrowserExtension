@@ -28,7 +28,8 @@ const ALLOWED_X_OPERATIONS = [
   /^TweetResultByRestId$/,
   /^TweetResultsByRestIds$/,
   /^(?:Home|HomeLatest|Search|ListLatestTweets)Timeline$/,
-  /^(?:UserTweets|UserTweetsAndReplies)$/,
+  // UserOriginalsTimeline is the profile Posts tab in X's newer layout.
+  /^(?:UserTweets|UserTweetsAndReplies|UserOriginalsTimeline)$/,
 ] as const
 
 export interface ObservedXIdentity {

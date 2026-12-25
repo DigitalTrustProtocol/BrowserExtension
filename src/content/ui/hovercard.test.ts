@@ -216,6 +216,61 @@ describe('HoverCardAugmentor', () => {
     augmentor.stop()
   })
 
+  it('warns beside Trusted by you when the people you trust disagree', () => {
+    const direct = {
+      eventId: 'own',
+      author: 'root',
+      subject: { type: 'i' as const, value: 'user:id:424242' },
+      context: '',
+      requestedContext: '',
+      contextMatch: 'exact' as const,
+      value: 1 as const,
+      createdAt: 1,
+      distance: 0,
+    }
+    const mount = (warning: boolean) => {
+      seedUserTrust('424242', 'newbie', {
+        resolution: 'trusted',
+        connected: true,
+        trust: 1,
+        degree: 1,
+        direct,
+        circle: {
+          trust: 1,
+          distrust: 3,
+          resolution: 'distrusted',
+          changed: warning ? 3 : 0,
+          warning,
+        },
+      })
+      const card = buildHoverCard({ handle: 'newbie', twitterId: '424242' })
+      const augmentor = new HoverCardAugmentor()
+      augmentor.start()
+      const strip = card.querySelector<HTMLElement>('[data-attentionx-hovercard]')!
+      const seen = {
+        verdict: strip.querySelector('.ax-verdict-text')?.textContent,
+        percent: strip.querySelector('.ax-score-percent')?.textContent,
+        sign: strip.querySelector<HTMLElement>('.ax-warn-sign')?.hidden === false,
+        text: strip.querySelector<HTMLElement>('.ax-warning')?.textContent,
+      }
+      augmentor.stop()
+      card.remove()
+      return seen
+    }
+    expect(mount(true)).toEqual({
+      verdict: 'Trusted by you',
+      percent: '25%',
+      sign: true,
+      text: '3 people you trust have distrusted this since you trusted it.',
+    })
+    expect(mount(false)).toEqual({
+      verdict: 'Trusted by you',
+      percent: '25%',
+      sign: false,
+      text: '',
+    })
+  })
+
   it('opens the user panel from the Notes icon and stays disabled without an id', async () => {
     const sendMessage = vi.fn().mockResolvedValue({
       ok: true,
@@ -275,6 +330,74 @@ describe('HoverCardAugmentor', () => {
     expect(menu.querySelector('[data-attentionx-hovercard]')).toBeNull()
     expect(trustUserButton(user)?.disabled).toBe(false)
 
+    augmentor.stop()
+  })
+
+  /** X's newer layout: no test ids, a Base UI portal under body. */
+  function buildPortalCard(handle: string, banner: string, role = ''): HTMLElement {
+    const portal = document.createElement('div')
+    portal.setAttribute('data-base-ui-portal', '')
+    portal.innerHTML = `
+      <div role="presentation"><div data-base-ui-focusable="" ${role}><div>
+        ${banner ? `<img src="https://pbs.twimg.com/profile_banners/${banner}/1/1500x500">` : ''}
+        <a href="/${handle}">${handle}</a>
+        <button aria-label="Follow @${handle}">Follow</button>
+        <a href="/${handle}/following">503 Following</a>
+      </div></div></div>`
+    document.body.append(portal)
+    return portal
+  }
+
+  it('mounts inside the user card of the layout without test ids', async () => {
+    const augmentor = new HoverCardAugmentor()
+    augmentor.start()
+    const portal = buildPortalCard('newbie', '424242')
+    await vi.waitFor(() => {
+      expect(trustUserButton(portal)?.disabled).toBe(false)
+    })
+    // Inside the popup's own content, so moving onto the strip keeps it open.
+    expect(
+      portal.querySelector(
+        '[data-base-ui-focusable] > div > [data-attentionx-hovercard]',
+      ),
+    ).toBeTruthy()
+    expect(identitiesByHandle.get('newbie')?.twitterId).toBe('424242')
+
+    augmentor.stop()
+  })
+
+  it('keeps trust disabled in that layout while no id is known', () => {
+    const portal = buildPortalCard('other', '')
+    const augmentor = new HoverCardAugmentor()
+    augmentor.start()
+    expect(trustUserButton(portal)?.disabled).toBe(true)
+    augmentor.stop()
+  })
+
+  it('leaves menus, dialogs, and tooltips in a portal alone', () => {
+    const dialog = buildPortalCard('newbie', '424242', 'role="dialog"')
+    const tooltip = document.createElement('div')
+    tooltip.setAttribute('data-base-ui-portal', '')
+    tooltip.innerHTML = '<div data-base-ui-focusable="">Follow</div>'
+    document.body.append(tooltip)
+    const augmentor = new HoverCardAugmentor()
+    augmentor.start()
+    expect(trustUserButton(dialog)).toBeNull()
+    expect(trustUserButton(tooltip)).toBeNull()
+    augmentor.stop()
+  })
+
+  it('mounts again when X replaces the content of an open card', async () => {
+    const portal = buildPortalCard('newbie', '424242')
+    const augmentor = new HoverCardAugmentor()
+    augmentor.start()
+    const popup = portal.querySelector('[data-base-ui-focusable]')!
+    const fresh = popup.firstElementChild!.cloneNode(true) as HTMLElement
+    fresh.querySelector('[data-attentionx-hovercard]')?.remove()
+    popup.replaceChildren(fresh)
+    await vi.waitFor(() => {
+      expect(trustUserButton(portal)).toBeTruthy()
+    })
     augmentor.stop()
   })
 

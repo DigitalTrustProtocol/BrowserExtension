@@ -10,6 +10,7 @@ import {
   actionStarBeforeBookmark,
   placePostActionStar,
 } from '../scanner'
+import { trustWarningText } from '../../shared/trust-score-format'
 import { openSidePanel, postPanelChrome } from '../open-side-panel'
 import { trustDescriptor } from '../trust-helpers'
 import type { RatingSummary } from '../rating-summary'
@@ -36,6 +37,7 @@ import {
   setPostTone,
 } from './signals'
 import { createTrustScoreLabel, type TrustScoreLabel } from './score'
+import { attachScoreCard, type ScoreCardHover } from './score-card'
 import { openAuthorTrustOrPanel, openPostRatingOrPanel } from './operator-gate'
 
 export {
@@ -89,6 +91,7 @@ interface ArticleState {
   authorMetaMount?: HTMLElement
   authorChip?: TrustChip
   authorScore?: TrustScoreLabel
+  scoreCard?: ScoreCardHover
   postStar?: RatingStar
   targets: ArticleTargets
 }
@@ -172,6 +175,7 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
     if (!state) return
     state.gutter?.destroy()
     state.authorChip?.destroy()
+    state.scoreCard?.destroy()
     state.authorScore?.destroy()
     state.authorMetaMount?.remove()
     state.postStar?.destroy()
@@ -245,10 +249,19 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
         if (metaMount) {
           state.authorMetaMount = metaMount
           if (showAuthorDetail) {
-            state.authorScore = createTrustScoreLabel({ compact: true })
-            state.authorScore.setOnOpenPath(() =>
-              openAuthorPath(state.targets),
-            )
+            state.authorScore = createTrustScoreLabel({
+              compact: true,
+              hoverCard: true,
+            })
+            const scoreCard = attachScoreCard(state.authorScore.host, {
+              target: () => state.targets.profileTarget,
+              onTrust: () => openCard(article, state.targets),
+            })
+            state.scoreCard = scoreCard
+            state.authorScore.setOnOpenPath(() => {
+              scoreCard.close()
+              openAuthorPath(state.targets)
+            })
             metaMount.append(state.authorScore.host)
           }
           if (features.chip) {
@@ -326,6 +339,9 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
           summaries.postRebuilding ? t('content.card.postRebuilding') : undefined,
         )
         state.authorChip?.setTone(authorChipTone)
+        state.authorChip?.setWarning(
+          summaries.author ? trustWarningText(summaries.author, t) : undefined,
+        )
         state.authorChip?.setLabel(
           chipLabel(
             summaries.author,

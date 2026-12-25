@@ -116,6 +116,7 @@ export function trustScoreSummaryFromQuery(
     | 'trust'
     | 'distrust'
     | 'neutral'
+    | 'circle'
   >,
 ): TrustScoreSummary {
   const direct = trust.direct?.value
@@ -128,6 +129,7 @@ export function trustScoreSummaryFromQuery(
     trustCount: trust.trust,
     distrustCount: trust.distrust,
     ...(neutralCount > 0 ? { neutralCount } : {}),
+    ...(trust.circle ? { circle: trust.circle } : {}),
   }
 }
 

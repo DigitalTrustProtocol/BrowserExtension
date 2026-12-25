@@ -20,6 +20,7 @@ import {
   normalizeResolveBounds,
 } from './bounds'
 import { EMPTY_PATH_VIEW, scoresToPathView } from './path-view'
+import { trustCircle } from './circle'
 import { trustScoreCounts } from './score-read'
 import type { Graph } from './trust/Graph'
 import type {
@@ -264,6 +265,7 @@ function trustResolveOptions(
       expand: { sideways: WOT_BINDING_SIDEWAYS_DEFAULT },
     },
     ...(walk.stopWhenFound === false ? { stopWhenFound: false } : {}),
+    ...(format === 'statements' ? { circle: true } : {}),
   }
 }
 
@@ -328,6 +330,10 @@ function trustResultFromScores(
     red: prepared.followTrustRed,
     green: prepared.followTrustThreshold,
   }
+  const circle =
+    own && subjectScore.circle
+      ? trustCircle(graph, subjectScore.circle, own, band)
+      : undefined
 
   return {
     subject: { ...prepared.query.subject },
@@ -343,6 +349,7 @@ function trustResultFromScores(
     ...(resolvedSigner ? { resolvedSigner } : {}),
     ...(boundAvatars ? { boundAvatars } : {}),
     ...(own !== undefined ? { direct: { ...own, distance: 0 } } : {}),
+    ...(circle ? { circle } : {}),
     statements,
     paths: [],
     pathView:

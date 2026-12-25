@@ -94,6 +94,21 @@ export type TrustResolution = 'trusted' | 'distrusted' | 'mixed' | 'none'
 
 export type TrustQueryFormat = 'default' | 'path'
 
+/**
+ * The degree 1 answer on a subject you trust or distrust yourself: what the
+ * people you trust directly say. Nobody further out is counted.
+ */
+export interface TrustCircle {
+  trust: number
+  distrust: number
+  /** Their answer on its own. `none` when nobody said Trust or Distrust. */
+  resolution: TrustResolution
+  /** People with the opposite value, stated after your own statement. */
+  changed: number
+  /** At least two have changed since, and they outnumber those who agree. */
+  warning: boolean
+}
+
 export interface TrustQueryResult {
   subject: TrustSubject
   /** Avatar for `user:id`. Signer for a pubkey. Present even when the walk is empty. */
@@ -119,6 +134,8 @@ export interface TrustQueryResult {
   /** Avatars whose resolution is this signer. */
   boundAvatars?: string[]
   direct?: ResolvedStatement
+  /** Only with your own Trust or Distrust, and only from the local walk. */
+  circle?: TrustCircle
   statements: ResolvedStatement[]
   /** @deprecated Path UI uses `pathView`. Kept empty for RPC compat. */
   paths: TrustPath[]

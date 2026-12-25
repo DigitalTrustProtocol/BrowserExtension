@@ -34,6 +34,7 @@ export interface IScore {
   /** False on hop scores unless the caller asked for a path. */
   keepEdges: boolean
   incomingEdges?: Map<number, IEdge>  
+  circle?: Set<number>
   add(edge: IEdge): boolean
   reset(): void
 }
@@ -78,6 +79,8 @@ export class Score implements IScore {
   edges?: Set<number>
   keepEdges: boolean
   incomingEdges?: Map<number, IEdge> 
+  /** Edges of the asker's direct trustees, when the asker answered itself. */
+  circle?: Set<number>
 
   constructor(options: scoreFactoryParams) {
     this.subjectIndex = options.nodeIndex

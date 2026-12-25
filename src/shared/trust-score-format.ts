@@ -1,4 +1,4 @@
-import type { TrustResolution } from '../graph'
+import type { TrustCircle, TrustResolution } from '../graph'
 import { trustScorePercent, trustScoredCount } from './trust-score'
 
 export const TONE_COLORS: Record<'trust' | 'question' | 'misleading', string> = {
@@ -23,6 +23,8 @@ export interface TrustScoreSummary {
   neutralCount?: number
   /** Resolver connected flag. Missing means `resolution !== 'none'`. */
   connected?: boolean
+  /** What the people you trust directly say, when you answered yourself. */
+  circle?: TrustCircle
 }
 
 export type FormatTrustScoreParts = {
@@ -52,7 +54,14 @@ export interface TrustScoreBoardBar {
 }
 
 export interface TrustScoreBoardView {
+  /** Empty when the people you trust have said nothing. */
   percentLabel: string
+  /** Color of the percent. Your own answer colors only the verdict. */
+  percentResolution: TrustResolution
+  /** Whose numbers these are. Set when they are not the score itself. */
+  heading?: string
+  /** Shown with a warning sign beside the verdict. */
+  warning?: string
   verdict: string
   showBars: boolean
   trust: TrustScoreBoardBar
@@ -78,17 +87,39 @@ export function formatTrustScore(
   const degreePart = showDegree ? formatTrustDegree(summary) : undefined
 
   if (textPart && degreePart) {
-    if (summary.degree === 0) return textPart
+    if (isOwnAnswer(summary)) return textPart
     return `${textPart} · ${degreePart}`
   }
   return textPart ?? degreePart
+}
+
+/** Your own statement decided the score. The walk calls that degree 1. */
+function isOwnAnswer(summary: TrustScoreSummary): boolean {
+  if (summary.degree === 0) return true
+  return (
+    summary.degree === 1 && (summary.direct === 1 || summary.direct === -1)
+  )
+}
+
+/** The people you trust have come to disagree with you. */
+export function trustWarningText(
+  summary: Pick<TrustScoreSummary, 'direct' | 'circle'>,
+  t: TrustScoreTranslate,
+): string | undefined {
+  if (!summary.circle?.warning) return undefined
+  return t(
+    summary.direct === -1
+      ? 'content.card.warnTrustedSince'
+      : 'content.card.warnDistrustedSince',
+    { count: summary.circle.changed },
+  )
 }
 
 function formatTrustScoreText(
   summary: TrustScoreSummary,
   t: TrustScoreTranslate,
 ): string | undefined {
-  if (summary.degree === 0) {
+  if (isOwnAnswer(summary)) {
     if (summary.direct === 1 || summary.resolution === 'trusted') {
       return t('content.card.trustedByYou')
     }
@@ -153,9 +184,23 @@ export function trustScoreBoardView(
   summary: TrustScoreSummary,
   t: TrustScoreTranslate,
 ): TrustScoreBoardView {
-  const breakdown = trustScoreBreakdown(summary)
-  const percentLabel =
-    breakdown.percent === null
+  const circle = summary.circle
+  // Your own answer alone is always 100% or 0%. Show what your people say.
+  const breakdown = trustScoreBreakdown(
+    circle
+      ? {
+          resolution: circle.resolution,
+          connected: circle.trust + circle.distrust > 0,
+          trustCount: circle.trust,
+          distrustCount: circle.distrust,
+        }
+      : summary,
+  )
+  const emptyCircle = circle !== undefined && breakdown.scored === 0
+  const warning = trustWarningText(summary, t)
+  const percentLabel = emptyCircle
+    ? ''
+    : breakdown.percent === null
       ? t('content.card.scorePercentEmpty')
       : t('content.card.scorePercent', { percent: breakdown.percent })
   const verdict =
@@ -164,6 +209,11 @@ export function trustScoreBoardView(
   const showBars = breakdown.connected && breakdown.scored > 0
   const view: TrustScoreBoardView = {
     percentLabel,
+    percentResolution: breakdown.resolution,
+    ...(circle && !emptyCircle
+      ? { heading: t('content.card.circleHeading') }
+      : {}),
+    ...(warning ? { warning } : {}),
     verdict,
     showBars,
     trust: {
@@ -180,7 +230,9 @@ export function trustScoreBoardView(
   if (showBars) {
     view.total = t('content.card.scoreTotal', { count: breakdown.scored })
   }
-  if (breakdown.neutral > 0) {
+  if (emptyCircle) {
+    view.footnote = t('content.card.circleNone')
+  } else if (breakdown.neutral > 0) {
     view.footnote = t('content.card.scoreNeutralFootnote', {
       count: breakdown.neutral,
     })

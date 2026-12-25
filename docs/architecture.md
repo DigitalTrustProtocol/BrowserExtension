@@ -199,7 +199,8 @@ and does not live on the Graph heap.
   focused site, tab-scoped X session, binding, intents, derived `route`) with a
   monotonic `revision`. React ignores a lower revision. The latest snapshot is
   also kept in `chrome.storage.session` so a sleeping worker can answer
-  immediately.
+  immediately. A restarted worker continues from the stored revision. Starting
+  again at 1 would make an open panel ignore every later click.
 - **X session is tab-scoped.** Reports and logout are attributed to the sender
   tab. Panel routing and operator auto-follow use the **focused** product tab
   only. A background tab cannot pair or clear the focused tab’s identity. Cold

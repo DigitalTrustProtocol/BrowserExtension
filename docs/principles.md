@@ -142,7 +142,7 @@ The duty "check senders, but do not read my mail" is described in
 | Hiding posts from the X timeline by trust or rating, off until you turn it on | Built |
 | Settings for how strict to be | Built |
 | Showing which posts were hidden, and why | Not built |
-| Warning when your network disagrees with you | Not built. Agreed design |
+| Warning when the people you trust disagree with you | Built in the score popups and the dialog on X. [The rest](trust-warnings.md#where-it-shows) is not |
 | Starting new users in a small community | Not built |
 | Ratings of web pages and hashes | The wire format has them ([NIP-32014](NIP-32014.md)). Attention only uses X |
 | Hashed subjects for private things | Idea. No format yet |

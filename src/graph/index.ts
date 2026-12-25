@@ -47,6 +47,7 @@ export type {
   TrustPath,
   TrustQuery,
   TrustQueryFormat,
+  TrustCircle,
   TrustQueryResult,
   BindingAuthorClaim,
   BindingOwnStatement,

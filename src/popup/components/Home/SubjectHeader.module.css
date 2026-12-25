@@ -305,6 +305,12 @@
   cursor: help;
 }
 
+.warnSign {
+  margin-left: 5px;
+  vertical-align: -2px;
+  color: #d49b16;
+}
+
 .scoreBoard {
   display: none;
   position: absolute;

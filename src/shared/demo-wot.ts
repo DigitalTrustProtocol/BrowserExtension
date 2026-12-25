@@ -1407,13 +1407,41 @@ export function planDemoWotNetwork(input: {
     }
   }
 
+  // One account that You trusts and your people come to distrust afterwards,
+  // so the warning has an example (docs/trust-warnings.md). Statements are
+  // dated in this order, so every distrust is newer than your trust.
+  const disputedId = twitterIds.find(
+    (id) =>
+      !chainIds.has(id) &&
+      !rootAccountIds.includes(id) &&
+      !authors.some((slot) => slot.twitterId === id),
+  )
+  if (disputedId) {
+    const crowd = hop1Authors()
+    const rows: DemoWotStatementDraft[] = [
+      {
+        authorIndex: -1,
+        subject: { type: 'user', twitterId: disputedId },
+        value: '1',
+        context: '',
+      },
+      ...crowd.map((authorIndex, index): DemoWotStatementDraft => ({
+        authorIndex,
+        subject: { type: 'user', twitterId: disputedId },
+        value: index % 3 === 2 ? '1' : '-1',
+        context: '',
+      })),
+    ]
+    for (const row of rows) if (!pushStatement(row)) return done()
+  }
+
   // A later author already has the network's opinion on its key. Its X user is
   // the same person, so a second, different opinion here would contradict it.
   const laterAuthorIds = new Set(
     authors.filter((slot) => slot.hop > 1).map((slot) => slot.twitterId),
   )
   const otherUserIds = twitterIds.filter(
-    (id) => !chainIds.has(id) && !laterAuthorIds.has(id),
+    (id) => !chainIds.has(id) && !laterAuthorIds.has(id) && id !== disputedId,
   )
   const chainPostIdSet = new Set(
     resolvedChain.flatMap((member) => member.postIds),

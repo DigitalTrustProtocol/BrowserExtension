@@ -130,6 +130,26 @@ export function ratingStarIcon(fill: StarFill, size = 16): string {
   }
 }
 
+/** Beside your own answer when the people you trust came to disagree. */
+export function warningIcon(size = 14): string {
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" ${STROKE}>
+    <path d="M12 3.5 2.8 19.5h18.4L12 3.5Z"/>
+    <path d="M12 10v4.5"/>
+    <path d="M12 17.2v.1"/>
+  </svg>`
+}
+
+/**
+ * Replaces the chip's check mark when the people you trust came to disagree.
+ * Filled, so it reads at 14px in X's name row.
+ */
+export function warningChipIcon(size = 14): string {
+  return `<svg viewBox="0 0 128 128" width="${size}" height="${size}" aria-hidden="true" data-tone="warning" xmlns="http://www.w3.org/2000/svg">
+    <path d="M64 18 116 110H12Z" fill="${TONE_COLORS.question}" stroke="${TONE_COLORS.question}" stroke-width="16" stroke-linejoin="round"/>
+    <path d="M64 48v28" fill="none" stroke="#0f1419" stroke-width="13" stroke-linecap="round"/><circle cx="64" cy="98" r="8" fill="#0f1419"/>
+  </svg>`
+}
+
 /** Side-panel glyph for opening Notes. */
 export function notesPanelIcon(size = 16): string {
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" ${STROKE}>

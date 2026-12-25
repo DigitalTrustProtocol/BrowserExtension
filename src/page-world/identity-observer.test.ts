@@ -29,6 +29,7 @@ describe('page-world identity observer', () => {
     ).toBeUndefined()
     expect(isAllowedXOperation('UserByScreenName')).toBe(true)
     expect(isAllowedXOperation('TweetResultsByRestIds')).toBe(true)
+    expect(isAllowedXOperation('UserOriginalsTimeline')).toBe(true)
     expect(isAllowedXOperation('Bookmarks')).toBe(false)
     expect(isAllowedXOperation('Likes')).toBe(false)
     expect(isAllowedXOperation('CreateTweet')).toBe(false)

@@ -457,6 +457,24 @@
   outline-offset: 1px;
 }
 
+.nostrUser {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--brand);
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.nostrUser:hover {
+  text-decoration: underline;
+}
+
 .overlayRetract:disabled {
   opacity: 0.4;
   cursor: not-allowed;

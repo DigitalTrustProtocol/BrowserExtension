@@ -820,11 +820,37 @@ function authorMetaParent(nameRow: HTMLElement): HTMLElement {
   return firstNonMetaChild(nameRow) ?? nameRow
 }
 
+const USER_CARD_TRIGGER_SELECTOR = '[data-anchor-to-hovered-child]'
+
+function createAuthorMetaMount(): HTMLElement {
+  const mount = document.createElement('div')
+  mount.setAttribute(AUTHOR_META_ATTR, 'true')
+  mount.style.cssText = AUTHOR_META_MOUNT_STYLE
+  return mount
+}
+
 export function ensureAuthorNameMetaMount(
   article: HTMLElement,
 ): HTMLElement | undefined {
   const nameRow = findAuthorNameRow(article)
   if (!nameRow) return undefined
+
+  // X's newer layout wraps avatar and names in the area that opens its user
+  // card. Sit right after it, so our score does not open that card.
+  const hoverArea = nameRow.closest<HTMLElement>(USER_CARD_TRIGGER_SELECTOR)
+  if (hoverArea && article.contains(hoverArea)) {
+    const next = hoverArea.nextElementSibling
+    if (next instanceof HTMLElement && next.hasAttribute(AUTHOR_META_ATTR)) {
+      return next
+    }
+    const mount =
+      hoverArea.parentElement?.querySelector<HTMLElement>(
+        `:scope > [${AUTHOR_META_ATTR}]`,
+      ) ?? createAuthorMetaMount()
+    mount.style.marginInlineStart = '4px'
+    hoverArea.after(mount)
+    return mount
+  }
 
   const parent = authorMetaParent(nameRow)
   const existing = nameRow.querySelector<HTMLElement>(`[${AUTHOR_META_ATTR}]`)
@@ -835,9 +861,7 @@ export function ensureAuthorNameMetaMount(
     return existing
   }
 
-  const mount = document.createElement('div')
-  mount.setAttribute(AUTHOR_META_ATTR, 'true')
-  mount.style.cssText = AUTHOR_META_MOUNT_STYLE
+  const mount = createAuthorMetaMount()
   parent.append(mount)
   return mount
 }

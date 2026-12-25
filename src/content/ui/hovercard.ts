@@ -7,6 +7,7 @@ import { descriptorKey, trustStore } from '../trust-store'
 import {
   emptyTrustSummary,
   summarizeTrust,
+  toneForResolution,
   type TrustSummary,
 } from '../trust-summary'
 import { trustScoreBoardView } from '../../shared/trust-score-format'
@@ -14,17 +15,26 @@ import type { Target } from '../types'
 import {
   handleFromProfileHref,
   profileTargetForHandle,
+  twitterIdFromBanner,
   twitterIdFromFollowButton,
   USER_ACTION_TESTID_SELECTOR,
 } from './profile-target'
-import { notesPanelIcon, X_FONT } from './icons'
+import { notesPanelIcon, warningIcon, X_FONT } from './icons'
 import { readDisplayName, TONE_COLORS } from './signals'
 import { cloneAuthorVerifiedBadge } from './verified-badge'
 import { openAuthorTrustOrPanel } from './operator-gate'
 
 const HOST_ATTR = 'data-attentionx-hovercard'
 const STYLE_ID = 'attentionx-hovercard-style'
-const HOVERCARD_SELECTOR = '[data-testid="HoverCard"]'
+const LEGACY_CARD_SELECTOR = '[data-testid="HoverCard"]'
+/**
+ * X's newer layout has no test ids. Popups open in a Base UI portal; the user
+ * card is the one that links to `/<handle>/following`.
+ */
+const PORTAL_SELECTOR = '[data-base-ui-portal]'
+const PORTAL_POPUP_SELECTOR = '[data-base-ui-focusable]'
+const FOLLOWING_LINK_SELECTOR = 'a[href^="/"][href$="/following"]'
+const HOVERCARD_SELECTOR = `${LEGACY_CARD_SELECTOR}, ${PORTAL_SELECTOR}`
 /**
  * The bottom-left account menu reuses HoverCard. Those rows switch the
  * signed-in login; they are not a user popup.
@@ -47,10 +57,23 @@ function isAccountSwitcherCard(card: HTMLElement): boolean {
   return card.querySelector(ACCOUNT_SWITCHER_SELECTOR) !== null
 }
 
+/** The user card inside a portal. Menus, dialogs, and tooltips are not one. */
+function userCardInPortal(portal: HTMLElement): HTMLElement | undefined {
+  const popup = portal
+    .querySelector(FOLLOWING_LINK_SELECTOR)
+    ?.closest<HTMLElement>(PORTAL_POPUP_SELECTOR)
+  return popup && !popup.hasAttribute('role') ? popup : undefined
+}
+
 /** First HoverCard that is a user popup, skipping the account menu. */
 function findUserHoverCard(): HTMLElement | undefined {
-  for (const card of document.querySelectorAll<HTMLElement>(HOVERCARD_SELECTOR)) {
-    if (!isAccountSwitcherCard(card)) return card
+  for (const found of document.querySelectorAll<HTMLElement>(HOVERCARD_SELECTOR)) {
+    if (found.matches(PORTAL_SELECTOR)) {
+      const card = userCardInPortal(found)
+      if (card) return card
+    } else if (!isAccountSwitcherCard(found)) {
+      return found
+    }
   }
   return undefined
 }
@@ -68,6 +91,7 @@ function findAction(card: HTMLElement): HTMLElement | undefined {
     card.querySelector<HTMLElement>(USER_ACTION_TESTID_SELECTOR) ??
     card.querySelector<HTMLElement>('[data-testid="userActions"] button') ??
     card.querySelector<HTMLElement>('button[role="button"]') ??
+    card.querySelector<HTMLElement>(FOLLOWING_LINK_SELECTOR) ??
     undefined
   )
 }
@@ -86,11 +110,9 @@ function findHoverSafeRoot(card: HTMLElement): HTMLElement | undefined {
   return el ?? undefined
 }
 
-function ensureStyles(): void {
-  if (document.getElementById(STYLE_ID)) return
-  const style = document.createElement('style')
-  style.id = STYLE_ID
-  style.textContent = `
+/** Styles of the trust strip, for a document or a shadow root. */
+export function trustStripCss(): string {
+  return `
     [${HOST_ATTR}] {
       display: block;
       position: relative;
@@ -139,6 +161,24 @@ function ensureStyles(): void {
     [${HOST_ATTR}] .ax-score-percent.tone-trust { color: ${TONE_COLORS.trust}; }
     [${HOST_ATTR}] .ax-score-percent.tone-question { color: ${TONE_COLORS.question}; }
     [${HOST_ATTR}] .ax-score-percent.tone-misleading { color: ${TONE_COLORS.misleading}; }
+    [${HOST_ATTR}] .ax-warn-sign {
+      display: inline-flex;
+      vertical-align: -2px;
+      margin-left: 5px;
+      color: ${TONE_COLORS.question};
+    }
+    [${HOST_ATTR}] .ax-warn-sign[hidden] { display: none; }
+    [${HOST_ATTR}] .ax-warning {
+      margin: 0 0 4px;
+      font-size: 12px;
+      line-height: 1.35;
+    }
+    [${HOST_ATTR}] .ax-score-heading {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.3;
+      opacity: .75;
+    }
     [${HOST_ATTR}] .ax-score-rows {
       display: flex;
       flex-direction: column;
@@ -247,6 +287,13 @@ function ensureStyles(): void {
     [${HOST_ATTR}] .ax-open-panel:disabled { opacity: .4; cursor: not-allowed; }
     [${HOST_ATTR}] .ax-open-panel svg { display: block; pointer-events: none; }
   `
+}
+
+function ensureStyles(): void {
+  if (document.getElementById(STYLE_ID)) return
+  const style = document.createElement('style')
+  style.id = STYLE_ID
+  style.textContent = trustStripCss()
   document.documentElement.append(style)
 }
 
@@ -262,18 +309,28 @@ function paintScoreBoard(host: HTMLElement, summary: TrustSummary): void {
   const tone = `tone-${summary.tone}`
   const percent = host.querySelector<HTMLElement>('.ax-score-percent')
   if (percent) {
-    const nextClass = `ax-score-percent ${tone}`
+    const nextClass = `ax-score-percent tone-${toneForResolution(view.percentResolution)}`
     if (percent.className !== nextClass) percent.className = nextClass
-    if (percent.textContent !== view.percentLabel) {
-      percent.textContent = view.percentLabel
-    }
+    setText(percent, view.percentLabel, !view.percentLabel)
   }
   const verdict = host.querySelector<HTMLElement>('.ax-verdict')
   if (verdict) {
     const nextClass = `ax-verdict ${tone}`
     if (verdict.className !== nextClass) verdict.className = nextClass
-    if (verdict.textContent !== view.verdict) verdict.textContent = view.verdict
+    setText(verdict.querySelector('.ax-verdict-text'), view.verdict)
+    const sign = verdict.querySelector<HTMLElement>('.ax-warn-sign')
+    if (sign && sign.hidden !== !view.warning) sign.hidden = !view.warning
   }
+  setText(
+    host.querySelector<HTMLElement>('.ax-warning'),
+    view.warning ?? '',
+    !view.warning,
+  )
+  setText(
+    host.querySelector<HTMLElement>('.ax-score-heading'),
+    view.heading ?? '',
+    !view.heading,
+  )
   const rows = host.querySelector<HTMLElement>('.ax-score-rows')
   if (rows && rows.hidden !== !view.showBars) rows.hidden = !view.showBars
   const trustFill = host.querySelector<HTMLElement>('.ax-score-row.trust .ax-score-fill')
@@ -316,9 +373,10 @@ function paintScoreBoard(host: HTMLElement, summary: TrustSummary): void {
   )
 }
 
-function createTrustStrip(
+/** The score board with its Trust and Notes buttons, for one user. */
+export function createTrustStrip(
   target: Target,
-  card: HTMLElement,
+  onTrust: () => void,
 ): {
   host: HTMLElement
   destroy(): void
@@ -331,8 +389,10 @@ function createTrustStrip(
     <div class="ax-body">
       <p class="ax-unresolved" hidden></p>
       <div class="ax-scoreboard">
+        <div class="ax-verdict"><span class="ax-verdict-text"></span><span class="ax-warn-sign" hidden>${warningIcon()}</span></div>
+        <div class="ax-warning" hidden></div>
+        <div class="ax-score-heading" hidden></div>
         <div class="ax-score-percent"></div>
-        <div class="ax-verdict"></div>
         <div class="ax-score-rows">
           <div class="ax-score-row trust">
             <span class="ax-score-label"></span>
@@ -418,14 +478,7 @@ function createTrustStrip(
     if (!button || button.disabled) return
     event.preventDefault()
     event.stopPropagation()
-    const displayName = readDisplayName(card)
-    const verifiedBadge = cloneAuthorVerifiedBadge(card)
-    openAuthorTrustOrPanel({
-      target,
-      variant: 'author',
-      title: displayName || (target.handle ? `@${target.handle}` : undefined),
-      ...(verifiedBadge ? { verifiedBadge } : {}),
-    })
+    onTrust()
   })
 
   return {
@@ -446,7 +499,12 @@ export class HoverCardAugmentor {
   #enabled = false
   #observer?: MutationObserver
   #scanTimer: ReturnType<typeof setTimeout> | undefined
-  #mounted?: { card: HTMLElement; key: string; destroy(): void }
+  #mounted?: {
+    card: HTMLElement
+    host: HTMLElement
+    key: string
+    destroy(): void
+  }
 
   start(): void {
     this.setEnabled(true)
@@ -538,16 +596,36 @@ export class HoverCardAugmentor {
     }
     const root = findHoverSafeRoot(card)
     if (!root) return
-    const twitterId = twitterIdFromFollowButton(card)
+    const twitterId =
+      twitterIdFromFollowButton(card) ?? twitterIdFromBanner(card)
     if (twitterId) rememberObservedHandle(handle, twitterId)
     const key = `${handle}:${twitterId ?? ''}`
-    if (this.#mounted?.card === card && this.#mounted.key === key) return
+    if (
+      this.#mounted?.card === card &&
+      this.#mounted.key === key &&
+      this.#mounted.host.isConnected
+    ) {
+      return
+    }
     this.#tearDown()
-    const strip = createTrustStrip(
-      profileTargetForHandle(handle, twitterId),
-      card,
-    )
+    const target = profileTargetForHandle(handle, twitterId)
+    const strip = createTrustStrip(target, () => {
+      const displayName = readDisplayName(card)
+      const verifiedBadge = cloneAuthorVerifiedBadge(card)
+      openAuthorTrustOrPanel({
+        target,
+        variant: 'author',
+        title:
+          displayName || (target.handle ? `@${target.handle}` : undefined),
+        ...(verifiedBadge ? { verifiedBadge } : {}),
+      })
+    })
     root.append(strip.host)
-    this.#mounted = { card, key, destroy: () => strip.destroy() }
+    this.#mounted = {
+      card,
+      host: strip.host,
+      key,
+      destroy: () => strip.destroy(),
+    }
   }
 }

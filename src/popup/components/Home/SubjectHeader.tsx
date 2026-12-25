@@ -16,6 +16,7 @@ import {
   IconStar,
   IconUndo,
   IconUser,
+  IconWarning,
 } from '@assets'
 import XUserBadges from '@components/XUserBadges/XUserBadges'
 import { t } from '@lib/i18n.js'
@@ -28,7 +29,10 @@ import {
   type XPostDisplay,
 } from '../../../shared/contracts'
 import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
-import { formatTrustScore } from '../../../shared/trust-score-format'
+import {
+  formatTrustScore,
+  trustWarningText,
+} from '../../../shared/trust-score-format'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
 import { canonicalTwitterPostUrl, canonicalTwitterProfileUrl } from '../../../shared/x-identity'
 import {
@@ -665,6 +669,15 @@ export default function SubjectHeader(props: {
   const scoreText = scoreSummary
     ? formatTrustScore(scoreSummary, t, { empty: 'noConnection' })
     : undefined
+  const warning = scoreSummary ? trustWarningText(scoreSummary, t) : undefined
+  // The score popup says the same in words.
+  const warningSign = warning ? (
+    <IconWarning
+      className={styles.warnSign}
+      size={14}
+      aria-hidden="true"
+    />
+  ) : null
   const ratingView =
     isPost && !chromeLoading ? postHeaderRatingView(rating, t) : undefined
   const scoreTone = ratingView
@@ -768,7 +781,7 @@ export default function SubjectHeader(props: {
                   tabIndex={0}
                   aria-describedby={scoreBoardId}
                 >
-                  <span className={scoreClass}>{scoreText}</span>
+                  <span className={scoreClass}>{scoreText}{warningSign}</span>
                   <span
                     id={scoreBoardId}
                     className={styles.scoreBoard}
@@ -917,7 +930,7 @@ export default function SubjectHeader(props: {
               tabIndex={0}
               aria-describedby={scoreBoardId}
             >
-              <span className={scoreClass}>{scoreText}</span>
+              <span className={scoreClass}>{scoreText}{warningSign}</span>
               <span
                 id={scoreBoardId}
                 className={styles.scoreBoard}

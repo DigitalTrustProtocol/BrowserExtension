@@ -37,6 +37,21 @@ export function twitterIdFromFollowButton(
   return twitterIdFromFollowTestId(button?.getAttribute('data-testid'))
 }
 
+const BANNER_ID = /\/profile_banners\/(\d{1,24})\//
+
+/**
+ * Numeric id from the profile banner of a user card
+ * (`pbs.twimg.com/profile_banners/<id>/…`). X's newer layout has no id on
+ * Follow. Only for a root that shows a single user.
+ */
+export function twitterIdFromBanner(root: ParentNode): string | undefined {
+  const src = root
+    .querySelector('img[src*="/profile_banners/"]')
+    ?.getAttribute('src')
+  const id = src ? BANNER_ID.exec(src)?.[1] : undefined
+  return id && isXNumericId(id) ? id : undefined
+}
+
 /** Builds a profile target, filling the numeric ID from page-world observations. */
 export function profileTargetForHandle(
   handle: string,

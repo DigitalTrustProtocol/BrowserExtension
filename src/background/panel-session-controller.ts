@@ -400,8 +400,27 @@ async function persistAndBroadcast(next: PanelSessionSnapshot): Promise<void> {
   }
 }
 
+/** A click during the hold still moves the panel to the subject it names. */
+function heldSnapshotWithIntent(
+  held: PanelSessionSnapshot,
+  next: PanelSessionSnapshot,
+): PanelSessionSnapshot | undefined {
+  const same =
+    held.intent.notesRequested === next.intent.notesRequested &&
+    held.intent.canBack === next.intent.canBack &&
+    held.intent.canForward === next.intent.canForward &&
+    held.intent.selected?.subject.type === next.intent.selected?.subject.type &&
+    held.intent.selected?.subject.value === next.intent.selected?.subject.value
+  return same
+    ? undefined
+    : { ...held, revision: next.revision, intent: next.intent }
+}
+
 async function recomputeNow(): Promise<PanelSessionSnapshot> {
   const myRun = runId
+  // Chrome stops an idle worker. The panel stays open and keeps its last
+  // revision, so continue from the stored one: a restart at 1 is ignored.
+  await restorePersistedSnapshot()
   const now = Date.now()
   const local = await readLocalBundle()
   const sessionBits = await readSessionBundle()
@@ -449,7 +468,10 @@ async function recomputeNow(): Promise<PanelSessionSnapshot> {
   if (myRun !== runId) {
     return snapshot ?? next
   }
-  if (!shouldHoldUnknownSnapshot(next)) {
+  if (snapshot && shouldHoldUnknownSnapshot(next)) {
+    const held = heldSnapshotWithIntent(snapshot, next)
+    if (held) await persistAndBroadcast(held)
+  } else {
     await persistAndBroadcast(next)
   }
   maybeKickEnsureUnknown(next, observation)

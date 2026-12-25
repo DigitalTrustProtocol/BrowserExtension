@@ -116,6 +116,11 @@ export function openPopover(
   }
 }
 
+/** The element the open popover belongs to, if one is open. */
+export function popoverAnchor(): HTMLElement | undefined {
+  return currentAnchor
+}
+
 export function closePopover(): void {
   teardown?.()
   teardown = undefined

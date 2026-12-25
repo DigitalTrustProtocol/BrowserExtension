@@ -22,10 +22,12 @@ import {
   actionButtonCss,
   cardVariantIcon,
   notesPanelIcon,
+  warningIcon,
   X_FONT,
   trustActionButtonsHtml,
 } from './icons'
 import { capCardTitle } from './card-title'
+import { trustWarningText } from '../../shared/trust-score-format'
 import { formatTrustScore, TONE_COLORS } from './signals'
 import { applyPageColorScheme } from './theme'
 
@@ -198,6 +200,30 @@ const DIALOG_STYLE = `
   }
   .verdict.tone-trust { color: var(--ax-trust); }
   .verdict.tone-misleading { color: var(--ax-alert); }
+  .warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .warning[hidden] { display: none; }
+  .warning svg { flex-shrink: 0; margin-top: 2px; color: ${TONE_COLORS.question}; }
+  .nostr-user {
+    align-self: flex-start;
+    margin: 0;
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    color: var(--ax-accent);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+  }
+  .nostr-user[hidden] { display: none; }
+  .nostr-user:hover { text-decoration: underline; }
   .demo-notice {
     padding: 8px 10px;
     border-radius: 8px;
@@ -352,6 +378,7 @@ export class TrustDialog {
           </div>
         </div>
         <div class="verdict"></div>
+        <div class="warning" hidden>${warningIcon(16)}<span class="warning-text"></span></div>
         <div class="demo-notice" hidden role="status"></div>
         <div>
           <label class="note-label" for="ax-trust-note">${t('content.dialog.noteLabel')}</label>
@@ -383,6 +410,7 @@ export class TrustDialog {
             neutralHint: t('content.card.neutralHint'),
           })}
         </div>
+        <button type="button" class="nostr-user" data-action="open-nostr-user" title="${t('content.dialog.openNostrUserHint')}" hidden>${t('content.dialog.openNostrUser')} →</button>
         <div class="message" role="status"></div>
         <div class="footnote" hidden></div>
       </div>
@@ -401,6 +429,10 @@ export class TrustDialog {
       }
       if (el.dataset.action === 'open-panel') {
         void this.#openPanel()
+        return
+      }
+      if (el.dataset.action === 'open-nostr-user') {
+        void this.#openNostrUser()
         return
       }
       if (el.dataset.action === 'open-outbox') {
@@ -598,6 +630,15 @@ export class TrustDialog {
         }
       }
     }
+    const author = this.#variant === 'author'
+    const warning = this.#root.querySelector<HTMLElement>('.warning')
+    if (warning) {
+      const text = author ? trustWarningText(this.#summary, t) : undefined
+      warning.hidden = !text
+      warning.querySelector('.warning-text')!.textContent = text ?? ''
+    }
+    const nostrUser = this.#root.querySelector<HTMLElement>('.nostr-user')
+    if (nostrUser) nostrUser.hidden = !author || !this.#summary.signer
     const demoNotice = this.#root.querySelector<HTMLElement>('.demo-notice')
     if (demoNotice) {
       const demo = isDemoMode()
@@ -658,6 +699,20 @@ export class TrustDialog {
         subject: descriptor.subject,
         context: descriptor.context,
       })
+    } catch (error) {
+      this.#setMessage(
+        error instanceof Error ? error.message : t('content.rating.openPanelError'),
+      )
+    }
+  }
+
+  /** The key has its own panel, where it can be trusted by itself. */
+  async #openNostrUser(): Promise<void> {
+    const signer = this.#summary.signer
+    if (!signer) return
+    try {
+      await openSidePanel({ subject: { type: 'p', value: signer } })
+      this.close()
     } catch (error) {
       this.#setMessage(
         error instanceof Error ? error.message : t('content.rating.openPanelError'),

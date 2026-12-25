@@ -81,10 +81,6 @@
   font-weight: 700;
 }
 
-.faceNostr .faceFallback {
-  color: var(--nostr);
-}
-
 @media (forced-colors: active) {
   .badge,
   .face {

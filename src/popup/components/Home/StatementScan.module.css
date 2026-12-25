@@ -70,11 +70,6 @@
   box-shadow: 0 0 0 2px var(--nostr-border);
 }
 
-.photoNostr .avatarFallback {
-  background: transparent;
-  color: var(--nostr);
-}
-
 .avatar {
   width: 100%;
   height: 100%;

@@ -11,6 +11,8 @@ import { npubFromPubkey } from '../../identity/x-identity-row'
 import { subscribeStateTopic } from '../../shared/state-topics'
 import { buildXProfileIconUrl } from '../../shared/x-profile-display'
 import XUserBadges from '@components/XUserBadges/XUserBadges'
+import { IconNostrProfile } from '@assets'
+import Avatar from '@components/Avatar/Avatar'
 import Button from '@components/Button/Button'
 import Card from '@components/Card/Card'
 import { SectionLabel } from '@components/SectionLabel/SectionLabel'
@@ -507,26 +509,17 @@ export default function UsersPage({
               {data.signers.map((row) => {
                 const npub = npubFromPubkey(row.pubkey)
                 const name = row.name?.trim() || 'Nostr user'
-                const picture =
-                  row.picture && row.picture.startsWith('https://')
-                    ? row.picture
-                    : undefined
                 return (
                   <div key={row.pubkey} className={styles.userTableRow} role="row">
                     <div className={styles.userCell} role="cell">
                       <span className={styles.userIdentity}>
-                        {picture ? (
-                          <img
-                            className={styles.userAvatar}
-                            src={picture}
-                            alt=""
-                            referrerPolicy="no-referrer"
+                        <span className={styles.nostrPhoto}>
+                          <Avatar
+                            key={row.picture ?? ''}
+                            src={row.picture}
+                            fallback={<IconNostrProfile />}
                           />
-                        ) : (
-                          <span className={styles.userAvatarFallback} aria-hidden>
-                            {name.charAt(0).toUpperCase()}
-                          </span>
-                        )}
+                        </span>
                         <span className={styles.userIdentityText}>
                           <span className={styles.userDisplayName}>{name}</span>
                           <span className={styles.userHandleSub}>Nostr user</span>

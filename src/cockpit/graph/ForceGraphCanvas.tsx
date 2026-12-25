@@ -14,6 +14,12 @@ import {
 } from './types'
 import type { GraphVisId } from '../../graph'
 import { useShowNostrProfileCheck } from '../../shared/hooks/useShowNostrProfileCheck'
+import {
+  NOSTR_MARK_BACKGROUND,
+  NOSTR_MARK_FOREGROUND,
+  NOSTR_MARK_PATH,
+  NOSTR_MARK_SIZE,
+} from '../../shared/nostr-mark'
 import { positionPathColumns } from './path-columns'
 
 export interface ForceGraphCanvasProps {
@@ -328,6 +334,29 @@ function drawGenericPerson(
   ctx.beginPath()
   ctx.arc(x, y + radius * 0.58, radius * 0.52, Math.PI, 0)
   ctx.fill()
+  ctx.restore()
+}
+
+let nostrMark: Path2D | undefined
+
+/** Default photo for a Nostr user without a picture. */
+function drawNostrProfile(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+): void {
+  nostrMark ??= new Path2D(NOSTR_MARK_PATH)
+  const size = radius * 1.7
+  ctx.save()
+  ctx.beginPath()
+  ctx.arc(x, y, radius, 0, Math.PI * 2)
+  ctx.fillStyle = NOSTR_MARK_BACKGROUND
+  ctx.fill()
+  ctx.translate(x - size / 2, y - size / 2)
+  ctx.scale(size / NOSTR_MARK_SIZE, size / NOSTR_MARK_SIZE)
+  ctx.fillStyle = NOSTR_MARK_FOREGROUND
+  ctx.fill(nostrMark)
   ctx.restore()
 }
 
@@ -655,6 +684,8 @@ export default function ForceGraphCanvas({
             ctx.restore()
           } else if (n.kind === 'post' && settings.showUserIcons) {
             drawPostIcon(ctx, x, y, radius, darkTheme)
+          } else if (n.kind === 'pubkey' && settings.showUserIcons) {
+            drawNostrProfile(ctx, x, y, radius)
           } else if (personNode && settings.showUserIcons) {
             drawGenericPerson(ctx, x, y, radius)
           }

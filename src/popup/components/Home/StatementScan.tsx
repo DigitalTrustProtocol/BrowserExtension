@@ -7,7 +7,12 @@ import Avatar from '@components/Avatar/Avatar'
 import OverlayPanel from '@components/OverlayPanel/OverlayPanel'
 import Button from '@components/Button/Button'
 import XUserBadges from '@components/XUserBadges/XUserBadges'
-import { IconChevronDown, IconUser, IconUsers } from '@assets'
+import {
+  IconChevronDown,
+  IconNostrProfile,
+  IconUser,
+  IconUsers,
+} from '@assets'
 import { useAnimatedVisible } from '@shared/hooks/useAnimatedVisible.js'
 import {
   BACKGROUND_API_VERSION,
@@ -830,7 +835,7 @@ function UserChromeRow(props: {
       >
         <Avatar
           src={profile?.picture}
-          fallback={getInitial(title)}
+          fallback={clickable ? getInitial(title) : <IconNostrProfile />}
           imgClassName={styles.avatar}
           fallbackClassName={styles.avatarFallback}
         />

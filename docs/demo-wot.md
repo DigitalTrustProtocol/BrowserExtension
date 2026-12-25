@@ -51,7 +51,8 @@ Each author slot is `demoActorPubkey(twitterId)`. The key is derived when
 the event is built. It is not a second column on `avatars`. The seed writes
 a kind 0 signer for every chain author and every tally witness. Kind 0
 `name` / `display_name` come from the avatar chrome, so Elon's signer is
-named Elon Musk. `picture` is an HTTPS placeholder. That same signer key is
+named Elon Musk. There is no `picture`, so the UI shows the generic Nostr
+photo. That same signer key is
 what `identityLink` stores, and it is the author of a kind `32011` when the
 avatar is verified.
 

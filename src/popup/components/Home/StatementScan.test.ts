@@ -445,19 +445,14 @@ describe('profileDisplayFromMetadata', () => {
     expect(profileDisplayFromMetadata(null)).toBeUndefined()
   })
 
-  it('turns demo kind-0 chrome into a scannable name and face', () => {
+  it('turns demo kind-0 chrome into a scannable name without a picture', () => {
     const profile = demoWotAuthorProfile(0)
     expect(
       profileDisplayFromMetadata({
         name: profile.name,
         display_name: profile.display_name,
-        picture: profile.picture,
       }),
-    ).toEqual({
-      name: profile.display_name,
-      picture: profile.picture,
-    })
-    expect(profile.picture.startsWith('https://')).toBe(true)
+    ).toEqual({ name: profile.display_name })
   })
 })
 

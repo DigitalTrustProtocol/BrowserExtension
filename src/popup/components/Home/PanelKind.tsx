@@ -1,4 +1,10 @@
-import { IconKey, IconLink, IconPost, IconXLogo } from '@assets'
+import {
+  IconKey,
+  IconLink,
+  IconNostrProfile,
+  IconPost,
+  IconXLogo,
+} from '@assets'
 import Avatar from '@components/Avatar/Avatar'
 import { t } from '@lib/i18n.js'
 import { getInitial } from '@shared/format/text.ts'
@@ -48,7 +54,13 @@ export function IdentityFace(props: {
       <Avatar
         key={props.src ?? ''}
         src={props.src}
-        fallback={getInitial(props.name)}
+        fallback={
+          props.network === 'nostr' ? (
+            <IconNostrProfile />
+          ) : (
+            getInitial(props.name)
+          )
+        }
         imgClassName={styles.faceImg}
         fallbackClassName={styles.faceFallback}
       />

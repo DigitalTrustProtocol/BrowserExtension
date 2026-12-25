@@ -3636,7 +3636,6 @@ export class AttentionXBackend {
     const metadata = {
       name: profile.name,
       display_name: profile.display_name,
-      picture: profile.picture,
     }
     const event = unsignedDemoEvent(
       {
@@ -8479,7 +8478,6 @@ export class AttentionXBackend {
       const metadata = {
         name: profile.name,
         display_name: profile.display_name,
-        picture: profile.picture,
       }
       const event = unsignedDemoEvent(
         {
@@ -8692,7 +8690,6 @@ export class AttentionXBackend {
           content: JSON.stringify({
             name: profile.name,
             display_name: profile.display_name,
-            picture: profile.picture,
           }),
         },
         pubkey,

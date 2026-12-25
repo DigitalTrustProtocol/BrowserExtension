@@ -494,6 +494,21 @@
   font-weight: 700;
 }
 
+.nostrPhoto {
+  width: 28px;
+  height: 28px;
+  border-radius: 22%;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+
+.nostrPhoto > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .userIdentityText {
   display: flex;
   flex-direction: column;

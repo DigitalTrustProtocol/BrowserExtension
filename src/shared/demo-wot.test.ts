@@ -814,26 +814,21 @@ describe('demo statement quotes', () => {
 })
 
 describe('demo author profiles', () => {
-  it('gives each fake author a distinct name and HTTPS face', () => {
+  it('gives each fake author a distinct name and no picture', () => {
     const count =
       DEMO_WOT_MAX_DEPTH * DEMO_WOT_AUTHORS_PER_DEGREE +
       DEMO_WOT_DEGREE1_CHORUS
     const names = new Set<string>()
-    const pictures = new Set<string>()
     const initials = new Set<string>()
     for (let i = 0; i < count; i += 1) {
       const profile = demoWotAuthorProfile(i)
       expect(profile.name.trim().length).toBeGreaterThan(2)
       expect(profile.display_name).toBe(profile.name)
-      expect(profile.picture.startsWith('https://')).toBe(true)
-      expect(profile.picture.startsWith('data:')).toBe(false)
-      expect(profile.picture).not.toMatch(/twimg|twitter|x\.com/i)
+      expect(profile).not.toHaveProperty('picture')
       names.add(profile.name)
-      pictures.add(profile.picture)
       initials.add(profile.name.charAt(0).toUpperCase())
     }
     expect(names.size).toBe(count)
-    expect(pictures.size).toBe(count)
     expect(initials.size).toBeGreaterThan(15)
   })
 })

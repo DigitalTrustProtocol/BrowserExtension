@@ -1,8 +1,16 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
 import {
   IconChevronLeft,
   IconChevronRight,
   IconLayers,
+  IconNostrProfile,
   IconMerge,
   IconPost,
   IconStar,
@@ -126,7 +134,7 @@ function CoverPhoto(props: {
 function FacePhoto(props: {
   src: string | undefined
   loading: boolean
-  letter: string
+  fallback: ReactNode
 }) {
   const [imgFailed, setImgFailed] = useState(false)
   const safeSrc = safeImageUrl(props.src)
@@ -150,7 +158,7 @@ function FacePhoto(props: {
       className={`${styles.avatarFallback}${props.loading ? ` ${styles.pulse}` : ''}`}
       aria-hidden="true"
     >
-      {props.loading ? null : props.letter || '?'}
+      {props.loading ? null : props.fallback}
     </div>
   )
 }
@@ -722,7 +730,7 @@ export default function SubjectHeader(props: {
               key={avatar ?? `face:${subject.value}`}
               src={avatar}
               loading={loading}
-              letter={letter}
+              fallback={<IconNostrProfile />}
             />
           </div>
           <div className={styles.signerCopy}>
@@ -862,7 +870,7 @@ export default function SubjectHeader(props: {
               key={avatar ?? `face:${subject.value}`}
               src={avatar}
               loading={chromeLoading}
-              letter={letter}
+              fallback={letter || '?'}
             />
           </div>
           <span className={styles.kindBadge}>

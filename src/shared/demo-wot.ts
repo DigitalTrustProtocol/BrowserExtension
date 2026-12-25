@@ -146,82 +146,77 @@ const DEMO_HOP_NEUTRAL_QUOTES = [
 ] as const
 
 /**
- * Distinct people for StatementScan (name + HTTPS face). Index-stable so
- * re-seeds keep the same reviewer chrome for the same author slot.
- * Pictures are randomuser portraits — not X avatars, not `data:` URLs.
+ * Distinct names for StatementScan. Index-stable so re-seeds keep the same
+ * reviewer name for the same author slot.
  */
-const DEMO_AUTHOR_PEOPLE: readonly { name: string; portrait: string }[] = [
-  { name: 'Ada Okonkwo', portrait: 'women/11' },
-  { name: 'Ben Calder', portrait: 'men/32' },
-  { name: 'Cora Voss', portrait: 'women/44' },
-  { name: 'Diego Hale', portrait: 'men/75' },
-  { name: 'Elena Park', portrait: 'women/8' },
-  { name: 'Farid Nasser', portrait: 'men/14' },
-  { name: 'Greta Holm', portrait: 'women/65' },
-  { name: 'Hiro Tanaka', portrait: 'men/41' },
-  { name: 'Ines Duarte', portrait: 'women/21' },
-  { name: 'Jonas Klein', portrait: 'men/52' },
-  { name: 'Keisha Ward', portrait: 'women/17' },
-  { name: 'Luca Moretti', portrait: 'men/28' },
-  { name: 'Maya Singh', portrait: 'women/33' },
-  { name: 'Noah Berg', portrait: 'men/7' },
-  { name: 'Olga Petrov', portrait: 'women/47' },
-  { name: 'Priya Shah', portrait: 'women/68' },
-  { name: 'Quinn Adler', portrait: 'men/63' },
-  { name: 'Rosa Mendes', portrait: 'women/3' },
-  { name: 'Samir Cole', portrait: 'men/19' },
-  { name: 'Tessa Nguyen', portrait: 'women/52' },
-  { name: 'Uma Patel', portrait: 'women/28' },
-  { name: 'Viktor Lang', portrait: 'men/81' },
-  { name: 'Willa Brooks', portrait: 'women/36' },
-  { name: 'Ximena Ruiz', portrait: 'women/57' },
-  { name: 'Yuri Sokolov', portrait: 'men/22' },
-  { name: 'Zara Ahmed', portrait: 'women/12' },
-  { name: 'Amina Farouk', portrait: 'women/73' },
-  { name: 'Blair Chen', portrait: 'men/4' },
-  { name: 'Cam Reed', portrait: 'men/46' },
-  { name: 'Dalia Frost', portrait: 'women/24' },
-  { name: 'Eli Navarro', portrait: 'men/58' },
-  { name: 'Faye Ortiz', portrait: 'women/41' },
-  { name: 'Gita Rao', portrait: 'women/6' },
-  { name: 'Hassan Idris', portrait: 'men/11' },
-  { name: 'Ivy Laurent', portrait: 'women/15' },
-  { name: 'Jules Weber', portrait: 'men/36' },
-  { name: 'Kira Bennett', portrait: 'women/49' },
-  { name: 'Leo Strauss', portrait: 'men/67' },
-  { name: 'Nadia Costa', portrait: 'women/61' },
-  { name: 'Omar Diallo', portrait: 'men/88' },
+const DEMO_AUTHOR_NAMES: readonly string[] = [
+  'Ada Okonkwo',
+  'Ben Calder',
+  'Cora Voss',
+  'Diego Hale',
+  'Elena Park',
+  'Farid Nasser',
+  'Greta Holm',
+  'Hiro Tanaka',
+  'Ines Duarte',
+  'Jonas Klein',
+  'Keisha Ward',
+  'Luca Moretti',
+  'Maya Singh',
+  'Noah Berg',
+  'Olga Petrov',
+  'Priya Shah',
+  'Quinn Adler',
+  'Rosa Mendes',
+  'Samir Cole',
+  'Tessa Nguyen',
+  'Uma Patel',
+  'Viktor Lang',
+  'Willa Brooks',
+  'Ximena Ruiz',
+  'Yuri Sokolov',
+  'Zara Ahmed',
+  'Amina Farouk',
+  'Blair Chen',
+  'Cam Reed',
+  'Dalia Frost',
+  'Eli Navarro',
+  'Faye Ortiz',
+  'Gita Rao',
+  'Hassan Idris',
+  'Ivy Laurent',
+  'Jules Weber',
+  'Kira Bennett',
+  'Leo Strauss',
+  'Nadia Costa',
+  'Omar Diallo',
 ]
 
 export interface DemoWotAuthorProfile {
   name: string
   display_name: string
-  picture: string
 }
 
 /**
  * Kind-0 chrome for a demo author. Prefer bound X identity names so Graph
  * and StatementScan show Elon / SpaceX instead of anonymous reviewers.
- * HTTPS `picture` only (not X avatars).
+ * No `picture`: the UI shows the generic Nostr photo, so a demo key never
+ * looks like an X account.
  */
 export function demoWotAuthorProfile(
   authorIndex: number,
   author?: Pick<DemoWotAuthorSlot, 'handle' | 'displayName'>,
 ): DemoWotAuthorProfile {
   const n = Math.max(0, Math.floor(authorIndex))
-  const person = DEMO_AUTHOR_PEOPLE[n % DEMO_AUTHOR_PEOPLE.length]!
+  const person = DEMO_AUTHOR_NAMES[n % DEMO_AUTHOR_NAMES.length]!
   const fromAuthor = author
     ? author.displayName.trim() ||
       (author.handle ? `@${author.handle}` : '')
     : ''
   const name =
     fromAuthor ||
-    (n < DEMO_AUTHOR_PEOPLE.length ? person.name : `${person.name} ${n + 1}`)
-  return {
-    name,
-    display_name: name,
-    picture: `https://randomuser.me/api/portraits/${person.portrait}.jpg`,
-  }
+    (n < DEMO_AUTHOR_NAMES.length ? person : `${person} ${n + 1}`)
+  return { name, display_name: name }
 }
 
 /**

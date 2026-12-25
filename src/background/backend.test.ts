@@ -5009,25 +5009,12 @@ describe('AttentionXBackend integration', () => {
         kind0Meta.map((row) => row.display_name ?? row.name),
       ).size,
     ).toBe(seeded.fakeAuthors + 1 + DEMO_TALLY_WITNESS_IDS.length)
-    expect(new Set(kind0Meta.map((row) => row.picture)).size).toBeGreaterThanOrEqual(
-      seeded.fakeAuthors,
-    )
-    expect(
-      kind0Meta.every(
-        (row) =>
-          typeof row.picture === 'string' &&
-          row.picture.startsWith('https://') &&
-          !/twimg|twitter|x\.com/i.test(row.picture),
-      ),
-    ).toBe(true)
+    // No picture: every UI falls back to the generic Nostr photo.
+    expect(kind0Meta.every((row) => row.picture === undefined)).toBe(true)
     for (const event of kind0) {
-      const parsed = JSON.parse(event.content) as {
-        name: string
-        picture: string
-      }
+      const parsed = JSON.parse(event.content) as { name: string }
       await expect(peekProfileMetadata(event.pubkey)).resolves.toMatchObject({
         name: parsed.name,
-        picture: parsed.picture,
       })
     }
 

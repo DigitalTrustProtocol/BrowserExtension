@@ -1,16 +1,17 @@
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import { safeImageUrl } from '@shared/safeUrl.js';
 
 interface AvatarProps {
   src: string | null | undefined;
-  fallback: string;
+  fallback: ReactNode;
   imgClassName?: string;
   fallbackClassName?: string;
 }
 
 /**
  * Renders an <img> when `src` is set and hasn't errored; on load error (or when
- * `src` is empty) it renders a fallback <div> containing the `fallback` text.
+ * `src` is empty) it renders a fallback <div> containing `fallback`:
+ * an initial for an X user, the Nostr picture for a Nostr user.
  *
  * Each call site passes its own `imgClassName` / `fallbackClassName` so the
  * rendered markup and styling stay identical to the previous hand-rolled

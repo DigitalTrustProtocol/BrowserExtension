@@ -6,7 +6,6 @@ import {
   externalSignerQuery,
   pubkeyFromSignerQuery,
   searchableSignerPubkeys,
-  signerHeroBindingState,
   signerHeroLabel,
   signerHeroOwnControl,
   signerPubkeysToLoad,
@@ -180,43 +179,6 @@ describe('signerHeroLabel', () => {
     const shortened = signerHeroLabel(ada, undefined)
     expect(shortened.startsWith('npub1')).toBe(true)
     expect(shortened).toContain('...')
-  })
-})
-
-describe('signerHeroBindingState', () => {
-  it('calls the active pair the current binding', () => {
-    expect(
-      signerHeroBindingState(ada, [pair(bea), pair(ada, { active: true })]),
-    ).toBe('current')
-  })
-
-  it('calls any other pair a subbinding', () => {
-    expect(
-      signerHeroBindingState(bea.toUpperCase(), [
-        pair(bea),
-        pair(ada, { active: true }),
-      ]),
-    ).toBe('subbinding')
-  })
-
-  it('calls a signer who is not a pair not in use', () => {
-    expect(signerHeroBindingState(cy, [pair(ada, { active: true })])).toBe(
-      'subbinding',
-    )
-  })
-
-  it('is no binding when the hero has no signer', () => {
-    expect(
-      signerHeroBindingState(undefined, [pair(ada, { active: true })]),
-    ).toBe('none')
-  })
-
-  it('does not treat an identity link without kind 32011 as the binding in use', () => {
-    expect(
-      signerHeroBindingState(bea, [
-        pair(bea, { count: 0, authors: [], active: true }),
-      ]),
-    ).toBe('none')
   })
 })
 

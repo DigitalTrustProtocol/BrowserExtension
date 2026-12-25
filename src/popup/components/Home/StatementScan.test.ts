@@ -619,8 +619,8 @@ describe('formatLoadMoreLabel', () => {
 
 describe('signerBindingNote', () => {
   it('shows Verified and the claim count', () => {
-    expect(signerBindingNote({ count: 2, verified: true }, translate)).toBe('Verified · 2 claims')
-    expect(signerBindingNote({ count: 1, verified: false }, translate)).toBe('1 claims')
+    expect(signerBindingNote({ count: 2, verified: true }, translate)).toBe('Verified · Confirmed by 2')
+    expect(signerBindingNote({ count: 1, verified: false }, translate)).toBe('Confirmed by 1')
   })
 
   it('shows nothing for an identity link with no claims', () => {

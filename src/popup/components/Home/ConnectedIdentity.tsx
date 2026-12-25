@@ -1,0 +1,203 @@
+import { useEffect, useState, type ReactNode } from 'react'
+import { IconChevronRight } from '@assets'
+import { t } from '@lib/i18n.js'
+import type {
+  BindingQueryResult,
+  SignerBindingAvatar,
+  SignerBindingsQueryResult,
+} from '../../../graph'
+import {
+  BACKGROUND_API_VERSION,
+  type ExtensionRequest,
+  type ExtensionResponse,
+  type SerializableTrustSubject,
+  type XIdentityDisplay,
+} from '../../../shared/contracts'
+import { connectionFor, connectionNote } from './connection-state'
+import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
+import { IdentityFace } from './PanelKind'
+import { currentHeroPubkey, signerHeroLabel } from './signer-hero'
+import { signerBindingNote, xIdentityToAuthorDisplay } from './StatementScan'
+import styles from './ConnectedIdentity.module.css'
+
+const COLLAPSED_ROWS = 3
+
+async function axRequest<T>(request: ExtensionRequest): Promise<T> {
+  const response = (await chrome.runtime.sendMessage(
+    request,
+  )) as ExtensionResponse<T>
+  if (!response.ok) throw new Error(response.error)
+  return response.data
+}
+
+function ConnectedRow(props: {
+  face: ReactNode
+  name: string
+  detail?: string
+  note: string
+  onOpen: () => void
+}) {
+  return (
+    <button type="button" className={styles.row} onClick={props.onOpen}>
+      {props.face}
+      <span className={styles.copy}>
+        <span className={styles.name}>{props.name}</span>
+        {props.detail ? (
+          <span className={styles.detail}>{props.detail}</span>
+        ) : null}
+      </span>
+      {props.note ? <span className={styles.note}>{props.note}</span> : null}
+      <IconChevronRight size={16} aria-hidden="true" />
+    </button>
+  )
+}
+
+/** X user panel: the Nostr user in use. The row opens the Binding panel. */
+export function ConnectedOnNostr(props: {
+  subject: SerializableTrustSubject
+  viewerPubkey?: string
+  onOpenBinding: (signer: string) => void
+}) {
+  const subjectKey = `${props.subject.type}:${props.subject.value}`
+  const [loaded, setLoaded] = useState<{
+    key: string
+    binding: BindingQueryResult | null
+    chrome: Kind0Chrome
+  } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void axRequest<BindingQueryResult>({
+      type: 'QUERY_BINDING',
+      version: BACKGROUND_API_VERSION,
+      subject: props.subject,
+    })
+      .then(async (binding) => {
+        const pubkey = currentHeroPubkey(binding)
+        const chrome = pubkey
+          ? await loadKind0Chrome(pubkey).catch(() => ({}))
+          : {}
+        if (!cancelled) setLoaded({ key: subjectKey, binding, chrome })
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setLoaded({ key: subjectKey, binding: null, chrome: {} })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [props.subject, props.viewerPubkey, subjectKey])
+
+  if (loaded?.key !== subjectKey) return null
+  const signer = currentHeroPubkey(loaded.binding)
+  const name = signer
+    ? signerHeroLabel(signer, loaded.chrome.name)
+    : t('panel.connected.noNostr')
+  return (
+    <section className={`${styles.block} ${styles.nostr}`}>
+      <h3 className={styles.title}>{t('panel.connected.onNostr')}</h3>
+      <ConnectedRow
+        face={
+          signer ? (
+            <IdentityFace
+              network="nostr"
+              src={loaded.chrome.picture}
+              name={name}
+            />
+          ) : (
+            <span className={styles.noFace} aria-hidden="true" />
+          )
+        }
+        name={name}
+        note={connectionNote(connectionFor(loaded.binding, signer), t)}
+        onOpen={() => props.onOpenBinding(signer ?? '')}
+      />
+    </section>
+  )
+}
+
+function avatarTwitterId(avatar: string): string {
+  return avatar.startsWith('user:id:') ? avatar.slice('user:id:'.length) : ''
+}
+
+/** Nostr user panel: every X user that resolves to this key. */
+export function ConnectedOnX(props: {
+  subject: SerializableTrustSubject
+  onOpenAvatar: (avatar: string) => void
+}) {
+  const subjectKey = `${props.subject.type}:${props.subject.value}`
+  const [expanded, setExpanded] = useState(false)
+  const [loaded, setLoaded] = useState<{
+    key: string
+    avatars: readonly SignerBindingAvatar[]
+    displays: Record<string, XIdentityDisplay>
+  } | null>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    void axRequest<SignerBindingsQueryResult>({
+      type: 'QUERY_SIGNER_BINDINGS',
+      version: BACKGROUND_API_VERSION,
+      subject: props.subject,
+    })
+      .then(async ({ avatars }) => {
+        const twitterIds = avatars
+          .map((row) => avatarTwitterId(row.avatar))
+          .filter((id) => id.length > 0)
+        const displays =
+          twitterIds.length === 0
+            ? {}
+            : await axRequest<Record<string, XIdentityDisplay>>({
+                type: 'GET_X_IDENTITY_DISPLAYS',
+                version: BACKGROUND_API_VERSION,
+                twitterIds,
+              }).catch(() => ({}))
+        if (!cancelled) setLoaded({ key: subjectKey, avatars, displays })
+      })
+      .catch(() => {
+        if (!cancelled) setLoaded({ key: subjectKey, avatars: [], displays: {} })
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [props.subject, subjectKey])
+
+  if (loaded?.key !== subjectKey) return null
+  const rows = expanded
+    ? loaded.avatars
+    : loaded.avatars.slice(0, COLLAPSED_ROWS)
+  return (
+    <section className={styles.block}>
+      <h3 className={styles.title}>{t('panel.connected.onX')}</h3>
+      {loaded.avatars.length === 0 ? (
+        <p className={styles.empty}>{t('panel.connected.noX')}</p>
+      ) : null}
+      {rows.map((row) => {
+        const twitterId = avatarTwitterId(row.avatar)
+        const display = loaded.displays[twitterId]
+        const user = display ? xIdentityToAuthorDisplay(display) : undefined
+        const name = user?.name ?? twitterId
+        return (
+          <ConnectedRow
+            key={row.avatar}
+            face={<IdentityFace network="x" src={user?.picture} name={name} />}
+            name={name}
+            {...(user?.handle ? { detail: `@${user.handle}` } : {})}
+            note={signerBindingNote(row)}
+            onOpen={() => props.onOpenAvatar(row.avatar)}
+          />
+        )
+      })}
+      {!expanded && loaded.avatars.length > COLLAPSED_ROWS ? (
+        <button
+          type="button"
+          className={styles.more}
+          onClick={() => setExpanded(true)}
+        >
+          {t('panel.connected.showAll', { count: loaded.avatars.length })}
+        </button>
+      ) : null}
+    </section>
+  )
+}

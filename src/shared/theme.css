@@ -15,6 +15,12 @@
   --brand: #0d9488;
   --brand-hover: #0f766e;
   --brand-light: rgba(13, 148, 136, 0.12);
+  /* What a panel is about: X user, Nostr user. */
+  --kind-x: #0f1419;
+  --kind-x-ink: #ffffff;
+  --nostr: #7a22cf;
+  --nostr-light: rgba(142, 48, 235, 0.1);
+  --nostr-border: rgba(142, 48, 235, 0.45);
   --success: #059669;
   --error: #dc2626;
   --warning: #d97706;
@@ -44,6 +50,11 @@
     --brand: #2dd4bf;
     --brand-hover: #5eead4;
     --brand-light: rgba(45, 212, 191, 0.16);
+    --kind-x: #e7e9ea;
+    --kind-x-ink: #0f1419;
+    --nostr: #c08bff;
+    --nostr-light: rgba(142, 48, 235, 0.2);
+    --nostr-border: rgba(176, 108, 255, 0.55);
   }
 }
 
@@ -69,6 +80,11 @@
   --brand: #2dd4bf;
   --brand-hover: #5eead4;
   --brand-light: rgba(45, 212, 191, 0.16);
+  --kind-x: #e7e9ea;
+  --kind-x-ink: #0f1419;
+  --nostr: #c08bff;
+  --nostr-light: rgba(142, 48, 235, 0.2);
+  --nostr-border: rgba(176, 108, 255, 0.55);
 }
 
 :root[data-ax-color-scheme='light'],

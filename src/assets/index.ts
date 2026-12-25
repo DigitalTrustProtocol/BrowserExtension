@@ -37,3 +37,4 @@ export { default as IconMoon } from './IconMoon';
 export { default as IconTrash } from './IconTrash';
 export { default as IconUndo } from './IconUndo';
 export { default as IconXVerified } from './IconXVerified';
+export { default as IconXLogo } from './IconXLogo';

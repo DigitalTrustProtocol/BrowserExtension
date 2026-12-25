@@ -40,7 +40,7 @@ The live walk gives this after a seed. `expectDemoPanels` in
 |-------|--------|
 | Avatar trust | Elon at degree 1, SpaceX 2, Tesla 3, NASA 4. NASA has 3 trust and 1 distrust |
 | Binding panel | Elon is verified. SpaceX uses the bio link and is not verified. NASA resolves to the first witness with 2 claims; the loser is listed with 1 |
-| Signer panel, Bindings tab | Elon's key lists Elon, Verified with 1 claim. SpaceX's key lists SpaceX with no note. The first witness lists NASA with 2 claims. The loser and NASA's own key list nothing |
+| Nostr user panel, Connected on X | Elon's key lists Elon, Verified with 1 claim. SpaceX's key lists SpaceX with no note. The first witness lists NASA with 2 claims. The loser and NASA's own key list nothing |
 | Signer trust of a chain key | `none`. No kind `32009` names it; the walk reaches it through the avatar |
 
 ## Authors and subjects

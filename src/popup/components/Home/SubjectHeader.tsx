@@ -30,14 +30,8 @@ import {
   isUnboundPubkeySubject,
   twitterIdFromSubject,
 } from '../../../shared/selected-ids'
-import { useShowNostrProfileCheck } from '../../../shared/hooks/useShowNostrProfileCheck'
 import { useUser } from '../../../shared/hooks/useUser'
-import { isNostrConfirmed, npubFromPubkey } from '../../../identity/x-identity-row'
-import { truncateNpub } from '../../../shared/format/text.ts'
-import {
-  demoActorPubkey,
-  isDemoWotChainTwitterId,
-} from '../../../shared/demo-actor-key'
+import { npubFromPubkey } from '../../../identity/x-identity-row'
 import type { XPostRole } from '../../../shared/x-post-chrome'
 import type { XVerifiedType } from '../../../shared/x-verified'
 import { subscribeStateTopic } from '../../../shared/state-topics.ts'
@@ -60,6 +54,7 @@ import {
 } from './subjectHeaderFormat'
 import type { ImpersonateControlKind } from './impersonateControl'
 import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
+import { PanelKindBadge } from './PanelKind'
 import TrustScoreBoard from './TrustScoreBoard'
 import styles from './SubjectHeader.module.css'
 
@@ -320,12 +315,6 @@ export default function SubjectHeader(props: {
   control: ImpersonateControlKind
   onImpersonate: () => void
   onRevert: () => void
-  /** Kind 0 signer shown beside this avatar on the Binding screen. */
-  bindingSigner?: {
-    pubkey: string
-    onOpen: () => void
-  }
-  onOpenAvatar?: () => void
 }) {
   const {
     subject,
@@ -342,21 +331,13 @@ export default function SubjectHeader(props: {
     control,
     onImpersonate,
     onRevert,
-    bindingSigner,
-    onOpenAvatar,
   } = props
-  const bindingPubkey = bindingSigner?.pubkey ?? ''
   const kind = subjectHeaderKind(subject.value)
   const isSigner = subject.type === 'p'
   const twitterId = twitterIdFromSubject(subject)
   const unboundPubkey = isUnboundPubkeySubject(subject)
   const { user, loading: userLoading } = useUser(twitterId)
-  const showNostrProfileCheck = useShowNostrProfileCheck()
   const scoreBoardId = useId()
-  const [nostrCopied, setNostrCopied] = useState(false)
-  const nostrCopyTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  )
   const [loadedSubject, setLoadedSubject] = useState(subject.value)
   const [loading, setLoading] = useState(
     subject.type === 'p' || kind !== 'unknown',
@@ -364,9 +345,6 @@ export default function SubjectHeader(props: {
   const [display, setDisplay] = useState<DisplayChrome>({})
   const [authorTrust, setAuthorTrust] = useState<TrustQueryResult | null>(null)
   const [signerChrome, setSignerChrome] = useState<Kind0Chrome>({})
-  const [pairLoadedFor, setPairLoadedFor] = useState(bindingPubkey)
-  const [pairChrome, setPairChrome] = useState<Kind0Chrome>({})
-  const [pairLoading, setPairLoading] = useState(bindingPubkey.length > 0)
   const loadGen = useRef(0)
 
   if (subject.value !== loadedSubject) {
@@ -378,12 +356,6 @@ export default function SubjectHeader(props: {
       subject.type === 'p' || subjectHeaderKind(subject.value) !== 'unknown',
     )
     loadGen.current += 1
-  }
-
-  if (bindingPubkey !== pairLoadedFor) {
-    setPairLoadedFor(bindingPubkey)
-    setPairChrome({})
-    setPairLoading(bindingPubkey.length > 0)
   }
 
   const loadChrome = useCallback(async () => {
@@ -498,25 +470,6 @@ export default function SubjectHeader(props: {
   useEffect(() => {
     void loadChrome()
   }, [loadChrome])
-
-  useEffect(() => {
-    if (!bindingPubkey || subject.type === 'p') return
-    let cancelled = false
-    setPairLoading(true)
-    void loadKind0Chrome(bindingPubkey)
-      .then((chrome) => {
-        if (!cancelled) setPairChrome(chrome)
-      })
-      .catch(() => {
-        if (!cancelled) setPairChrome({})
-      })
-      .finally(() => {
-        if (!cancelled) setPairLoading(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [bindingPubkey, subject.type])
 
   useEffect(() => {
     const parsed = parseCanonicalTwitterSubject(subject.value)
@@ -674,36 +627,8 @@ export default function SubjectHeader(props: {
     : chromeLoading
       ? undefined
       : subjectAvatarUrl(renderedDisplay.iconPath)
-  const confirmedNpub =
-    (kind === 'account' && user && isNostrConfirmed(user)
-      ? npubFromPubkey(user.identityLink)
-      : undefined) ||
-    (demoMode &&
-    kind === 'account' &&
-    isDemoWotChainTwitterId(twitterId)
-      ? npubFromPubkey(demoActorPubkey(twitterId))
-      : undefined)
-  useEffect(() => {
-    setNostrCopied(false)
-    return () => {
-      if (nostrCopyTimer.current) clearTimeout(nostrCopyTimer.current)
-    }
-  }, [confirmedNpub])
   const isAccount = kind === 'account'
   const isPost = kind === 'post'
-  const bindingPair = !isSigner && isAccount ? bindingSigner : undefined
-  const pairNpub = bindingPair
-    ? npubFromPubkey(bindingPair.pubkey) ?? bindingPair.pubkey
-    : ''
-  const pairName = pairChrome.name?.trim() ?? ''
-  const pairHasName = pairName.length > 0
-  const pairTitle = bindingPair
-    ? pairHasName
-      ? pairName
-      : truncateNpub(pairNpub)
-    : ''
-  const pairLetter = avatarFallbackLetter(pairHasName ? pairName : pairNpub)
-  const pairPicture = pairChrome.picture
   const postHandle = isPost ? formatAtHandle(display.handle) : undefined
   const namedAuthor = Boolean(display.displayName?.trim())
   const handleProfile =
@@ -741,7 +666,7 @@ export default function SubjectHeader(props: {
       : undefined
   const ariaLabel = chromeLoading
     ? t('panel.subjectHeader.loading')
-    : [title, authorName, subtitle, hint, pairTitle].filter(Boolean).join(', ')
+    : [title, authorName, subtitle, hint].filter(Boolean).join(', ')
   const titleClass = [
     styles.titleText,
     isAccount ? underlineToneClass(nameTone) : '',
@@ -790,6 +715,7 @@ export default function SubjectHeader(props: {
             </p>
           ) : null}
         </div>
+        <PanelKindBadge kind="signer" />
         <div className={styles.signerIdentity}>
           <div className={styles.signerFace}>
             <FacePhoto
@@ -800,7 +726,6 @@ export default function SubjectHeader(props: {
             />
           </div>
           <div className={styles.signerCopy}>
-            <p className={styles.signerRole}>{t('panel.role.signer')}</p>
             <div className={styles.nameRow}>
               <div className={styles.titleCluster}>
                 <h2
@@ -846,6 +771,9 @@ export default function SubjectHeader(props: {
                 </span>
               ) : null}
             </div>
+            {signerHasName ? (
+              <p className={styles.hint}>{t('panel.role.signerHint')}</p>
+            ) : null}
             {(signerHasName || signerNamePending) && subtitle ? (
               <p
                 className={styles.signerNpub}
@@ -928,13 +856,7 @@ export default function SubjectHeader(props: {
         ) : null}
       </div>
       {showProfileChrome ? (
-        <div
-          className={
-            bindingPair
-              ? `${styles.avatarRow} ${styles.avatarRowPair}`
-              : styles.avatarRow
-          }
-        >
+        <div className={styles.avatarRow}>
           <div className={styles.avatarWrap}>
             <FacePhoto
               key={avatar ?? `face:${subject.value}`}
@@ -943,55 +865,16 @@ export default function SubjectHeader(props: {
               letter={letter}
             />
           </div>
-          {bindingPair ? (
-            <button
-              type="button"
-              className={styles.pairFace}
-              aria-label={
-                pairTitle
-                  ? `${t('panel.binding.openSigner')}, ${pairTitle}`
-                  : t('panel.binding.openSigner')
-              }
-              onClick={bindingPair.onOpen}
-            >
-              <FacePhoto
-                key={pairPicture ?? `pair:${bindingPair.pubkey}`}
-                src={pairLoading ? undefined : pairPicture}
-                loading={pairLoading}
-                letter={pairLetter}
-              />
-            </button>
-          ) : null}
-          {confirmedNpub && showNostrProfileCheck && !chromeLoading ? (
-            <span className={styles.nostrBadge} aria-hidden="true">
-              <svg viewBox="0 0 16 16" className={styles.nostrBadgeMark}>
-                <path
-                  d="M3.2 8.2 6.4 11.4 12.8 4.6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </span>
-          ) : null}
+          <span className={styles.kindBadge}>
+            <PanelKindBadge kind={isPost ? 'post' : 'avatar'} />
+          </span>
         </div>
       ) : null}
       <div className={showProfileChrome ? styles.textAccount : styles.text}>
         <div className={styles.nameRow}>
           <div className={styles.titleCluster}>
             <h2 className={styles.title} title={title}>
-              {onOpenAvatar && !chromeLoading ? (
-                <button
-                  type="button"
-                  className={`${titleClass} ${styles.titleButton}`}
-                  aria-label={`${t('panel.binding.openAvatar')}, ${title}`}
-                  onClick={onOpenAvatar}
-                >
-                  {title}
-                </button>
-              ) : isAccount && profileHref && !chromeLoading && !subtitle ? (
+              {isAccount && profileHref && !chromeLoading && !subtitle ? (
                 <a
                   className={`${titleClass} ${styles.titleProfileLink}`}
                   href={profileHref}
@@ -1125,9 +1008,6 @@ export default function SubjectHeader(props: {
         {hint && !chromeLoading ? (
           <p className={styles.hint}>{hint}</p>
         ) : null}
-        {isAccount ? (
-          <p className={styles.hint}>{t('panel.role.avatar')}</p>
-        ) : null}
         <div className={styles.actionRow}>
           {authorPanelId ? (
             <button
@@ -1159,45 +1039,6 @@ export default function SubjectHeader(props: {
               <IconPost size={14} aria-hidden="true" />
               <span>{t('panel.subjectHeader.post')}</span>
             </a>
-          ) : null}
-          {confirmedNpub ? (
-            <button
-              type="button"
-              className={styles.graphAction}
-              title={t('panel.subjectHeader.nostrVerifiedNpub', {
-                npub: confirmedNpub,
-              })}
-              onClick={() => {
-                void navigator.clipboard.writeText(confirmedNpub).then(() => {
-                  setNostrCopied(true)
-                  if (nostrCopyTimer.current) clearTimeout(nostrCopyTimer.current)
-                  nostrCopyTimer.current = setTimeout(
-                    () => setNostrCopied(false),
-                    1600,
-                  )
-                })
-              }}
-            >
-              <svg
-                viewBox="0 0 16 16"
-                className={styles.nostrInlineMark}
-                aria-hidden="true"
-              >
-                <path
-                  d="M3.2 8.2 6.4 11.4 12.8 4.6"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              <span>
-                {nostrCopied
-                  ? t('panel.subjectHeader.nostrCopied')
-                  : t('panel.subjectHeader.nostrConfirmed')}
-              </span>
-            </button>
           ) : null}
           <div className={styles.graphActions}>
             <button

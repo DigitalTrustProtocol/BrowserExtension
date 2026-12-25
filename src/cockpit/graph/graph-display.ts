@@ -141,7 +141,7 @@ export function nodeNeedsXProfileEnrichment(
   if (node.kind !== 'twitter_id') return undefined
   const twitterId = twitterIdFromGraphNode(node)
   if (!twitterId) return undefined
-  if (node.label !== 'Avatar' && !node.label.startsWith('X · ')) return undefined
+  if (node.label !== 'X user' && !node.label.startsWith('X · ')) return undefined
   return twitterId
 }
 
@@ -408,7 +408,7 @@ export function projectResolvedAvatars(
       id,
       kind: 'twitter_id',
       depth: from.depth,
-      label: asYou ? 'You' : 'Avatar',
+      label: asYou ? 'You' : 'X user',
       subject: { type: 'i', value: avatar },
       collapsedFromIds: [from.id],
       ...(asYou ? { isRoot: true } : {}),

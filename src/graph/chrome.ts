@@ -115,6 +115,24 @@ export function twitterIdForPubkey(
   return ids.length === 0 ? undefined : ids[ids.length - 1]
 }
 
+/**
+ * X user shown as the author behind this key. The X bio names the key and
+ * the key binds that X user. A bio alone is not enough: anyone can put
+ * another person's npub in a bio and take over how their statements look.
+ */
+export function verifiedTwitterIdForPubkey(
+  graph: Graph,
+  hex: string,
+): string | undefined {
+  const pubkey = hex.toLowerCase()
+  for (const avatar of graph.identityAvatars.get(pubkey) ?? []) {
+    if (!graph.authorBindsAvatar(pubkey, avatar)) continue
+    const twitterId = twitterIdFromISubject(avatar)
+    if (twitterId) return twitterId
+  }
+  return undefined
+}
+
 export function pubkeyForTwitterId(
   graph: Graph,
   twitterId: string,

@@ -5050,7 +5050,7 @@ export class AttentionXBackend {
     await this.#ctx.graphManager.ensureLoaded()
     for (const hex of wanted) {
       const twitterId =
-        this.#ctx.graphManager.twitterIdForPubkey(hex)
+        this.#ctx.graphManager.verifiedTwitterIdForPubkey(hex)
       if (!twitterId) continue
       const fromGraph = this.#ctx.graphManager.identityDisplay(twitterId)
       if (fromGraph) {

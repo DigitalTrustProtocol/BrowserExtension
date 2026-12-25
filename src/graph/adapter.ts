@@ -115,14 +115,14 @@ export function classifyTrustSubject(subject: TrustSubject): {
     return {
       id: wireNodeId(subject),
       kind: 'pubkey',
-      label: 'Signer',
+      label: 'Nostr user',
     }
   }
   if (subject.type === 'i' && subject.value.startsWith('user:id:')) {
     return {
       id: wireNodeId(subject),
       kind: 'twitter_id',
-      label: 'Avatar',
+      label: 'X user',
     }
   }
   if (subject.type === 'i' && subject.value.startsWith('post:id:')) {

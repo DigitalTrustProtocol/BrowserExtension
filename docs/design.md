@@ -311,6 +311,22 @@ updates immediately. A replaced addressable winner drops the prior outbox row.
 
 Four surfaces. The side panel picks one from the selected subject.
 
+A person must see at a glance which kind of thing a panel is about. The code
+and the protocol say Avatar and Signer. **The UI never does.** It says
+**X user**, **Nostr user**, **Binding**, and **X post**.
+
+| Panel | Label | Look |
+| --- | --- | --- |
+| Avatar | X user, X mark | X banner, **round** photo |
+| Signer | Nostr user, key mark | No banner, **square** photo, purple |
+| Binding | Binding, link mark | A question with both sides next to each other. No banner, trust score, or trust button |
+| Post | X post, post mark | X banner, author photo, stars |
+
+Round is always an X user and square purple is always a Nostr user, in lists
+as well. A list shows an author as their X user only when both sides name
+each other (`verifiedTwitterIdForPubkey`). A bio alone does not count: anyone
+can put another person's npub in a bio.
+
 ```mermaid
 flowchart LR
   xChrome[X user chrome] --> avatarPanel[Avatar panel]
@@ -338,11 +354,14 @@ kind 0.
 ### 4.1 Avatar panel
 
 The subject is `user:id:<digits>`. The header is X chrome: banner, round
-photo, display name, @handle, and the word **Avatar**.
+photo, display name, @handle, and the **X user** label.
 
-- **Binding hero.** When a current binding exists, it shows that signer's kind 0 picture and name and the claim count. The picture and name open the Signer panel. A separate control opens the Binding panel for that pair. With no current binding, the hero says there is no binding.
-- **Trusted by** and **Bindings** are the two lists. Trusted by lists incoming kind `32010` statements. Bindings lists every signer named for this avatar by the trusted network, highest claim count first. Choosing a row opens the Binding panel for that signer.
-- **Trust this account** publishes kind `32010` only.
+- **Connected on Nostr** is one row: the Nostr user in use, its photo and
+  name, and why it is shown (Verified, From X bio, or how many confirmed it).
+  With no binding it says so. The row opens the Binding panel. Choosing and
+  searching for a Nostr user happens there, not here.
+- The list shows incoming kind `32010` statements.
+- **Trust this X user** publishes kind `32010` only.
 
 Outgoing trust belongs on the Signer panel. The avatar does not author it.
 
@@ -350,33 +369,35 @@ Outgoing trust belongs on the Signer panel. The avatar does not author it.
 
 The subject is a pubkey. The header is its own layout: kind 0 banner,
 picture, and display name, the npub on the identity line, and the word
-**Signer**. It has no @handle and no X chrome. A missing kind 0 profile still
+**Nostr user**. It has no @handle and no X chrome. One line says that the name
+and photo come from Nostr and can differ from X. A missing kind 0 profile still
 shows the npub inside that Signer frame.
 
-- **Bound avatars** lists every avatar whose resolution is this pubkey. Each
-  row opens that Avatar panel. Losing and contested claims are omitted. A row
+- **Connected on X** lists every avatar whose resolution is this pubkey, above
+  the trust button. Each row opens that Avatar panel. Losing and contested claims are omitted. A row
   shows **Verified** when the identity link names this pubkey and the pubkey
   binds the avatar, and the claim count when it has claims.
 - **Trusted by** lists incoming kind `32009` statements.
 - **Trusts** lists the statements this key authored.
-- **Trust this key** publishes kind `32009` only.
+- **Trust this Nostr user** publishes kind `32009` only.
 
 ### 4.3 Binding panel
 
-Opened from the avatar indication and from a bound-avatar row. The layout is
-a document: status, the operator's statement, and other authors' statements.
-It is not a third profile.
+Opened from the **Connected on Nostr** row. It asks whether this X user and
+this Nostr user belong to the same person. Each side opens its own panel.
+Back returns to the X user. It is not a third profile.
 
 - **Resolved status** follows [§ 3.5](#35-identity-link). A verified binding
   shows that signer and marks the pair verified. A bio pubkey with no binding
   event from that signer still shows that signer as the winner. An empty
   identity link shows the tally winner, or contested when the tally ties.
-- **Yours** is the operator's active kind `32011`, with publish, replace, and
-  clear. On the operator's own avatar the default pubkey is the vault key.
+- **Confirm this pair** publishes the operator's kind `32011`. On a pair the
+  operator already confirmed it is **Withdraw my confirmation**. On the operator's own avatar the default pubkey is the vault key.
   Accepting another candidate publishes the operator's kind `32011` for that
   pubkey.
-- **Others** lists other authors' kind `32011` claims when the identity link
-  is empty. When the pair is verified, those other claims are ignored for
+- **Confirmed by** lists the authors of the kind `32011` claims on this pair.
+  **Other suggested Nostr users** lists the other pairs. **Choose another
+  Nostr user** searches by name or npub. When the pair is verified, those other claims are ignored for
   this avatar.
 
 ### 4.4 Post panel
@@ -407,7 +428,7 @@ and the field is omitted, the publish writes `delegate="1"`.
 ### 4.6 Graph
 
 The cockpit graph and the path view are the surfaces. Nodes are labeled
-**Avatar**, **Signer**, or **Post**.
+**X user**, **Nostr user**, or **Post**.
 
 ```mermaid
 flowchart TD
@@ -421,7 +442,7 @@ flowchart TD
   those avatars, matching `AvatarScore` adding the signer's counts onto the
   avatar.
 - A signer with no resolved avatar stays a Signer node, with kind 0 chrome.
-  The label is Signer.
+  The label is Nostr user.
 - When the signed-in X avatar resolves to the vault key, that avatar is the
   **You** node. The vault pubkey is not a second node.
 - An avatar node opens the Avatar panel. A signer node opens the Signer

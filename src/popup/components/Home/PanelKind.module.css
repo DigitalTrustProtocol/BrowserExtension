@@ -1,0 +1,93 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  width: fit-content;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.avatar {
+  background: var(--kind-x);
+  color: var(--kind-x-ink);
+}
+
+.signer {
+  background: #7a22cf;
+  color: #fff;
+}
+
+.binding {
+  background: linear-gradient(90deg, var(--kind-x) 0 32px, #7a22cf 32px);
+  color: #fff;
+  gap: 14px;
+}
+
+.binding svg {
+  color: var(--kind-x-ink);
+}
+
+.post {
+  background: var(--brand-light);
+  color: var(--brand-hover);
+}
+
+.face {
+  display: block;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  overflow: hidden;
+  background: var(--brand-light);
+}
+
+.faceLarge {
+  width: 64px;
+  height: 64px;
+}
+
+.faceX {
+  border-radius: 50%;
+}
+
+.faceNostr {
+  border-radius: 22%;
+  background: var(--nostr-light);
+  box-shadow: 0 0 0 2px var(--nostr-border);
+}
+
+.faceImg,
+.faceFallback {
+  width: 100%;
+  height: 100%;
+}
+
+.faceImg {
+  display: block;
+  object-fit: cover;
+}
+
+.faceFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--brand-hover);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.faceNostr .faceFallback {
+  color: var(--nostr);
+}
+
+@media (forced-colors: active) {
+  .badge,
+  .face {
+    border: 1px solid CanvasText;
+  }
+}

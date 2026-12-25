@@ -501,12 +501,12 @@ export default function UsersPage({
 
       {data?.signers && data.signers.length > 0 ? (
         <section className={styles.section}>
-          <SectionLabel>Signers</SectionLabel>
+          <SectionLabel>Nostr users</SectionLabel>
           <Card className={styles.panel}>
-            <div className={styles.userTable} role="table" aria-label="Signers">
+            <div className={styles.userTable} role="table" aria-label="Nostr users">
               {data.signers.map((row) => {
                 const npub = npubFromPubkey(row.pubkey)
-                const name = row.name?.trim() || 'Signer'
+                const name = row.name?.trim() || 'Nostr user'
                 const picture =
                   row.picture && row.picture.startsWith('https://')
                     ? row.picture
@@ -529,7 +529,7 @@ export default function UsersPage({
                         )}
                         <span className={styles.userIdentityText}>
                           <span className={styles.userDisplayName}>{name}</span>
-                          <span className={styles.userHandleSub}>Signer</span>
+                          <span className={styles.userHandleSub}>Nostr user</span>
                         </span>
                       </span>
                     </div>

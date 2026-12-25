@@ -120,9 +120,6 @@ export function signerHeroLabel(
   return truncateNpub(pubkey.trim().toLowerCase())
 }
 
-/** `none` is an identity link or an empty hero: no kind 32011 is in use. */
-export type SignerHeroBindingState = 'current' | 'subbinding' | 'none'
-
 /** Signed-in user's one control for this avatar. */
 export type SignerHeroOwnControl =
   | { action: 'cancel' }
@@ -138,24 +135,6 @@ export function isKind32011Pair(pair: BindingPair): boolean {
 function pubkeyKey(value: string | undefined): string | undefined {
   const key = value?.trim().toLowerCase()
   return key ? key : undefined
-}
-
-/**
- * Active kind 32011: the binding in use. Any other published pair on the
- * hero is a subbinding. `none` when this signer is not a kind 32011,
- * including a confirmed identity link with no bind, or the hero is empty.
- */
-export function signerHeroBindingState(
-  signer: string | undefined,
-  pairs: readonly BindingPair[],
-): SignerHeroBindingState {
-  const key = pubkeyKey(signer)
-  const pair = key
-    ? pairs.find((row) => pubkeyKey(row.pubkey) === key && isKind32011Pair(row))
-    : undefined
-  if (pair) return pair.active ? 'current' : 'subbinding'
-  if (key && pairs.some(isKind32011Pair)) return 'subbinding'
-  return 'none'
 }
 
 function viewerOwnPubkeys(

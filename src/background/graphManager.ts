@@ -19,6 +19,7 @@ import {
   pubkeyForTwitterId as pubkeyForTwitterIdOnGraph,
   resetGraphChrome,
   twitterIdForPubkey as twitterIdForPubkeyOnGraph,
+  verifiedTwitterIdForPubkey as verifiedTwitterIdForPubkeyOnGraph,
 } from '../graph/chrome'
 import { edgeSubject } from '../graph/trust/Edge'
 import {
@@ -226,6 +227,11 @@ export class GraphManager {
 
   twitterIdForPubkey(hex: string): string | undefined {
     return twitterIdForPubkeyOnGraph(this.#ctx.graph, hex)
+  }
+
+  /** Both sides name each other. Safe to show the X user as the author. */
+  verifiedTwitterIdForPubkey(hex: string): string | undefined {
+    return verifiedTwitterIdForPubkeyOnGraph(this.#ctx.graph, hex)
   }
 
   pubkeyForTwitterId(twitterId: string): string | undefined {

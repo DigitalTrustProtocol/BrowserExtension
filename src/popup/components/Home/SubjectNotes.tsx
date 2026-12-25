@@ -27,8 +27,8 @@ import { useViewer } from '../../context/ViewerContext'
 import Card from '@components/Card/Card'
 import { SectionLabel, SectionHint } from '@components/SectionLabel/SectionLabel'
 import BindingPanel from './BindingPanel'
+import { ConnectedOnNostr, ConnectedOnX } from './ConnectedIdentity'
 import CurationActions from './CurationActions'
-import SignerHero from './SignerHero'
 import StatementScan from './StatementScan'
 import SubjectHeader from './SubjectHeader'
 import { impersonateControlState } from './impersonateControl'
@@ -295,18 +295,11 @@ export default function SubjectNotes(props: {
 
   const waiting =
     kind === 'post' ? loading && !rating : loading && !trust
-  const headerSubject: SerializableTrustSubject = bindingFocus
-    ? { type: 'i', value: bindingFocus.avatar }
-    : subject
-  const headerIsNotesSubject =
-    headerSubject.type === subject.type && headerSubject.value === subject.value
-  const headerKind = notesPanelKind(headerSubject) ?? kind
-  const headerTwitterId = twitterIdFromSubject(headerSubject) ?? null
-  const focusedBinding = bindingFocus
+  const subjectTwitterId = twitterIdFromSubject(subject) ?? null
   const control = impersonateControlState({
     demoMode,
-    panelKind: headerKind,
-    subjectTwitterId: headerTwitterId,
+    panelKind: kind,
+    subjectTwitterId,
     operatorTwitterId,
     impersonating,
   })
@@ -320,12 +313,36 @@ export default function SubjectNotes(props: {
     })
   }
 
+  if (bindingFocus) {
+    const leaveFor = (next: SerializableTrustSubject): void => {
+      setBindingFocus(null)
+      selectSubject(next)
+    }
+    return (
+      <BindingPanel
+        subject={{ type: 'i', value: bindingFocus.avatar }}
+        signer={bindingFocus.signer}
+        viewerPubkey={viewer?.pubkey}
+        demoMode={demoMode}
+        canGoForward={props.canGoForward}
+        onGoBack={() => setBindingFocus(null)}
+        onGoForward={() => goHistory('forward')}
+        onOpenAvatar={(avatar) => leaveFor({ type: 'i', value: avatar })}
+        onOpenSigner={(pubkey) => leaveFor({ type: 'p', value: pubkey })}
+        onSelectSigner={(signer) =>
+          setBindingFocus({ avatar: bindingFocus.avatar, signer })
+        }
+        onChanged={() => void load()}
+      />
+    )
+  }
+
   return (
     <div className={styles.root}>
       <SubjectHeader
-        subject={headerSubject}
-        trust={headerIsNotesSubject ? trust : null}
-        rating={headerIsNotesSubject ? rating : null}
+        subject={subject}
+        trust={trust}
+        rating={rating}
         showHistory
         canGoBack={props.canGoBack}
         canGoForward={props.canGoForward}
@@ -336,105 +353,63 @@ export default function SubjectNotes(props: {
         demoMode={demoMode}
         control={control}
         onImpersonate={() => {
-          if (!headerTwitterId) return
+          if (!subjectTwitterId) return
           setError(null)
-          setViewer(headerTwitterId)
+          setViewer(subjectTwitterId)
         }}
         onRevert={() => {
           setError(null)
           setViewer(null)
         }}
-        bindingSigner={
-          focusedBinding
-            ? {
-                pubkey: focusedBinding.signer,
-                onOpen: () => {
-                  setBindingFocus(null)
-                  selectSubject({ type: 'p', value: focusedBinding.signer })
-                },
-              }
-            : undefined
-        }
-        onOpenAvatar={
-          focusedBinding
-            ? () => {
-                setBindingFocus(null)
-                selectSubject({ type: 'i', value: focusedBinding.avatar })
-              }
-            : undefined
-        }
       />
       {error ? (
         <p className={styles.error} role="alert">
           {error}
         </p>
       ) : null}
-      {bindingFocus ? (
-        <BindingPanel
-          subject={{ type: 'i', value: bindingFocus.avatar }}
-          signer={bindingFocus.signer}
-          operatorPubkey={viewer?.pubkey}
-          operatorTwitterId={operatorTwitterId}
-          onOpenSigner={(pubkey) => {
-            setBindingFocus(null)
-            selectSubject({ type: 'p', value: pubkey })
-          }}
-          onSelectSigner={(pubkey) =>
-            setBindingFocus({ avatar: bindingFocus.avatar, signer: pubkey })
+      {kind === 'avatar' ? (
+        <ConnectedOnNostr
+          subject={subject}
+          viewerPubkey={viewer?.pubkey}
+          onOpenBinding={(signer) =>
+            setBindingFocus({ avatar: subject.value, signer })
           }
-          onChanged={() => void load()}
         />
-      ) : (
-        <>
-          {kind === 'avatar' ? (
-            <SignerHero
-              subject={subject}
-              viewerPubkey={viewer?.pubkey}
-              onOpenSigner={(pubkey) => selectSubject({ type: 'p', value: pubkey })}
-              onOpenBinding={(signer) =>
-                setBindingFocus({ avatar: subject.value, signer })
-              }
-              onChanged={() => void load()}
-            />
-          ) : null}
-          {waiting ? (
-            <p className={styles.muted}>{t('panel.notesLoading')}</p>
-          ) : null}
-          {kind === 'post' && rating?.rebuilding ? (
-            <p className={styles.muted} role="status">
-              {t('panel.notesRebuilding')}
-            </p>
-          ) : null}
-          <CurationActions
-            panel={kind}
-            subject={subject}
-            trust={kind === 'post' ? null : trust}
-            rating={kind === 'post' ? rating : null}
-            onChanged={() => void load()}
-          />
-          {kind === 'signer' && outgoing.status === 'unavailable' ? (
-            <p className={styles.muted}>{t('panel.notes.outgoingUnavailable')}</p>
-          ) : null}
-          {kind !== 'post' && trust ? (
-            <StatementScan
-              variant="users"
-              trust={trust}
-              outgoing={kind === 'signer'}
-              bindings={kind === 'avatar'}
-              signerBindings={kind === 'signer'}
-              onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
-              onOpenBinding={
-                kind === 'avatar'
-                  ? (signer) => setBindingFocus({ avatar: subject.value, signer })
-                  : undefined
-              }
-            />
-          ) : null}
-          {kind === 'post' && rating ? (
-            <StatementScan variant="ratings" rating={rating} />
-          ) : null}
-        </>
-      )}
+      ) : null}
+      {kind === 'signer' ? (
+        <ConnectedOnX
+          subject={subject}
+          onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
+        />
+      ) : null}
+      {waiting ? (
+        <p className={styles.muted}>{t('panel.notesLoading')}</p>
+      ) : null}
+      {kind === 'post' && rating?.rebuilding ? (
+        <p className={styles.muted} role="status">
+          {t('panel.notesRebuilding')}
+        </p>
+      ) : null}
+      <CurationActions
+        panel={kind}
+        subject={subject}
+        trust={kind === 'post' ? null : trust}
+        rating={kind === 'post' ? rating : null}
+        onChanged={() => void load()}
+      />
+      {kind === 'signer' && outgoing.status === 'unavailable' ? (
+        <p className={styles.muted}>{t('panel.notes.outgoingUnavailable')}</p>
+      ) : null}
+      {kind !== 'post' && trust ? (
+        <StatementScan
+          variant="users"
+          trust={trust}
+          outgoing={kind === 'signer'}
+        />
+      ) : null}
+      {kind === 'post' && rating ? (
+        <StatementScan variant="ratings" rating={rating} />
+      ) : null}
     </div>
   )
 }

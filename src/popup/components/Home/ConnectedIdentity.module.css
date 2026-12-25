@@ -1,0 +1,109 @@
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+
+.nostr {
+  border-color: var(--nostr-border);
+}
+
+.title {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--text-secondary);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 2px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row:hover .name {
+  text-decoration: underline;
+}
+
+.row:focus-visible,
+.more:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.row > svg {
+  flex-shrink: 0;
+}
+
+.copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.name,
+.detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--text-heading);
+}
+
+.detail,
+.note {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.note {
+  flex-shrink: 0;
+}
+
+.noFace {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border: 2px dashed var(--nostr-border);
+  border-radius: 22%;
+}
+
+.empty {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.more {
+  align-self: flex-start;
+  margin: 0;
+  padding: 4px 2px;
+  border: none;
+  background: transparent;
+  color: var(--brand);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}

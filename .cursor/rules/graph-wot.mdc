@@ -61,7 +61,7 @@ payloads.
 
 - Trust results are subjective evidence for the local root, context, and bounds — never an objective or universal score.
 - Preserve direct evidence, paths, source event IDs, graph version, and truncation state in query results.
-- Kind `32009` is Signer trust (`p`). Kind `32010` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and the avatar resolves to a pubkey the `bindingFollow` setting accepts (`docs/binding-design.md`). Kind `32011` is the avatar bind. Kind `32014` is ratings, including `e`, and is never a hop. Product trust context is `curate:information`.
+- Kind `32009` is Signer trust (`p`). Kind `32010` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and the avatar resolves to a pubkey the `bindingFollow` setting accepts (`docs/binding-design.md`). Kind `32011` is the avatar bind. Kind `32014` is ratings, including `e`, and is never a hop. Product trust context is `rate:information`.
 - Scope (`s`) is **not** part of graph slot identity or resolve. Kind `32009` has no `s`. Kind `32010`, `32011`, and `32014` require exactly one `s`. Handle it at publish, relay filter, and ingest eligibility. See [docs/architecture.md § Scope policy](../../docs/architecture.md#scope-policy-attention-on-xcom).
 
 ## Hot path vs durable state
@@ -79,7 +79,7 @@ payloads.
 - `p` subjects are traversable. An avatar is traversable only as the pubkey the avatar resolves to for the asker. Post `i` subjects stay terminal evidence.
 - Advance relay cursors after EOSE with an overlap window; dedupe by event ID across relays.
 - Kind `32009` relay pulls are by author and do not send `#s`. Kind `32010` and `32011` pulls use `#s: ["x.com"]`. Kind `32014` pulls use `#s: ["x.com"]`. Kind `10011` is not requested.
-- Product Graph snapshot, neighborhood, and Path trust queries walk `c=curate:information`. Post rating overlays omit `c`. Traversal follows Trust (`1`) hops on kind `32009` when `delegate` is set, and on kind `32010` when `delegate` is set and the avatar resolves to a pubkey. Neutral (`0`) edges may be visualized.
+- Product Graph snapshot, neighborhood, and Path trust queries walk `c=rate:information`. Post rating overlays omit `c`. Traversal follows Trust (`1`) hops on kind `32009` when `delegate` is set, and on kind `32010` when `delegate` is set and the avatar resolves to a pubkey. Neutral (`0`) edges may be visualized.
 
 ## What not to use
 

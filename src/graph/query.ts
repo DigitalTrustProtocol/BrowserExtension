@@ -3,7 +3,7 @@
  */
 
 import { graphSubjectId } from './adapter'
-import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
+import { RATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../shared/wot-max-degree'
 import { WOT_BINDING_SIDEWAYS_DEFAULT } from '../shared/wot-binding-sideways'
 import { normalizeBindingFollow, type BindingFollow } from '../shared/wot-binding-follow'
@@ -103,7 +103,7 @@ function emptyResult(
   return {
     subject: { ...query.subject },
     subjectRole: trustSubjectRole(query.subject),
-    context: query.context ?? CURATE_INFORMATION_CONTEXT,
+    context: query.context ?? RATE_INFORMATION_CONTEXT,
     resolution: 'none',
     trust: 0,
     distrust: 0,
@@ -218,7 +218,7 @@ function prepareTrustQuery(
   )
   return {
     query,
-    context: query.context ?? CURATE_INFORMATION_CONTEXT,
+    context: query.context ?? RATE_INFORMATION_CONTEXT,
     now,
     maxDepth: Math.min(bounds.maxDepth, WOT_MAX_DEGREE_HARD_CAP),
     root: query.rootPubkey.toLowerCase(),
@@ -253,7 +253,7 @@ function trustResolveOptions(
 ): IResolveStrategyOptions {
   return {
     graph,
-    trustContext: CURATE_INFORMATION_CONTEXT,
+    trustContext: RATE_INFORMATION_CONTEXT,
     scoreContext: prepared.context,
     maxDepth: prepared.maxDepth,
     format,

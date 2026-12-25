@@ -59,7 +59,7 @@ import type {
   XIdentityDisplay,
   XPostDisplay,
 } from '../shared/contracts'
-import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
+import { RATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { DEMO_EVENT_STATE } from '../storage'
 import type {
@@ -74,7 +74,7 @@ const PUBKEY_HEX = /^[0-9a-f]{64}$/
 
 /** Identity context also walks the general (empty-`c`) bucket. */
 const IDENTITY_CONNECTIONS: GraphTrustConnectionOptions = {
-  context: CURATE_INFORMATION_CONTEXT,
+  context: RATE_INFORMATION_CONTEXT,
 }
 
 function identitySubject(twitterId: string): string {
@@ -252,7 +252,7 @@ export class GraphManager {
       ...this.#trustRecordsFrom(ids, 'in', IDENTITY_CONNECTIONS),
       ...this.#trustRecordsFrom(ids, 'in', {
         kind: AVATAR_TRUST_KIND,
-        context: CURATE_INFORMATION_CONTEXT,
+        context: RATE_INFORMATION_CONTEXT,
       }),
     ]
   }
@@ -264,7 +264,7 @@ export class GraphManager {
       ...this.#trustRecordsFrom(ids, 'out', IDENTITY_CONNECTIONS),
       ...this.#trustRecordsFrom(ids, 'out', {
         kind: AVATAR_TRUST_KIND,
-        context: CURATE_INFORMATION_CONTEXT,
+        context: RATE_INFORMATION_CONTEXT,
       }),
     ]
   }
@@ -286,7 +286,7 @@ export class GraphManager {
     })
     const avatars = this.#trustRecordsFrom(ids, 'in', {
       kind: AVATAR_TRUST_KIND,
-      context: CURATE_INFORMATION_CONTEXT,
+      context: RATE_INFORMATION_CONTEXT,
       includeInactive: true,
     })
     const ratings = this.#trustRecordsFrom(ids, 'in', {
@@ -592,7 +592,7 @@ export class GraphManager {
   ): string[] {
     const out = new Set<string>()
     const opts = {
-      context: CURATE_INFORMATION_CONTEXT,
+      context: RATE_INFORMATION_CONTEXT,
       value: 1 as const,
       includeInactive: false,
       now: nowSeconds,

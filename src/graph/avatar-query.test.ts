@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
+import { RATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { HeapTrustHarness, bindingRecord, trustRecord } from './heap-test-harness'
 import { stepResolver } from './trust'
 import { AvatarScore } from './trust/Score'
@@ -37,8 +37,8 @@ describe('avatar scores on the trust query result', () => {
       format: 'statements',
       now: NOW,
       kind: AVATAR_TRUST_KIND,
-      trustContext: CURATE_INFORMATION_CONTEXT,
-      scoreContext: CURATE_INFORMATION_CONTEXT,
+      trustContext: RATE_INFORMATION_CONTEXT,
+      scoreContext: RATE_INFORMATION_CONTEXT,
       followTrustThreshold: 75,
     })
     const avatarScore = scores.find((score) => score.subject === avatar)

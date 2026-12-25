@@ -48,7 +48,7 @@ The kinds are specified in [NIP-32009.md](NIP-32009.md),
 
 A named context can open a door (`c=security:access:…`) or expand whose
 judgments you read. A four-star review must never do either. Product trust
-on X uses `c=curate:information`. Publishing trust and a rating about
+on X uses `c=rate:information`. Publishing trust and a rating about
 related subjects is allowed; they mean different things.
 
 ## Who signs

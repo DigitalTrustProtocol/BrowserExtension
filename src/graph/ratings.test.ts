@@ -61,10 +61,10 @@ describe('artifact rating resolver', () => {
     expect(result.claims.find((row) => row.author === bob)).toBeUndefined()
   })
 
-  it('follows c=curate:information person trust to an empty-context rating', () => {
+  it('follows c=rate:information person trust to an empty-context rating', () => {
     const graph = new HeapTrustHarness([
       trustRecord('t1', root, { type: 'p', value: alice }, 1, {
-        context: 'curate:information',
+        context: 'rate:information',
       }),
     ])
     graph.rebuildClaims([claim('r-alice', alice, 40)])

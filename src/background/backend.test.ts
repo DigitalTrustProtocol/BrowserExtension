@@ -516,7 +516,7 @@ describe('AttentionXBackend integration', () => {
     })
     expect(event.tags).toContainEqual(['p', target])
     expect(event.tags).toContainEqual(['v', '1'])
-    expect(event.tags).toContainEqual(['c', 'curate:information'])
+    expect(event.tags).toContainEqual(['c', 'rate:information'])
     expect(event.tags).toContainEqual(['delegate', '1'])
     expect(event.tags.some((tag) => tag[0] === 'i' || tag[0] === 's')).toBe(false)
     expect(relay.published).toHaveLength(0)
@@ -601,7 +601,7 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'p', value: target },
     })
     expect(cancelled).toMatchObject({
-      context: 'curate:information',
+      context: 'rate:information',
       resolution: 'none',
     })
 
@@ -844,7 +844,7 @@ describe('AttentionXBackend integration', () => {
         subject: 'user:id:1290800267441532928',
         scope: 'x.com',
         value: '1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: 'graph neighbor',
         createdAt: 10,
       }),
@@ -899,7 +899,7 @@ describe('AttentionXBackend integration', () => {
         pubkey: witnessPubkey,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         createdAt: 9,
       }),
       rootKey,
@@ -909,7 +909,7 @@ describe('AttentionXBackend integration', () => {
         subject: 'user:id:1290800267441532928',
         scope: 'x.com',
         value: '1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: 'on path',
         createdAt: 10,
       }),
@@ -920,7 +920,7 @@ describe('AttentionXBackend integration', () => {
         subject: 'user:id:1290800267441532928',
         scope: 'x.com',
         value: '-1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: 'off path',
         createdAt: 11,
       }),
@@ -931,7 +931,7 @@ describe('AttentionXBackend integration', () => {
         subject: 'user:id:1290800267441532928',
         scope: 'x.com',
         value: '0',
-        context: 'curate:information',
+        context: 'rate:information',
         content: 'neutral off path',
         createdAt: 12,
       }),
@@ -1016,7 +1016,7 @@ describe('AttentionXBackend integration', () => {
         pubkey: witnessPubkey,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         createdAt: 8,
       }),
       rootKey,
@@ -1026,7 +1026,7 @@ describe('AttentionXBackend integration', () => {
         pubkey: teslaPubkey,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         createdAt: 9,
       }),
       witnessKey,
@@ -1036,7 +1036,7 @@ describe('AttentionXBackend integration', () => {
         subject: 'user:id:13298072',
         scope: 'x.com',
         value: '-1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: 'user slot distrust',
         createdAt: 10,
       }),
@@ -1047,7 +1047,7 @@ describe('AttentionXBackend integration', () => {
         subject: 'user:id:13298072',
         scope: 'x.com',
         value: '0',
-        context: 'curate:information',
+        context: 'rate:information',
         content: 'would collide on author key',
         createdAt: 11,
       }),
@@ -1590,7 +1590,7 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'i', value: 'user:id:424244' },
     })
     expect(fallback).toMatchObject({
-      context: 'curate:information',
+      context: 'rate:information',
       resolution: 'trusted',
     })
 
@@ -1605,7 +1605,7 @@ describe('AttentionXBackend integration', () => {
         (tag) => tag[0] === 'i' && tag[1] === 'user:id:424242',
       ),
     )!
-    expect(identityEvent.tags).toContainEqual(['c', 'curate:information'])
+    expect(identityEvent.tags).toContainEqual(['c', 'rate:information'])
     expect(identityEvent.tags).toContainEqual(['k', 'user:id'])
     expect(identityEvent.tags).toContainEqual(['s', 'x.com'])
 
@@ -1621,7 +1621,7 @@ describe('AttentionXBackend integration', () => {
         (tag) => tag[0] === 'i' && tag[1] === 'user:id:424243',
       ),
     )!
-    expect(remapped.tags).toContainEqual(['c', 'curate:information'])
+    expect(remapped.tags).toContainEqual(['c', 'rate:information'])
     expect(remapped.tags.some((tag) => tag[0] === 'c' && tag[1] === 'news:accuracy')).toBe(
       false,
     )
@@ -1633,7 +1633,7 @@ describe('AttentionXBackend integration', () => {
       context: '',
     })
     expect(queried).toMatchObject({
-      context: 'curate:information',
+      context: 'rate:information',
       resolution: 'trusted',
     })
 
@@ -2301,7 +2301,7 @@ describe('AttentionXBackend integration', () => {
           pubkey: synced,
           value: '1',
           delegate: true,
-          context: 'curate:information',
+          context: 'rate:information',
           content: '',
           createdAt: 10,
         }),
@@ -2660,6 +2660,56 @@ describe('AttentionXBackend integration', () => {
     ).toBe(true)
   })
 
+  it('counts avatar trust received from a relay, until its author cancels it', async () => {
+    const secretKey = generateSecretKey()
+    const relay = new FakeRelay()
+    const received: Array<(event: Event) => void | Promise<void>> = []
+    const subscribe = relay.subscribe
+    relay.subscribe = (request) => {
+      if (request.filter.kinds?.[0] === 32010) received.push(request.onEvent)
+      return subscribe(request)
+    }
+    const backend = await AttentionXBackend.create({
+      repository: await repository('sync-avatar-trust'),
+      settingsStore: new MemorySettings({
+        secretKeyHex: hex(secretKey),
+        relays: ['wss://relay.example'],
+        syncStrategy: 'global-continuous',
+      }),
+      relay,
+      now: () => 2_000_000,
+    })
+    const query = () =>
+      backend.handleRequest({
+        type: 'QUERY_TRUST',
+        version: 1,
+        subject: { type: 'i', value: 'user:id:77' },
+      })
+    const statement = async (value: '1' | '', createdAt: number) =>
+      finalizeEvent(
+        await buildKind32010Event({
+          subject: 'user:id:77',
+          scope: 'x.com',
+          value,
+          context: 'rate:information',
+          createdAt,
+        }),
+        secretKey,
+      )
+
+    await backend.keepLiveSyncWarm()
+    await vi.waitFor(() => expect(received).toHaveLength(1))
+    await received[0]!(await statement('1', 1_900))
+    await vi.waitFor(async () => {
+      expect(await query()).toMatchObject({ resolution: 'trusted' })
+    })
+
+    await received[0]!(await statement('', 1_950))
+    await vi.waitFor(async () => {
+      expect(await query()).toMatchObject({ resolution: 'none' })
+    })
+  })
+
   it('reconnects live sync when the active relay list changes', async () => {
     const relay = new FakeRelay()
     const backend = await AttentionXBackend.create({
@@ -2896,7 +2946,7 @@ describe('AttentionXBackend integration', () => {
         subject: 'user:id:900',
         scope: 'x.com',
         value: '1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),
@@ -3125,7 +3175,7 @@ describe('AttentionXBackend integration', () => {
           subject: 'user:id:500',
         scope: 'x.com',
           value: '1',
-          context: 'curate:information',
+          context: 'rate:information',
           content: '',
           createdAt: 12,
         }),
@@ -3323,10 +3373,13 @@ describe('AttentionXBackend integration', () => {
     expect(relay.filters.some((filter) => filter.kinds?.[0] === 10011)).toBe(
       false,
     )
+    // Relay lists (kind 10002) are asked by author beside the subscriptions.
     expect(
       relay.filters.some(
         (filter) =>
-          Array.isArray(filter.authors) && filter.authors.length > 0,
+          filter.kinds?.[0] !== 10002 &&
+          Array.isArray(filter.authors) &&
+          filter.authors.length > 0,
       ),
     ).toBe(false)
     await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
@@ -5001,7 +5054,7 @@ describe('AttentionXBackend integration', () => {
         const d = event.tags.find((tag) => tag[0] === 'd')?.[1]
         return (
           /^[0-9a-f]{64}$/.test(pubkey ?? '') &&
-          context === 'curate:information' &&
+          context === 'rate:information' &&
           /^[0-9a-f]{64}$/.test(d ?? '') &&
           !event.tags.some((tag) => tag[0] === 'i' || tag[0] === 's')
         )
@@ -5019,7 +5072,7 @@ describe('AttentionXBackend integration', () => {
           /^user:id:\d+$/.test(i ?? '') &&
           k === 'user:id' &&
           s === 'x.com' &&
-          context === 'curate:information'
+          context === 'rate:information'
         )
       }),
     ).toBe(true)
@@ -5370,7 +5423,7 @@ describe('AttentionXBackend integration', () => {
       pubkey: liveTarget,
       value: '1',
       delegate: true,
-      context: 'curate:information',
+      context: 'rate:information',
       content: '',
       createdAt: 100,
     })
@@ -5468,7 +5521,7 @@ describe('AttentionXBackend integration', () => {
         subject: 'user:id:888',
         scope: 'x.com',
         value: '1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 100,
       }),
@@ -5566,7 +5619,7 @@ describe('AttentionXBackend integration', () => {
         pubkey: operatorTarget,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),
@@ -5577,7 +5630,7 @@ describe('AttentionXBackend integration', () => {
         pubkey: strangerTarget,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 11,
       }),
@@ -5588,7 +5641,7 @@ describe('AttentionXBackend integration', () => {
         pubkey: verifiedTarget,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 12,
       }),

@@ -525,4 +525,55 @@ describe('activePositivePubkeyEdges', () => {
       ),
     ).toEqual([])
   })
+
+  it('reads an author who uses other relays from the relays on their list', async () => {
+    const far = 'wss://far.example'
+    const dead = 'wss://dead.example'
+    class ListedEvents extends MemoryEvents {
+      async listWriteRelays() {
+        return new Map([
+          [root, [relay]],
+          [childOne, [far]],
+          [childTwo, [dead]],
+        ])
+      }
+    }
+    const events = new ListedEvents()
+    const asked: Array<{ url: string; kind?: number; authors?: string[] }> = []
+    const released: string[] = []
+    const client: RelayQueryClient & { releaseRelay(url: string): void } = {
+      releaseRelay: (url) => released.push(url),
+      query: async (request) => {
+        const { kinds, authors } = request.filter
+        asked.push({ url: request.relayUrl, kind: kinds?.[0], authors })
+        if (request.relayUrl === dead) throw new Error('offline')
+        if (request.relayUrl === far && kinds?.[0] === 32009) {
+          await request.onEvent(
+            event({ id: '7', author: childOne, createdAt: 100, target: grandchild }),
+          )
+        }
+      },
+    }
+    const result = await new RelaySynchronizer({
+      client,
+      cursors: new MemoryCursors(),
+      events,
+      clock,
+    }).syncAuthorSources({
+      authors: [root, childOne, childTwo],
+      relayUrls: [relay],
+      scope: 'trust',
+      overlapSeconds: 0,
+    })
+
+    expect(asked.filter(({ url }) => url === relay).map(({ kind }) => kind)).toEqual([10002])
+    expect(asked.filter(({ url }) => url === far)).toEqual(
+      [32009, 32010, 32011, 32014].map((kind) => ({ url: far, kind, authors: [childOne] })),
+    )
+    // One try, then the rest of an offline relay is skipped.
+    expect(asked.filter(({ url }) => url === dead)).toHaveLength(1)
+    expect(released.sort()).toEqual([dead, far])
+    expect(result.eventsStored).toBe(1)
+    expect(result.queries.every((query) => query.completed)).toBe(true)
+  })
 })

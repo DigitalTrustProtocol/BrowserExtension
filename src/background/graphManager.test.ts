@@ -45,7 +45,7 @@ describe('GraphManager load', () => {
         pubkey: liveTarget,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),
@@ -56,7 +56,7 @@ describe('GraphManager load', () => {
         pubkey: demoTarget,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 11,
       }),
@@ -88,7 +88,7 @@ describe('GraphManager load', () => {
     const liveHit = ctx.graphManager.query({
       rootPubkey: livePubkey,
       subject: { type: 'p', value: liveTarget },
-      context: 'curate:information',
+      context: 'rate:information',
       now: 20,
     })
     expect(liveHit.resolution).toBe('trusted')
@@ -96,7 +96,7 @@ describe('GraphManager load', () => {
     const demoMiss = ctx.graphManager.query({
       rootPubkey: demoPubkey,
       subject: { type: 'p', value: demoTarget },
-      context: 'curate:information',
+      context: 'rate:information',
       now: 20,
     })
     expect(demoMiss.resolution).toBe('none')
@@ -121,7 +121,7 @@ describe('GraphManager load', () => {
     const demoHit = ctx.graphManager.query({
       rootPubkey: demoPubkey,
       subject: { type: 'p', value: demoTarget },
-      context: 'curate:information',
+      context: 'rate:information',
       now: 20,
     })
     expect(demoHit.resolution).toBe('trusted')
@@ -129,7 +129,7 @@ describe('GraphManager load', () => {
       ctx.graphManager.query({
         rootPubkey: livePubkey,
         subject: { type: 'p', value: liveTarget },
-        context: 'curate:information',
+        context: 'rate:information',
         now: 20,
       }).resolution,
     ).toBe('none')
@@ -210,7 +210,7 @@ describe('GraphManager incomingRecords', () => {
         subject: 'user:id:100',
         scope: 'x.com',
         value: '0',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 12,
       }),
@@ -254,7 +254,7 @@ describe('GraphManager incomingRecords', () => {
         subject: 'user:id:100',
         scope: 'x.com',
         value: '1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),
@@ -265,7 +265,7 @@ describe('GraphManager incomingRecords', () => {
         pubkey: boundPubkey,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 11,
       }),
@@ -299,7 +299,7 @@ describe('GraphManager applyRecord', () => {
         subject: 'user:id:100',
         scope: 'x.com',
         value: '1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),
@@ -310,7 +310,7 @@ describe('GraphManager applyRecord', () => {
         subject: 'user:id:100',
         scope: 'x.com',
         value: '',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 11,
       }),
@@ -345,7 +345,7 @@ describe('GraphManager applyRecord', () => {
       ctx.graph
         .in('user:id:100', {
           kind: 32010,
-          context: 'curate:information',
+          context: 'rate:information',
           now: 20,
         })
         .some((row) => row.edge.value === 1),
@@ -387,7 +387,7 @@ describe('GraphManager applyRecord', () => {
         pubkey: nevePubkey,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),
@@ -398,7 +398,7 @@ describe('GraphManager applyRecord', () => {
         subject: 'user:id:16224',
         scope: 'x.com',
         value: '-1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 11,
       }),
@@ -429,7 +429,7 @@ describe('GraphManager applyRecord', () => {
       ctx.graphManager.query({
         rootPubkey: rootPubkey,
         subject: { type: 'p', value: nevePubkey },
-        context: 'curate:information',
+        context: 'rate:information',
         now: 20,
       }).resolution,
     ).toBe('trusted')
@@ -464,7 +464,7 @@ describe('GraphManager person bind (one heap index)', () => {
         subject: 'user:id:100',
         scope: 'x.com',
         value: '1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),
@@ -599,7 +599,7 @@ describe('GraphManager person bind (one heap index)', () => {
         subject: 'user:id:999',
         scope: 'x.com',
         value: '1',
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),
@@ -632,7 +632,7 @@ describe('GraphManager person bind (one heap index)', () => {
         pubkey: boundPubkey,
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         content: '',
         createdAt: 10,
       }),

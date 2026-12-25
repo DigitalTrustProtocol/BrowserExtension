@@ -500,6 +500,17 @@ export function signedEventErrors(
   return errors
 }
 
+/** How far ahead of the reader's clock an event may be dated. */
+export const MAX_FUTURE_SECONDS = 600
+
+/**
+ * A newer date wins the slot, so an event dated far ahead would lock it. Such
+ * an event is not stored. It can be accepted later, when its date is reached.
+ */
+export function isFutureDated(createdAt: number, nowSeconds: number): boolean {
+  return createdAt > nowSeconds + MAX_FUTURE_SECONDS
+}
+
 export function isNewerAddressable(
   candidate: { created_at: number; id: string },
   current: { created_at: number; id: string },

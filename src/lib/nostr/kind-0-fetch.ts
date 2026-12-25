@@ -6,6 +6,7 @@ import {
   type Filter,
 } from 'nostr-tools'
 import { SimplePoolAdapter } from '../../background/adapters.ts'
+import { isFutureDated } from './addressable-tags.ts'
 import { parseKind0Content } from './kind-0.ts'
 
 const AUTHOR_BATCH = 20
@@ -60,6 +61,7 @@ function isNewerKind0(next: Event, current: Kind0Winner | undefined): boolean {
 function acceptKind0(event: Event): Record<string, unknown> | null {
   if (event.kind !== 0) return null
   if (!validateEvent(event)) return null
+  if (isFutureDated(event.created_at, Math.floor(Date.now() / 1_000))) return null
   if (getEventHash(event) !== event.id || !verifyEvent(event)) return null
   return parseKind0Content(event.content)
 }

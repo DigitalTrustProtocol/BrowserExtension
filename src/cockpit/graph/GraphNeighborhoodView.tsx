@@ -15,7 +15,7 @@ import {
 import type { GraphVisId, TrustQueryResult, TrustSubject } from '../../graph'
 import { visIdRecordKey } from '../../graph'
 import {
-  CURATE_INFORMATION_CONTEXT,
+  RATE_INFORMATION_CONTEXT,
   trustQueryContextForSubject,
 } from '../../shared/trust-context'
 import ForceGraphCanvas from './ForceGraphCanvas'
@@ -192,7 +192,7 @@ const GraphNeighborhoodView = forwardRef<
         centerId,
         direction: settings.direction,
         valueFilter: 'both',
-        context: CURATE_INFORMATION_CONTEXT,
+        context: RATE_INFORMATION_CONTEXT,
       })
       if (run !== seedRunRef.current) return
       clearDisplayRequestCaches()
@@ -379,7 +379,7 @@ const GraphNeighborhoodView = forwardRef<
           centerId: node.id,
           direction: settings.direction,
           valueFilter: 'both',
-          context: CURATE_INFORMATION_CONTEXT,
+          context: RATE_INFORMATION_CONTEXT,
         })
         ingestNeighborhoodChromePayload(neighborhood)
         await resolveSignerAvatars(neighborhood.nodes)

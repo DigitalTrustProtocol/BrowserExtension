@@ -78,6 +78,13 @@ export interface RelayEventRepository {
    */
   ingestEvent(event: Event): Promise<EventIngestResult>
   listEventsByAuthor(author: string, kind: number): Promise<readonly Event[]>
+  /**
+   * Public relays each author writes to, from their stored kind 10002. Authors
+   * without a list are left out. Absent means relay lists are not used.
+   */
+  listWriteRelays?(
+    authors: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly string[]>>
 }
 
 export interface RelayProvenance {

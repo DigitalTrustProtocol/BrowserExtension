@@ -10,6 +10,9 @@ import { validateKind32009Event } from '../lib/nostr/kind-32009'
 import { validateKind32010Event } from '../lib/nostr/kind-32010'
 import { validateKind32011Event } from '../lib/nostr/kind-32011'
 import { validateKind32014Event } from '../lib/nostr/kind-32014'
+import { STATEMENT_KINDS } from '../lib/nostr/statement-kinds'
+import { RELAY_LIST_KIND } from '../lib/nostr/kind-10002'
+import { isFutureDated } from '../lib/nostr/addressable-tags'
 import {
   isEligibleXRatingScope,
   scopesFromEventTags,
@@ -253,7 +256,10 @@ function normalizeImportedEventRecord(record: EventRecord): EventRecord {
 async function isValidSupportedRawEvent(
   value: unknown,
 ): Promise<boolean> {
-  if (!isEventRecord(value) || ![32009, 32010, 32011, 32014].includes(value.kind)) {
+  if (!isEventRecord(value) || !STATEMENT_KINDS.includes(value.kind)) {
+    return false
+  }
+  if (isFutureDated(value.created_at, Math.floor(Date.now() / 1_000))) {
     return false
   }
   const event: Event = {
@@ -398,6 +404,23 @@ export class AttentionXRepository {
         return record
       },
     )
+  }
+
+  /** Stored kind 10002 winner of each author that has one. */
+  async getRelayLists(authors: readonly string[]): Promise<EventRecord[]> {
+    return this.db.nEvents
+      .where('addressKey')
+      .anyOf(authors.map((author) => eventAddress(RELAY_LIST_KIND, author, '')))
+      .toArray()
+  }
+
+  /** Relay lists of authors who left the web of trust. */
+  async deleteRelayLists(authors: ReadonlySet<string>): Promise<void> {
+    if (authors.size === 0) return
+    await this.db.nEvents
+      .where('addressKey')
+      .anyOf([...authors].map((author) => eventAddress(RELAY_LIST_KIND, author, '')))
+      .delete()
   }
 
   async getEvent(eventId: string): Promise<EventRecord | undefined> {

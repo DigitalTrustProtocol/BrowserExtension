@@ -16,7 +16,7 @@ Keep `SelectedSubject` and `GRAPH_FOCUS`. Graph clicks keep `OPEN_SIDE_PANEL`. A
 
 Avatar chrome for the focused avatar. Signer chrome from `signers`. Post chrome for the focused post. Lists use the display records.
 
-Kind `32009` is Signer trust. Kind `32010` is X avatar trust (`s=x.com`). Kind `32011` is the avatar bind. Kind `32014` ratings are `s=x.com`. Product trust context is `curate:information`.
+Kind `32009` is Signer trust. Kind `32010` is X avatar trust (`s=x.com`). Kind `32011` is the avatar bind. Kind `32014` ratings are `s=x.com`. Product trust context is `rate:information`.
 
 Connection UI key is `nEvents.addressKey` (`kind:pubkey:d`), exposed as `connectionKey`. Do not use `src/graph/trust` `Edge.addressableId`.
 

@@ -24,7 +24,7 @@ Wire format stays in the NIP drafts. The walk stays in
   npub. It is not a trust hop.
 
 Product trust context for kind `32009` and kind `32010` is
-`curate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
+`rate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
 
 Optional `l` tags on kind `32009`, kind `32010`, and kind `32014` augment
 the statement with further human clarification. They are not hops and are
@@ -49,7 +49,14 @@ Attention does not put X post bodies or X authentication data in events.
 Before storage or graph use, the backend verifies the Nostr shape, event
 hash, signature, and that kind's checklist in its NIP. The newest valid
 event for `(author pubkey, d)` wins by greatest `created_at`; the lexically
-lower event ID wins a timestamp tie.
+lower event ID wins a timestamp tie. An event dated more than 600 seconds ahead
+of the local clock is not stored ([NIP-32009 § Dates](NIP-32009.md#dates)).
+
+Statements only move forward. A later one in the slot cancels the one before it,
+and a kind `5` has no effect
+([NIP-32009 § Forward only](NIP-32009.md#forward-only)). Kind `10002` tells on
+which other relays an author publishes
+([§ Finding statements](NIP-32009.md#finding-statements)). It is not a trust hop.
 
 Empty `v` on kind `32009` or `32010`, and empty `score` on kind `32014`,
 Delete the slot and do not revive an older statement. Neutral (`v = "0"`)

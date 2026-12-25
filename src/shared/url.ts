@@ -25,6 +25,24 @@ export function normalizeRelayUrl(raw: string): string | null {
   return url.toString().replace(/\/$/, '');
 }
 
+/**
+ * A relay URL that came from another person and may be contacted: `wss:` on a
+ * public host name. Local names, IP addresses, and credentials are refused.
+ */
+export function isPublicRelayUrl(value: string): boolean {
+  let url: URL
+  try {
+    url = new URL(value)
+  } catch {
+    return false
+  }
+  if (url.protocol !== 'wss:' || url.username || url.password) return false
+  const host = url.hostname.toLowerCase().replace(/\.$/, '')
+  if (!host.includes('.') || host.startsWith('[')) return false
+  if (/^[\d.]+$/.test(host)) return false
+  return !/\.(?:localhost|local|internal|lan|home|arpa|onion|test)$/.test(host)
+}
+
 export function isValidHttpsUrl(url: string): boolean {
   try { const u = new URL(url); return u.protocol === 'https:'; } catch { return false; }
 }

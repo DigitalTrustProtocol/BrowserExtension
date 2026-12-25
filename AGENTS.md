@@ -130,7 +130,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
 - No page-facing `window.nostr`. Trust and rating events are signed in the service worker.
 - Do not modify X's existing requests. Do not modify X responses except the intentional timeline JSON rewrite (hide/filter of the page X already loaded) used to optimize timeline rendering — see `attentionx-architecture.mdc` / `content-page-world.mdc`.
 - Forward only validated, normalized data across the content boundary — no raw GraphQL bodies, cookies, or bearer tokens.
-- Kind `32009` is Signer trust. Kind `32010` is avatar trust. Kind `32011` is the avatar bind. Kind `32014` is ratings (never hops). Product trust context is `curate:information`. Optional `l` labels augment a statement and are not hops.
+- Kind `32009` is Signer trust. Kind `32010` is avatar trust. Kind `32011` is the avatar bind. Kind `32014` is ratings (never hops). Product trust context is `rate:information`. Optional `l` labels augment a statement and are not hops.
 - Injected X UI uses Shadow DOM; content-script panel is vanilla TypeScript, not React.
 - **Timeline CPU first:** take as little main-thread time as possible so X's
   feed stays responsive. Check every new feature for timeline cost. If the

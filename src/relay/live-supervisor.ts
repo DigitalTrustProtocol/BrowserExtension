@@ -358,7 +358,7 @@ export class LiveSyncSupervisor {
   ): Promise<number> {
     const live = await this.#deps.cursors.getCursor(relayUrl, liveScope)
     if (live) {
-      return Math.max(0, live.lastSeenCreatedAt - overlap)
+      return this.#sinceCursor(live.lastSeenCreatedAt, overlap, nowSeconds)
     }
     const authorScopes = this.#authors.map(
       (author) => `${this.#options?.scope}:kind:${kind}:author:${author}`,
@@ -377,7 +377,7 @@ export class LiveSyncSupervisor {
     if (cursor === undefined) {
       return firstEnableNow ? Math.max(0, nowSeconds - overlap) : nowSeconds
     }
-    return Math.max(0, cursor.lastSeenCreatedAt - overlap)
+    return this.#sinceCursor(cursor.lastSeenCreatedAt, overlap, nowSeconds)
   }
 
   async #minSince(
@@ -393,15 +393,31 @@ export class LiveSyncSupervisor {
       const cursor = await this.#deps.cursors.getCursor(relayUrl, scope)
       if (!cursor) continue
       found = true
-      min = Math.min(min, Math.max(0, cursor.lastSeenCreatedAt - overlap))
+      min = Math.min(
+        min,
+        this.#sinceCursor(cursor.lastSeenCreatedAt, overlap, nowSeconds),
+      )
     }
     return found ? min : Math.max(0, nowSeconds - overlap)
   }
 
+  /**
+   * An event dated ahead of the clock must not move the cursor past now, or
+   * everything published until that date would be skipped.
+   */
   #trackHighWater(relayUrl: string, scope: string, createdAt: number): void {
     const key = `${relayUrl}|${scope}`
+    const seen = Math.min(createdAt, Math.floor(this.#clock.now() / 1_000))
     const previous = this.#highWater.get(key) ?? 0
-    if (createdAt > previous) this.#highWater.set(key, createdAt)
+    if (seen > previous) this.#highWater.set(key, seen)
+  }
+
+  #sinceCursor(
+    lastSeenCreatedAt: number,
+    overlap: number,
+    nowSeconds: number,
+  ): number {
+    return Math.max(0, Math.min(lastSeenCreatedAt, nowSeconds) - overlap)
   }
 
   #ensureKindStat(kind: number): LiveKindStat {

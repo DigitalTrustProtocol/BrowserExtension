@@ -179,6 +179,41 @@ describe('LiveSyncSupervisor', () => {
     supervisor.stop()
   })
 
+  it('does not let an event from the future move the cursor past now', async () => {
+    const cursors = new MemoryCursors()
+    const { client, subs } = makeClient((request) => {
+      void request.onEvent({
+        id: '1'.repeat(64),
+        pubkey: author,
+        created_at: 4_000_000_000,
+        kind: 32009,
+        tags: [],
+        content: '',
+        sig: '2'.repeat(128),
+      })
+    })
+    const supervisor = new LiveSyncSupervisor({
+      client: { query: async () => undefined, ...client },
+      cursors,
+      ingest: async () => 'rejected',
+      clock: { now: () => 2_000_000, sleep: async () => undefined },
+    })
+    const options = {
+      relayUrls: [relay],
+      mode: 'global' as const,
+      scope: 'attentionx-wot-v1',
+      overlapSeconds: 10,
+    }
+    await supervisor.start(options)
+    await vi.waitFor(() => expect(cursors.values.size).toBe(4))
+    expect([...cursors.values.values()].map((row) => row.lastSeenCreatedAt)).toEqual([
+      2_000, 2_000, 2_000, 2_000,
+    ])
+    await supervisor.start(options)
+    expect(subs.at(-1)?.filter.since).toBe(1_990)
+    supervisor.stop()
+  })
+
   it('stays partial when the client cannot subscribe', async () => {
     const statuses: string[] = []
     const supervisor = new LiveSyncSupervisor({

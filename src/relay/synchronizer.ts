@@ -6,6 +6,8 @@ import {
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { RELAY_LIST_KIND } from '../lib/nostr/kind-10002'
+import { planAuthorRelays } from './author-relays'
 import {
   activePositivePubkeyEdges,
   TRUST_STATEMENT_KIND,
@@ -15,6 +17,7 @@ import {
   batchAuthors,
   batchXTrustSubjectIds,
   buildAuthorsRatingSyncFilter,
+  buildAuthorsRelayListSyncFilter,
   buildAuthorsScopedKindSyncFilter,
   buildAuthorsTrustSyncFilter,
   buildXAccountTrustDiscoveryFilter,
@@ -35,6 +38,7 @@ import {
   type RelayEventRepository,
   type RelayProvenance,
   type RelayQueryClient,
+  type RelaySubscribeClient,
   type RetryNotice,
   type RetryPolicy,
   type SyncCursor,
@@ -44,6 +48,28 @@ import {
 const HEX_64 = /^[0-9a-f]{64}$/
 const FULL_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1_000
 const MAX_PAGES = 20
+/** Events of one kind taken from one relay that only another person listed. */
+const MAX_AUTHOR_RELAY_EVENTS = 1_000
+/** A stranger's relay gets one try. The next run asks again. */
+const AUTHOR_RELAY_RETRY: RetryPolicy = {
+  ...DEFAULT_RETRY_POLICY,
+  maxAttempts: 1,
+}
+
+type AuthorSyncKind =
+  | 'trust'
+  | 'avatar'
+  | 'binding'
+  | 'rating'
+  | 'relayList'
+
+const EVENT_KIND: Readonly<Record<AuthorSyncKind, number>> = {
+  trust: TRUST_STATEMENT_KIND,
+  avatar: AVATAR_TRUST_KIND,
+  binding: BINDING_STATEMENT_KIND,
+  rating: RATING_STATEMENT_KIND,
+  relayList: RELAY_LIST_KIND,
+}
 
 export interface GraphSyncLimits {
   maxDepth: number
@@ -66,7 +92,7 @@ export const DEFAULT_GRAPH_SYNC_LIMITS: GraphSyncLimits = {
 }
 
 export interface RelaySynchronizerDependencies {
-  client: RelayQueryClient
+  client: RelayQueryClient & Pick<RelaySubscribeClient, 'releaseRelay'>
   cursors: SyncCursorRepository
   events: RelayEventRepository
   frontier?: GraphFrontierReader
@@ -96,6 +122,14 @@ export interface RelayQueryOutcome {
   error?: string
 }
 
+export interface AuthorSourcesResult {
+  eventsStored: number
+  /** Relay list queries on the user's own relays. */
+  queries: RelayQueryOutcome[]
+  /** Queries on relays that only the authors listed. They may well be offline. */
+  authorRelayQueries: RelayQueryOutcome[]
+}
+
 export type SyncTruncationReason =
   | 'maxDepth'
   | 'maxAuthorsPerLevel'
@@ -111,6 +145,8 @@ export interface SynchronizeResult {
   duplicates: number
   rejected: number
   queries: RelayQueryOutcome[]
+  /** Relays only the authors listed. A failure here does not make the run partial. */
+  authorRelayQueries?: RelayQueryOutcome[]
   truncated: boolean
   truncationReasons: SyncTruncationReason[]
   complete: boolean
@@ -177,6 +213,26 @@ function isXAvatarStatement(event: Event): boolean {
   if (scopes.length !== 1 || scopes[0] !== 'x.com') return false
   const subject = event.tags.find((tag) => tag[0] === 'i')?.[1]
   return typeof subject === 'string' && subject.startsWith('user:id:')
+}
+
+function buildAuthorKindFilter(
+  kind: AuthorSyncKind,
+  authors: readonly string[],
+  since?: number,
+  until?: number,
+): Filter {
+  switch (kind) {
+    case 'trust':
+      return buildAuthorsTrustSyncFilter(authors, since, until)
+    case 'avatar':
+      return buildAuthorsScopedKindSyncFilter(AVATAR_TRUST_KIND, authors, since, until)
+    case 'binding':
+      return buildAuthorsScopedKindSyncFilter(BINDING_STATEMENT_KIND, authors, since, until)
+    case 'rating':
+      return buildAuthorsRatingSyncFilter(authors, since, until)
+    case 'relayList':
+      return buildAuthorsRelayListSyncFilter(authors, since, until)
+  }
 }
 
 export function authorSyncScope(scope: string, author: string): string {
@@ -426,6 +482,21 @@ export class RelaySynchronizer {
       }
     }
 
+    let authorRelayQueries: RelayQueryOutcome[] = []
+    if (!stoppedByEventLimit) {
+      const sources = await this.syncAuthorSources({
+        authors: frozenAuthors,
+        relayUrls,
+        scope: options.scope,
+        overlapSeconds: options.overlapSeconds,
+        retryPolicy,
+        signal: options.signal,
+      })
+      eventsStored += sources.eventsStored
+      queries.push(...sources.queries)
+      authorRelayQueries = sources.authorRelayQueries
+    }
+
     let stoppedByDiscoveryLimit = false
     if (!stoppedByEventLimit) {
       for (const relayUrl of relayUrls) {
@@ -471,10 +542,92 @@ export class RelaySynchronizer {
       duplicates,
       rejected,
       queries,
+      authorRelayQueries,
       truncated: reasons.size > 0,
       truncationReasons: [...reasons],
       complete,
     }
+  }
+
+  /**
+   * What the frontier authors publish where the user does not look:
+   * docs/NIP-32009.md § Finding statements. Relay lists come from the user's
+   * own relays. An author who writes to none of those is read from the relays
+   * on their own list, a bounded number of them.
+   */
+  async syncAuthorSources(options: {
+    authors: readonly string[]
+    relayUrls: readonly string[]
+    scope: string
+    overlapSeconds: number
+    retryPolicy?: RetryPolicy
+    signal?: AbortSignal
+  }): Promise<AuthorSourcesResult> {
+    const result: AuthorSourcesResult = {
+      eventsStored: 0,
+      queries: [],
+      authorRelayQueries: [],
+    }
+    const events = this.dependencies.events
+    if (!events.listWriteRelays || options.authors.length === 0) return result
+
+    const pull = async (
+      relayUrl: string,
+      authors: readonly string[],
+      kind: AuthorSyncKind,
+      retryPolicy: RetryPolicy,
+    ): Promise<RelayQueryOutcome[]> => {
+      const outcomes: RelayQueryOutcome[] = []
+      for (const batch of batchAuthors(authors, AUTHOR_SYNC_FILTER_BATCH)) {
+        if (options.signal?.aborted) break
+        const outcome = await this.syncAuthorBatchFromRelay({
+          relayUrl,
+          authors: batch,
+          kind,
+          baseScope: options.scope,
+          overlapSeconds: options.overlapSeconds,
+          retryPolicy,
+          signal: options.signal,
+          seenOutcomes: new Map(),
+          maxEvents: MAX_AUTHOR_RELAY_EVENTS,
+          onStored: () => {
+            result.eventsStored += 1
+          },
+          onDuplicate: () => {},
+          onRejected: () => {},
+        })
+        outcomes.push(outcome)
+        if (!outcome.completed) break
+      }
+      return outcomes
+    }
+
+    const ownRelays = unique(options.relayUrls.filter(Boolean))
+    for (const relayUrl of ownRelays) {
+      result.queries.push(
+        ...(await pull(
+          relayUrl,
+          options.authors,
+          'relayList',
+          options.retryPolicy ?? DEFAULT_RETRY_POLICY,
+        )),
+      )
+    }
+
+    const plan = planAuthorRelays(
+      await events.listWriteRelays(options.authors),
+      ownRelays,
+    )
+    for (const { relayUrl, authors } of plan) {
+      for (const kind of ['trust', 'avatar', 'binding', 'rating'] as const) {
+        if (options.signal?.aborted) break
+        const outcomes = await pull(relayUrl, authors, kind, AUTHOR_RELAY_RETRY)
+        result.authorRelayQueries.push(...outcomes)
+        if (outcomes.some((outcome) => !outcome.completed)) break
+      }
+      this.dependencies.client.releaseRelay?.(relayUrl)
+    }
+    return result
   }
 
   /**
@@ -580,28 +733,21 @@ export class RelaySynchronizer {
   private async syncAuthorBatchFromRelay(input: {
     relayUrl: string
     authors: readonly string[]
-    kind: 'trust' | 'avatar' | 'binding' | 'rating'
+    kind: AuthorSyncKind
     baseScope: string
     overlapSeconds: number
     retryPolicy: RetryPolicy
     signal?: AbortSignal
     seenOutcomes: Map<string, EventIngestResult>
     maxEvents: number
-    perAuthorCap: number
-    authorCounts: Map<string, number>
+    perAuthorCap?: number
+    authorCounts?: Map<string, number>
     onStored: () => void
     onDuplicate: () => void
     onRejected: () => void
   }): Promise<RelayQueryOutcome> {
     const authors = [...input.authors].sort()
-    const expectedKind =
-      input.kind === 'trust'
-        ? TRUST_STATEMENT_KIND
-        : input.kind === 'avatar'
-          ? AVATAR_TRUST_KIND
-          : input.kind === 'binding'
-            ? BINDING_STATEMENT_KIND
-            : RATING_STATEMENT_KIND
+    const expectedKind = EVENT_KIND[input.kind]
     const scope =
       authors.length === 1
         ? `${input.baseScope}:kind:${expectedKind}:author:${authors[0]}`
@@ -638,20 +784,10 @@ export class RelaySynchronizer {
       signal: input.signal,
       seenOutcomes: input.seenOutcomes,
       maxEvents: input.maxEvents,
-      buildFilter: (pageSince, until, limit) => {
-        const filter =
-          input.kind === 'trust'
-            ? buildAuthorsTrustSyncFilter(authors, pageSince, until)
-            : input.kind === 'rating'
-              ? buildAuthorsRatingSyncFilter(authors, pageSince, until)
-              : buildAuthorsScopedKindSyncFilter(
-                  expectedKind as typeof AVATAR_TRUST_KIND,
-                  authors,
-                  pageSince,
-                  until,
-                )
-        return { ...filter, limit }
-      },
+      buildFilter: (pageSince, until, limit) => ({
+        ...buildAuthorKindFilter(input.kind, authors, pageSince, until),
+        limit,
+      }),
       since,
       perAuthorCursors: authors.map((author, index) => ({
         author,
@@ -661,11 +797,13 @@ export class RelaySynchronizer {
       accept: (event) => {
         if (event.kind !== expectedKind) return false
         if (!authorSet.has(event.pubkey)) return false
-        if (input.kind === 'trust') return true
         if (input.kind === 'rating') {
           return isEligibleXRatingScope(scopesFromEventTags(event.tags))
         }
-        return isXAvatarStatement(event)
+        if (input.kind === 'avatar' || input.kind === 'binding') {
+          return isXAvatarStatement(event)
+        }
+        return true
       },
       perAuthorCap: input.perAuthorCap,
       authorCounts: input.authorCounts,
@@ -732,7 +870,13 @@ export class RelaySynchronizer {
     if (cursor === undefined) return undefined
     return Math.floor(cursor.lastEoseAt / FULL_REFRESH_INTERVAL_MS) ===
       Math.floor(this.clock.now() / FULL_REFRESH_INTERVAL_MS)
-      ? Math.max(0, cursor.lastSeenCreatedAt - overlapSeconds)
+      ? Math.max(
+          0,
+          Math.min(
+            cursor.lastSeenCreatedAt,
+            Math.floor(this.clock.now() / 1_000),
+          ) - overlapSeconds,
+        )
       : undefined
   }
 

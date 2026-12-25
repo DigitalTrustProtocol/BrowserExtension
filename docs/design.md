@@ -127,7 +127,7 @@ s = x.com
 ```
 
 That pair is the avatar subject for kind `32010` and kind `32011`. Publishers
-use `c=curate:information` on kind `32010`. Signer trust is kind `32009` on a
+use `c=rate:information` on kind `32010`. Signer trust is kind `32009` on a
 pubkey and has no `s`. A post rating is kind `32014` with `s=x.com` and omits
 `c`.
 
@@ -244,7 +244,7 @@ or rating statement. They are not hops and they are not part of `d`.
 - `v = "0"` means Neutral (active; not a hop; may carry a reason).
 - `v = "-1"` means distrust.
 - An empty `v` Deletes the slot.
-- `c` optionally scopes trust. Product trust uses `curate:information`.
+- `c` optionally scopes trust. Product trust uses `rate:information`.
 - One newest valid event is resolved per `(author pubkey, d)`.
 
 An X account is an avatar. Trust of that account is kind `32010`, including
@@ -265,7 +265,7 @@ Avatar trust on X:
     ["s", "x.com"],
     ["v", "1"],
     ["delegate", "1"],
-    ["c", "curate:information"]
+    ["c", "rate:information"]
   ],
   "content": "Maintains the library and reviews security reports."
 }

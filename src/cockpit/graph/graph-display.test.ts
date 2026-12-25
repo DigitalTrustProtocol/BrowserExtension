@@ -352,7 +352,7 @@ describe('graph display helpers', () => {
       source,
       target,
       value: 1 as const,
-      context: 'curate:information',
+      context: 'rate:information',
       eventId: id,
       depth: 1,
     })

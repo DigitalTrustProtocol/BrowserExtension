@@ -75,7 +75,7 @@ The content script:
 X subjects are stable. An avatar is `user:id:<numeric-id>` with `s=x.com`
 on kind `32010`. A post is `post:id:<post-id>` with `s=x.com` on kind `32014`.
 Signer trust is kind `32009` on a pubkey and has no `s`. Product trust on kind
-`32009` and kind `32010` uses `c=curate:information`. Kind `32011` has no `c`.
+`32009` and kind `32010` uses `c=rate:information`. Kind `32011` has no `c`.
 Kind `32014` omits `c`. See
 [§ Digital Trust Protocol](#digital-trust-protocol) and
 [§ Scope policy](#scope-policy-attention-on-xcom).
@@ -305,7 +305,7 @@ the subjects Attention asks about.
   [design.md](design.md).
 
 Product trust context for kind `32009` and kind `32010` is
-`curate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
+`rate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
 [`BindingResolver`](../src/graph/trust/BindingResolver.ts) is the only walk
 (exported as `StepResolver`).
 
@@ -354,7 +354,7 @@ does not query it.
 - Kind `32011` avatar bind with the same `i` and `s`. A self-bind is `p` equal to the author.
 - Kind `32014` ratings with `s=x.com`. `e` subjects stay on this kind.
 
-Product trust on kind `32009` and `32010` uses `c=curate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
+Product trust on kind `32009` and `32010` uses `c=rate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
 
 **Relay sync**
 
@@ -861,6 +861,22 @@ Three mutually exclusive strategies live under Data Synchronization settings
   plus a small
   overlap, not full relay history. Uses the same keep-warm alarm as continuous
   frontier. The interval refresh dropdown applies only to interval frontier.
+
+**Other people's relays.** Every strategy also runs
+`RelaySynchronizer.syncAuthorSources` for the frontier authors: at the end of an
+interval run, and when a live strategy starts and every 15 minutes after that.
+It asks the user's relays for kind `10002`. An author who writes to none of the user's relays is then read
+from their own list: at most 2 relays per author and 8 in total, `wss:` on public
+host names only, one attempt each. A failure there does not make the run partial.
+The socket is closed afterwards. These relays see the user's IP address and which
+authors are asked for. New hops found this way are followed in the next run.
+Attention publishes the user's own kind `10002` only from the button in Network
+settings, because it replaces the list other Nostr apps use.
+The rules are in [NIP-32009](NIP-32009.md#finding-statements).
+
+Relay lists are dropped with their author when storage pruning removes someone
+outside the web of trust. A kind `5` is not read: statements only move forward
+([NIP-32009](NIP-32009.md#forward-only)).
 
 Ratings never expand traversal. Kind `32009` has no `s` tag. Kind `32010`,
 kind `32011`, and kind `32014` on x.com require `s=x.com`. X chrome stays

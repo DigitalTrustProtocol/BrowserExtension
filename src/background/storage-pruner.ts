@@ -66,6 +66,7 @@ export interface StoragePrunerPorts {
     AttentionXRepository,
     | 'deleteEvents'
     | 'deleteSyncCursorsForAuthors'
+    | 'deleteRelayLists'
     | 'scanIdlePosts'
     | 'markPostsPruned'
   >
@@ -192,9 +193,11 @@ export class StoragePruner {
     const chosen = candidates.slice(0, budget.remaining)
     const deleted = await this.#remove(chosen)
     budget.remaining -= deleted
-    await this.#ports.repository.deleteSyncCursorsForAuthors(
-      new Set(chosen.map((record) => record.pubkey.toLowerCase())),
+    const authors = new Set(
+      chosen.map((record) => record.pubkey.toLowerCase()),
     )
+    await this.#ports.repository.deleteRelayLists(authors)
+    await this.#ports.repository.deleteSyncCursorsForAuthors(authors)
     return deleted
   }
 

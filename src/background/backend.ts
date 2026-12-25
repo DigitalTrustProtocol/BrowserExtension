@@ -107,6 +107,8 @@ import {
   type ChromeStorageExport,
 } from '../shared/chrome-storage-export.ts'
 import { normalizeRelayUrl } from '../shared/url.ts'
+import { isFutureDated } from '../lib/nostr/addressable-tags'
+import { STATEMENT_KINDS } from '../lib/nostr/statement-kinds'
 import {
   BACKGROUND_API_VERSION,
   DEFAULT_RELAYS,
@@ -437,7 +439,7 @@ import {
   X_TRUST_SCOPE,
 } from '../shared/x-identity'
 import {
-  CURATE_INFORMATION_CONTEXT,
+  RATE_INFORMATION_CONTEXT,
   isPostTrustSubject,
   ratingPublishContextForSubject,
   ratingQueryContextForSubject,
@@ -729,8 +731,8 @@ function assertVersion(request: { version?: unknown }): void {
   }
 }
 
-/** How far ahead another author's clock may be before we ignore it. */
-const CLOCK_SKEW_SECONDS = 600
+/** Live sync: how often relay lists and other people's relays are read. */
+const AUTHOR_SOURCES_INTERVAL_MS = 15 * 60 * 1_000
 
 function requireString(
   value: unknown,
@@ -1075,6 +1077,8 @@ export class AttentionXBackend {
   }
   #syncStatus: WotSyncStatus = { state: 'idle' }
   #syncController?: AbortController
+  #authorSourcesRunning = false
+  #authorSourcesAt = Number.NEGATIVE_INFINITY
   #maintenance?: Promise<WotSyncStatus>
   #activeXAccount?: ActiveXAccountReport
   /** Impersonation overlay; pubkey is a SET_VIEWER snapshot. */
@@ -1188,6 +1192,7 @@ export class AttentionXBackend {
       onStored: (record) => {
         this.#applyGraphRecord(record)
       },
+      now: () => this.#now(),
       isPrunedSubject: (subject) => {
         const parsed = parseCanonicalTwitterSubject(subject)
         return (
@@ -1424,6 +1429,9 @@ export class AttentionXBackend {
     allowedPubkeys: ReadonlySet<string>,
   ): Promise<boolean> {
     if (event.kind !== 0) return false
+    if (isFutureDated(event.created_at, Math.floor(this.#now() / 1_000))) {
+      return false
+    }
     const pubkey = event.pubkey.trim().toLowerCase()
     if (!allowedPubkeys.has(pubkey)) return false
     if (
@@ -2370,7 +2378,7 @@ export class AttentionXBackend {
       ...(signer ? { outboundPubkeys: [signer] } : {}),
       direction: options.direction ?? 'both',
       valueFilter: options.valueFilter ?? 'both',
-      context: CURATE_INFORMATION_CONTEXT,
+      context: RATE_INFORMATION_CONTEXT,
       ratingContext: '',
       now: Math.floor(this.#now() / 1_000),
       limit: options.limit ?? 200,
@@ -4355,7 +4363,7 @@ export class AttentionXBackend {
         centerId,
         direction: options.direction ?? 'both',
         valueFilter: options.valueFilter ?? 'both',
-        context: CURATE_INFORMATION_CONTEXT,
+        context: RATE_INFORMATION_CONTEXT,
         limit: options.limit ?? 200,
       })
       const chrome = chromeForNeighborhoodNodes(this.#ctx.graph, result.nodes)
@@ -5133,7 +5141,7 @@ export class AttentionXBackend {
     return {
       rootPubkey: root,
       subject: { type: 'p', value: root },
-      context: CURATE_INFORMATION_CONTEXT,
+      context: RATE_INFORMATION_CONTEXT,
       bindingFollow: this.#bindingFollow(),
     }
   }
@@ -5430,7 +5438,7 @@ export class AttentionXBackend {
     const linked = this.#ctx.graph.identityLinks.get(avatar)
     const claim = linked ? this.#ctx.graph.bindingBy(linked, avatar) : undefined
     const at = claim?.created_at ?? 0
-    return at <= Math.floor(this.#now() / 1_000) + CLOCK_SKEW_SECONDS ? at : 0
+    return isFutureDated(at, Math.floor(this.#now() / 1_000)) ? 0 : at
   }
 
   /**
@@ -7381,12 +7389,15 @@ export class AttentionXBackend {
   }
 
   async #ingestSupportedEvent(event: Event): Promise<boolean> {
-    if (event.kind === 32009 || event.kind === 32014) {
-      // Demo mode never stores live kind 32009/32014 from relays / legacy import paths.
+    if (STATEMENT_KINDS.includes(event.kind)) {
+      // Demo mode never stores live statements from relays / legacy import paths.
       if (this.#appMode() !== 'production') return false
       return (await this.#syncRepository.ingestEvent(event)) !== 'rejected'
     }
     if (event.kind !== NIP39_EVENT_KIND) return false
+    if (isFutureDated(event.created_at, Math.floor(this.#now() / 1_000))) {
+      return false
+    }
     const validation = validateSignedKind10011Event(event)
     if (!validation.valid) return false
 
@@ -7615,6 +7626,7 @@ export class AttentionXBackend {
     strategy: SyncStrategy,
   ): Promise<void> {
     this.#liveSupervisor?.stop()
+    this.#authorSourcesAt = Number.NEGATIVE_INFINITY
     const supervisor = new LiveSyncSupervisor({
       client: this.#relay,
       cursors: this.#syncRepository,
@@ -7681,11 +7693,46 @@ export class AttentionXBackend {
       strategy,
       kinds: supervisor.kindStats,
     }
+    void this.#pullAuthorSources()
+  }
+
+  /**
+   * Beside the live subscriptions: what frontier authors publish on relays the
+   * user does not follow. Interval sync does this itself.
+   */
+  async #pullAuthorSources(): Promise<void> {
+    const controller = this.#syncController
+    if (!controller || this.#authorSourcesRunning) return
+    if (this.#now() - this.#authorSourcesAt < AUTHOR_SOURCES_INTERVAL_MS) return
+    this.#authorSourcesRunning = true
+    try {
+      const root = await this.#readSyncRootPubkey()
+      if (!root) return
+      const { authors } = this.#ctx.graphManager.positiveAuthorFrontier([root], {
+        maxDepth: this.#wotMaxDegree(),
+        maxAuthorsPerLevel: DEFAULT_GRAPH_SYNC_LIMITS.maxAuthorsPerLevel,
+        maxTotalAuthors: DEFAULT_GRAPH_SYNC_LIMITS.maxTotalAuthors,
+      })
+      const result = await this.#synchronizer.syncAuthorSources({
+        authors,
+        relayUrls: this.#settings.relays,
+        scope: WOT_SCOPE,
+        overlapSeconds: WOT_OVERLAP_SECONDS,
+        signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      this.#authorSourcesAt = this.#now()
+      if (result.eventsStored > 0) this.#publishStateChange('trustGraph')
+    } catch {
+      /* worker shutdown / closed database; the next keep-warm tries again */
+    } finally {
+      this.#authorSourcesRunning = false
+    }
   }
 
   async #ingestLiveEvent(event: Event): Promise<EventIngestResult> {
     if (this.#appMode() !== 'production') return 'rejected'
-    if (event.kind === 32009 || event.kind === 32014) {
+    if (STATEMENT_KINDS.includes(event.kind)) {
       const result = await this.#syncRepository.ingestEvent(event)
       if (result === 'stored') {
         this.#publishStateChange(
@@ -8171,7 +8218,10 @@ export class AttentionXBackend {
     if (typeof chrome !== 'undefined' && chrome.storage?.local?.get) {
       await chrome.storage.local.get(STORAGE_KEY)
     }
-    if (this.#isSyncBusy()) return
+    if (this.#isSyncBusy()) {
+      void this.#pullAuthorSources()
+      return
+    }
     if (await this.#readSyncRootPubkey()) {
       this.#startSync()
     }

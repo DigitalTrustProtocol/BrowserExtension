@@ -13,7 +13,6 @@ import {
   deleteAttentionXDatabase,
 } from '../storage'
 import { buildKind32009Event } from '../lib/nostr/kind-32009'
-import { buildKind32010Event } from '../lib/nostr/kind-32010'
 import { buildKind32014Event } from '../lib/nostr/kind-32014'
 import {
   RepositoryOutboxAdapter,
@@ -204,7 +203,7 @@ describe('RepositorySyncAdapter ingest scopes', () => {
         pubkey: getPublicKey(secretKey),
         value: '1',
         delegate: true,
-        context: 'curate:information',
+        context: 'rate:information',
         createdAt: 1_700_000_000,
       }),
       secretKey,

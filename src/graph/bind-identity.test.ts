@@ -22,7 +22,7 @@ function stmt(
   subject: TrustSubject,
   value: TrustValue,
 ) {
-  return trustRecord(eventId, author, subject, value, { context: 'curate:information' })
+  return trustRecord(eventId, author, subject, value, { context: 'rate:information' })
 }
 
 function boundGraph(records: ReturnType<typeof stmt>[]) {
@@ -61,8 +61,8 @@ describe('Graph i↔p identity map', () => {
       format: 'path',
       followTrustThreshold: 1,
       now: 10,
-      trustContext: 'curate:information',
-      scoreContext: 'curate:information',
+      trustContext: 'rate:information',
+      scoreContext: 'rate:information',
       kind: TRUST_STATEMENT_KIND,
     })
     const hit = scores.find((row) => row.subject === ARCHIVE_PK)
@@ -78,7 +78,7 @@ describe('Graph i↔p identity map', () => {
     const archive = harness.query({
       rootPubkey: ROOT,
       subject: iUser('999'),
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
       format: 'path',
     })
@@ -86,7 +86,7 @@ describe('Graph i↔p identity map', () => {
     const neveDirect = harness.query({
       rootPubkey: ROOT,
       subject: iUser('16224'),
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
       format: 'path',
     })
@@ -104,13 +104,13 @@ describe('Graph i↔p identity map', () => {
     const alpha = harness.query({
       rootPubkey: ROOT,
       subject: { type: 'p', value: 'alpha' },
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
     })
     const rebound = harness.query({
       rootPubkey: ROOT,
       subject: iUser('1'),
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
     })
     expect(alpha.statements.map((row) => row.eventId)).toEqual(['root-alpha'])
@@ -120,20 +120,20 @@ describe('Graph i↔p identity map', () => {
 
     harness.upsert(
       trustRecord('root-x-down', ROOT, iUser('1'), -1, {
-        context: 'curate:information',
+        context: 'rate:information',
         createdAt: 2,
       }),
     )
     const alphaAfter = harness.query({
       rootPubkey: ROOT,
       subject: { type: 'p', value: 'alpha' },
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
     })
     const betaAfter = harness.query({
       rootPubkey: ROOT,
       subject: iUser('1'),
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
     })
     expect(alphaAfter.direct).toMatchObject({ value: 1, eventId: 'root-alpha' })
@@ -158,7 +158,7 @@ describe('Graph i↔p identity map', () => {
     const neve = harness.query({
       rootPubkey: ROOT,
       subject: iUser('16224'),
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
       format: 'path',
     })
@@ -168,7 +168,7 @@ describe('Graph i↔p identity map', () => {
     const archive = harness.query({
       rootPubkey: ROOT,
       subject: iUser('999'),
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
       format: 'path',
     })
@@ -184,7 +184,7 @@ describe('Graph i↔p identity map', () => {
     const self = harness.query({
       rootPubkey: ROOT,
       subject: iUser('1'),
-      context: 'curate:information',
+      context: 'rate:information',
       now: 10,
     })
     expect(self.connected).toBe(false)
@@ -207,7 +207,7 @@ describe('Graph i↔p identity map', () => {
     expect(graph.edgesList.some((edge) => edge?.kind === RATING_STATEMENT_KIND)).toBe(
       true,
     )
-    expect(graph.out(ROOT, { now: 10, context: 'curate:information' })).toEqual([])
+    expect(graph.out(ROOT, { now: 10, context: 'rate:information' })).toEqual([])
     expect(TRUST_STATEMENT_KIND).toBe(32009)
   })
 
@@ -230,8 +230,8 @@ describe('Graph i↔p identity map', () => {
     expect(
       graph.edgesList.filter((edge) => edge?.kind === RATING_STATEMENT_KIND),
     ).toHaveLength(1)
-    expect(graph.out(ROOT, { now: 10, context: 'curate:information', kind: AVATAR_TRUST_KIND })).toHaveLength(1)
-    expect(graph.out(ROOT, { now: 10, context: 'curate:information', kind: AVATAR_TRUST_KIND })[0]?.edge.kind).toBe(
+    expect(graph.out(ROOT, { now: 10, context: 'rate:information', kind: AVATAR_TRUST_KIND })).toHaveLength(1)
+    expect(graph.out(ROOT, { now: 10, context: 'rate:information', kind: AVATAR_TRUST_KIND })[0]?.edge.kind).toBe(
       AVATAR_TRUST_KIND,
     )
   })
@@ -240,9 +240,9 @@ describe('Graph i↔p identity map', () => {
     const graph = new Graph()
     const record = stmt('e1', ROOT, iUser('16224'), 1)
     expect(graph.applyTrustEvent(record)).toBe(true)
-    expect(graph.getContextIndex('curate:information', AVATAR_TRUST_KIND)).toBeDefined()
+    expect(graph.getContextIndex('rate:information', AVATAR_TRUST_KIND)).toBeDefined()
     expect(
-      graph.getContextIndex('curate:information', RATING_STATEMENT_KIND),
+      graph.getContextIndex('rate:information', RATING_STATEMENT_KIND),
     ).toBeUndefined()
 
     const rating = stmt('r1', ROOT, iUser('16224'), 1)
@@ -255,7 +255,7 @@ describe('Graph i↔p identity map', () => {
     )
     expect(graph.applyTrustEvent(rating)).toBe(true)
     expect(
-      graph.getContextIndex('curate:information', RATING_STATEMENT_KIND),
+      graph.getContextIndex('rate:information', RATING_STATEMENT_KIND),
     ).toBeDefined()
   })
 
@@ -263,11 +263,11 @@ describe('Graph i↔p identity map', () => {
     const graph = new Graph()
     const live = stmt('e1', ROOT, iUser('16224'), 1)
     expect(graph.applyTrustEvent(live)).toBe(true)
-    expect(graph.out(ROOT, { now: 10, context: 'curate:information', kind: AVATAR_TRUST_KIND })).toHaveLength(1)
+    expect(graph.out(ROOT, { now: 10, context: 'rate:information', kind: AVATAR_TRUST_KIND })).toHaveLength(1)
 
     const tomb: ITrustEvent = { ...live, id: 'e2', created_at: 2, v: '' }
     expect(graph.applyTrustEvent(tomb)).toBe(true)
-    expect(graph.out(ROOT, { now: 10, context: 'curate:information', kind: AVATAR_TRUST_KIND })).toEqual([])
+    expect(graph.out(ROOT, { now: 10, context: 'rate:information', kind: AVATAR_TRUST_KIND })).toEqual([])
     expect(graph.edgesList[0]).toBe(tomb)
     expect(tomb.v).toBe('')
   })
@@ -283,7 +283,7 @@ describe('Graph i↔p identity map', () => {
     stale.created_at = 1
     stale.addressKey = tomb.addressKey
     expect(graph.applyTrustEvent(stale)).toBe(false)
-    expect(graph.out(ROOT, { now: 10, context: 'curate:information', kind: AVATAR_TRUST_KIND })).toEqual([])
+    expect(graph.out(ROOT, { now: 10, context: 'rate:information', kind: AVATAR_TRUST_KIND })).toEqual([])
     expect(graph.edgesList[0]).toBe(tomb)
   })
 
@@ -298,7 +298,7 @@ describe('Graph i↔p identity map', () => {
     live.created_at = 3
     live.addressKey = tomb.addressKey
     expect(graph.applyTrustEvent(live)).toBe(true)
-    expect(graph.out(ROOT, { now: 10, context: 'curate:information', kind: AVATAR_TRUST_KIND })).toHaveLength(1)
+    expect(graph.out(ROOT, { now: 10, context: 'rate:information', kind: AVATAR_TRUST_KIND })).toHaveLength(1)
     expect(graph.edgesList[0]).toBe(live)
   })
 
@@ -309,7 +309,7 @@ describe('Graph i↔p identity map', () => {
     expect(graph.applyTrustEvent(live)).toBe(true)
     const tomb: ITrustEvent = { ...live, id: 'e0', created_at: 1, v: '' }
     expect(graph.applyTrustEvent(tomb)).toBe(false)
-    expect(graph.out(ROOT, { now: 10, context: 'curate:information', kind: AVATAR_TRUST_KIND })).toHaveLength(1)
+    expect(graph.out(ROOT, { now: 10, context: 'rate:information', kind: AVATAR_TRUST_KIND })).toHaveLength(1)
     expect(graph.edgesList[0]).toBe(live)
   })
 

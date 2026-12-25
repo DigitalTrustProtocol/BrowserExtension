@@ -1,5 +1,6 @@
 import { SimplePool, type Event, type Filter } from 'nostr-tools'
 import {
+  type EventIngestResult,
   type OutboxEntry,
   type OutboxRepository,
   type RelayDeliveryState,
@@ -25,18 +26,34 @@ import {
   relayUrlsFromError,
 } from '../storage/relay-health-log'
 import {
-  isNewerKind32009Replacement,
-  parseKind32009Event,
+  isFutureDated,
+  isNewerAddressable,
+} from '../lib/nostr/addressable-tags'
+import {
+  isValidRelayList,
+  RELAY_LIST_KIND,
+  writeRelaysFromList,
+} from '../lib/nostr/kind-10002'
+import {
+  TRUST_STATEMENT_KIND,
   validateKind32009Event,
 } from '../lib/nostr/kind-32009'
 import {
-  isNewerKind32014Replacement,
-  parseKind32014Event,
+  AVATAR_TRUST_KIND,
+  validateKind32010Event,
+} from '../lib/nostr/kind-32010'
+import {
+  BINDING_STATEMENT_KIND,
+  validateKind32011Event,
+} from '../lib/nostr/kind-32011'
+import {
+  RATING_STATEMENT_KIND,
   validateKind32014Event,
 } from '../lib/nostr/kind-32014'
 import {
   isEligibleXRatingScope,
   scopesFromEventTags,
+  X_TRUST_SCOPE,
 } from '../shared/x-identity'
 
 const QUERY_TIMEOUT_MS = 5_000
@@ -221,17 +238,58 @@ function abortError(): DOMException {
   return new DOMException('Operation aborted', 'AbortError')
 }
 
+interface IncomingStatement {
+  d: string
+  subject: { type: string; value: string }
+}
+
+/** Slot and subject of a valid trust, bind, or rating statement for x.com. */
+async function validStatement(
+  event: Event,
+): Promise<IncomingStatement | undefined> {
+  switch (event.kind) {
+    case TRUST_STATEMENT_KIND: {
+      const result = await validateKind32009Event(event)
+      return result.valid ? result.statement : undefined
+    }
+    case AVATAR_TRUST_KIND:
+    case BINDING_STATEMENT_KIND: {
+      const result =
+        event.kind === AVATAR_TRUST_KIND
+          ? await validateKind32010Event(event)
+          : await validateKind32011Event(event)
+      if (!result.valid) return undefined
+      const { d, scope, subject } = result.statement
+      if (scope !== X_TRUST_SCOPE || !subject.startsWith('user:id:')) {
+        return undefined
+      }
+      return { d, subject: { type: 'i', value: subject } }
+    }
+    case RATING_STATEMENT_KIND: {
+      const result = await validateKind32014Event(event)
+      return result.valid &&
+        isEligibleXRatingScope(scopesFromEventTags(event.tags))
+        ? result.statement
+        : undefined
+    }
+    default:
+      return undefined
+  }
+}
+
 export class RepositorySyncAdapter
   implements SyncCursorRepository, RelayEventRepository
 {
   readonly #repository: AttentionXRepository
   readonly #onStored?: (record: EventRecord) => void
   readonly #isPrunedSubject?: (subject: string) => boolean
+  readonly #now: () => number
 
   constructor(
     repository: AttentionXRepository,
     options?: {
       onStored?: (record: EventRecord) => void
+      now?: () => number
       /**
        * True for subjects whose events were pruned for storage (skeleton
        * `xPosts` rows). Their events are dropped until the post is seen again,
@@ -242,6 +300,7 @@ export class RepositorySyncAdapter
   ) {
     this.#repository = repository
     this.#onStored = options?.onStored
+    this.#now = options?.now ?? Date.now
     this.#isPrunedSubject = options?.isPrunedSubject
   }
 
@@ -276,72 +335,42 @@ export class RepositorySyncAdapter
     })
   }
 
-  async ingestEvent(event: Event): Promise<'stored' | 'duplicate' | 'rejected'> {
-    if (event.kind === 32014) {
-      const validation = await validateKind32014Event(event)
-      if (!validation.valid) return 'rejected'
-      if (!isEligibleXRatingScope(scopesFromEventTags(event.tags))) {
-        return 'rejected'
-      }
-      if (this.#dropsPrunedSubject(validation.statement.subject)) {
-        return 'duplicate'
-      }
-      if (await this.#repository.hasEvent(event.id)) return 'duplicate'
-
-      const addressKey = eventAddress(
-        event.kind,
-        event.pubkey,
-        validation.statement.d,
-      )
-      const current = await this.#repository.getEventByAddressKey(addressKey)
-      if (current) {
-        try {
-          const replaces = isNewerKind32014Replacement(
-            validation.statement,
-            await parseKind32014Event(current),
-          )
-          if (!replaces) return 'duplicate'
-        } catch {
-          // Corrupt current winner — allow replacement.
-        }
-      }
-
-      const stored = await this.#repository.ingestEvent({ event })
-      this.#onStored?.(stored)
-      return 'stored'
+  async ingestEvent(event: Event): Promise<EventIngestResult> {
+    if (isFutureDated(event.created_at, Math.floor(this.#now() / 1_000))) {
+      return 'rejected'
+    }
+    if (event.kind === RELAY_LIST_KIND) {
+      if (!isValidRelayList(event)) return 'rejected'
+      return this.#storeWinner(event, eventAddress(event.kind, event.pubkey, ''))
     }
 
-    const validation = await validateKind32009Event(event)
-    if (!validation.valid) return 'rejected'
-    if (this.#dropsPrunedSubject(validation.statement.subject)) {
-      return 'duplicate'
-    }
-    if (await this.#repository.hasEvent(event.id)) return 'duplicate'
-
-    const addressKey = eventAddress(
-      event.kind,
-      event.pubkey,
-      validation.statement.d,
+    const statement = await validStatement(event)
+    if (!statement) return 'rejected'
+    if (this.#dropsPrunedSubject(statement.subject)) return 'duplicate'
+    return this.#storeWinner(
+      event,
+      eventAddress(event.kind, event.pubkey, statement.d),
     )
-    const current = await this.#repository.getEventByAddressKey(addressKey)
-    if (current) {
-      try {
-        const replaces = isNewerKind32009Replacement(
-          validation.statement,
-          await parseKind32009Event(current),
-        )
-        if (!replaces) {
-          // Older-than-winner: repository would discard; treat as duplicate for sync stats.
-          return 'duplicate'
-        }
-      } catch {
-        // Corrupt current winner — allow replacement.
-      }
-    }
+  }
 
+  /** Older than the slot winner counts as a duplicate for sync stats. */
+  async #storeWinner(
+    event: Event,
+    addressKey: string,
+  ): Promise<EventIngestResult> {
+    if (await this.#repository.hasEvent(event.id)) return 'duplicate'
+    const current = await this.#repository.getEventByAddressKey(addressKey)
+    if (current && !isNewerAddressable(event, current)) return 'duplicate'
     const stored = await this.#repository.ingestEvent({ event })
     this.#onStored?.(stored)
     return 'stored'
+  }
+
+  async listWriteRelays(
+    authors: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly string[]>> {
+    const lists = await this.#repository.getRelayLists(authors)
+    return new Map(lists.map((row) => [row.pubkey, writeRelaysFromList(row)]))
   }
 
   async listEventsByAuthor(

@@ -58,13 +58,13 @@ describe('kind 32011 heap bindings', () => {
       addressKey: `${AVATAR_TRUST_KIND}:${author}:slot`,
       i: avatar,
       s: 'x.com',
-      c: 'curate:information',
+      c: 'rate:information',
       v: '1',
       delegated: true,
     }
     expect(graph.applyTrustEvent(edge)).toBe(true)
-    expect(graph.out(author, { kind: AVATAR_TRUST_KIND, context: 'curate:information' })).toHaveLength(1)
-    expect(graph.out(author, { context: 'curate:information' })).toHaveLength(0)
+    expect(graph.out(author, { kind: AVATAR_TRUST_KIND, context: 'rate:information' })).toHaveLength(1)
+    expect(graph.out(author, { context: 'rate:information' })).toHaveLength(0)
   })
 })
 

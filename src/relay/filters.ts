@@ -2,6 +2,7 @@ import type { Filter } from 'nostr-tools'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { RELAY_LIST_KIND } from '../lib/nostr/kind-10002'
 import { X_TRUST_SCOPE } from '../shared/x-identity'
 import { TRUST_STATEMENT_KIND } from './graph'
 
@@ -94,6 +95,24 @@ export function buildAuthorsRatingSyncFilter(
     kinds: [RATING_STATEMENT_KIND],
     authors: unique,
     '#s': [X_TRUST_SCOPE],
+    ...(since === undefined ? {} : { since }),
+    ...(until === undefined ? {} : { until }),
+  }
+}
+
+/** Relay lists (kind 10002) of these authors. */
+export function buildAuthorsRelayListSyncFilter(
+  authors: readonly string[],
+  since?: number,
+  until?: number,
+): Filter {
+  const unique = uniqueHexAuthors(authors)
+  if (unique.length === 0) {
+    throw new Error('At least one author is required')
+  }
+  return {
+    kinds: [RELAY_LIST_KIND],
+    authors: unique,
     ...(since === undefined ? {} : { since }),
     ...(until === undefined ? {} : { until }),
   }

@@ -1,12 +1,12 @@
 /**
  * Product context (`c`) for kind 32009 and kind 32010.
  *
- * Both kinds publish and query `curate:information`. The heap walks that
- * path to `curate`, then to the omitted `c`. Kind 32011 has no context.
+ * Both kinds publish and query `rate:information`. The heap walks that
+ * path to `rate`, then to the omitted `c`. Kind 32011 has no context.
  * Kind 32014 omits `c` and resolves that empty context only.
  */
 
-export const CURATE_INFORMATION_CONTEXT = 'curate:information'
+export const RATE_INFORMATION_CONTEXT = 'rate:information'
 
 export type TrustContextSubject = {
   type: 'p' | 'e' | 'i'
@@ -26,13 +26,13 @@ export function isPostTrustSubject(subject: TrustContextSubject): boolean {
 export function trustQueryContextForSubject(
   _subject: TrustContextSubject,
 ): string {
-  return CURATE_INFORMATION_CONTEXT
+  return RATE_INFORMATION_CONTEXT
 }
 
 export function trustPublishContextForSubject(
   subject: TrustContextSubject,
 ): string {
-  return isPersonTrustSubject(subject) ? CURATE_INFORMATION_CONTEXT : ''
+  return isPersonTrustSubject(subject) ? RATE_INFORMATION_CONTEXT : ''
 }
 
 /** Kind 32014 query/publish context. Product ratings omit `c`. */

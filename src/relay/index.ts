@@ -2,6 +2,7 @@ export {
   activePositivePubkeyEdges,
   TRUST_STATEMENT_KIND,
 } from './graph'
+export { planAuthorRelays, type AuthorRelay } from './author-relays'
 export {
   AUTHOR_SYNC_FILTER_BATCH,
   batchAuthors,
@@ -59,6 +60,7 @@ export {
   authorSyncScope,
   DEFAULT_GRAPH_SYNC_LIMITS,
   RelaySynchronizer,
+  type AuthorSourcesResult,
   type GraphSyncLimits,
   type RelayQueryOutcome,
   type RelaySynchronizerDependencies,

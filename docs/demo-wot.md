@@ -72,7 +72,7 @@ Sync `GET_STATE.pubkey`. Re-reporting the same X id does not re-seed.
 | `tesla` | `13298072` | 3 |
 | `nasa` | `11348282` | 4 |
 
-Kind `32010` (`i` = `user:id:…`, `s=x.com`, `c=curate:information`) is trust
+Kind `32010` (`i` = `user:id:…`, `s=x.com`, `c=rate:information`) is trust
 of an avatar. The positive spine is root → Elon → SpaceX → Tesla → NASA.
 Root does not trust SpaceX, Tesla, or NASA directly. Kind `32009` (`p`, no
 `s`) is trust of a signer: the hop mesh between extras, plus root's three

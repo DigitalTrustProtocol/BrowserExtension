@@ -26,7 +26,7 @@ import {
   type NeighborhoodOptions,
   type NeighborhoodResult,
 } from '../graph/graph'
-import { executeBindingQuery } from '../graph/binding-query'
+import { executeBindingQuery, executeSignerBindingsQuery } from '../graph/binding-query'
 import { executeTrustQuery, executeTrustQueryBatch } from '../graph/query'
 import { stepResolver } from '../graph/trust'
 import type {
@@ -39,6 +39,7 @@ import type {
   RatingQueryResult,
   ResolveBounds,
   BindingQueryResult,
+  SignerBindingsQueryResult,
   TrustQuery,
   TrustQueryResult,
 } from '../graph/types'
@@ -382,6 +383,17 @@ export class GraphManager {
       this.graphVersion,
       operatorPubkey,
     )
+  }
+
+  /**
+   * Signer panel Bindings: avatars whose resolution is this pubkey. Walks
+   * only when a kind 32011 names it. Not timed and not memoized.
+   */
+  querySignerBindings(query: TrustQuery): SignerBindingsQueryResult {
+    return executeSignerBindingsQuery(this.#ctx.graph, stepResolver, {
+      ...query,
+      bounds: { ...this.defaultBounds, ...query.bounds },
+    })
   }
 
   /** Pubkey → avatar subjects from the heap identity-link map. Not a walk. */

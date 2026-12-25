@@ -1,296 +1,252 @@
-import { Graph } from "./Graph"
-import { IBindingEvent } from "./types"
+/**
+ * Kind 32011 slot table for one walk: docs/binding-resolution.md.
+ *
+ * The walk visits authors and pushes each author's claims onto the avatar the
+ * claim names. An avatar never searches. `findSigner` is one map lookup and a
+ * tally over that avatar's own rows. `onClaim` tells the resolver which avatar
+ * a new claim touched, so a waiting avatar can be bound without a rescan.
+ */
 
+import type { Graph } from './Graph'
+import type { IBindingEvent } from './types'
 
-
+/**
+ * One avatar ↔ npub slot.
+ *
+ * `degree` is the degree that opened the row. `external` counts the authors
+ * recorded at that degree. `self` is the npub's own kind 32011: one vote at
+ * whatever degree the walk met it. `votedCount` is this row's votes at the
+ * avatar's nearest degree, written by the last tally.
+ */
 export class Link {
-    pIndex: number
-    iIndex: number
-    votedCount: number
-    authorIndex: number | undefined
-    /** Every author recorded on this pair at this degree. */
-    authorIndexes: number[]
-    degree: number
-    /** Identity-link signer who also has a kind 32011 for this avatar. */
-    verified = false
+  readonly pIndex: number
+  readonly iIndex: number
+  degree: number
+  external = 0
+  self: 0 | 1 = 0
+  votedCount = 0
+  /** Every author recorded on this row, in visit order. */
+  authorIndexes: number[] = []
+  /** Identity-link signer who also has a kind 32011 for this avatar. */
+  verified = false
 
-    constructor(pIndex: number, iIndex: number, authorIndex: number | undefined, degree: number) {
-        this.pIndex = pIndex
-        this.iIndex = iIndex
-        this.votedCount = 1
-        this.authorIndex = authorIndex
-        this.authorIndexes = authorIndex === undefined ? [] : [authorIndex]
-        this.degree = degree
-    }
+  constructor(pIndex: number, iIndex: number, degree: number) {
+    this.pIndex = pIndex
+    this.iIndex = iIndex
+    this.degree = degree
+  }
 
-    equals(other: Link) : boolean {
-        return this.pIndex === other.pIndex && this.iIndex === other.iIndex
-    }
+  /** First author recorded on this row. */
+  get authorIndex(): number | undefined {
+    return this.authorIndexes[0]
+  }
 
+  /** Votes this row casts when `nearest` is the avatar's nearest degree. */
+  votes(nearest: number): number {
+    return (this.degree === nearest ? this.external : 0) + this.self
+  }
+
+  equals(other: Link): boolean {
+    return this.pIndex === other.pIndex && this.iIndex === other.iIndex
+  }
 }
 
+/** Rows of one avatar. `top` is the strict winner at the nearest degree. */
+class AvatarSlots {
+  readonly rows = new Map<number, Link>() // pIndex → row
+  nearest = 0
+  top: Link | undefined
+  dirty = false
 
-class LinkMap extends Map<number, Link> {
-    /** Strictly highest vote. A tie leaves this unset. */
-    top: Link | undefined
-    highest = 0
-
-    add(index: number, link: Link) {
-        this.set(index, link)
-        this.order(link)
+  row(pIndex: number, iIndex: number, degree: number): Link {
+    let link = this.rows.get(pIndex)
+    if (!link) {
+      link = new Link(pIndex, iIndex, degree)
+      this.rows.set(pIndex, link)
+      this.dirty = true
     }
+    return link
+  }
 
-    order(link: Link) {
-        if (link.votedCount > this.highest) {
-            this.top = link
-            this.highest = link.votedCount
-            return
-        }
-        if (link.votedCount === this.highest && link !== this.top) {
-            this.top = undefined
-        }
+  /** Nearest degree, votes per row, strict winner. A tie leaves `top` unset. */
+  tally(): void {
+    if (!this.dirty) return
+    this.dirty = false
+    let nearest = Number.POSITIVE_INFINITY
+    for (const row of this.rows.values()) {
+      if (row.degree < nearest) nearest = row.degree
     }
-
-
-}
-
-class DegreeMap {
-
-    p: Map<number, LinkMap>  // pIndex -> iIndex -> Link
-    i: Map<number, LinkMap>  // iIndex -> pIndex -> Link
-
-    constructor() {
-        this.p = new Map()
-        this.i = new Map()
+    this.nearest = nearest
+    let top: Link | undefined
+    let highest = 0
+    let tie = false
+    for (const row of this.rows.values()) {
+      const votes = row.votes(nearest)
+      row.votedCount = votes
+      if (votes > highest) {
+        top = row
+        highest = votes
+        tie = false
+      } else if (votes === highest && votes > 0) {
+        tie = true
+      }
     }
-
-
-
-    addLink(pIndex: number, iIndex: number, issuerIndex : number | undefined, degree : number) {
-        let pLinks = this.ensurePlinkMap(pIndex)
-        let iLinks = this.ensureIlinkMap(iIndex)
-
-        let link = pLinks.get(iIndex) // Getting the link from the pIndex map or iIndex map is the same link.
-        if(!link) {
-            link = new Link(pIndex, iIndex, issuerIndex, degree)
-            pLinks.add(iIndex, link)
-            iLinks.add(pIndex, link)
-        } else {
-            link.votedCount++
-            if (issuerIndex !== undefined && !link.authorIndexes.includes(issuerIndex)) {
-                link.authorIndexes.push(issuerIndex)
-            }
-            pLinks.order(link)
-            iLinks.order(link)
-        }
-    }
-
-
-    ensurePlinkMap(pIndex: number) : LinkMap {
-        let links = this.p.get(pIndex)
-        if (!links) {
-            links = new LinkMap()
-            this.p.set(pIndex, links)
-        }
-        return links
-    }
-
-    ensureIlinkMap(iIndex: number) : LinkMap {
-        let links = this.i.get(iIndex)
-        if (!links) {
-            links = new LinkMap()
-            this.i.set(iIndex, links)
-        }
-        return links
-    }
+    this.top = tie ? undefined : top
+  }
 }
 
 export class Bindings {
-    degreeMap: DegreeMap[]
+  readonly graph: Graph
+  /** Avatar node index → its rows. */
+  readonly slots = new Map<number, AvatarSlots>()
+  /** Authors whose kind 32011 claims are already recorded. */
+  readonly visitedAuthors = new Set<number>()
+  /** Called after a claim is recorded, with the avatar it names. */
+  onClaim: ((iIndex: number) => void) | undefined
+  /** Identity-link answer per avatar. Null is "no link". Read once per walk. */
+  private readonly identity = new Map<number, Link | null>()
 
-    graph: Graph
+  constructor(graph: Graph) {
+    this.graph = graph
+  }
 
-    visited: Map<number, number>
-
-
-    constructor(graph: Graph) {
-        this.graph = graph
-        this.degreeMap = []
-        this.visited = new Map()
+  /**
+   * Record every active kind 32011 of this author at `degree`.
+   * False when this author was already recorded: a signer that is both in the
+   * layer and bound by an avatar counts once.
+   */
+  addNode(nodeIndex: number, degree: number): boolean {
+    if (this.visitedAuthors.has(nodeIndex)) return false
+    this.visitedAuthors.add(nodeIndex)
+    const node = this.graph.nodesList[nodeIndex]
+    if (!node?.bindings) return true
+    for (const bindingIndex of node.bindings) {
+      const binding = this.graph.bindingsList[bindingIndex]
+      if (binding) this.add(binding, degree, nodeIndex)
     }
+    return true
+  }
 
+  /**
+   * Record one claim: § Recording, plus the self-bind of § Scenario 8.
+   * An avatar with no node is skipped, no score can reach it. The bound npub
+   * gets a node so the pair can be named even when that key has no edges.
+   */
+  add(binding: IBindingEvent, degree: number, authorIndex?: number): void {
+    if (!binding.p) return // An unbind adds nothing
+    const iIndex = this.graph.nodesIndex.get(binding.i)
+    if (iIndex === undefined) return
+    const author = authorIndex ?? this.graph.nodesIndex.get(binding.pubkey)
+    if (author === undefined) return
+    const pIndex = this.graph.nodesIndex.get(binding.p) ?? this.graph.addNode(binding.p, 'p').index
 
-    addNode(nodeIndex: number, degree: number) {
+    const slots = this.ensureSlots(iIndex)
+    const row = slots.row(pIndex, iIndex, degree)
+    if (row.authorIndexes.includes(author)) return // The same author is recorded once
 
-        let node = this.graph.nodesList[nodeIndex]
-        if (!node) return // should never happen
-        
-        let degreeMap = this.ensureDegreeMap(degree)
-
-        for (const bindingIndex of node.bindings ?? []) {
-            let binding = this.graph.bindingsList[bindingIndex]
-            if (!binding) continue // should never happen, but just in case
-            this.add(binding, degree, degreeMap)
-        }
+    if (author === pIndex) {
+      row.self = 1
+    } else if (row.degree === degree) {
+      row.external += 1
+    } else if (row.degree > degree) {
+      // A nearer author arrived after a farther one. Only when claims are fed out of walk order.
+      row.degree = degree
+      row.external = 1
+      row.authorIndexes = row.self ? [pIndex] : []
+    } else {
+      return // Farther external claim. The row stays and adds no vote.
     }
+    row.authorIndexes.push(author)
+    slots.dirty = true
+    this.onClaim?.(iIndex)
+  }
 
-    add(binding: IBindingEvent, degree: number, degreeMap: DegreeMap | undefined) {
-        if(degreeMap === undefined) degreeMap = this.ensureDegreeMap(degree)
+  /** Identity link first, then the strict winner at the nearest degree. */
+  findSigner(iIndex: number): Link | undefined {
+    const identity = this.identitySigner(iIndex)
+    if (identity) return identity
+    const slots = this.slots.get(iIndex)
+    if (!slots) return undefined
+    slots.tally()
+    return slots.top
+  }
 
-        let iIndex = this.graph.nodesIndex.get(binding.i)
-        if (iIndex === undefined) return // should never happen
-    
-        // Make sure we don't add bindings to nodes that have already been visited with a lower binding degree than the current degree
-        if(this.lowerDegreeVisited(iIndex, degree)) return
-
-        // no need to set visited for pIndex, as one p can have multiple i's
-        this.setVisited(iIndex, degree)
-
-        let pIndex = this.graph.nodesIndex.get(binding.p)
-        if (pIndex === undefined) return // should never happen
-
-        let authorIndex = this.graph.nodesIndex.get(binding.pubkey!) // author pubkey
-        if(authorIndex === undefined) return // should never happen
-
-        degreeMap.addLink(pIndex, iIndex, authorIndex, degree)
+  /**
+   * Rows that vote for this avatar: the nearest degree plus any self-bind.
+   * Empty when the identity-link pair is verified: those claims are ignored.
+   */
+  claims(iIndex: number): Link[] {
+    if (this.identityVerified(iIndex)) return []
+    const slots = this.slots.get(iIndex)
+    if (!slots) return []
+    slots.tally()
+    const links: Link[] = []
+    for (const row of slots.rows.values()) {
+      if (row.votedCount > 0) links.push(row)
     }
+    return links
+  }
 
-    findSigner(iIndex: number) : Link | undefined {
-        const identity = this.identitySigner(iIndex)
-        if (identity) return identity
+  /** Every row recorded for this avatar, voting or not. */
+  recorded(iIndex: number): Link[] {
+    const slots = this.slots.get(iIndex)
+    if (!slots) return []
+    slots.tally()
+    return [...slots.rows.values()]
+  }
 
-        let degree = this.visited.get(iIndex)
-        if(degree === undefined) return undefined // No binding for this iIndex
-
-        let degreeMap = this.degreeMap[degree]
-        if (!degreeMap) return undefined
-
-        let iLinkMap = degreeMap.i.get(iIndex)
-        if(!iLinkMap) return undefined // No link for this iIndex
-
-        return iLinkMap.top
+  /** Avatars whose resolution is this npub: § How an npub resolves. */
+  recordedAvatars(pIndex: number): Link[] {
+    const links: Link[] = []
+    for (const iIndex of this.slots.keys()) {
+      const link = this.findSigner(iIndex)
+      if (link && link.pIndex === pIndex) links.push(link)
     }
+    return links
+  }
 
-    /**
-     * Every pair the walk recorded for this avatar, including when the
-     * identity-link pair is the one in use.
-     */
-    recorded(iIndex: number): Link[] {
-        const seen = new Set<Link>()
-        const links: Link[] = []
-        for (const degreeMap of this.degreeMap) {
-            const map = degreeMap?.i.get(iIndex)
-            if (!map) continue
-            for (const link of map.values()) {
-                if (seen.has(link)) continue
-                seen.add(link)
-                links.push(link)
-            }
-        }
-        return links
+  /** Identity link is set, and that signer has an active kind 32011 for this avatar. */
+  identityVerified(iIndex: number): boolean {
+    return this.identitySigner(iIndex)?.verified ?? false
+  }
+
+  identitySigner(iIndex: number): Link | undefined {
+    const cached = this.identity.get(iIndex)
+    if (cached !== undefined) return cached ?? undefined
+    const pubkey = this.graph.identityLinkFor(iIndex)
+    if (!pubkey) {
+      this.identity.set(iIndex, null)
+      return undefined
     }
-
-    /** Avatars this signer was bound to by authors the walk visited. */
-    recordedAvatars(pIndex: number): Link[] {
-        const seen = new Set<Link>()
-        const links: Link[] = []
-        for (const degreeMap of this.degreeMap) {
-            const map = degreeMap?.p.get(pIndex)
-            if (!map) continue
-            for (const link of map.values()) {
-                if (seen.has(link)) continue
-                seen.add(link)
-                links.push(link)
-            }
-        }
-        return links
+    const pNode = this.graph.addNode(pubkey, 'p')
+    const link = new Link(pNode.index, iIndex, 0)
+    const subject = this.avatarSubject(iIndex)
+    link.verified = subject !== undefined && this.graph.authorBindsAvatar(pubkey, subject)
+    if (link.verified) {
+      link.self = 1
+      link.votedCount = 1
+      link.authorIndexes.push(pNode.index)
     }
+    this.identity.set(iIndex, link)
+    return link
+  }
 
-    /**
-     * Kind 32011 claims still contesting this avatar.
-     * Empty when the identity-link pair is verified: those other bindings are ignored.
-     */
-    claims(iIndex: number) : Link[] {
-        if (this.identityVerified(iIndex)) return []
-
-        let degree = this.visited.get(iIndex)
-        if (degree === undefined) return []
-        let links = this.degreeMap[degree]?.i.get(iIndex)
-        if (!links) return []
-        return [...links.values()]
+  avatarSubject(iIndex: number): string | undefined {
+    const node = this.graph.nodesList[iIndex]
+    if (!node) return undefined
+    if (this.graph.identityLinks.has(node.id)) return node.id
+    for (const subject of this.graph.identityLinks.keys()) {
+      if (this.graph.nodesIndex.get(subject) === iIndex) return subject
     }
+    return node.type === 'i' ? node.id : undefined
+  }
 
-    /** Identity link is set, and that signer has an active kind 32011 for this avatar. */
-    identityVerified(iIndex: number) : boolean {
-        const pubkey = this.graph.identityLinkFor(iIndex)
-        if (!pubkey) return false
-        const subject = this.avatarSubject(iIndex)
-        if (!subject) return false
-        return this.graph.authorBindsAvatar(pubkey, subject)
+  private ensureSlots(iIndex: number): AvatarSlots {
+    let slots = this.slots.get(iIndex)
+    if (!slots) {
+      slots = new AvatarSlots()
+      this.slots.set(iIndex, slots)
     }
-
-    identitySigner(iIndex: number) : Link | undefined {
-        const pubkey = this.graph.identityLinkFor(iIndex)
-        if (!pubkey) return undefined
-        const pNode = this.graph.addNode(pubkey, 'p')
-        const verified = this.identityVerified(iIndex)
-        const link = new Link(
-            pNode.index,
-            iIndex,
-            verified ? pNode.index : undefined,
-            0,
-        )
-        link.verified = verified
-        return link
-    }
-
-    avatarSubject(iIndex: number) : string | undefined {
-        const node = this.graph.nodesList[iIndex]
-        if (!node) return undefined
-        if (this.graph.identityLinks.has(node.id)) return node.id
-        for (const subject of this.graph.identityLinks.keys()) {
-            if (this.graph.nodesIndex.get(subject) === iIndex) return subject
-        }
-        return node.type === 'i' ? node.id : undefined
-    }
-
-
-    findAvatars(pIndex: number) : Link[] {
-        let avatars = []
-        let degreeIndex = 0
-        while(degreeIndex < this.degreeMap.length) {
-            let degreeMap = this.degreeMap[degreeIndex]
-            let pLinkMap = degreeMap.p.get(pIndex)
-            avatars.push(...(pLinkMap?.values() ?? []))
-            degreeIndex++
-        }
-        return avatars 
-    }
-
-
-    // without using the visited map
-    findInDegreeMap(iIndex: number) : LinkMap | undefined {
-        let degreeIndex = 0
-        while(degreeIndex < this.degreeMap.length) {
-            let iLinkMap = this.degreeMap[degreeIndex].i.get(iIndex)
-            if(iLinkMap !== undefined) return iLinkMap
-            degreeIndex++
-        }
-        return undefined // No link map for this iIndex
-    }
-
-    lowerDegreeVisited(index: number, degree: number) : boolean {
-        return this.visited.has(index) && (this.visited.get(index) ?? 0) < degree 
-    }
-
-    setVisited(index: number, degree: number) {
-        this.visited.set(index, degree)
-    }
-
-    ensureDegreeMap(degree: number) : DegreeMap {
-        while(this.degreeMap.length <= degree) {
-            this.degreeMap.push(new DegreeMap())
-        }
-        return this.degreeMap[degree]
-    }
+    return slots
+  }
 }

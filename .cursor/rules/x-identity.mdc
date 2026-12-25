@@ -16,7 +16,7 @@ Apply when editing avatar rows, bio ingest, or background handlers that read or 
 - A later bio that no longer contains the stored pubkey clears both fields.
 - Several npubs in one bio keep the current `identityLink` when that pubkey is still present. Otherwise store the first parsed npub.
 
-This column is the verified list. ScoreResolver applies the three cases in the design. Do not re-tally it in GraphManager or in `evaluateXIdentityRow`. Editing `src/graph/trust` to apply the list waits for an explicit yes. Until that yes, stream the column onto the heap as data.
+This column is the verified list. The walk applies the three cases in the design (`src/graph/trust/Bindings.ts`). Do not re-tally it in GraphManager or in `evaluateXIdentityRow`. Stream the column onto the heap as data.
 
 `postNpub`, `eventNpub`, and `proofSource` are not columns. A post proof is not a source. Kind `32009` is not a source. Kind `32011` stays in `nEvents`. Kind `10011` confirms a verified pair and does not choose the signer.
 

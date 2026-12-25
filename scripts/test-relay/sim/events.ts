@@ -491,7 +491,7 @@ export async function presetDemoEvents(
   }
   return {
     events,
-    note: `${events.length} demo-shaped events. Avatar trust is kind 32010, signer trust is kind 32009, and the three panel avatars are Elon (bio link only), SpaceX (verified 32011), and NASA (tally). identityLink itself stays in IndexedDB. Import operator A as the graph root. No demo tag, so testnet ingest keeps them.`,
+    note: `${events.length} demo-shaped events. Avatar trust is kind 32010, signer trust is kind 32009, and kind 32011 carries Elon's self-bind plus the three NASA tally claims. identityLink is not a relay field, so Elon's avatar has no signer and the walk stops at Elon; NASA still resolves to the tally winner. Use SEED_DEMO_WOT for the full chain. Import operator A as the graph root. No demo tag, so testnet ingest keeps them.`,
   }
 }
 

@@ -5,6 +5,7 @@
 import { graphSubjectId } from './adapter'
 import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../shared/wot-max-degree'
+import { WOT_BINDING_SIDEWAYS_DEFAULT } from '../shared/wot-binding-sideways'
 import { trustScoreResolution } from '../shared/trust-score'
 import {
   clampFollowTrustRed,
@@ -42,6 +43,13 @@ export {
   normalizeResolveBounds,
 } from './bounds'
 
+/**
+ * How far one walk goes. `stopWhenFound: false` walks on to `maxDepth` after
+ * the subject is found, so kind 32011 claims out to that depth are recorded.
+ * Single queries only. A batch always stops at its hits.
+ */
+export type TrustWalkOptions = Pick<IResolveStrategyOptions, 'stopWhenFound'>
+
 /** One evidence kind per subject. `i` edges are stored as avatar trust. */
 function trustWalkKind(subject: TrustSubject): ScoreKind {
   switch (subject.type) {
@@ -64,10 +72,7 @@ function boundAvatarIds(
 ): string[] | undefined {
   if (subject.type !== 'p') return undefined
   const signerId = subject.value.toLowerCase()
-  const ids = new Set<string>()
-  for (const [avatar, pubkey] of graph.identityLinks) {
-    if (pubkey.toLowerCase() === signerId) ids.add(avatar)
-  }
+  const ids = new Set<string>(graph.identityAvatars.get(signerId))
   if (score instanceof SignerScore && score.avatars) {
     for (const link of score.avatars) {
       const id = graph.nodesList[link.iIndex]?.id
@@ -238,7 +243,8 @@ function trustWalkKey(prepared: PreparedTrustQuery): string {
 function trustResolveOptions(
   graph: Graph,
   prepared: PreparedTrustQuery,
-  format: 'path' | 'statements',
+  format: 'path' | 'statements' | 'default',
+  walk: TrustWalkOptions = {},
 ): IResolveStrategyOptions {
   return {
     graph,
@@ -249,6 +255,8 @@ function trustResolveOptions(
     followTrustThreshold: prepared.followTrustThreshold,
     now: prepared.now,
     kind: trustWalkKind(prepared.query.subject),
+    bindings: { expand: { sideways: WOT_BINDING_SIDEWAYS_DEFAULT } },
+    ...(walk.stopWhenFound === false ? { stopWhenFound: false } : {}),
   }
 }
 
@@ -343,40 +351,12 @@ function trustResultFromScores(
   }
 }
 
-function trustedSignerAvatars(
-  graph: Graph,
-  root: string,
-  signer: string,
-): { avatar: string; count: number; active: boolean }[] {
-  const allowed = new Set<string>([root.toLowerCase()])
-  for (const row of graph.out(root, { kind: TRUST_STATEMENT_KIND, value: 1 })) {
-    allowed.add(row.subject.toLowerCase())
-  }
-  const signerKey = signer.toLowerCase()
-  const counts = new Map<string, number>()
-  for (const author of allowed) {
-    const node = graph.getNode(author)
-    if (!node?.bindings) continue
-    for (const index of node.bindings) {
-      const binding = graph.bindingsList[index]
-      if (!binding?.p || binding.p.toLowerCase() !== signerKey) continue
-      counts.set(binding.i, (counts.get(binding.i) ?? 0) + 1)
-    }
-  }
-  const rows = [...counts].map(([avatar, count]) => {
-    const index = graph.nodesIndex.get(avatar.toLowerCase())
-    const identity = index === undefined ? '' : graph.identityLinkFor(index)
-    return { avatar, count, active: identity.toLowerCase() === signerKey }
-  })
-  rows.sort((a, b) => b.count - a.count || a.avatar.localeCompare(b.avatar))
-  return rows
-}
-
 function resolveOneTrustQuery(
   graph: Graph,
   resolver: IResolveStrategy,
   prepared: PreparedTrustQuery,
   graphVersion: number,
+  walk: TrustWalkOptions = {},
 ): TrustQueryResult {
   const scores = resolver.resolve(
     prepared.root,
@@ -385,18 +365,10 @@ function resolveOneTrustQuery(
       graph,
       prepared,
       prepared.format === 'path' ? 'path' : 'statements',
+      walk,
     ),
   )
-  const result = trustResultFromScores(graph, prepared, scores, graphVersion)
-  if (prepared.query.subject.type === 'p') {
-    const bindingAvatars = trustedSignerAvatars(
-      graph,
-      prepared.root,
-      prepared.query.subject.value,
-    )
-    if (bindingAvatars.length > 0) result.bindingAvatars = bindingAvatars
-  }
-  return result
+  return trustResultFromScores(graph, prepared, scores, graphVersion)
 }
 
 /**
@@ -429,13 +401,34 @@ export function executeTrustQuery(
   resolver: IResolveStrategy,
   query: TrustQuery,
   graphVersion: number,
+  walk: TrustWalkOptions = {},
 ): TrustQueryResult {
   return resolveOneTrustQuery(
     graph,
     resolver,
     prepareTrustQuery(query, Math.floor(Date.now() / 1_000)),
     graphVersion,
+    walk,
   )
+}
+
+/**
+ * One walk from the asker on to `maxDepth` with these avatars as subjects.
+ * Root, time, depth, and threshold come from `query`; its subject is not
+ * walked. The resolver keeps the kind 32011 claims it recorded until its
+ * next walk.
+ */
+export function walkAvatarSubjects(
+  graph: Graph,
+  resolver: IResolveStrategy,
+  query: TrustQuery,
+  avatarIds: string[],
+): Score[] {
+  const prepared = prepareTrustQuery(query, Math.floor(Date.now() / 1_000))
+  return resolver.resolveMulti(prepared.root, avatarIds, {
+    ...trustResolveOptions(graph, prepared, 'default', { stopWhenFound: false }),
+    kind: AVATAR_TRUST_KIND,
+  })
 }
 
 /**

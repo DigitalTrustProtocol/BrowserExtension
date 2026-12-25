@@ -29,7 +29,12 @@ import {
   type QueryTrustBatchResult,
   type StorageRetentionState,
 } from '../shared/contracts'
-import type { RatingQueryResult } from '../graph/types'
+import type {
+  BindingQueryResult,
+  RatingQueryResult,
+  SignerBindingsQueryResult,
+  TrustQueryResult,
+} from '../graph/types'
 import {
   STORAGE_PRUNE_ALARM,
   STORAGE_PRUNE_PERIOD_MIN,
@@ -113,6 +118,57 @@ async function expectDemoChainDegrees(
   expect(trusts(rootPubkey, '34743251')).toBe(false)
   expect(trusts(rootPubkey, '13298072')).toBe(false)
   expect(trusts(rootPubkey, '11348282')).toBe(false)
+}
+
+/** What the panels show after a demo seed, from the live walk (docs/demo-wot.md). */
+async function expectDemoPanels(backend: AttentionXBackend): Promise<void> {
+  const identity = planDemoIdentity()
+  const ask = <T>(type: string, value: string): Promise<T> =>
+    backend.handleRequest({
+      type,
+      version: 1,
+      subject: { type: value.startsWith('user:id:') ? 'i' : 'p', value },
+    } as never) as Promise<T>
+  const chain = ['44196397', '34743251', '13298072', '11348282']
+  for (const [index, twitterId] of chain.entries()) {
+    const trust = await ask<TrustQueryResult>('QUERY_TRUST', `user:id:${twitterId}`)
+    expect(trust).toMatchObject({ resolution: 'trusted', degree: index + 1 })
+  }
+  const nasa = await ask<TrustQueryResult>('QUERY_TRUST', 'user:id:11348282')
+  expect(nasa).toMatchObject({ trust: 3, distrust: 1 })
+
+  const elonKey = demoActorPubkey(identity.verifiedAvatarId)
+  const spacexKey = demoActorPubkey(identity.bioAvatarId)
+  const winner = identity.tallyWinnerPubkey
+  const loser = identity.tallyLoserPubkey
+  expect(
+    await ask<BindingQueryResult>('QUERY_BINDING', `user:id:${identity.verifiedAvatarId}`),
+  ).toMatchObject({ identityLink: elonKey, verified: true, resolvedSigner: elonKey })
+  expect(
+    await ask<BindingQueryResult>('QUERY_BINDING', `user:id:${identity.bioAvatarId}`),
+  ).toMatchObject({ identityLink: spacexKey, verified: false, resolvedSigner: spacexKey })
+  const tally = await ask<BindingQueryResult>(
+    'QUERY_BINDING',
+    `user:id:${identity.tallyAvatarId}`,
+  )
+  expect(tally).toMatchObject({ identityLink: '', verified: false, resolvedSigner: winner })
+  expect(tally.pairs?.map(({ pubkey, count, active }) => ({ pubkey, count, active }))).toEqual([
+    { pubkey: winner, count: 2, active: true },
+    { pubkey: loser, count: 1, active: false },
+  ])
+
+  const signerList = async (pubkey: string) =>
+    (await ask<SignerBindingsQueryResult>('QUERY_SIGNER_BINDINGS', pubkey)).avatars
+  expect(await signerList(elonKey)).toEqual([
+    { avatar: `user:id:${identity.verifiedAvatarId}`, count: 1, verified: true },
+  ])
+  expect(await signerList(spacexKey)).toEqual([
+    { avatar: `user:id:${identity.bioAvatarId}`, count: 0, verified: false },
+  ])
+  expect(await signerList(winner)).toEqual([
+    { avatar: `user:id:${identity.tallyAvatarId}`, count: 2, verified: false },
+  ])
+  expect(await signerList(loser)).toEqual([])
 }
 
 async function expectYouOutIncludesElon(
@@ -569,6 +625,66 @@ describe('AttentionXBackend integration', () => {
       event.tags.some((tag) => tag[0] === 'v' && tag[1] === '0'),
     )
     expect(neutralEvent?.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
+  })
+
+  it('lists the avatars that resolve to a signer on QUERY_SIGNER_BINDINGS', async () => {
+    const secretKey = generateSecretKey()
+    const signerKey = generateSecretKey()
+    const signerPubkey = getPublicKey(signerKey).toLowerCase()
+    const storage = await repository('signer-bindings')
+    await storage.putAvatar({
+      twitterId: '424242',
+      handle: 'confirmed',
+      identityLink: signerPubkey,
+      identityLinkAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+      lastSeen: 1,
+    })
+    await storage.ingestEvent({
+      event: finalizeEvent(
+        await buildKind32011Event({
+          subject: 'user:id:424242',
+          scope: 'x.com',
+          pubkey: signerPubkey,
+          createdAt: 10,
+        }),
+        signerKey,
+      ),
+    })
+    const backend = await AttentionXBackend.create({
+      repository: storage,
+      settingsStore: new MemorySettings({
+        secretKeyHex: hex(secretKey),
+        relays: ['wss://relay.example'],
+      }),
+      relay: new FakeRelay(),
+      now: () => 200_000,
+    })
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: { type: 'i', value: 'user:id:424242' },
+      value: '1',
+    })
+
+    await expect(
+      backend.handleRequest({
+        type: 'QUERY_SIGNER_BINDINGS',
+        version: 1,
+        subject: { type: 'p', value: signerPubkey },
+      }),
+    ).resolves.toEqual({
+      subject: { type: 'p', value: signerPubkey },
+      avatars: [{ avatar: 'user:id:424242', count: 1, verified: true }],
+    })
+    await expect(
+      backend.handleRequest({
+        type: 'QUERY_SIGNER_BINDINGS',
+        version: 1,
+        subject: { type: 'i', value: 'user:id:424242' },
+      }),
+    ).rejects.toThrow('Signer bindings subject must be a pubkey')
   })
 
   it('publishes user:id as kind 32010 and p as kind 32009, with delegate only for Trust', async () => {
@@ -4915,6 +5031,7 @@ describe('AttentionXBackend integration', () => {
     }
 
     await expectDemoChainDegrees(storage, root.rootPubkey)
+    await expectDemoPanels(backend)
     expect(
       avatarEvents.every(
         (event) =>

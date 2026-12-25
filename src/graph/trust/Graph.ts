@@ -132,6 +132,8 @@ export class Graph implements IGraph {
    * Data for the walk. Empty clears. Not an i↔p alias.
    */
   identityLinks: Map<string, string> = new Map()
+  /** Pubkey → avatar subjects whose identity link names it. Reverse of `identityLinks`. */
+  identityAvatars: Map<string, Set<string>> = new Map()
 
   eventAddedSinceLastSave = 0
   eventRemovedSinceLastSave = 0
@@ -148,6 +150,7 @@ export class Graph implements IGraph {
     this.iToP.clear()
     this.pToI.clear()
     this.identityLinks.clear()
+    this.identityAvatars.clear()
     this.eventAddedSinceLastSave = 0
     this.eventRemovedSinceLastSave = 0
   }
@@ -201,11 +204,27 @@ export class Graph implements IGraph {
   setIdentityLink(avatarSubject: string, pubkey: string): void {
     const key = avatarSubject.toLowerCase()
     const hex = pubkey.trim().toLowerCase()
+    const previous = this.identityLinks.get(key)
+    if (previous === hex) return
+    if (previous) this.dropIdentityAvatar(previous, key)
     if (hex.length === 0) {
       this.identityLinks.delete(key)
       return
     }
     this.identityLinks.set(key, hex)
+    let avatars = this.identityAvatars.get(hex)
+    if (!avatars) {
+      avatars = new Set()
+      this.identityAvatars.set(hex, avatars)
+    }
+    avatars.add(key)
+  }
+
+  private dropIdentityAvatar(pubkey: string, avatar: string): void {
+    const avatars = this.identityAvatars.get(pubkey)
+    if (!avatars) return
+    avatars.delete(avatar)
+    if (avatars.size === 0) this.identityAvatars.delete(pubkey)
   }
 
   /** Identity-link pubkey for this avatar node, or empty when unset. */
@@ -300,8 +319,10 @@ export class Graph implements IGraph {
   }
 
   /**
-   * Kind 32011. The author `p` node indexes the slot. An empty bound `p`
-   * keeps the tombstone and drops the index. Does not alias the avatar onto a pubkey.
+   * Kind 32011. The author `p` node indexes the slot (from list), and the
+   * bound `p` node indexes it too (to list). A newer bind for another npub
+   * moves the to-list entry. An empty bound `p` keeps the tombstone and drops
+   * both indexes. Does not alias the avatar onto a pubkey.
    */
   applyBinding(binding: IBindingEvent): boolean {
     if (binding.kind !== BINDING_STATEMENT_KIND) return false
@@ -309,11 +330,20 @@ export class Graph implements IGraph {
       return false
     }
     const authorNode = this.addNode(binding.pubkey, 'p')
+    const slot = this.bindingsIndex.get(binding.addressKey)
+    const previous = slot === undefined ? null : this.bindingsList[slot] // Read before the replace
     const index = this.addBinding(binding)
     if (index === null) return false
+    if (previous?.p) this.dropIncomingBinding(previous.p, index)
     if (!authorNode.bindings) authorNode.bindings = new Set()
-    if (binding.p) authorNode.bindings.add(index)
-    else authorNode.bindings.delete(index)
+    if (binding.p) {
+      authorNode.bindings.add(index)
+      const boundNode = this.addNode(binding.p, 'p')
+      if (!boundNode.incomingBindings) boundNode.incomingBindings = new Set()
+      boundNode.incomingBindings.add(index)
+    } else {
+      authorNode.bindings.delete(index)
+    }
     this.eventAddedSinceLastSave++
     return true
   }
@@ -324,6 +354,8 @@ export class Graph implements IGraph {
     if (index === undefined) return false
     const author = this.getNode(binding.pubkey)
     author?.bindings?.delete(index)
+    const existing = this.bindingsList[index]
+    if (existing?.p) this.dropIncomingBinding(existing.p, index)
     this.bindingsList[index] = null
     this.bindingsIndex.delete(binding.addressKey)
     this.eventRemovedSinceLastSave++
@@ -549,6 +581,14 @@ export class Graph implements IGraph {
     }
     trust.index = index
     return index
+  }
+
+  /** Take one binding off the to list of the npub it named. */
+  private dropIncomingBinding(pubkey: string, index: number): void {
+    const node = this.getNode(pubkey)
+    if (!node?.incomingBindings) return
+    node.incomingBindings.delete(index)
+    if (node.incomingBindings.size === 0) node.incomingBindings = undefined
   }
 
   addBinding(binding: IBindingEvent): number | null {

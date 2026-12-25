@@ -31,6 +31,18 @@ walk can continue the spine. The signed-in X, when it is not NASA, gets
 `880001`, `880002`, and `880003` are signers only. They are not avatar rows.
 The tally winner is the first witness key. The loser is the third.
 
+## What the panels show
+
+The live walk gives this after a seed. `expectDemoPanels` in
+`src/background/backend.test.ts` checks it.
+
+| Panel | Result |
+|-------|--------|
+| Avatar trust | Elon at degree 1, SpaceX 2, Tesla 3, NASA 4. NASA has 3 trust and 1 distrust |
+| Binding panel | Elon is verified. SpaceX uses the bio link and is not verified. NASA resolves to the first witness with 2 claims; the loser is listed with 1 |
+| Signer panel, Bindings tab | Elon's key lists Elon, Verified with 1 claim. SpaceX's key lists SpaceX with no note. The first witness lists NASA with 2 claims. The loser and NASA's own key list nothing |
+| Signer trust of a chain key | `none`. No kind `32009` names it; the walk reaches it through the avatar |
+
 ## Authors and subjects
 
 Each author slot is `demoActorPubkey(twitterId)`. The key is derived when
@@ -86,11 +98,14 @@ you are on trusts the one you left, unless that pair is already a kind
 | Plan, identity rows, growth plan | `src/shared/demo-wot.ts` |
 | Planner tests | `src/shared/demo-wot.test.ts` |
 | Seed | `src/background/backend.ts` (`#seedDemoWot`) |
+| Seed and panel tests | `src/background/backend.test.ts` (`expectDemoPanels`) |
 | Growth queue | `src/background/demo-wot-grow.ts` |
 | Signed relay-shaped copy | `scripts/test-relay/sim/events.ts` (`presetDemoEvents`) |
 
 The relay script signs the same kinds for the local test relay. `identityLink`
-is not a relay field. That script does not replace `SEED_DEMO_WOT`.
+is not a relay field, so on a relay-only import Elon's avatar has no signer
+and the walk stops at Elon. NASA still resolves to the tally winner. That
+script does not replace `SEED_DEMO_WOT`.
 
 ## Do not reintroduce
 

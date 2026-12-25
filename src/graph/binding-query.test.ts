@@ -1,10 +1,10 @@
 /**
  * QUERY_BINDING reads identityLinks, authorBindsAvatar, the trust walk's
- * resolvedSigner, and Bindings.claims on that same ScoreResolver.
+ * resolvedSigner, and the claims recorded by that same walk.
  */
 import { describe, expect, it } from 'vitest'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
-import { executeBindingQuery } from './binding-query'
+import { executeBindingQuery, executeSignerBindingsQuery } from './binding-query'
 import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import { stepResolver } from './trust'
 import type { IBindingEvent } from './trust/types'
@@ -117,10 +117,16 @@ describe('executeBindingQuery', () => {
     expect(result.identityLink).toBe('')
     expect(result.verified).toBe(false)
     expect(result.yours).toMatchObject({ pubkey: ALICE })
+    // The asker's claim is degree 0. ALICE and BOB each bind themselves at
+    // degree 1: a farther self-bind adds one vote (binding-resolution.md § 8).
     expect(result.tally).toEqual([
-      { pubkey: ALICE, count: 1, selfBind: false, degree: 1 },
+      { pubkey: ALICE, count: 2, selfBind: true, degree: 0 },
+      { pubkey: BOB, count: 1, selfBind: true, degree: 1 },
     ])
-    expect(result.others).toBeUndefined()
+    expect(result.resolvedSigner).toBe(ALICE)
+    expect(result.others).toEqual([
+      { author: BOB, pubkey: BOB, count: 1, selfBind: true, degree: 1 },
+    ])
   })
 
   it('copies resolvedSigner from the avatar walk', () => {
@@ -147,5 +153,197 @@ describe('executeBindingQuery', () => {
     expect(result.resolvedSigner).toBe(alice)
     expect(result.identityLink).toBe(alice)
     expect(result.verified).toBe(false)
+  })
+
+  it('reads a claim one degree past the degree the avatar is found', () => {
+    // root trusts the avatar, so the trust walk finds it at degree 1. ALICE's
+    // claim is recorded one degree later. The walk goes on to read it.
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('root-avatar', ROOT, user(AVATAR), 1),
+    ])
+    harness.trustGraph.applyBinding(bind(ALICE, AVATAR, BOB, 3))
+
+    const result = executeBindingQuery(
+      harness.graph,
+      stepResolver,
+      { rootPubkey: ROOT, subject: user(AVATAR), now: NOW },
+      harness.graphVersion,
+      ROOT,
+    )
+
+    expect(result.resolvedSigner).toBe(BOB)
+    expect(result.tally).toEqual([{ pubkey: BOB, count: 1, selfBind: false, degree: 1 }])
+    expect(result.pairs).toEqual([
+      { pubkey: BOB, count: 1, authors: [ALICE], own: false, active: true },
+    ])
+  })
+
+  it('lists every pair the walk recorded, and the nearest degree decides', () => {
+    // ALICE (degree 1) names BOB. CAROL and DAVE (degree 2) name EVE. EVE has
+    // more authors, but only the nearest degree votes.
+    const CAROL = hex(4)
+    const DAVE = hex(5)
+    const EVE = hex(6)
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('alice-carol', ALICE, pubkey(CAROL), 1),
+      trustRecord('alice-dave', ALICE, pubkey(DAVE), 1),
+      trustRecord('root-avatar', ROOT, user(AVATAR), 1),
+    ])
+    harness.trustGraph.applyBinding(bind(ALICE, AVATAR, BOB, 3))
+    harness.trustGraph.applyBinding(bind(CAROL, AVATAR, EVE, 4))
+    harness.trustGraph.applyBinding(bind(DAVE, AVATAR, EVE, 5))
+
+    const result = executeBindingQuery(
+      harness.graph,
+      stepResolver,
+      { rootPubkey: ROOT, subject: user(AVATAR), now: NOW },
+      harness.graphVersion,
+      ROOT,
+    )
+
+    expect(result.resolvedSigner).toBe(BOB)
+    expect(result.tally).toEqual([{ pubkey: BOB, count: 1, selfBind: false, degree: 1 }])
+    expect(
+      result.pairs?.map((row) => ({ ...row, authors: [...row.authors].sort() })),
+    ).toEqual([
+      { pubkey: EVE, count: 2, authors: [CAROL, DAVE], own: false, active: false },
+      { pubkey: BOB, count: 1, authors: [ALICE], own: false, active: true },
+    ])
+  })
+})
+
+describe('executeSignerBindingsQuery', () => {
+  const CAROL = hex(4)
+  const DAVE = hex(5)
+  const EVE = hex(6)
+  const STRANGER = hex(9)
+  const AVATAR2 = 'user:id:8'
+
+  /** stepResolver, counting the walks it starts. */
+  function countingResolver() {
+    const counter = {
+      walks: 0,
+      name: stepResolver.name,
+      resolve(...args: Parameters<typeof stepResolver.resolve>) {
+        counter.walks += 1
+        return stepResolver.resolve(...args)
+      },
+      resolveMulti(...args: Parameters<typeof stepResolver.resolveMulti>) {
+        counter.walks += 1
+        return stepResolver.resolveMulti(...args)
+      },
+      claimsFor: (id: string) => stepResolver.claimsFor(id),
+      recordedClaims: (id: string) => stepResolver.recordedClaims(id),
+    }
+    return counter
+  }
+
+  function signerBindings(harness: HeapTrustHarness, signer: string) {
+    const resolver = countingResolver()
+    const result = executeSignerBindingsQuery(harness.graph, resolver, {
+      rootPubkey: ROOT,
+      subject: pubkey(signer),
+      now: NOW,
+    })
+    return { avatars: result.avatars, walks: resolver.walks }
+  }
+
+  it('returns nothing and does not walk when nothing names the signer', () => {
+    const harness = new HeapTrustHarness([trustRecord('root-alice', ROOT, pubkey(ALICE), 1)])
+
+    expect(signerBindings(harness, BOB)).toEqual({ avatars: [], walks: 0 })
+  })
+
+  it('lists an identity-link avatar without a walk', () => {
+    const harness = new HeapTrustHarness([trustRecord('root-alice', ROOT, pubkey(ALICE), 1)])
+    harness.graph.setIdentityLink(AVATAR, BOB)
+
+    expect(signerBindings(harness, BOB)).toEqual({
+      avatars: [{ avatar: AVATAR, count: 0, verified: false }],
+      walks: 0,
+    })
+  })
+
+  it('lists the avatars trusted claims bind to the signer, in one walk, highest count first', () => {
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('root-dave', ROOT, pubkey(DAVE), 1),
+      trustRecord('root-avatar', ROOT, user(AVATAR), 1),
+      trustRecord('root-avatar2', ROOT, user(AVATAR2), 1),
+    ])
+    harness.trustGraph.applyBinding(bind(ALICE, AVATAR2, BOB, 3))
+    harness.trustGraph.applyBinding(bind(ALICE, AVATAR, BOB, 4))
+    harness.trustGraph.applyBinding(bind(DAVE, AVATAR, BOB, 5))
+
+    expect(signerBindings(harness, BOB)).toEqual({
+      avatars: [
+        { avatar: AVATAR, count: 2, verified: false },
+        { avatar: AVATAR2, count: 1, verified: false },
+      ],
+      walks: 1,
+    })
+    expect(signerBindings(harness, ALICE).avatars).toEqual([])
+  })
+
+  it('reads a claim past the degree where the avatar is found', () => {
+    // root trusts the avatar (degree 1). CAROL's claim is two hops out.
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('alice-carol', ALICE, pubkey(CAROL), 1),
+      trustRecord('root-avatar', ROOT, user(AVATAR), 1),
+    ])
+    harness.trustGraph.applyBinding(bind(CAROL, AVATAR, BOB, 3))
+
+    expect(signerBindings(harness, BOB).avatars).toEqual([
+      { avatar: AVATAR, count: 1, verified: false },
+    ])
+  })
+
+  it('omits an avatar whose nearest claim names another npub', () => {
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('alice-carol', ALICE, pubkey(CAROL), 1),
+      trustRecord('root-avatar', ROOT, user(AVATAR), 1),
+    ])
+    harness.trustGraph.applyBinding(bind(ALICE, AVATAR, BOB, 3))
+    harness.trustGraph.applyBinding(bind(CAROL, AVATAR, EVE, 4))
+
+    expect(signerBindings(harness, EVE)).toEqual({ avatars: [], walks: 1 })
+    expect(signerBindings(harness, BOB).avatars).toEqual([
+      { avatar: AVATAR, count: 1, verified: false },
+    ])
+  })
+
+  it('omits a claim from outside the trusted network', () => {
+    const harness = new HeapTrustHarness([trustRecord('root-avatar', ROOT, user(AVATAR), 1)])
+    harness.trustGraph.applyBinding(bind(STRANGER, AVATAR, BOB, 3))
+
+    expect(signerBindings(harness, BOB)).toEqual({ avatars: [], walks: 1 })
+  })
+
+  it('lets an identity link elsewhere win over claims', () => {
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('root-avatar', ROOT, user(AVATAR), 1),
+    ])
+    harness.graph.setIdentityLink(AVATAR, CAROL)
+    harness.trustGraph.applyBinding(bind(ALICE, AVATAR, BOB, 3))
+
+    expect(signerBindings(harness, BOB).avatars).toEqual([])
+    expect(signerBindings(harness, CAROL).avatars).toEqual([
+      { avatar: AVATAR, count: 0, verified: false },
+    ])
+  })
+
+  it("marks a verified pair and counts the signer's own claim", () => {
+    const harness = new HeapTrustHarness([trustRecord('root-avatar', ROOT, user(AVATAR), 1)])
+    harness.graph.setIdentityLink(AVATAR, BOB)
+    harness.trustGraph.applyBinding(bind(BOB, AVATAR, BOB, 3))
+
+    expect(signerBindings(harness, BOB).avatars).toEqual([
+      { avatar: AVATAR, count: 1, verified: true },
+    ])
   })
 })

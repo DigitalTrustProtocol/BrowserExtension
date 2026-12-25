@@ -25,7 +25,7 @@ on attention**.
 flowchart LR
   signerQ["32009: worth trusting this key?"]
   avatarQ["32010: worth trusting this account?"]
-  walk["ScoreResolver"]
+  walk["BindingResolver"]
   postQ["32014: worth my time?"]
   signerQ --> walk
   avatarQ --> walk
@@ -66,7 +66,7 @@ soft review of whether to give them time.
 
 While scrolling, show **one** number: the average of active `32014`
 scores at the **nearest hitting degree** — the same stop rule as
-`ScoreResolver`. If you have rated the post, that score is the indicator.
+the trust walk. If you have rated the post, that score is the indicator.
 If not, average only the closest trusted cohort (people you trust, then
 the next hop, and so on). Farther ratings do not dilute nearer ones.
 

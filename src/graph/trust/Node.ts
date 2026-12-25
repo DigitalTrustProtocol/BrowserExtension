@@ -65,6 +65,11 @@ export class Node {
   // In principle, only p nodes can make bindings.
   bindings?: Set<number> | undefined
 
+  // Set of active 32011 Avatar bindings that name this node as the npub.
+  // `bindings` is the from list, this is the to list. Whether a binding
+  // counts in the asker's trust is for the walk to decide.
+  incomingBindings?: Set<number> | undefined
+
   constructor(id: string, type: SubjectType) {
     this.id = id
     this.type = type

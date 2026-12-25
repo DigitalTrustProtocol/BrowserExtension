@@ -1,18 +1,22 @@
 /**
- * resolveMulti matches one StepResolver.resolve per subject on the same graph.
+ * resolveMulti matches one resolve per subject on the same graph, for every
+ * resolver in resolver-suite.ts.
  * A multi-subject path merges predecessors, so path format is not compared here.
  */
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import type { EventRecord } from '../storage/types'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, ratingRecord, trustRecord } from './heap-test-harness'
-import { stepResolver } from './trust'
+import { RESOLVERS, type ResolverUnderTest } from './resolver-suite'
 import type { Graph } from './trust/Graph'
 import type { ResolveFormat, ScoreKind } from './trust/IResolveStrategy'
 import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score'
 import type { TrustSubject, TrustValue } from './types'
+
+/** Set per test by the describe.each below. */
+let resolver: ResolverUnderTest
 
 const NOW = 10
 const root = 'root'
@@ -169,95 +173,101 @@ function expectResolveMultiMatchesSingles(
 ): Record<string, unknown>[] {
   const shared = batchOptions(graph, options)
   const singles = subjectIds.flatMap((subjectId) =>
-    stepResolver.resolve(root, subjectId, shared).map(scoreView),
+    resolver.resolve(root, subjectId, shared).map(scoreView),
   )
-  const multi = stepResolver.resolveMulti(root, [...subjectIds], shared).map(scoreView)
+  const multi = resolver.resolveMulti(root, [...subjectIds], shared).map(scoreView)
   expect(multi).toEqual(singles)
   return singles
 }
 
-describe('StepResolver.resolveMulti matches single resolve', () => {
-  it('32009: one batch equals a resolve per subject across degrees', () => {
-    const graph = new HeapTrustHarness(depthGraph()).graph
-    const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
-      kind: AVATAR_TRUST_KIND,
-    })
-    expect(scores.some((row) => row.connected === true)).toBe(true)
-    expect(scores.some((row) => row.connected === false)).toBe(true)
-    const postB = scores.find((row) => row.subject === 'post:id:b')
-    expect(postB).toMatchObject({
-      connected: true,
-      degree: 2,
-      trust: 1,
-      distrust: 0,
-    })
+describe.each(RESOLVERS)('$name', (entry) => {
+  beforeEach(() => {
+    resolver = entry.create()
   })
 
-  it('32014: one batch equals a resolve per subject across degrees', () => {
-    const graph = new HeapTrustHarness(depthGraph()).graph
-    const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
-      kind: RATING_STATEMENT_KIND,
+  describe('resolveMulti matches single resolve', () => {
+    it('32009: one batch equals a resolve per subject across degrees', () => {
+      const graph = new HeapTrustHarness(depthGraph()).graph
+      const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
+        kind: AVATAR_TRUST_KIND,
+      })
+      expect(scores.some((row) => row.connected === true)).toBe(true)
+      expect(scores.some((row) => row.connected === false)).toBe(true)
+      const postB = scores.find((row) => row.subject === 'post:id:b')
+      expect(postB).toMatchObject({
+        connected: true,
+        degree: 2,
+        trust: 1,
+        distrust: 0,
+      })
     })
-    const postG = scores.find((row) => row.subject === 'post:id:g')
-    expect(postG).toMatchObject({
-      connected: true,
-      degree: 2,
-      count: 2,
-      ratingValue: 12,
-    })
-  })
 
-  it('statements lists the same edges as each single resolve', () => {
-    const graph = new HeapTrustHarness(depthGraph()).graph
-    const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
-      kind: AVATAR_TRUST_KIND,
-      format: 'statements',
+    it('32014: one batch equals a resolve per subject across degrees', () => {
+      const graph = new HeapTrustHarness(depthGraph()).graph
+      const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
+        kind: RATING_STATEMENT_KIND,
+      })
+      const postG = scores.find((row) => row.subject === 'post:id:g')
+      expect(postG).toMatchObject({
+        connected: true,
+        degree: 2,
+        count: 2,
+        ratingValue: 12,
+      })
     })
-    const postG = scores.find((row) => row.subject === 'post:id:g')
-    expect(postG?.edges).toHaveLength(2)
-  })
 
-  it('followTrustThreshold 1 and 75 agree with single resolves', () => {
-    const graph = new HeapTrustHarness(mixedPeerGraph()).graph
-    const open = expectResolveMultiMatchesSingles(graph, mixedSubjects, {
-      kind: AVATAR_TRUST_KIND,
-      followTrustThreshold: 1,
+    it('statements lists the same edges as each single resolve', () => {
+      const graph = new HeapTrustHarness(depthGraph()).graph
+      const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
+        kind: AVATAR_TRUST_KIND,
+        format: 'statements',
+      })
+      const postG = scores.find((row) => row.subject === 'post:id:g')
+      expect(postG?.edges).toHaveLength(2)
     })
-    const strict = expectResolveMultiMatchesSingles(graph, mixedSubjects, {
-      kind: AVATAR_TRUST_KIND,
-      followTrustThreshold: 75,
-    })
-    expect(open.find((row) => row.subject === 'post:id:far')?.connected).toBe(true)
-    expect(strict.find((row) => row.subject === 'post:id:far')?.connected).toBe(false)
-  })
 
-  it('deadline and maxDepth cut the batch the same way as single resolves', () => {
-    const graph = new HeapTrustHarness(depthGraph()).graph
-    const subjects = ['post:id:a', 'post:id:b', 'post:id:d']
-    const timed = expectResolveMultiMatchesSingles(graph, subjects, {
-      kind: AVATAR_TRUST_KIND,
-      deadline: 1,
+    it('followTrustThreshold 1 and 75 agree with single resolves', () => {
+      const graph = new HeapTrustHarness(mixedPeerGraph()).graph
+      const open = expectResolveMultiMatchesSingles(graph, mixedSubjects, {
+        kind: AVATAR_TRUST_KIND,
+        followTrustThreshold: 1,
+      })
+      const strict = expectResolveMultiMatchesSingles(graph, mixedSubjects, {
+        kind: AVATAR_TRUST_KIND,
+        followTrustThreshold: 75,
+      })
+      expect(open.find((row) => row.subject === 'post:id:far')?.connected).toBe(true)
+      expect(strict.find((row) => row.subject === 'post:id:far')?.connected).toBe(false)
     })
-    expect(timed.find((row) => row.subject === 'post:id:a')?.connected).toBe(true)
-    expect(timed.find((row) => row.subject === 'post:id:b')?.connected).toBe(false)
 
-    const shallow = expectResolveMultiMatchesSingles(graph, subjects, {
-      kind: AVATAR_TRUST_KIND,
-      maxDepth: 2,
+    it('deadline and maxDepth cut the batch the same way as single resolves', () => {
+      const graph = new HeapTrustHarness(depthGraph()).graph
+      const subjects = ['post:id:a', 'post:id:b', 'post:id:d']
+      const timed = expectResolveMultiMatchesSingles(graph, subjects, {
+        kind: AVATAR_TRUST_KIND,
+        deadline: 1,
+      })
+      expect(timed.find((row) => row.subject === 'post:id:a')?.connected).toBe(true)
+      expect(timed.find((row) => row.subject === 'post:id:b')?.connected).toBe(false)
+
+      const shallow = expectResolveMultiMatchesSingles(graph, subjects, {
+        kind: AVATAR_TRUST_KIND,
+        maxDepth: 2,
+      })
+      expect(shallow.find((row) => row.subject === 'post:id:b')?.connected).toBe(true)
+      expect(shallow.find((row) => row.subject === 'post:id:d')?.connected).toBe(false)
     })
-    expect(shallow.find((row) => row.subject === 'post:id:b')?.connected).toBe(true)
-    expect(shallow.find((row) => row.subject === 'post:id:d')?.connected).toBe(false)
-  })
 
-  it('missing observer and an empty subject list both return no scores', () => {
-    const graph = new HeapTrustHarness(depthGraph()).graph
-    const shared = batchOptions(graph, { kind: AVATAR_TRUST_KIND })
-    const missingObserver = depthSubjects.flatMap((subjectId) =>
-      stepResolver.resolve('nobody', subjectId, shared).map(scoreView),
-    )
-    expect(
-      stepResolver.resolveMulti('nobody', [...depthSubjects], shared).map(scoreView),
-    ).toEqual(missingObserver)
-    expect(stepResolver.resolveMulti(root, [], shared)).toEqual([])
+    it('missing observer and an empty subject list both return no scores', () => {
+      const graph = new HeapTrustHarness(depthGraph()).graph
+      const shared = batchOptions(graph, { kind: AVATAR_TRUST_KIND })
+      const missingObserver = depthSubjects.flatMap((subjectId) =>
+        resolver.resolve('nobody', subjectId, shared).map(scoreView),
+      )
+      expect(
+        resolver.resolveMulti('nobody', [...depthSubjects], shared).map(scoreView),
+      ).toEqual(missingObserver)
+      expect(resolver.resolveMulti(root, [], shared)).toEqual([])
+    })
   })
 })

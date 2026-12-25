@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isArtifactSubject, isIdentitySubject } from './index'
-import { HeapTrustHarness, ratingRecord, trustRecord } from './heap-test-harness'
+import { HeapTrustHarness, bindingRecord, ratingRecord, trustRecord } from './heap-test-harness'
 import type { TrustSubject } from './types'
 
 const root = 'root'
@@ -134,6 +134,24 @@ describe('artifact rating resolver', () => {
       carol,
     ])
     expect(result.claims.find((row) => row.author === dave)).toBeUndefined()
+  })
+
+  it('counts the rating of the signer behind an avatar that a later claim binds', () => {
+    // root trusts the avatar. carol, two hops out, binds it to bob. bob is a
+    // hop from degree 3, so bob's rating is the nearest evidence.
+    const graph = new HeapTrustHarness([
+      trust('t-avatar', root, { type: 'i', value: 'user:id:7' }, 1),
+      trust('t-alice', root, { type: 'p', value: alice }, 1),
+      trust('t-carol', alice, { type: 'p', value: carol }, 1),
+    ])
+    graph.trustGraph.applyBinding(bindingRecord(carol, 'user:id:7', bob))
+    graph.rebuildClaims([claim('r-bob', bob, 80)])
+
+    const result = graph.queryRating({ rootPubkey: root, subject: post, now: 10 })
+
+    expect(result.claims.map((row) => row.author)).toEqual([bob])
+    expect(result.averageScore).toBe(80)
+    expect(result.degree).toBe(3)
   })
 
   it('does not use ratings as hops', () => {

@@ -199,11 +199,10 @@ The same ingest that records a bio npub writes `identityLink`. `postNpub`,
 `eventNpub`, and `proofSource` are not columns on `avatars`.
 
 `identityLink` is the verified list in
-[wot-bindings.md](wot-bindings.md). Applying the three rules below is a change
-inside [`src/graph/trust`](../src/graph/trust). That change waits for an
-explicit yes. Until then, a schema increment stores the column and streams it
-onto the heap as data. GraphManager does not tally these claims again, and it
-does not pick a second winner beside ScoreResolver.
+[wot-bindings.md](wot-bindings.md). The walk applies the three rules below
+inside [`src/graph/trust`](../src/graph/trust) (`Bindings.ts`). The column is
+stored and streamed onto the heap as data. GraphManager does not tally these
+claims again, and it does not pick a second winner beside the walk.
 
 A binding event is a kind `32011` in memory whose author is that signer and
 whose avatar is this account.
@@ -355,7 +354,9 @@ picture, and display name, the npub on the identity line, and the word
 shows the npub inside that Signer frame.
 
 - **Bound avatars** lists every avatar whose resolution is this pubkey. Each
-  row opens that Avatar panel. Losing and contested claims are omitted.
+  row opens that Avatar panel. Losing and contested claims are omitted. A row
+  shows **Verified** when the identity link names this pubkey and the pubkey
+  binds the avatar, and the claim count when it has claims.
 - **Trusted by** lists incoming kind `32009` statements.
 - **Trusts** lists the statements this key authored.
 - **Trust this key** publishes kind `32009` only.
@@ -524,9 +525,8 @@ The rehydrate path does not `toArray` a table and then walk it again. An
 index range is allowed when it selects the stream (`kind`, `state`). The
 avatar stream copies `identityLink` and `identityLinkAt` onto the heap with
 the chrome. Kind `32011` rows arrive on the event stream. The load does not
-join the tables, and it does not choose the winner. ScoreResolver applies
-[§ 3.5](#35-identity-link) when that verified-list change is made inside
-`src/graph/trust`.
+join the tables, and it does not choose the winner. The walk applies
+[§ 3.5](#35-identity-link) inside `src/graph/trust`.
 
 After the streams finish, trust, binding, and chrome reads come from the
 heap. A heap miss may read one row by primary key and apply it the same way,
@@ -716,8 +716,19 @@ whether the pair is verified, the resolved signer, and, when the identity link
 is empty, the tally rows (pubkey, count, whether one claim is a self-bind,
 degree) plus the operator's kind `32011` and the other authors' claims. A tie
 in that tally has no owner. The message is `QUERY_BINDING` with the avatar
-subject. The inverse list on a Signer panel is the avatars whose resolution
-is that pubkey, including avatars whose identity link names it.
+subject. It runs the walk for that avatar on to `maxDepth`
+(`stopWhenFound: false`). The pairs are every pair that walk recorded: one row
+per named pubkey, counting the authors at the degree that opened the row plus
+the pubkey's own claim, highest count first. The nearest degree still decides
+the resolved signer, so a farther pair can outnumber it. The inverse list on a Signer panel is the avatars whose resolution
+is that pubkey, including avatars whose identity link names it. The message
+is `QUERY_SIGNER_BINDINGS` with the pubkey subject, sent when the Bindings tab
+opens. Candidates come from the heap: the avatars whose identity link names
+the pubkey (always its own) and the avatars a kind `32011` names it for (its
+to list). Only the claimed avatars need the walk. When a kind `32011` names
+the pubkey, one walk runs on to `maxDepth` with those avatars as subjects, and
+the list keeps the ones that resolve to it. With no such claim there is no
+walk. The request is not timed and not memoized with `QUERY_TRUST`.
 
 ### 6.7 Publisher and outbox
 
@@ -763,6 +774,8 @@ This specification adds two fields the panels require:
 - `PUBLISH_TRUST_STATEMENT` accepts `delegate?: boolean`, default on for
   Trust, as in [§ 4.5](#45-trust-popup). A `user:id` subject publishes kind
   `32010`. A `p` subject publishes kind `32009`.
+- `QUERY_SIGNER_BINDINGS` returns the Signer panel Bindings list in
+  [§ 6.6](#66-trust-query).
 - `QUERY_BINDING` returns the Binding panel payload in
   [§ 6.6](#66-trust-query).
 

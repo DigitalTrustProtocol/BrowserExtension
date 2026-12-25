@@ -65,7 +65,7 @@ fallback.
 
 ## Local WoT interpretation
 
-`ScoreResolver` is the walk. Hops are kind `32009` when the signer is kept,
+`BindingResolver` is the walk. Hops are kind `32009` when the signer is kept,
 and kind `32010` only through the linked signer. Kind `32011` is read inside
 the degree. Kind `32014` is evidence only. The checklist is
 [ResolverRules.md](ResolverRules.md).

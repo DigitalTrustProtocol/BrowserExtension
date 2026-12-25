@@ -1,6 +1,7 @@
 /**
  * Shared resolver-equality fixtures. The extension StepResolver is the
  * oracle: expects in TrustGraph/corpus/resolver/equal.json are its scores.
+ * Every resolver in resolver-suite.ts must give the frozen scores.
  *
  * Load rules (every runner, before resolve):
  * - Expand `@name` to sha256(name) hex.
@@ -17,6 +18,7 @@ import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { Graph } from './trust/Graph'
 import { stepResolver } from './trust'
+import type { IResolveStrategy } from './trust/IResolveStrategy'
 import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
@@ -303,10 +305,11 @@ export function runQuery(
   graph: Graph,
   query: FixtureQuery,
   reverse: Map<string, string>,
+  resolver: IResolveStrategy = stepResolver,
 ): QueryExpect {
   const timeStop: { truncated?: 'time' } = {}
   const kind = query.kind ?? TRUST_STATEMENT_KIND
-  const scores = stepResolver.resolve(query.root, query.subject, {
+  const scores = resolver.resolve(query.root, query.subject, {
     graph,
     format: query.format ?? 'default',
     kind,
@@ -323,7 +326,10 @@ export function runQuery(
   return expect
 }
 
-export function materializeCase(spec: FixtureCase): StoredCase {
+export function materializeCase(
+  spec: FixtureCase,
+  resolver: IResolveStrategy = stepResolver,
+): StoredCase {
   const reverse = placeholderReverse(spec)
   const expanded = expandPlaceholders(spec)
   const graph = loadHeap(expanded)
@@ -335,7 +341,7 @@ export function materializeCase(spec: FixtureCase): StoredCase {
     ...(spec.claims !== undefined ? { claims: spec.claims } : {}),
     queries: spec.queries.map((query) => ({
       ...query,
-      expect: runQuery(graph, expandPlaceholders(query), reverse),
+      expect: runQuery(graph, expandPlaceholders(query), reverse, resolver),
     })),
   }
 }

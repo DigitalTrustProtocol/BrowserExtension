@@ -5,17 +5,20 @@
  * root → 1,000 nodes → 1,000,000 leaves, then one subject under the last
  * leaf (degree 3). Resolving that subject expands the million leaf edges.
  *
- * Run: npx tsx scripts/bench-resolver.ts
+ * Run: npx tsx --tsconfig tsconfig.tools.json scripts/bench-resolver.ts
  */
 
 import { performance } from 'node:perf_hooks'
 import { Graph as ExtensionGraph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/ScoreResolver.ts'
+import extensionResolver from '../src/graph/trust/BindingResolver.ts'
+import { SignerScore } from '../src/graph/trust/Score.ts'
+import { emptyNEventColumns } from '../src/lib/nostr/nip32009.ts'
 import { Graph as LibraryGraph, indexResolver as libraryResolver } from '../../TrustGraph/packages/trust-graph/dist/main.js'
 
 const MIDS = 1_000
 const FANOUT = 1_000
 const KIND = 32_009
+const EMPTY_LABELS: string[] = []
 
 function hex(n: number): string {
   return n.toString(16).padStart(64, '0')
@@ -49,11 +52,13 @@ function loadExtension(): { graph: ExtensionGraph } & Loaded {
       sig: '',
       firstSeenAt: 0,
       addressKey: `${KIND}:${pubkey}:${id}`,
-      subject,
-      subjectType: 'p',
-      c_tag: 'identity',
-      nValue: 1,
-      addressableId: id,
+      ...emptyNEventColumns(),
+      d: id,
+      p: subject,
+      c: 'identity',
+      v: '1',
+      delegated: true,
+      l: EMPTY_LABELS,
     })
     edges += 1
   }
@@ -196,7 +201,7 @@ if (which === 'personal') {
     return {
       connected: score?.connected === true,
       degree: score?.degree ?? -1,
-      trust: 'trust' in (score ?? {}) ? (score as { trust: number }).trust : -1,
+      trust: 'trust' in (score ?? {}) ? (score as unknown as { trust: number }).trust : -1,
     }
   })
 } else {
@@ -215,7 +220,7 @@ if (which === 'personal') {
     return {
       connected: score?.connected === true,
       degree: score?.degree ?? -1,
-      trust: 'trust' in (score ?? {}) ? (score as { trust: number }).trust : -1,
+      trust: score instanceof SignerScore ? score.trust : -1,
     }
   })
 }

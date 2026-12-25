@@ -33,6 +33,7 @@ import type {
 } from '../types'
 import { CURATE_INFORMATION_CONTEXT } from '../../shared/trust-context'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
+import { WOT_BINDING_SIDEWAYS_DEFAULT } from '../../shared/wot-binding-sideways'
 import {
   clampFollowTrustRed,
   clampFollowTrustThreshold,
@@ -153,6 +154,7 @@ function ratingResolveOptions(
     followTrustThreshold: 1,
     now: prepared.now,
     kind: RATING_STATEMENT_KIND as 32014,
+    bindings: { expand: { sideways: WOT_BINDING_SIDEWAYS_DEFAULT } },
   }
 }
 

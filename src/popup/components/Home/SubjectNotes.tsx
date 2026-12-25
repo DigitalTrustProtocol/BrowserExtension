@@ -421,7 +421,7 @@ export default function SubjectNotes(props: {
               trust={trust}
               outgoing={kind === 'signer'}
               bindings={kind === 'avatar'}
-              signerBindings={kind === 'signer' ? trust.bindingAvatars ?? [] : undefined}
+              signerBindings={kind === 'signer'}
               onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
               onOpenBinding={
                 kind === 'avatar'

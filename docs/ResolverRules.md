@@ -1,6 +1,7 @@
-# ScoreResolver rules
+# Trust walk rules
 
-Rules of the local walk in `src/graph/trust/ScoreResolver.ts`.
+Rules of the local walk in `src/graph/trust/BindingResolver.ts`, exported as
+`StepResolver`.
 This is the list to check. Other documents that describe the same walk are at the end.
 
 The asking user is degree 0. A subject’s degree is the step that matched an author to it.
@@ -11,7 +12,7 @@ The asking user is degree 0. A subject’s degree is the step that matched an au
 |------|------------------|
 | `32009` | Signer trust. Evidence when the score kind is `32009`. A hop when the signer is kept. |
 | `32010` | Avatar trust. A hop only through a linked signer. |
-| `32011` | Avatar bind. Read from signers in the current degree. Not a hop and not a degree. |
+| `32011` | Avatar bind. Recorded onto the avatar it names when its author is allowed to speak. Not a hop and not a degree. |
 | `32014` | Rating evidence when the score kind is `32014`. Never a hop. |
 
 The score kind defaults to `32009`. Hops still walk `32009` and `32010`.
@@ -21,10 +22,10 @@ The score kind defaults to `32009`. Hops still walk `32009` and `32010`.
 `next` does this, in order, for the layer already opened:
 
 1. Drop signers that are not allowed to speak. You are always allowed.
-2. Read kind `32011` from the signers who are still allowed.
-3. Bind avatars in this layer to signers. Repeat while a newly linked signer names another avatar that is still unbound in this layer.
+2. Record the kind `32011` claims of the signers who are still allowed. Each claim is pushed onto the avatar it names.
+3. Bind avatars in this layer, and avatars a claim woke, to signers. A newly linked signer's claims are recorded too, and may bind another avatar (see Sideways passes).
 4. Match those signers to subjects that are still waiting.
-5. Stop the walk when every waiting subject has trust or distrust evidence.
+5. Stop the walk when every waiting subject has trust or distrust evidence. With `stopWhenFound: false` the walk goes on to `maxDepth`.
 6. Otherwise expand the allowed signers, and expand each linked avatar through its signer, into the next layer.
 
 Binding finishes before the next layer is built.
@@ -36,6 +37,7 @@ Binding finishes before the next layer is built.
 - A matched trust or distrust edge sets the subject’s degree to that number.
 - A subject with no trust or distrust evidence ends at degree 0. Neutral does not count.
 - Linking an avatar to a signer does not increase the degree. The signer is matched in the degree the avatar is already in.
+- An avatar the walk met unbound waits (sideways above `0`). When a later claim binds it, it joins that degree's layer through its signer.
 
 Alice publishes both the avatar trust and the bind. The target Bob signs is degree 3, not 4:
 
@@ -90,7 +92,7 @@ A missing observer, or a subject list with no known nodes, returns no scores. Un
 
 ## Sideways passes
 
-`bindings.expand.sideways` limits how many extra bind passes run inside one degree after the first pass. `0` runs the first pass and then stops. A pass that binds nobody new also stops. This is not the context-path rule. Context paths never move sideways to a sibling segment.
+`bindings.expand.sideways` is how deep a chain of binds may go inside one degree. Claims of the layer's signers are depth `0`. A signer bound from those claims records its own claims at depth `1`, and so on. A claim deeper than `sideways` binds its avatar when the next degree opens. `0` binds from the claims recorded when the degree opens and nothing else, and an unbound avatar does not wait. The product default is `1` (`WOT_BINDING_SIDEWAYS_DEFAULT`), for every local trust and rating walk. This is not the context-path rule. Context paths never move sideways to a sibling segment.
 
 ## Other documents
 
@@ -108,5 +110,5 @@ These describe the same walk, or a piece of it. They are not copies of this file
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post are three questions. Ratings are not hops. |
 | [NIP-32014.md](NIP-32014.md) | Rating wire format. The walk uses these events as evidence only. |
 | [data-layers.md](data-layers.md) | Which `s` and context the product asks the walk to use on X. |
-| [src/graph/trust/README.md](../src/graph/trust/README.md) | The trust package is the only walk. `ScoreResolver` is that walk, including path backtrack. |
+| [src/graph/trust/README.md](../src/graph/trust/README.md) | The trust package is the only walk. `BindingResolver` is that walk, including path backtrack. |
 | [architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol) | Names the four kinds and points here for the degree rules. |

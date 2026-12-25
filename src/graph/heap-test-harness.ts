@@ -5,6 +5,8 @@ import { emptyNEventColumns, slotAddressableId } from '../lib/nostr/nip32009'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import type { IBindingEvent } from './trust/types'
 import type { EventRecord } from '../storage/types'
 import { normalizeResolveBounds } from './bounds'
 import { executeTrustQuery } from './query'
@@ -116,6 +118,27 @@ export function ratingRecord(
     ...(options.activeUntil !== undefined ? { y: options.activeUntil } : {}),
     l: options.labels !== undefined ? [...options.labels] : [],
     ...(options.labelHints !== undefined ? { labelHints: options.labelHints } : {}),
+  }
+}
+
+/** Kind 32011: `author` claims `avatar` is the npub `bound`. Apply with `trustGraph.applyBinding`. */
+export function bindingRecord(
+  author: string,
+  avatar: string,
+  bound: string,
+  options: { createdAt?: number } = {},
+): IBindingEvent {
+  const pubkey = author.toLowerCase()
+  const i = avatar.toLowerCase()
+  return {
+    id: `bind-${pubkey}-${i}`,
+    pubkey,
+    created_at: options.createdAt ?? 1,
+    kind: BINDING_STATEMENT_KIND,
+    addressKey: `${BINDING_STATEMENT_KIND}:${pubkey}:${i}`,
+    i,
+    s: 'x.com',
+    p: bound.toLowerCase(),
   }
 }
 

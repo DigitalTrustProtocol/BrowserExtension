@@ -4,11 +4,12 @@ This directory is the vendored Trust heap graph
 (DigitalTrustProtocol/Trust).
 
 **Do not modify these files without explicit permission.** If Graph or
-ScoreResolver cannot do what Attention needs, **ask** and state the missing
+the walk cannot do what Attention needs, **ask** and state the missing
 capability. Do not write compensation code or a second resolver outside this
 folder.
 
-`ScoreResolver` is the trust walk, including path backtrack. Attention
+`BindingResolver` (exported as `StepResolver`) is the trust walk, including
+path backtrack. `ScoreResolver.ts` is an earlier walk and is not used. Attention
 `query.ts` maps `Score[]` to DTOs only. Do not add another `IResolveStrategy`
 (do not grow `identity-index-resolver.ts`).
 

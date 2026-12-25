@@ -212,6 +212,46 @@ A verified result is the same join. An empty result joins nothing.
 While the walk is at degree D, a slot with degree above D is invisible.
 A list built ahead of the walk still answers that way.
 
+## In the walk
+
+`BindingResolver` runs this procedure inside the degree loop. Nothing scans
+a layer for claims, and no avatar searches.
+
+- **Recording is a push.** When a signer is allowed to speak at degree D,
+  each of its active kind `32011` is recorded onto the avatar it names, as
+  `record(avatar, npub, D)` above. D is the signer's own degree. The asker
+  is `0`. A signer is recorded once per walk, including when an avatar
+  binds it in the same degree it already stands in the layer.
+- **Resolving is a lookup.** An avatar in the layer reads its own slots.
+  The tally is redone only after a claim changed one of its rows.
+- **Self-bind.** A row holds `external`, the authors at the row's degree,
+  and `self`, the npub's own claim at any degree. Votes at the nearest
+  degree are `external` when the row's degree is the nearest, plus `self`.
+- **Sideways.** A signer bound in this degree is recorded after the first
+  pass, at depth 1. Each claim wakes the avatar it names when that avatar is
+  waiting. `bindings.expand.sideways` is the depth allowed inside one
+  degree. `0` binds from the claims recorded when the degree opened and
+  nothing else. A claim that is too deep for this degree binds at the next.
+- **Waiting.** With sideways above `0`, an unbound avatar waits. A claim at
+  a later degree binds it, and it joins that degree's layer through its
+  signer. Its own trust stays at the degree where it was met.
+- **First resolution stands.** A claim recorded sideways after an avatar
+  bound does not reopen that avatar in the same degree. The stored tally
+  still shows every row.
+- **Subjects.** An avatar subject resolves when the walk ends: identity
+  link, then the tally. `stopWhenFound: false` walks on to `maxDepth`, so
+  claims out to that depth are recorded first.
+- **Product default.** Every local trust and rating walk passes
+  `sideways: 1` (`WOT_BINDING_SIDEWAYS_DEFAULT` in
+  `src/shared/wot-binding-sideways.ts`). The Binding panel query
+  (`QUERY_BINDING`) and the Signer panel query (`QUERY_SIGNER_BINDINGS`) pass
+  `stopWhenFound: false`, so they read claims out to `maxDepth`. The
+  timeline batch still stops at the first hit.
+
+The scenarios above also run through the walk in
+`src/graph/resolver-bindings.test.ts`, on every resolver in
+`src/graph/resolver-suite.ts`, with the events inserted in two orders.
+
 ## Leave out of the implementation
 
 - A sorted chain of pairs per node, and one link object in two chains.

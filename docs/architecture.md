@@ -268,8 +268,8 @@ local X binding.
 `avatars.identityLink` is the signer pubkey from that account's bio
 (64 lowercase hex). `identityLinkAt` is when it was observed. The three
 cases are in [design.md § Identity link](design.md#35-identity-link). That
-column is the verified list. ScoreResolver applies it. The edit is inside
-`src/graph/trust` and waits for an explicit yes. GraphManager streams the
+column is the verified list. The walk applies it in
+[`Bindings.ts`](../src/graph/trust/Bindings.ts). GraphManager streams the
 column onto the heap and does not pick a second winner.
 
 A mutual npub-to-npub association is a separate deferred idea. It is not this
@@ -305,7 +305,8 @@ the subjects Attention asks about.
 
 Product trust context for kind `32009` and kind `32010` is
 `curate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
-[`ScoreResolver`](../src/graph/trust/ScoreResolver.ts) is the only walk.
+[`BindingResolver`](../src/graph/trust/BindingResolver.ts) is the only walk
+(exported as `StepResolver`).
 
 ```mermaid
 flowchart LR
@@ -313,7 +314,7 @@ flowchart LR
   avatar["Avatar 32010"]
   bind["Bind 32011"]
   post["Post 32014"]
-  walk["ScoreResolver"]
+  walk["BindingResolver"]
   signer --> walk
   avatar --> bind --> walk
   post -->|"evidence only"| walk
@@ -322,7 +323,7 @@ flowchart LR
 Which npub is stored on an X identity row (bio, post proof, kind `32011`
 self-bind, kind `32009` fallback) is the identity-row source order in
 [x-identity.mdc](../.cursor/rules/x-identity.mdc). Those sources are not
-ScoreResolver hops.
+walk hops.
 
 ## Protocol and reducer
 
@@ -704,7 +705,7 @@ whether the live picture is complete.
 
 `src/graph/trust` is locked for a reason (DigitalTrustProtocol/Trust; fragile
 under AI interference). **Do not write compensation code around it.** If the
-heap, `ScoreResolver`, or `Graph` is missing a capability
+heap, the walk (`BindingResolver`), or `Graph` is missing a capability
 the product needs, **stop and ask permission** to change Trust. State what is
 missing, why Attention wrappers cannot do it, and which Trust file would
 change. Wrappers (`src/graph/graph.ts`, `adapter.ts`, `query.ts`,
@@ -713,11 +714,11 @@ heap/`Score[]` onto Attention DTOs, attach chrome caches on the Graph
 instance, and compose one round-trip payloads. They are not a second graph.
 
 **Do not invent a Trust Graph resolver outside `src/graph/trust`.**
-`ScoreResolver` is the walk, including path backtrack. It is complex and special
+`BindingResolver` is the walk, including path backtrack. It is complex and special
 on purpose. When scores or hops look wrong, the fix is in Trust — a custom
 resolver outside that folder cannot be diagnosed or repaired as the heap.
 Mapping `Score[]` to `TrustQueryResult` in `query.ts` is allowed; cloning
-ScoreResolver (including growing `identity-index-resolver.ts`) is not. The
+the walk (including growing `identity-index-resolver.ts`) is not. The
 degree rules are in [ResolverRules.md](ResolverRules.md).
 
 Identity maps and chrome caches belong **on the Graph instance** (the same
@@ -782,16 +783,23 @@ Derived query memos (if any) belong in GraphManager and must invalidate on
 
 ### How surfaces read the heap
 
-[`ScoreResolver`](../src/graph/trust/ScoreResolver.ts) provides the data
+[`BindingResolver`](../src/graph/trust/BindingResolver.ts) provides the data
 needed to **resolve a trust score** for a Signer, an Avatar, or a Post —
 timeline chips and WoT Path View. Attention `query.ts` maps `Score[]` onto
-`TrustQueryResult`. If resolve is incomplete, ask to change ScoreResolver —
+`TrustQueryResult`. If resolve is incomplete, ask to change the walk —
 do not add a second walk. The rules are in [ResolverRules.md](ResolverRules.md).
 
 The **Avatar, Signer, and Post panels** and **WoT Graph View** walk the heap
 for relations (`Graph.out` / `Graph.in`, neighborhood). They decorate from
 the chrome on the Graph. They do not build their own edge lists from
 IndexedDB.
+
+The **Binding panel** (`QUERY_BINDING`) runs the walk for one avatar with
+`stopWhenFound: false`, out to `maxDepth`, and lists the pairs that walk
+recorded. The **Signer panel** Bindings tab (`QUERY_SIGNER_BINDINGS`) reads
+its candidates from the heap (`Node.incomingBindings`, `Graph.identityAvatars`)
+and walks the same way only when a kind `32011` names that pubkey. Every local
+trust and rating walk passes `sideways: 1` (`WOT_BINDING_SIDEWAYS_DEFAULT`).
 
 ### GraphManager is the query facade
 

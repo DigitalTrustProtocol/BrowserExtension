@@ -16,7 +16,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Implement or review kind `32011` avatar bind | [NIP-32011.md](NIP-32011.md) |
 | Resolve an avatar ↔ npub pair inside the asker's WoT | [wot-bindings.md](wot-bindings.md) |
 | Identify bindings by degree (scenarios and the procedure) | [binding-resolution.md](binding-resolution.md) |
-| Check the local ScoreResolver walk rules | [ResolverRules.md](ResolverRules.md) |
+| Check the local trust walk rules | [ResolverRules.md](ResolverRules.md) |
 | Understand Signer, Avatar, and Post (the three questions) | [wot-questions.md](wot-questions.md) |
 | Implement or review kind `32014` ratings | [NIP-32014.md](NIP-32014.md) |
 | Attention `s` rules on x.com (Signer has no `s`; Avatar, bind, and ratings use `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
@@ -41,7 +41,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 
 | File | Contents |
 |------|----------|
-| [architecture.md](architecture.md) | MV3 components, Digital Trust Protocol (Signer, Avatar, bind, Post), Trust Graph heap, stream load, WoT sync, `ScoreResolver`, timeline CPU |
+| [architecture.md](architecture.md) | MV3 components, Digital Trust Protocol (Signer, Avatar, bind, Post), Trust Graph heap, stream load, WoT sync, the trust walk, timeline CPU |
 | [design.md](design.md) | Avatar, Signer, Binding, and Post panels; `nEvents` columns; stream into the heap; trust query |
 | [panel-rewrite.md](panel-rewrite.md) | Code that still implements the previous schema and the single user panel, in change order |
 | [easy-account-roaming.md](easy-account-roaming.md) | Easy onboarding + sealed key roaming (Chrome Sync; later lockers + passkeys) |
@@ -51,7 +51,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |
 | [wot-bindings.md](wot-bindings.md) | Asker's verified and unverified avatar ↔ npub lists inside a WoT walk |
 | [binding-resolution.md](binding-resolution.md) | Per-avatar binding resolution by degree, with scenarios |
-| [ResolverRules.md](ResolverRules.md) | ScoreResolver walk rules: degree, hops, avatar bind, evidence |
+| [ResolverRules.md](ResolverRules.md) | Trust walk rules: degree, hops, avatar bind, evidence |
 | [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (wire format unchanged) |
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post: the three questions |
 | [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |

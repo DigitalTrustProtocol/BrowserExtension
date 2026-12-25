@@ -1,6 +1,6 @@
 /**
- * ScoreResolver is the resolveMulti walk, one degree per next().
- * resolve() is one subject through that same walk.
+ * The resolveMulti walk, one degree per next(), on every resolver in
+ * resolver-suite.ts. resolve() is one subject through that same walk.
  * format 'path' backtracks found subjects and stops at a score already recorded.
  * Subjects with no evidence stay in the result with degree 0.
  */
@@ -11,7 +11,7 @@ import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import type { Graph } from './trust/Graph'
 import type { IResolveStrategyOptions } from './trust/IResolveStrategy'
 import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score'
-import { ScoreResolver } from './trust/ScoreResolver'
+import { RESOLVERS } from './resolver-suite'
 import type { TrustSubject, TrustValue } from './types'
 
 const NOW = 10
@@ -85,14 +85,14 @@ function scoreView(score: Score): Record<string, unknown> {
   return view
 }
 
-describe('ScoreResolver', () => {
+describe.each(RESOLVERS)('$name walk', ({ create }) => {
   it('resolve matches resolveMulti for one subject, including statements', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
     const shared = options(graph)
-    const multi = new ScoreResolver().resolveMulti(root, subjects, shared)
+    const multi = create().resolveMulti(root, subjects, shared)
 
     for (const subjectId of ['post:id:a', 'alice', 'post:id:b', 'post:id:e']) {
-      expect(new ScoreResolver().resolve(root, subjectId, shared).map(scoreView)).toEqual(
+      expect(create().resolve(root, subjectId, shared).map(scoreView)).toEqual(
         multi.filter((score) => score.subject === subjectId).map(scoreView),
       )
     }
@@ -113,7 +113,7 @@ describe('ScoreResolver', () => {
       connected: false,
     })
 
-    const statements = new ScoreResolver().resolveMulti(
+    const statements = create().resolveMulti(
       root,
       subjects,
       options(graph, { format: 'statements' }),
@@ -126,7 +126,7 @@ describe('ScoreResolver', () => {
 
   it('next walks one degree and found flips when a subject is hit', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
-    const step = new ScoreResolver()
+    const step = create()
     const timeStop: { truncated?: 'time' } = {}
 
     expect(step.start(root, ['post:id:a', 'post:id:e'], options(graph, { timeStop }))).toBe(true)
@@ -142,13 +142,13 @@ describe('ScoreResolver', () => {
     expect(step.degree).toBe(2)
     expect(step.subjectsToProcess.map((subject) => subject.subject)).toEqual(['post:id:e'])
 
-    const stepped = new ScoreResolver()
+    const stepped = create()
     stepped.start(root, subjects, options(graph))
     while (stepped.next()) {
       // Caller decides how far to push.
     }
     expect(stepped.result().map(scoreView)).toEqual(
-      new ScoreResolver().resolveMulti(root, subjects, options(graph)).map(scoreView),
+      create().resolveMulti(root, subjects, options(graph)).map(scoreView),
     )
     expect(timeStop.truncated).toBeUndefined()
   })
@@ -156,7 +156,7 @@ describe('ScoreResolver', () => {
   it('deadline stops before the next degree', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
     const timeStop: { truncated?: 'time' } = {}
-    const step = new ScoreResolver()
+    const step = create()
     const shared = options(graph, { deadline: 1, timeStop })
 
     step.start(root, ['post:id:a', 'post:id:e'], shared)
@@ -164,7 +164,7 @@ describe('ScoreResolver', () => {
     expect(step.next()).toBe(false)
     expect(timeStop.truncated).toBe('time')
     expect(step.result().map(scoreView)).toEqual(
-      new ScoreResolver().resolveMulti(root, ['post:id:a', 'post:id:e'], shared).map(scoreView),
+      create().resolveMulti(root, ['post:id:a', 'post:id:e'], shared).map(scoreView),
     )
     expect(step.result().find((score) => score.subject === 'post:id:a')?.connected).toBe(true)
     expect(step.result().find((score) => score.subject === 'post:id:e')?.connected).toBe(false)
@@ -181,17 +181,17 @@ describe('ScoreResolver', () => {
       })
 
     const signer = options(graph, { format: 'path', kind: 32009 })
-    expect(ids(new ScoreResolver().resolve(root, 'alice', signer))).toEqual(['alice', 'root'])
-    expect(ids(new ScoreResolver().resolve(root, 'bob', signer))).toEqual(['bob', 'alice', 'root'])
-    expect(ids(new ScoreResolver().resolve(root, 'post:id:b', shared))).toEqual([
+    expect(ids(create().resolve(root, 'alice', signer))).toEqual(['alice', 'root'])
+    expect(ids(create().resolve(root, 'bob', signer))).toEqual(['bob', 'alice', 'root'])
+    expect(ids(create().resolve(root, 'post:id:b', shared))).toEqual([
       'post:id:b',
       'alice',
       'root',
     ])
-    const missed = new ScoreResolver().resolve(root, 'post:id:e', shared)
+    const missed = create().resolve(root, 'post:id:e', shared)
     expect(missed).toHaveLength(1)
     expect(missed[0]).toMatchObject({ subject: 'post:id:e', count: 0, degree: 0, connected: false })
-    expect(new ScoreResolver().resolve(root, 'post:id:missing', shared)).toEqual([])
+    expect(create().resolve(root, 'post:id:missing', shared)).toEqual([])
   })
 
   it('multi-subject path stops at a score already recorded', () => {
@@ -205,7 +205,7 @@ describe('ScoreResolver', () => {
     const missed: Score[] = []
     const found: Score[] = []
     for (const subjectId of subjectIds) {
-      const path = new ScoreResolver().resolve(root, subjectId, shared)
+      const path = create().resolve(root, subjectId, shared)
       if (path.length === 0 || path[0]?.count === 0) {
         missed.push(...path)
         continue
@@ -217,9 +217,9 @@ describe('ScoreResolver', () => {
         found.push(score)
       }
     }
-    const scores = new ScoreResolver().resolveMulti(root, subjectIds, shared)
+    const scores = create().resolveMulti(root, subjectIds, shared)
     const singleLength = subjectIds.reduce(
-      (count, subjectId) => count + new ScoreResolver().resolve(root, subjectId, shared).length,
+      (count, subjectId) => count + create().resolve(root, subjectId, shared).length,
       0,
     )
     const bySlot = (row: Record<string, unknown>) =>
@@ -234,7 +234,7 @@ describe('ScoreResolver', () => {
   it('missing observer and an empty subject list return no scores', () => {
     const graph = new HeapTrustHarness(depthGraph()).graph
     const shared = options(graph)
-    const step = new ScoreResolver()
+    const step = create()
 
     expect(step.start('nobody', subjects, shared)).toBe(false)
     expect(step.result()).toEqual([])

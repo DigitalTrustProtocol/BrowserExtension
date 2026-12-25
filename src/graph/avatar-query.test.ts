@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
 import { CURATE_INFORMATION_CONTEXT } from '../shared/trust-context'
-import { HeapTrustHarness, trustRecord } from './heap-test-harness'
+import { HeapTrustHarness, bindingRecord, trustRecord } from './heap-test-harness'
 import { stepResolver } from './trust'
 import { AvatarScore } from './trust/Score'
 import type { TrustSubject } from './types'
@@ -77,6 +77,25 @@ describe('avatar scores on the trust query result', () => {
     expect(result.subjectRole).toBe('signer')
     expect(result.boundAvatars).toContain(linked)
     expect(result.resolvedSigner).toBeUndefined()
+  })
+
+  it('hops through an avatar that a later claim binds', () => {
+    // root trusts the avatar directly. Only carol, two hops out, names its
+    // npub. The avatar waits, carol's claim binds it to bob, and bob's trust
+    // in target counts at degree 3. Sideways 0 would leave it unbound.
+    const harness = new HeapTrustHarness([
+      trustRecord('root-avatar', ROOT, user(avatar), 1),
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('alice-carol', ALICE, pubkey('carol'), 1),
+      trustRecord('bob-target', 'bob', pubkey('target'), 1),
+    ])
+    harness.trustGraph.applyBinding(bindingRecord('carol', avatar, 'bob'))
+
+    const result = harness.query({ rootPubkey: ROOT, subject: pubkey('target'), now: NOW })
+
+    expect(result.connected).toBe(true)
+    expect(result.degree).toBe(3)
+    expect(result.trust).toBe(1)
   })
 
   it('keeps subjectRole when the avatar walk finds nothing', () => {

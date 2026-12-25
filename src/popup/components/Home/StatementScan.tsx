@@ -29,6 +29,7 @@ import {
   type TrustSubject,
   type BindingQueryResult,
   type SignerBindingAvatar,
+  type SignerBindingsQueryResult,
 } from '../../../graph'
 import { npubFromPubkey } from '../../../identity/x-identity-row'
 import { kind0ChromeFromMetadata } from './kind0Chrome'
@@ -535,8 +536,8 @@ export type StatementScanProps =
       /** Avatar panel: Bindings sits beside Trusted by. */
       bindings?: boolean
       onOpenBinding?: (signer: string) => void
-      /** Signer panel: Bindings lists avatars bound to this signer. */
-      signerBindings?: SignerBindingAvatar[]
+      /** Signer panel: Bindings lists the avatars that resolve to this signer. */
+      signerBindings?: boolean
       onOpenAvatar?: (avatar: string) => void
     }
   | { variant: 'ratings'; rating: RatingQueryResult }
@@ -1165,17 +1166,51 @@ function StatementRowSkeleton() {
   )
 }
 
+/** Row note on the Signer panel: Verified, the claim count, both, or nothing. */
+export function signerBindingNote(
+  row: Pick<SignerBindingAvatar, 'count' | 'verified'>,
+  translate: Translate = t,
+): string {
+  const parts: string[] = []
+  if (row.verified) parts.push(translate('panel.binding.verified'))
+  if (row.count > 0) parts.push(translate('panel.binding.count', { count: row.count }))
+  return parts.join(' · ')
+}
+
+/** Signer panel Bindings. Asks the worker only when this tab is open. */
 function SignerBindingList(props: {
-  avatars: readonly SignerBindingAvatar[]
+  subject: TrustSubject
   onOpenAvatar?: (avatar: string) => void
 }) {
-  const ids = props.avatars
-    .map((row) => {
-      const parsed = row.avatar.startsWith('user:id:')
-        ? row.avatar.slice('user:id:'.length)
-        : ''
-      return parsed
+  const subjectKey = `${props.subject.type}:${props.subject.value}`
+  const [avatars, setAvatars] = useState<readonly SignerBindingAvatar[]>([])
+  const [loadedKey, setLoadedKey] = useState<string | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    const key = subjectKey
+    void axRequest<SignerBindingsQueryResult>({
+      type: 'QUERY_SIGNER_BINDINGS',
+      version: BACKGROUND_API_VERSION,
+      subject: props.subject,
     })
+      .then((next) => {
+        if (cancelled) return
+        setAvatars(next.avatars)
+        setLoadedKey(key)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setAvatars([])
+        setLoadedKey(key)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [props.subject, subjectKey])
+  const ids = avatars
+    .map((row) =>
+      row.avatar.startsWith('user:id:') ? row.avatar.slice('user:id:'.length) : '',
+    )
     .filter((id) => id.length > 0)
   const idKey = ids.join('\0')
   const [displays, setDisplays] = useState<Record<string, XIdentityDisplay>>({})
@@ -1201,7 +1236,14 @@ function SignerBindingList(props: {
       cancelled = true
     }
   }, [idKey])
-  if (props.avatars.length === 0) {
+  if (loadedKey !== subjectKey) {
+    return (
+      <ul className={styles.list} aria-busy="true">
+        <StatementRowSkeleton key="signer-bindings-pending" />
+      </ul>
+    )
+  }
+  if (avatars.length === 0) {
     return (
       <p className={styles.empty} role="status">
         {t('panel.statementScan.emptySignerBindings')}
@@ -1210,7 +1252,7 @@ function SignerBindingList(props: {
   }
   return (
     <ul className={styles.list}>
-      {props.avatars.map((row) => {
+      {avatars.map((row) => {
         const twitterId = row.avatar.startsWith('user:id:')
           ? row.avatar.slice('user:id:'.length)
           : ''
@@ -1218,6 +1260,7 @@ function SignerBindingList(props: {
         const title =
           display?.displayName?.trim() ||
           (display?.handle ? `@${display.handle.replace(/^@+/u, '')}` : row.avatar)
+        const note = signerBindingNote(row)
         return (
           <li key={row.avatar} className={styles.item}>
             <button
@@ -1226,11 +1269,7 @@ function SignerBindingList(props: {
               onClick={() => props.onOpenAvatar?.(row.avatar)}
             >
               <span className={styles.authorTitle}>{title}</span>
-              <span className={styles.userScore}>
-                {row.active
-                  ? `${t('panel.statementScan.currentBinding')} · ${t('panel.binding.count', { count: row.count })}`
-                  : t('panel.binding.count', { count: row.count })}
-              </span>
+              {note ? <span className={styles.userScore}>{note}</span> : null}
             </button>
           </li>
         )
@@ -1353,7 +1392,7 @@ function UserStatementScan({
   showOutgoing?: boolean
   showBindings?: boolean
   onOpenBinding?: (signer: string) => void
-  signerBindings?: readonly SignerBindingAvatar[]
+  signerBindings?: boolean
   onOpenAvatar?: (avatar: string) => void
 }) {
   const { viewer } = useViewer()
@@ -1366,10 +1405,10 @@ function UserStatementScan({
   const [outgoing, setOutgoing] = useState<ResolvedStatement[]>([])
   const [outgoingKey, setOutgoingKey] = useState<string | null>(null)
   const bindingsMode = showBindings && direction === 'bind'
-  const signerBindingsMode = signerBindings !== undefined && direction === 'bind'
+  const signerBindingsMode = signerBindings === true && direction === 'bind'
   const outgoingMode = showOutgoing && direction === 'out' && !bindingsMode
   useEffect(() => {
-    if (direction === 'bind' && !showBindings && signerBindings === undefined) {
+    if (direction === 'bind' && !showBindings && !signerBindings) {
       setDirection('in')
     }
   }, [direction, showBindings, signerBindings])
@@ -1567,7 +1606,7 @@ function UserStatementScan({
             {t('panel.statementScan.trusts')}
           </Button>
         ) : null}
-        {showBindings || signerBindings !== undefined ? (
+        {showBindings || signerBindings === true ? (
           <Button
             small
             variant="secondary"
@@ -1591,7 +1630,7 @@ function UserStatementScan({
         />
       ) : signerBindingsMode ? (
         <SignerBindingList
-          avatars={signerBindings ?? []}
+          subject={trust.subject}
           onOpenAvatar={onOpenAvatar}
         />
       ) : (

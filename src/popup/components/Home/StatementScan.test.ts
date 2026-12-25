@@ -24,6 +24,7 @@ import {
   xIdentityToAuthorDisplay,
   mergeAuthorDisplay,
   shortenPubkey,
+  signerBindingNote,
   sortAuthorsByName,
   sortIncomingStatements,
   statementSubjectKind,
@@ -50,6 +51,8 @@ const STRINGS: Record<string, string> = {
   'panel.statementScan.distrustHint': en['panel.statementScan.distrustHint'],
   'panel.statementScan.loadMore': en['panel.statementScan.loadMore'],
   'panel.statementScan.loadMoreOf': en['panel.statementScan.loadMoreOf'],
+  'panel.binding.verified': en['panel.binding.verified'],
+  'panel.binding.count': en['panel.binding.count'],
 }
 
 const translate: Translate = (key, params) => {
@@ -611,5 +614,17 @@ describe('formatLoadMoreLabel', () => {
     )
     expect(formatLoadMoreLabel(47, 147, translate)).toBe('Load next 47 of 147')
     expect(formatLoadMoreLabel(50, undefined, translate)).toBe('Load next')
+  })
+})
+
+describe('signerBindingNote', () => {
+  it('shows Verified and the claim count', () => {
+    expect(signerBindingNote({ count: 2, verified: true }, translate)).toBe('Verified · 2 claims')
+    expect(signerBindingNote({ count: 1, verified: false }, translate)).toBe('1 claims')
+  })
+
+  it('shows nothing for an identity link with no claims', () => {
+    expect(signerBindingNote({ count: 0, verified: false }, translate)).toBe('')
+    expect(signerBindingNote({ count: 0, verified: true }, translate)).toBe('Verified')
   })
 })

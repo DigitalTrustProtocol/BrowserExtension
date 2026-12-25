@@ -99,7 +99,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
 | `x-identity.mdc` | `src/identity/**`, `src/storage/**`, identity backend adapters | `avatars.identityLink`, kind `10011`, bio ingest |
 | `content-page-world.mdc` | `src/content/**`, `src/page-world/**` | Shadow DOM panel, SPA scan, page↔content bridge |
 | `vault-nip07.mdc` | `src/vault/**`, `src/lib/nostr/nip07/**` | Key vault and in-extension signing |
-| `graph-wot.mdc` | `src/graph/**`, `src/relay/**` | Heap is runtime truth; GraphManager facade; ScoreResolver only (ask to change Trust; no compensation resolvers) |
+| `graph-wot.mdc` | `src/graph/**`, `src/relay/**` | Heap is runtime truth; GraphManager facade; the trust walk only (ask to change Trust; no compensation resolvers) |
 | `extension-build.mdc` | `vite*.ts`, `public/manifest.json`, `package.json` | Multi-Vite MV3 build and manifest alignment |
 | `chrome-extension.mdc` | background, content, page-world, UI, manifest | MV3 coding: isolated runtimes, SW lifetime, permissions, messaging, CSP |
 | `typescript-extension.mdc` | `src/**/*.{ts,tsx}` | TS conventions, messaging contracts, tests |
@@ -134,7 +134,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
   app gets slow, nothing else matters — see
   [docs/architecture.md § Timeline CPU](docs/architecture.md#timeline-cpu-and-responsiveness-product-rule).
 - Trust results are subjective evidence, not objective scores.
-- **`src/graph/trust` freeze:** locked. If ScoreResolver/Graph cannot do the job, ask permission and state what you need — do not compensate with a second resolver or hop walk outside the folder. `query.ts` maps `Score[]` only. See [`src/graph/trust/README.md`](src/graph/trust/README.md).
+- **`src/graph/trust` freeze:** locked. If the walk/Graph cannot do the job, ask permission and state what you need — do not compensate with a second resolver or hop walk outside the folder. `query.ts` maps `Score[]` only. See [`src/graph/trust/README.md`](src/graph/trust/README.md).
 - **Graph heap is runtime truth:** no trust-event lists or identity/chrome catalogs beside `Graph`. Writes update IndexedDB and the heap together; reads look at the Graph first (IndexedDB on miss). Backend asks GraphManager; GraphManager returns one payload for UI/content. Current user / panel director is operational, not Graph data. See [docs/architecture.md § Trust graph heap](docs/architecture.md#trust-graph-heap-runtime-source-of-truth).
 - **Minimal disk and memory:** keep only data required for current trust,
   identity, sync, and publish. Do not retain superseded addressable events or
@@ -148,5 +148,5 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
   auto-follow the Nostr bound to this X; missing binding offers create or
   reuse (including a key already bound to another X). Header is not a Nostr
   switcher — Nostr Keys vs Bindings in Settings; avatar opens this X user’s
-  binding detail. `avatars.identityLink` is the verified list. ScoreResolver
+  binding detail. `avatars.identityLink` is the verified list. The walk
   applies it. Do not re-tally that column outside `src/graph/trust`.

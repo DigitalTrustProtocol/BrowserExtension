@@ -2,20 +2,22 @@
  * Same degree 1–4 web as the Rust bench, on the extension StepResolver.
  * One default search per degree. The search is stopped if it runs past 10s.
  *
- * Run: npx tsx scripts/bench-extension-web.ts
+ * Run: npx tsx --tsconfig tsconfig.tools.json scripts/bench-extension-web.ts
  */
 
 import { spawn } from 'node:child_process'
 import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import { Graph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/ScoreResolver.ts'
+import extensionResolver from '../src/graph/trust/BindingResolver.ts'
+import { emptyNEventColumns } from '../src/lib/nostr/nip32009.ts'
 
 const LAYER_NODES = [10, 100, 1_000, 100_000] as const
 const LAST_HOP_EDGES = 10_000_000
 const KIND = 32_009
 const SEARCH_LIMIT_MS = 10_000
 const EMPTY_TAGS: string[][] = []
+const EMPTY_LABELS: string[] = []
 const nodeIds = new Map<number, string>()
 
 function hex(n: number): string {
@@ -40,11 +42,13 @@ function apply(graph: Graph, from: number, to: number, edge: { n: number }): voi
     sig: '',
     firstSeenAt: 0,
     addressKey: id,
-    subject: hex(to),
-    subjectType: 'p',
-    c_tag: 'identity',
-    nValue: 1,
-    addressableId: id,
+    ...emptyNEventColumns(),
+    d: id,
+    p: hex(to),
+    c: 'identity',
+    v: '1',
+    delegated: true,
+    l: EMPTY_LABELS,
   })
   if (edge.n % 1_000_000 === 0) {
     const heap = Math.round(process.memoryUsage().heapUsed / 1_048_576)

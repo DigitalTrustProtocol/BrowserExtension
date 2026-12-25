@@ -71,6 +71,7 @@ import {
   type RatingQueryResult,
   type ResolveBounds,
   type BindingQueryResult,
+  type SignerBindingsQueryResult,
   type TrustQuery,
   type TrustQueryResult,
   type TrustSubject,
@@ -1897,6 +1898,14 @@ export class AttentionXBackend {
       case 'QUERY_BINDING':
         assertVersion(request)
         return this.#queryBinding(
+          request.subject,
+          request.rootPubkey,
+          request.now,
+          request.bounds,
+        )
+      case 'QUERY_SIGNER_BINDINGS':
+        assertVersion(request)
+        return this.#querySignerBindings(
           request.subject,
           request.rootPubkey,
           request.now,
@@ -4341,6 +4350,37 @@ export class AttentionXBackend {
         },
         operator,
       )
+    })
+  }
+
+  /**
+   * Signer panel Bindings. Its own request so the walk on to `maxDepth` stays
+   * out of the QUERY_TRUST timing and memo.
+   */
+  #querySignerBindings(
+    subject: TrustSubject,
+    rootPubkey?: string,
+    now?: number,
+    bounds?: Partial<ResolveBounds>,
+  ): Promise<SignerBindingsQueryResult> {
+    if (subject.type !== 'p') {
+      throw new Error('Signer bindings subject must be a pubkey')
+    }
+    const subjectError = getTrustSubjectValidationError(subject)
+    if (subjectError) throw new Error(subjectError)
+    if (this.#appMode() === 'server') {
+      return Promise.resolve({ subject: { ...subject }, avatars: [] })
+    }
+    return this.#ensureGraphReady().then(() => {
+      const root = rootPubkey ?? this.#viewer().pubkey
+      if (!/^[0-9a-f]{64}$/.test(root)) throw new Error('Invalid root pubkey')
+      return this.#ctx.graphManager.querySignerBindings({
+        rootPubkey: root,
+        subject,
+        context: trustQueryContextForSubject(subject),
+        now,
+        bounds,
+      })
     })
   }
 

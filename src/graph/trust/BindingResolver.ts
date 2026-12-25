@@ -6,6 +6,12 @@
  * has evidence. `result` reads the scores. For `format: 'path'`, each found
  * subject is backtracked until the observer, a score with no edges, or a
  * score already recorded.
+ *
+ * Bindings (docs/binding-resolution.md): each visited signer pushes its kind
+ * 32011 claims onto the avatar they name. Avatars in the layer bind with one
+ * lookup. A claim recorded later wakes the avatar it names, so a bound signer
+ * can bind a sibling (sideways) and a later degree can bind an avatar the walk
+ * left unbound. Nothing rescans the layer.
  */
 
 import { IEdge, isValidAt } from './Edge'
@@ -42,8 +48,6 @@ export class BindingResolver implements IResolveStrategy {
   degree = 0
   /** Nodes already taken off the frontier. */
   nodeCounter = 0
-  /** BFS frontier. Nodes before `nodeCounter` are expanded. */
-  queue: number[] = []
   subjects: IScore[] = []
   /** Subjects still waiting for evidence. */
   subjectsToProcess: IScore[] = []
@@ -53,6 +57,7 @@ export class BindingResolver implements IResolveStrategy {
   private options: IResolveStrategyOptions = {}
   private isPath = false
   private includeStatements = false
+  private stopWhenFound = true
   private graph: Graph | undefined
   private time = 0
   private observerIndex = 0
@@ -61,16 +66,27 @@ export class BindingResolver implements IResolveStrategy {
   private maxDepth = MAX_DEPTH
   private trustContextIndexes: number[] = []
   private degreeStarts = 0
-  private degreeLength = 0
   /** Undefined means no scope filter. An empty list matches no scoped edge. */
   private scopes: readonly string[] | undefined
-  /** Scores already emitted by the path backtrack. Shared across subjects. */
+  /** Kind 32011 slots recorded by this walk. */
   private bindings: Bindings | undefined
   /** Nearest Neutral-only pass. Restored when no later degree scores trust or distrust. */
   private neutralHold = new Map<IScore, { neutral: number; edges?: Set<number> }>()
   private followTrustThreshold = FOLLOW_TRUST_GREEN_DEFAULT
   private layer: LayerMap = new Map()
   private avatarExpandSideways = 0
+  /** Avatars the walk met and could not bind. A later claim may still bind them. */
+  private waiting = new Map<number, IAvatarScore>()
+  /** Avatars a new claim woke, with the sideways depth of that claim's source. */
+  private wokenScores: IAvatarScore[] = []
+  private wokenDepths: number[] = []
+  /** Signers bound in this degree whose claims are not recorded yet, with their sideways depth. */
+  private boundSigners: number[] = []
+  private boundDepths: number[] = []
+  /** Avatars whose claim came too deep for this degree. Woken when the next degree opens. */
+  private deferred: IAvatarScore[] = []
+  /** Sideways depth of the signer whose claims are being recorded. 0 is a layer signer. */
+  private recordDepth = 0
 
 
   /**
@@ -93,18 +109,30 @@ export class BindingResolver implements IResolveStrategy {
     this.neutralHold = new Map()
     this.scoreMap = new IndexScoreMap()
     this.graph = undefined
+    this.bindings = undefined
     this.options = options
     this.scopes = options.scopes
     this.isPath = options.format === 'path'
     this.includeStatements = this.isPath || options.format === 'statements' // Keep the edges for the path format by default for subjects, currently only used for subjects and is obsolete
+    this.stopWhenFound = options.stopWhenFound ?? true
     this.followTrustThreshold = this.options.followTrustThreshold ?? FOLLOW_TRUST_GREEN_DEFAULT
     this.layer = new Map()
     this.avatarExpandSideways = options.bindings?.expand?.sideways ?? 0
+    this.waiting = new Map()
+    this.wokenScores = []
+    this.wokenDepths = []
+    this.boundSigners = []
+    this.boundDepths = []
+    this.deferred = []
+    this.recordDepth = 0
 
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
     this.graph = graph
     this.bindings = new Bindings(this.graph)
+    if (this.avatarExpandSideways > 0) {
+      this.bindings.onClaim = (iIndex) => this.wake(iIndex)
+    }
 
     this.time = options.now ?? Math.floor(Date.now() / 1000)
     observerId = observerId.toLowerCase().trim()
@@ -189,23 +217,23 @@ export class BindingResolver implements IResolveStrategy {
    */
   next(): boolean {
 
-    let layer = this.layer
+    const layer = this.layer
 
     if (!this.openDegree(layer)) return false
 
-    let signerLayer = layer.get(TRUST_STATEMENT_KIND) ?? new Map()
+    const signerLayer = layer.get(TRUST_STATEMENT_KIND) ?? new Map()
     const avatarLayer = layer.get(AVATAR_TRUST_KIND) ?? new Map()
 
     this.filterSigners(signerLayer) // Filter out scores that do not meet the threshold by setting the visited flag to true
     this.loadSignerBindings(signerLayer)
 
-    // Iterate over the avatar layer and bind avatars to signers until no left over avatars can be bound
-    this.avatarBinder(avatarLayer)
+    // Bind the avatars in this layer, then any avatar a new claim woke
+    this.bindAvatars(avatarLayer)
 
     // Match the subjects to the scores in the layer
     this.matchSubjects(signerLayer, avatarLayer)
 
-    if (this.releaseFoundSubjects()) return true // We got a hit!
+    if (this.releaseFoundSubjects() && this.stopWhenFound) return true // We got a hit!
 
     this.layer = this.expandLayer(signerLayer, avatarLayer)
 
@@ -216,14 +244,11 @@ export class BindingResolver implements IResolveStrategy {
   private openDegree(layer: LayerMap): boolean {
     if (!this.started || this.finished) return false
 
-    this.nodeCounter += (layer.get(TRUST_STATEMENT_KIND)?.size ?? 0) + (layer.get(AVATAR_TRUST_KIND)?.size ?? 0)
+    const layerSize = (layer.get(TRUST_STATEMENT_KIND)?.size ?? 0) + (layer.get(AVATAR_TRUST_KIND)?.size ?? 0)
+    this.nodeCounter += layerSize
 
-    if (
-      this.degree >= this.maxDepth ||
-      this.subjectsToProcess.length === 0
-    ) {
-      return false
-    }
+    if (this.degree >= this.maxDepth || layerSize === 0) return false
+    if (this.subjectsToProcess.length === 0 && this.stopWhenFound) return false
 
     this.degreeStarts += 1
     if (this.options.deadline !== undefined && this.degreeStarts > this.options.deadline) {
@@ -238,6 +263,11 @@ export class BindingResolver implements IResolveStrategy {
       subject.reset()
     }
     return true
+  }
+
+  /** Degree of the nodes in the open layer. The asker is 0. */
+  private layerDegree(): number {
+    return this.degree - 1
   }
 
   /** Check all the incoming edges of each subject against nodes in the queue. */
@@ -255,13 +285,13 @@ export class BindingResolver implements IResolveStrategy {
       }
     }
 
-    for (let [nodeIndex, score] of avatarLayer.entries()) {
+    for (const score of avatarLayer.values()) {
       if (score.visited) continue // If the signer score has been visited, continue next node
       if (!score.signerScore) continue // If the score does not have a signer score, continue next node
       matchSubject(score.signerScore)
     }
 
-    for (let [nodeIndex, score] of signerLayer.entries()) {
+    for (const score of signerLayer.values()) {
       if (score.visited) continue // If the score has been visited, continue next node
       matchSubject(score as ISignerScore)
     }
@@ -273,77 +303,109 @@ export class BindingResolver implements IResolveStrategy {
     return this.subjectsToProcess.length === 0
   }
 
-
-  private avatarBinder(avatars: Map<number, IAvatarScore>): void {
-
-    const bindAvatar = (nodeIndex: number, score: IAvatarScore): boolean => {
-      let signerLink = this.bindings!.findSigner(nodeIndex)
-      if (!signerLink) return false // If the signer link is not found, continue next node
-      score.signerLink = signerLink
-      score.signerScore = this.scoreMap.getOrCreate({ kind: TRUST_STATEMENT_KIND, nodeIndex: signerLink.pIndex, degree: score.degree, keepEdges: this.isPath }) as ISignerScore
-      // The walk already resolved this avatar. Record it on the signer score.
-      const bound = score.signerScore.avatars ?? new Set<Link>()
-      bound.add(signerLink)
-      score.signerScore.avatars = bound
-
-      return true
-    }
-
-    const iteration = (arr: Array<IAvatarScore>): Array<IAvatarScore> => {
-      let leftOver = []
-
-      for (let score of arr) {
-        let nodeIndex = score.subjectIndex
-
-        if (!bindAvatar(nodeIndex, score)) {
-          leftOver.push(score) // Still no signer. A later pass may bind it.
-          continue
-        }
-
-        let validDegree = score.signerScore!.degree >= score.degree
-        let meetsThreshold = score.meetsThreshold(this.followTrustThreshold)
-
-        if (validDegree && meetsThreshold && score.delegated) {
-          // The bound signer's own bindings may name another avatar still in this layer.
-          this.bindings!.addNode(score.signerLink!.pIndex, this.degree)
-        } else {
-          score.visited = true // If the avatar score do not meet the threshold, mark it as visited
-        }
-      }
-
-      return leftOver
-    }
-
-    let arr = Array.from(avatars.values()).filter((score) => !score.signerLink)
-    let length = 0
-    let sidewaysCount = 0
-    // Continue binding avatars until no left over avatars are found or the length of the array is the same as the old length (no new avatars were bound)
-    while (arr.length > 0 && arr.length !== length) {
-      length = arr.length // Save old length
-      arr = iteration(arr) // Bind avatars and return left over avatars
-      sidewaysCount += 1
-      if (sidewaysCount > this.avatarExpandSideways) break // If the sideways count is greater than the expand sideways count, break the loop
-    }
-  }
-
   private filterSigners(signers: Map<number, ISignerScore>): void {
-    for (let score of signers.values()) {
+    for (const score of signers.values()) {
       if (this.observerIndex === score.subjectIndex) continue // Self is always trusted
       if (score.meetsThreshold(this.followTrustThreshold) && score.delegated) continue // If the score meets the threshold, continue
       score.visited = true
     }
   }
 
-   private loadSignerBindings(signers: Map<number, ISignerScore>): void {
-    for (let [nodeIndex, score] of signers.entries()) {
+  /** Record the kind 32011 claims of every signer allowed to speak in this layer. */
+  private loadSignerBindings(signers: Map<number, ISignerScore>): void {
+    this.recordDepth = 0
+    const degree = this.layerDegree()
+    for (const [nodeIndex, score] of signers.entries()) {
       if (score.visited) continue // If the score has been visited, continue next node
-      this.bindings!.addNode(nodeIndex, this.degree)
+      this.bindings!.addNode(nodeIndex, degree)
     }
+  }
+
+  /**
+   * Bind every avatar in this layer from the claims recorded when the degree
+   * opened, then drain: record the claims of the signers just bound, bind the
+   * avatars those claims woke, repeat. Claims are pushed to the avatar they
+   * name, so no avatar searches and the layer is read once. `sideways` is the
+   * depth of that chain inside one degree.
+   */
+  private bindAvatars(avatarLayer: Map<number, IAvatarScore>): void {
+    for (const score of this.deferred) {
+      this.wokenScores.push(score)
+      this.wokenDepths.push(0) // That claim is recorded now
+    }
+    this.deferred = []
+
+    for (const score of avatarLayer.values()) {
+      if (score.visited || score.signerLink) continue
+      this.tryBind(score, 0, avatarLayer)
+    }
+
+    const degree = this.layerDegree()
+    while (this.boundSigners.length > 0 || this.wokenScores.length > 0) {
+      while (this.boundSigners.length > 0) {
+        const pIndex = this.boundSigners.pop()!
+        this.recordDepth = this.boundDepths.pop()!
+        this.bindings!.addNode(pIndex, degree)
+      }
+      while (this.wokenScores.length > 0) {
+        const score = this.wokenScores.pop()!
+        const depth = this.wokenDepths.pop()!
+        if (score.signerLink) continue
+        this.tryBind(score, depth, avatarLayer)
+      }
+    }
+  }
+
+  /**
+   * One lookup. An unbound avatar waits for a later claim. A bound avatar
+   * joins this layer through its signer. The signer's own claims are
+   * recorded by the drain, one sideways step deeper.
+   */
+  private tryBind(score: IAvatarScore, depth: number, avatarLayer: Map<number, IAvatarScore>): void {
+    const link = this.bindings!.findSigner(score.subjectIndex)
+    if (!link) {
+      if (this.bindings!.onClaim) this.waiting.set(score.subjectIndex, score)
+      return
+    }
+
+    const signerScore = this.scoreMap.getOrCreate({ kind: TRUST_STATEMENT_KIND, nodeIndex: link.pIndex, degree: this.layerDegree(), keepEdges: this.isPath }) as ISignerScore
+    // Read before the merge: the avatar's degree follows its signer once linked.
+    const validDegree = signerScore.degree >= score.degree
+
+    score.signerLink = link
+    score.signerScore = signerScore
+    const bound = signerScore.avatars ?? new Set<Link>()
+    bound.add(link)
+    signerScore.avatars = bound
+    avatarLayer.set(score.subjectIndex, score) // A woken avatar joins this layer. Members are already here.
+
+    if (validDegree && score.meetsThreshold(this.followTrustThreshold) && score.delegated) {
+      this.boundSigners.push(link.pIndex)
+      this.boundDepths.push(depth + 1)
+    } else {
+      score.visited = true // A signer already expanded, or not trusted enough to expand through
+    }
+  }
+
+  /**
+   * A claim named a waiting avatar. Queue it for this degree when the claim's
+   * source is within the sideways depth, else for the next degree.
+   */
+  private wake(iIndex: number): void {
+    const score = this.waiting.get(iIndex)
+    if (!score) return
+    this.waiting.delete(iIndex)
+    if (this.recordDepth > this.avatarExpandSideways) {
+      this.deferred.push(score)
+      return
+    }
+    this.wokenScores.push(score)
+    this.wokenDepths.push(this.recordDepth)
   }
 
   private expandLayer(signerLayer: Map<number, ISignerScore>, avatarLayer: Map<number, IAvatarScore>): LayerMap {
 
-    let result = new Map()
+    const result: LayerMap = new Map()
     result.set(AVATAR_TRUST_KIND, new Map())
     result.set(TRUST_STATEMENT_KIND, new Map())
 
@@ -351,15 +413,15 @@ export class BindingResolver implements IResolveStrategy {
       const node = this.graph!.nodesList[nodeIndex]
       if (!node) return // If the node is not found, return, should never happen
 
-      for (let [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 and avatar trust 32010 edges are considered
+      for (const [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 and avatar trust 32010 edges are considered
         const edge = this.graph!.edgesList[edgeIndex]!
         if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
         if (!this.allowsScope(edge)) continue
 
-        let resultKind = result.get(edge.kind === AVATAR_TRUST_KIND ? AVATAR_TRUST_KIND : TRUST_STATEMENT_KIND)
+        const resultKind = result.get(edge.kind === AVATAR_TRUST_KIND ? AVATAR_TRUST_KIND : TRUST_STATEMENT_KIND)
         if (!resultKind) continue // If the result kind is not found, continue
 
-        let score = resultKind.get(peerIndex) ?? this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
+        const score = resultKind.get(peerIndex) ?? this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
         if (score.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
 
         if (!score.incomingEdges) score.add(edge) // Add the edge to the score if it is not already added and is not a self-loop
@@ -369,20 +431,19 @@ export class BindingResolver implements IResolveStrategy {
     }
 
     const expandAvatars = (layer: Map<number, IAvatarScore>, result: LayerMap): void => {
-      for (let [nodeIndex, score] of layer.entries()) {
-        if (!score.signerScore) continue // Avatar cannot issue trust or distrust without a signer 
-        if (score.visited || score.signerScore!.visited) continue // If the score has been visited, continue next node
+      for (const score of layer.values()) {
+        if (!score.signerScore) continue // Avatar cannot issue trust or distrust without a signer
+        if (score.visited || score.signerScore.visited) continue // If the score has been visited, continue next node
 
-        nodeIndex = (score as IAvatarScore).signerLink!.pIndex  
-        expandNode(nodeIndex, result)
+        expandNode(score.signerLink!.pIndex, result)
 
         score.visited = true
-        score.signerScore!.visited = true
+        score.signerScore.visited = true
       }
     }
 
     const expandSigners = (layer: Map<number, ITrustScore>, result: LayerMap): void => {
-      for (let [nodeIndex, score] of layer.entries()) {
+      for (const [nodeIndex, score] of layer.entries()) {
         if (score.visited) continue // If the score has been visited, continue next node
 
         expandNode(nodeIndex, result)
@@ -396,18 +457,18 @@ export class BindingResolver implements IResolveStrategy {
 
     // Expand the signers second
     expandSigners(signerLayer, result)
-    
 
     return result
   }
-      
+
   /**
- * Scores for every known subject. Ends the walk.
- * Path format backtracks each subject that was found.
- */
+   * Scores for every known subject. Ends the walk.
+   * Path format backtracks each subject that was found.
+   */
   result(): Score[] {
     this.finished = true
     this.restoreNeutralOnly()
+    this.resolveSubjectAvatars()
 
     if (!this.isPath || !this.started || !this.graph) {
       // The walk keeps edge indexes so the same edge is not counted twice.
@@ -425,6 +486,20 @@ export class BindingResolver implements IResolveStrategy {
     }
 
     return this.generatePathScores()
+  }
+
+  /**
+   * Name the npub of each avatar subject: identity link first, then the tally
+   * this walk recorded. Subjects are terminal, so this is the one place they
+   * resolve. The signer score is not merged into the subject here.
+   */
+  private resolveSubjectAvatars(): void {
+    const bindings = this.bindings
+    if (!bindings) return
+    for (const subject of this.subjects) {
+      if (!(subject instanceof AvatarScore) || subject.signerLink) continue
+      subject.signerLink = bindings.findSigner(subject.subjectIndex)
+    }
   }
 
   /** A later degree resets the score. Keep the first Neutral-only pass. */
@@ -537,8 +612,8 @@ export class BindingResolver implements IResolveStrategy {
   }
 
   /**
-   * Claims the walk that just finished stored for this avatar.
-   * Empty when that walk did not visit the avatar, or the pair is verified.
+   * Rows that vote for this avatar in the walk that just finished.
+   * Empty when that walk recorded nothing for it, or the pair is verified.
    */
   claimsFor(subjectId: string): Link[] {
     const graph = this.graph
@@ -549,7 +624,7 @@ export class BindingResolver implements IResolveStrategy {
     return bindings.claims(index)
   }
 
-  /** Trusted-network pairs for this avatar, including a verified identity link. */
+  /** Every pair this walk recorded for the avatar, voting or not. */
   recordedClaims(subjectId: string): Link[] {
     const graph = this.graph
     const bindings = this.bindings
@@ -559,7 +634,7 @@ export class BindingResolver implements IResolveStrategy {
     return bindings.recorded(index)
   }
 
-  /** Avatars in the trusted network bound to this signer. */
+  /** Avatars whose resolution in this walk is this signer. */
   recordedAvatars(signerId: string): Link[] {
     const graph = this.graph
     const bindings = this.bindings

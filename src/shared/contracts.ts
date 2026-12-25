@@ -960,6 +960,14 @@ export type ExtensionRequest =
       bounds?: Partial<ResolveBounds>
     })
   | (VersionedRequest & {
+      /** Signer panel Bindings: avatars whose resolution is this pubkey (`p`). */
+      type: 'QUERY_SIGNER_BINDINGS'
+      subject: SerializableTrustSubject
+      rootPubkey?: string
+      now?: number
+      bounds?: Partial<ResolveBounds>
+    })
+  | (VersionedRequest & {
       /**
        * Publish, replace, or clear the operator's kind 32011 for this X id.
        * Empty `pubkey` clears the slot.

@@ -2,16 +2,17 @@
  * Extension StepResolver only: 20 subjects in one resolveMulti versus
  * 20 separate resolve calls. The bench uses the default format, not path.
  *
- * direct — root trusts each post. Both stop at degree 1.
- * far    — same web, each post is degree 3. Singles repeat the walk.
+ * direct — root trusts each subject signer. Both stop at degree 1.
+ * far    — same web, each subject signer is degree 3. Singles repeat the walk.
  *
- * Run: npx tsx scripts/bench-resolve-multi.ts
+ * Run: npx tsx --tsconfig tsconfig.tools.json scripts/bench-resolve-multi.ts
  */
 
 import { performance } from 'node:perf_hooks'
 import { Graph } from '../src/graph/trust/Graph.ts'
-import extensionResolver from '../src/graph/trust/ScoreResolver.ts'
+import extensionResolver from '../src/graph/trust/BindingResolver.ts'
 import { SignerScore, type Score } from '../src/graph/trust/Score.ts'
+import { trustRecord } from '../src/graph/heap-test-harness.ts'
 
 const MIDS = 100
 const FANOUT = 100
@@ -24,32 +25,12 @@ function hex(n: number): string {
   return n.toString(16).padStart(64, '0')
 }
 
-function apply(
-  graph: Graph,
-  from: number,
-  subject: string,
-  subjectType: 'p' | 'i',
-  edges: { n: number },
-): void {
-  const pubkey = hex(from)
+function apply(graph: Graph, from: number, to: number, edges: { n: number }): void {
   const id = hex(edges.n)
   edges.n += 1
-  graph.applyTrustEvent({
-    id,
-    pubkey,
-    created_at: 1,
-    kind: KIND,
-    tags: [],
-    content: '',
-    sig: '',
-    firstSeenAt: 0,
-    addressKey: `${KIND}:${pubkey}:${id}`,
-    subject,
-    subjectType,
-    c_tag: 'identity',
-    nValue: 1,
-    addressableId: id,
-  })
+  graph.applyTrustEvent(
+    trustRecord(id, hex(from), { type: 'p', value: hex(to) }, 1, { context: 'identity' }),
+  )
 }
 
 interface Loaded {
@@ -69,30 +50,30 @@ function load(): Loaded {
   const mids: number[] = []
   for (let i = 0; i < MIDS; i++) {
     const mid = next++
-    apply(graph, 0, hex(mid), 'p', edges)
+    apply(graph, 0, mid, edges)
     mids.push(mid)
   }
   const leaves: number[] = []
   for (const mid of mids) {
     for (let k = 0; k < FANOUT; k++) {
       const leaf = next++
-      apply(graph, mid, hex(leaf), 'p', edges)
+      apply(graph, mid, leaf, edges)
       leaves.push(leaf)
     }
   }
   const hopEdges = edges.n
   const direct: string[] = []
   for (let i = 0; i < SUBJECTS; i++) {
-    const id = `post:id:near-${i}`
-    apply(graph, 0, id, 'i', edges)
-    direct.push(id)
+    const subject = next++
+    apply(graph, 0, subject, edges)
+    direct.push(hex(subject))
   }
   const far: string[] = []
   const step = Math.floor(leaves.length / SUBJECTS)
   for (let i = 0; i < SUBJECTS; i++) {
-    const id = `post:id:far-${i}`
-    apply(graph, leaves[i * step]!, id, 'i', edges)
-    far.push(id)
+    const subject = next++
+    apply(graph, leaves[i * step]!, subject, edges)
+    far.push(hex(subject))
   }
   return {
     graph,

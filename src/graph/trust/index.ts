@@ -28,8 +28,9 @@ export type {
   ResolveFormat,
   ScoreKind,
 } from './IResolveStrategy'
-export { StepResolver } from './ScoreResolver'
-export { default as stepResolver } from './ScoreResolver'
+// The live walk.
+export { StepResolver } from './BindingResolver'
+export { default as stepResolver } from './BindingResolver'
 export { Node } from './Node'
 export { default as pathStrategyJson } from './pathStrategyJson'
 export { IndexScoreMap, RatingScore, Score, SignerScore, type IScore, type IRatingScore, type ISignerScore } from './Score'

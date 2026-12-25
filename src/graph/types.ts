@@ -117,8 +117,6 @@ export interface TrustQueryResult {
   resolvedSigner?: string
   /** Avatars whose resolution is this signer. */
   boundAvatars?: string[]
-  /** Avatars in the trusted network with a kind 32011 naming this signer. */
-  bindingAvatars?: SignerBindingAvatar[]
   direct?: ResolvedStatement
   statements: ResolvedStatement[]
   /** @deprecated Path UI uses `pathView`. Kept empty for RPC compat. */
@@ -139,8 +137,9 @@ export interface TrustQueryResult {
 export interface BindingPair {
   /** Bound pubkey (64 hex, or the demo key as stored). */
   pubkey: string
+  /** Authors on this pair at the degree that opened it, plus the pubkey's own claim. */
   count: number
-  /** Authors of an active kind 32011 for this avatar and this pubkey. */
+  /** Those authors. Each has an active kind 32011 for this avatar and this pubkey. */
   authors: string[]
   /** The operator published one of those claims. */
   own: boolean
@@ -148,13 +147,24 @@ export interface BindingPair {
   active: boolean
 }
 
-/** An avatar bound to a signer inside the trusted network. */
+/** An avatar whose resolution, for the asker, is this signer. */
 export interface SignerBindingAvatar {
   /** `user:id:<digits>`. */
   avatar: string
+  /**
+   * Authors on this signer's pair at the degree that opened it, plus the
+   * signer's own claim. 0 when only the identity link names the signer.
+   */
   count: number
-  /** This signer is that avatar's current binding. */
-  active: boolean
+  /** The identity link names this signer and the signer binds the avatar. */
+  verified: boolean
+}
+
+/** Signer panel Bindings: every avatar whose resolution is this pubkey. */
+export interface SignerBindingsQueryResult {
+  subject: TrustSubject
+  /** Highest count first. */
+  avatars: SignerBindingAvatar[]
 }
 export interface BindingTallyRow {
   /** Bound pubkey (64 hex). */
@@ -191,7 +201,7 @@ export interface BindingQueryResult {
   identityLink: string
   verified: boolean
   resolvedSigner?: string
-  /** Trusted-network pairs for this avatar, highest count first. */
+  /** Every pair the walk recorded for this avatar, highest count first. */
   pairs?: BindingPair[]
   /** Signers the operator trusts, for the picker. */
   networkSigners?: string[]

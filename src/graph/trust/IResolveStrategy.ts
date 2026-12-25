@@ -14,7 +14,12 @@ export type ScoreKind = 32009 | 32010 | 32014
 export interface IResolveStrategyOptions {
   graph?: IGraph
   maxDepth?: number // Default: 4
-  stopWhenFound?: boolean 
+  /**
+   * Default true: the walk ends on the degree where every subject has
+   * evidence. False walks on to `maxDepth` or an empty layer, so kind 32011
+   * claims are recorded out to that depth. BindingResolver only.
+   */
+  stopWhenFound?: boolean
   trustContext?: string // Default: identity
   scoreContext?: string // Default: undefined
   followTrustThreshold?: number // Default: 75
@@ -42,8 +47,15 @@ export interface IResolveStrategyOptions {
   timeStop?: { truncated?: 'time' }
   bindings?: {
     expand?: {
+      /**
+       * Sideways bind depth inside one degree. `0`: avatars bind only from
+       * claims already recorded when the degree opens. `n`: a claim recorded
+       * by a signer that an avatar bound in this degree can bind another
+       * avatar, through `n` such links. Above `0`, a claim recorded at a later
+       * degree also binds an avatar the walk met earlier and left unbound.
+       */
       sideways?: number
-    } 
+    }
   }
 }
 

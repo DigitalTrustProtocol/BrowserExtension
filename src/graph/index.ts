@@ -16,7 +16,7 @@ export {
   type NeighborhoodValueFilter,
 } from './graph'
 export { executeTrustQuery, executeTrustQueryBatch } from './query'
-export { executeBindingQuery } from './binding-query'
+export { executeBindingQuery, executeSignerBindingsQuery } from './binding-query'
 export {
   MAX_OUTGOING_TRUST_STATEMENTS,
   isOutgoingUserStatement,
@@ -53,6 +53,7 @@ export type {
   BindingPair,
   BindingQueryResult,
   SignerBindingAvatar,
+  SignerBindingsQueryResult,
   BindingTallyRow,
   TrustResolution,
   TrustSubject,

@@ -389,18 +389,17 @@ export class ScoreResolver implements IResolveStrategy {
     }
 
     const expandAvatars = (layer: Map<number, IAvatarScore>, result: LayerMap): void => {
-      for (let [nodeIndex, score] of layer.entries()) {
-        if (!score.bindings.top) continue // Avatar cannot issue trust or distrust without a signer 
-        let signerIndex = score.bindings.top!.pIndex
-        if (signerIndex === undefined) continue // If the signer index is undefined, continue, should never happen
-        let signerScore = this.scoreMap.getOrCreate({ kind: TRUST_STATEMENT_KIND, nodeIndex: signerIndex, degree: this.degree, keepEdges: this.isPath }) as ISignerScore
-        if (score.visited || signerScore.visited) continue // If the score has been visited, continue next node
+      for (const score of layer.values()) {
+        // The hop is the signer the avatar resolved to in avatarBinder: the strict
+        // winner at the nearest degree, or the identity link. A tie leaves both
+        // unset, and the avatar is not a hop. The per-score map is not that answer.
+        if (!score.signerScore || !score.signerLink) continue
+        if (score.visited || score.signerScore.visited) continue // If the score has been visited, continue next node
 
-        nodeIndex = (score as IAvatarScore).signerLink!.pIndex
-        expandNode(nodeIndex, result)
+        expandNode(score.signerLink.pIndex, result)
 
         score.visited = true
-        signerScore.visited = true
+        score.signerScore.visited = true
       }
     }
 

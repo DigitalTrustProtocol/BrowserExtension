@@ -30,8 +30,7 @@ function truncateHex(value: string, head = 8, tail = 6): string {
   return `${value.slice(0, head)}…${value.slice(-tail)}`
 }
 
-function formatHold(heldUntil: number | undefined, now: number): string {
-  if (heldUntil === undefined) return '—'
+function formatHold(heldUntil: number, now: number): string {
   const remaining = heldUntil - now
   if (remaining <= 0) return 'Due now'
   const seconds = Math.ceil(remaining / 1000)
@@ -46,6 +45,22 @@ function needsPublish(row: OutboxListRow): boolean {
       relay.status === 'pending' ||
       relay.status === 'failed' ||
       relay.status === 'exhausted',
+  )
+}
+
+/** A held statement waits for its first send; a failed relay waits for a retry. */
+function waitLabel(row: OutboxListRow): string {
+  return row.relays.some((relay) => relay.status === 'failed')
+    ? 'next try'
+    : 'hold'
+}
+
+/** Why relays that still miss the statement did not take it. */
+function relayErrors(row: OutboxListRow): string[] {
+  return row.relays.flatMap((relay) =>
+    relay.status !== 'published' && relay.lastError
+      ? [`${relay.relayUrl}: ${relay.lastError}`]
+      : [],
   )
 }
 
@@ -189,10 +204,11 @@ export default function OutboxPage({ refreshToken }: OutboxPageProps) {
         </div>
         <Card className={styles.panel}>
           <p className={styles.muted}>
-            Signed events waiting for relay delivery. New publishes are held
-            about 5 minutes so you can replace or remove them first. Remove
-            deletes the local event and graph edge; it does not recall
-            already-delivered relay copies.
+            Signed events and their relay delivery. New publishes are held
+            about 5 minutes so you can replace or remove them first. A relay
+            that does not answer is tried again later. Remove deletes the local
+            event and brings back the delivered one it replaced, if any; it
+            does not recall already-delivered relay copies.
           </p>
 
           {busy && !data ? <p className={styles.muted}>Loading…</p> : null}
@@ -217,11 +233,18 @@ export default function OutboxPage({ refreshToken }: OutboxPageProps) {
                       {row.ratingLabels && row.ratingLabels.length > 0
                         ? ` · ${row.ratingLabels.join(', ')}`
                         : ''}
-                      {' · hold '}
-                      {formatHold(row.heldUntil, now)}
+                      {row.bindPubkey !== undefined
+                        ? ` · ${row.bindPubkey === '' ? 'no key' : `key ${truncateHex(row.bindPubkey)}`}`
+                        : ''}
+                      {row.heldUntil !== undefined
+                        ? ` · ${waitLabel(row)} ${formatHold(row.heldUntil, now)}`
+                        : ''}
                       {' · '}
                       {relaySummary(row)}
                     </div>
+                    {relayErrors(row).map((line) => (
+                      <div key={line} className={styles.muted}>{line}</div>
+                    ))}
                     {row.content ? (
                       <div className={styles.muted}>{row.content}</div>
                     ) : null}

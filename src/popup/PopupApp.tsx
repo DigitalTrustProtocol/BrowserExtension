@@ -162,7 +162,6 @@ function PanelRouteBody({
 }
 
 function PopupInner() {
-  const [unlockVisible, setUnlockVisible] = useState(false)
   const [activeOverlay, setActiveOverlay] = useState<OverlayType>(null)
   const [wizardLiveIntent, setWizardLiveIntent] = useState(false)
   const [menuInitialSection, setMenuInitialSection] = useState<string | null>(
@@ -290,10 +289,8 @@ function PopupInner() {
       />
 
       <UnlockModal
-        visible={unlockFromRoute || unlockVisible}
+        visible={unlockFromRoute}
         fullScreen={unlockFromRoute}
-        onUnlocked={() => setUnlockVisible(false)}
-        onCancel={unlockFromRoute ? undefined : () => setUnlockVisible(false)}
       />
     </TopoBg>
   )

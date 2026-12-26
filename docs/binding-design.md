@@ -146,12 +146,17 @@ agree. That is as close to "the same person" as Attention can get.
 
 | You do this | It means |
 | --- | --- |
-| **Trust an X account** | You trust that account. With Delegate on, you also follow the advice signed with its current key |
-| **Trust a key** | You trust that key, whatever X account it belongs to |
+| **Trust an X account that has a key** | You trust the person. The statement is about the key, and it shows on every X account of that key. With Delegate on, you also follow the advice signed with it |
+| **Trust an X account that has no key** | You trust that account. When its key becomes known, your statement counts for the person until you say something newer |
+| **Trust a key** | You trust the person, on every X account of that key |
 | **Confirm a signature** | You say this key belongs to this account. It is not trust, and says nothing about whether they are good |
 
-Trusting an X account does not make its key trusted. If the account changes key,
-your trust stays with the account and you follow the new key.
+There is one person and one trust, and the panel never shows two. The rule is in
+[ResolverRules.md § One person](ResolverRules.md#one-person).
+
+If the account changes key, a statement about the old key stays with the old key.
+The account then shows your older statement about the account when there is one,
+else nothing, and you decide again.
 
 An X account with no usable key can still be trusted and distrusted. It cannot
 give advice or warn you, and the walk stops there. That includes an account whose
@@ -216,7 +221,7 @@ trust. Others see them as not linked.
 
 | What happened | Result |
 | --- | --- |
-| **You change key** | Put the new key in the bio and confirm with it. Trust in your X account stays. Trust placed on the old key does not move |
+| **You change key** | Put the new key in the bio and confirm with it. Trust that people gave you while the old key was known is about the old key, and does not move. Trust given to the account before that stays |
 | **You lose your key** | The same. The old key is not needed. The bio and the new key confirm each other |
 | **You remove the key from the bio** | No longer Signed. The state falls back to what your network says |
 | **The account is sold** | The buyer can put in their own key and be Signed. The old owner cannot prevent it |
@@ -283,8 +288,9 @@ The setting is not sent to a graph server. The server decides for itself.
 2. **What warning does a claim from your network carry?** *Proposed:* name the
    people and the degree, "Suggested by Bob, 1 step away", and nothing louder
    unless people disagree.
-3. **Should trust in a key reach its X account at all?** Yes fits "one person".
-   No fits "you trust the account, not the key" more strictly.
+3. **Should trust in a key reach its X account at all?** *Decided 2026-12-26:*
+   yes. An account and its key are one person with one trust. The cost is that
+   trust does not follow a change of key.
 4. **Is "signature" the right word?** Test it on people who have never heard of
    Nostr. If they cannot say what it means, change it.
 5. **What do we call an author with no linked X account?** "Not linked" is
@@ -297,5 +303,6 @@ The setting is not sent to a graph server. The server decides for itself.
 | Show two equal accounts for each person | It is what confused people |
 | Hide the key completely | People must be able to back up their own and check others |
 | Treat a key in the bio as proof | Anyone can write any key in a bio |
-| Trust the key automatically when you trust the X account | You trusted the account. The key may be replaced |
+| Publish a second statement about the key automatically | One click is one statement. When there is a key, it is about the key |
+| Ask whether trust is for the person or only for this account | Two trusts for one person confuse people |
 | Reuse X's checkmark | It already means something else |

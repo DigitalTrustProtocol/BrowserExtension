@@ -192,6 +192,11 @@ export interface OutboxRelayState {
 export interface OutboxRecord {
   eventId: string
   relays: Record<string, OutboxRelayState>
+  /**
+   * The statement this one replaced, while no relay has the new one yet.
+   * Removing the row restores it. Only a statement that relays may have.
+   */
+  replaced?: EventRecord
   createdAt: number
   updatedAt: number
 }
@@ -220,6 +225,8 @@ export interface EventIngestion {
 
 export interface OutboxAttemptResult {
   ok: boolean
+  /** Attempts to keep after a failure. Default: the claimed number. */
+  attempts?: number
   exhausted?: boolean
   error?: string
   nextAttemptAt?: number

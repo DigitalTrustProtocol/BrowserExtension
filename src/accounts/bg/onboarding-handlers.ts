@@ -25,6 +25,7 @@ import {
     upsertEasyBlobForTwitterId,
     writeEasyBlob,
     listEasyRoamingPubkeyHints,
+    type EasyAccountBlobV2,
     type EasyConflict,
 } from '../../vault/easy-roaming.ts';
 import {
@@ -46,6 +47,7 @@ import {
     canBindAccountToX,
     normalizeBoundTwitterId,
     toBoundAccountView,
+    type BindingAccountShape,
 } from '../x-binding.ts';
 import { upsertXNostrBinding } from '../../vault/x-nostr-bindings-sync.ts';
 import { notifyOperatorBindingChanged } from '../operator-binding-changed.ts';
@@ -131,20 +133,22 @@ async function maybeBindAndRoam(
         activeAccountId: acct.id,
     });
 
-    if ((await getBrowserKeyRoaming()) && acct.privkey) {
-        await upsertEasyBlobForTwitterId(acct.privkey, {
-            boundTwitterId: twitterId,
-            accountName: acct.name,
-            boundUpdatedAt: now,
-            replace: true,
-            mnemonic: acct.mnemonic,
+    if (await getBrowserKeyRoaming()) {
+        if (acct.privkey) {
+            await upsertEasyBlobForTwitterId(acct.privkey, {
+                boundTwitterId: twitterId,
+                accountName: acct.name,
+                boundUpdatedAt: now,
+                replace: true,
+                mnemonic: acct.mnemonic,
+            });
+        }
+        await upsertXNostrBinding({
+            twitterId,
+            pubkey: acct.pubkey,
+            updatedAt: now,
         });
     }
-    await upsertXNostrBinding({
-        twitterId,
-        pubkey: acct.pubkey,
-        updatedAt: now,
-    });
     await notifyOperatorBindingChanged(twitterId);
     return { boundTwitterId: twitterId };
 }
@@ -173,21 +177,37 @@ async function createNeverLockVault(acct: Account, prevActive: string | null | u
     await persistLocalAccountEntry(acct, prevActive);
 }
 
+/** The Sync backup that holds this key, or that its X user already uses. */
+async function backupOfAccount(
+    acct: BindingAccountShape & { pubkey: string },
+): Promise<EasyAccountBlobV2 | null> {
+    const map = await readEasyBlobsMap();
+    const live = Object.values(map.byTwitterId).filter((entry) => !entry.deleted);
+    const pubkey = acct.pubkey.toLowerCase();
+    return (
+        live.find((entry) => entry.pubkeyHint.toLowerCase() === pubkey) ??
+        live.find((entry) => accountIsBoundTo(acct, entry.boundTwitterId)) ??
+        null
+    );
+}
+
+/** The signed-in X user's own backup wins over the older single backup. */
 async function restoreRestorableEasyAccount(): Promise<Account | null> {
-    const v1 = await readEasyBlob();
-    if (v1) return restoreAccountFromEasyBlob(v1);
     const map = await readEasyBlobsMap();
     const live = Object.values(map.byTwitterId).filter(
         (entry) => !entry.deleted && entry.ncryptsec,
     );
-    if (live.length === 0) return null;
     const twitterId = await readActiveXTwitterId();
     const match = twitterId
         ? live.find(
             (entry) => normalizeBoundTwitterId(entry.boundTwitterId) === twitterId,
         )
         : undefined;
-    return restoreAccountFromEasyBlob(match ?? live[0]!);
+    if (match) return restoreAccountFromEasyBlob(match);
+    const v1 = await readEasyBlob();
+    if (v1) return restoreAccountFromEasyBlob(v1);
+    if (live.length === 0) return null;
+    return restoreAccountFromEasyBlob(live[0]!);
 }
 
 /**
@@ -508,7 +528,8 @@ function ensureLiveSession(persisted: PersistedNcSession): NostrConnectSession {
 let _pendingOnboardingAccount: Account | null = null;
 let _pendingOnboardingSetAt = 0;
 let _pendingOnboardingTimer: ReturnType<typeof setTimeout> | null = null;
-const ONBOARDING_TTL_MS = 5 * 60 * 1000;
+/** Long enough to write down 12 words, repeat them and choose a password. */
+const ONBOARDING_TTL_MS = 30 * 60 * 1000;
 
 /**
  * XOR two equal-length Uint8Arrays and return the result.
@@ -940,6 +961,10 @@ export const handlers = new Map<string, HandlerFn>([
         if (!fullAccount.privkey && fullAccount.type !== 'npub' && fullAccount.type !== 'nip46') {
             throw new Error('Cannot create vault: private key was lost. Please re-import your nsec.');
         }
+        // Creating replaces the whole vault. Never do that over existing keys.
+        if (await vault.hasUsableAccounts()) {
+            throw new Error('Local vault already exists');
+        }
         await setPendingOnboardingAccount(null);
 
         const payload = {
@@ -1006,11 +1031,17 @@ export const handlers = new Map<string, HandlerFn>([
         };
     }],
 
-    ['onboarding_easyProbe', async () => {
+    ['onboarding_easyProbe', async (params) => {
         const hasLocalVault = await vault.hasUsableAccounts();
-        const syncBlob = await readEasyBlob();
+        const asked =
+            typeof params?.accountId === 'string' && hasLocalVault && !vault.isLocked()
+                ? vault.getAccountById(params.accountId)
+                : null;
+        const syncBlob = (asked ? await backupOfAccount(asked) : null) ?? (await readEasyBlob());
         let localPubkey: string | null = null;
-        if (hasLocalVault && !vault.isLocked()) {
+        if (asked) {
+            localPubkey = asked.pubkey;
+        } else if (hasLocalVault && !vault.isLocked()) {
             localPubkey = vault.getActivePubkey();
         } else if (hasLocalVault) {
             const local = await browser.storage.local.get(['accounts', 'activeAccountId']) as Record<string, unknown>;
@@ -1056,8 +1087,10 @@ export const handlers = new Map<string, HandlerFn>([
         vault.setAutoLockTimeout(0);
         await browser.storage.local.set({ autoLockMs: 0 });
 
-        const blob = await buildEasyBlobFromPrivkey(acct.privkey, { accountName: acct.name });
-        await writeEasyBlob(blob);
+        if (await getBrowserKeyRoaming()) {
+            const blob = await buildEasyBlobFromPrivkey(acct.privkey, { accountName: acct.name });
+            await writeEasyBlob(blob);
+        }
         await syncActivePubkey();
         await persistLocalAccountEntry(acct, prevActive);
 
@@ -1104,12 +1137,14 @@ export const handlers = new Map<string, HandlerFn>([
         if (!(await vault.exists())) throw new Error('No vault found');
         if (vault.isLocked()) throw new Error('Vault is locked');
 
-        const activeId = vault.getActiveAccountId();
-        if (!activeId) throw new Error('No active account');
-        const privkeyBytes = vault.getPrivkey(activeId);
-        if (!privkeyBytes) throw new Error('Active account has no private key');
+        const accountId = typeof params?.accountId === 'string'
+            ? params.accountId
+            : vault.getActiveAccountId();
+        if (!accountId) throw new Error('No active account');
+        const privkeyBytes = vault.getPrivkey(accountId);
+        if (!privkeyBytes) throw new Error('Account has no private key');
 
-        const active = vault.getActiveAccount();
+        const active = vault.getAccountById(accountId);
         let privkeyHex: string;
         try {
             privkeyHex = bytesToHex(privkeyBytes);

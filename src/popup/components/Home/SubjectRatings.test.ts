@@ -31,7 +31,7 @@ function claim(
 }
 
 describe('starsFromScore', () => {
-  it('buckets 20-point steps onto 1–5 and omits 0', () => {
+  it('buckets 20-point steps onto 0–5', () => {
     expect(starsFromScore(0)).toBe(0)
     expect(starsFromScore(20)).toBe(1)
     expect(starsFromScore(40)).toBe(2)
@@ -48,7 +48,8 @@ describe('starsFromScore', () => {
 })
 
 describe('scoreFromStars', () => {
-  it('maps 1–5 onto the NIP-32014 quick star form', () => {
+  it('maps 0–5 onto the NIP-32014 quick star form', () => {
+    expect(scoreFromStars(0)).toBe('0')
     expect(scoreFromStars(1)).toBe('20')
     expect(scoreFromStars(2)).toBe('40')
     expect(scoreFromStars(3)).toBe('60')
@@ -58,7 +59,7 @@ describe('scoreFromStars', () => {
 })
 
 describe('histogramStarCounts', () => {
-  it('counts 5★–1★ and omits score 0', () => {
+  it('counts 5★–0★ and omits deletes', () => {
     expect(
       histogramStarCounts([
         claim({ eventId: 'a', author: 'a', score: 100 }),
@@ -67,17 +68,18 @@ describe('histogramStarCounts', () => {
         claim({ eventId: 'd', author: 'd', score: 0 }),
         claim({ eventId: 'e', author: 'e', score: Number.NaN }),
       ]),
-    ).toEqual({ 5: 2, 4: 0, 3: 1, 2: 0, 1: 0 })
+    ).toEqual({ 5: 2, 4: 0, 3: 1, 2: 0, 1: 0, 0: 1 })
   })
 })
 
 describe('matchesStarFilter', () => {
-  it('keeps only the selected star and ignores 0 unless unfiltered', () => {
+  it('keeps only the selected star, also 0', () => {
     expect(matchesStarFilter(60, null)).toBe(true)
     expect(matchesStarFilter(0, null)).toBe(true)
     expect(matchesStarFilter(60, 3)).toBe(true)
     expect(matchesStarFilter(80, 3)).toBe(false)
     expect(matchesStarFilter(0, 1)).toBe(false)
+    expect(matchesStarFilter(0, 0)).toBe(true)
   })
 })
 

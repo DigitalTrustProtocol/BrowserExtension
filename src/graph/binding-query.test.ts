@@ -53,6 +53,22 @@ function bind(
 }
 
 describe('executeBindingQuery', () => {
+  it('offers the people the asker trusts in the context of the query', () => {
+    const context = 'rate:information'
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1, { context }),
+      trustRecord('root-bob', ROOT, pubkey(BOB), -1, { context }),
+    ])
+    const result = executeBindingQuery(
+      harness.graph,
+      stepResolver,
+      { rootPubkey: ROOT, subject: user(AVATAR), context, now: NOW },
+      harness.graphVersion,
+      ROOT,
+    )
+    expect(result.networkSigners).toEqual([ROOT, ALICE])
+  })
+
   it('marks a self-bound identity link verified and omits the tally', () => {
     const harness = new HeapTrustHarness([
       trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
@@ -259,6 +275,7 @@ describe('executeSignerBindingsQuery', () => {
       },
       claimsFor: (id: string) => stepResolver.claimsFor(id),
       recordedClaims: (id: string) => stepResolver.recordedClaims(id),
+      followedSigner: (id: string) => stepResolver.followedSigner(id),
     }
     return counter
   }

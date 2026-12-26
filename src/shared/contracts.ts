@@ -67,6 +67,7 @@ export interface PublicExtensionState {
   relays: string[]
   /** Live, demo, or server. */
   mode?: AppMode
+  /** Trust statements: kinds 32009 and 32010. */
   cachedEventCount: number
   /** Sync and Resolve max degree (1–7). */
   wotMaxDegree: number
@@ -416,8 +417,10 @@ export interface EventListRow {
   addressKey: string
   /** Local system marker (e.g. `demo`); omitted when unset. */
   state?: string
-  /** Kind 32009 `v` when parseable. */
+  /** Kind 32009 / 32010 `v` when parseable (`""` = cancel). */
   trustValue?: string
+  /** Kind 32011 key bound to the X user (`""` = no key). */
+  bindPubkey?: string
   /** Kind 32014 canonical score when parseable (`""` = cancel). */
   ratingScore?: string
   /** Kind 32014 labels. */
@@ -521,10 +524,12 @@ export interface OutboxListRow {
   content?: string
   tags?: string[][]
   sig?: string
-  /** Kind 32009 subject summary when parseable. */
+  /** Subject (`type:value`) of a trust, bind, or rating row. */
   subjectSummary?: string
-  /** Kind 32009 `v` when parseable. */
+  /** Kind 32009 / 32010 `v` when parseable (`""` = cancel). */
   trustValue?: string
+  /** Kind 32011 key bound to the X user (`""` = no key). */
+  bindPubkey?: string
   /** Kind 32014 canonical score when parseable (`""` = cancel). */
   ratingScore?: string
   /** Kind 32014 labels. */
@@ -780,9 +785,6 @@ export type ExtensionRequest =
         observedAt?: number
       }>
     })
-  | { type: 'GENERATE_IDENTITY' }
-  | { type: 'IMPORT_IDENTITY'; nsec: string }
-  | { type: 'CLEAR_IDENTITY' }
   | { type: 'SAVE_RELAYS'; relays: string[] }
   | (VersionedRequest & {
       type: 'INGEST_X_IDENTITIES'

@@ -78,6 +78,9 @@ function trustLabel(row: EventListRow): string {
         : ''
     return row.ratingScore !== undefined ? `${row.ratingScore}${labels}` : '—'
   }
+  if (row.bindPubkey !== undefined) {
+    return row.bindPubkey === '' ? 'no key' : `key ${truncateHex(row.bindPubkey)}`
+  }
   if (row.trustValue === '1') return 'trust'
   if (row.trustValue === '-1') return 'distrust'
   if (row.trustValue === '0') return 'neutral'

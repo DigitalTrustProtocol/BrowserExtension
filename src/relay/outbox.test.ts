@@ -8,7 +8,7 @@ import {
   type RelayDeliveryState,
 } from './outbox'
 import { OUTBOX_CLAIM_TTL_MS } from './outbox-hold'
-import type { Clock } from './types'
+import { RelayUnreachableError, type Clock } from './types'
 
 function signedEvent(): Event {
   return {
@@ -313,5 +313,81 @@ describe('DurableOutboxPublisher', () => {
     expect(result.attemptedThisRun).toEqual(['wss://one.example'])
     expect(await repository.get(event.id)).toBeUndefined()
     expect(repository.entries.size).toBe(0)
+  })
+
+  it('never exhausts a relay that cannot be reached and waits longer each time', async () => {
+    let now = 1_000
+    const repository = new MemoryOutbox()
+    const publish = vi.fn(async (): Promise<void> => {
+      throw new RelayUnreachableError('connection failure: offline')
+    })
+    const publisher = new DurableOutboxPublisher({
+      repository,
+      client: { publish },
+      clock: { now: () => now, sleep: async () => undefined },
+    })
+    const event = signedEvent()
+    await publisher.enqueue(event, ['wss://one.example'])
+
+    const waits: number[] = []
+    for (let run = 0; run < 12; run += 1) {
+      await publisher.flush(event.id)
+      const state = repository.entries.get(event.id)!.relays['wss://one.example']!
+      expect(state).toMatchObject({ status: 'retrying', attempts: 0 })
+      waits.push(state.nextAttemptAt - now)
+      now = state.nextAttemptAt
+    }
+    expect(publish).toHaveBeenCalledTimes(12)
+    expect(waits[0]).toBe(5 * 60_000)
+    expect(waits.at(-1)).toBe(60 * 60_000)
+
+    publish.mockResolvedValue(undefined)
+    expect(await publisher.flush(event.id)).toMatchObject({ status: 'complete' })
+  })
+
+  it('tries an unreachable relay once per run', async () => {
+    const now = 1_000
+    const repository = new MemoryOutbox()
+    const publish = vi.fn(async (): Promise<void> => {
+      throw new RelayUnreachableError('connection failure: offline')
+    })
+    const publisher = new DurableOutboxPublisher({
+      repository,
+      client: { publish },
+      clock: { now: () => now, sleep: async () => undefined },
+    })
+    for (const id of ['1', '2', '3']) {
+      await publisher.enqueue({ ...signedEvent(), id: id.repeat(64) }, [
+        'wss://one.example',
+      ])
+    }
+
+    const results = await publisher.retryDue()
+    expect(publish).toHaveBeenCalledTimes(1)
+    expect(results.map((result) => result.pendingRelays)).toEqual([1, 1, 1])
+    expect(await publisher.retryDue()).toEqual([])
+  })
+
+  it('still exhausts a relay that keeps refusing', async () => {
+    let now = 1_000
+    const repository = new MemoryOutbox()
+    const publisher = new DurableOutboxPublisher({
+      repository,
+      client: {
+        publish: async () => {
+          throw new Error('blocked: not on the list')
+        },
+      },
+      clock: { now: () => now, sleep: async () => undefined },
+    })
+    const event = signedEvent()
+    await publisher.enqueue(event, ['wss://one.example'])
+    for (let run = 0; run < 3; run += 1) {
+      await publisher.flush(event.id)
+      now += 60_000
+    }
+    expect(
+      repository.entries.get(event.id)?.relays['wss://one.example'],
+    ).toMatchObject({ status: 'exhausted', attempts: 3 })
   })
 })

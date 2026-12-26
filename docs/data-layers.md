@@ -173,7 +173,8 @@ in place.
 (`Graph.in`), including Neutral and distrust, whether or not the author is on
 the operator's last-degree WoT path. On the Avatar panel these are kind
 `32010` statements about that account and kind `32009` statements about the key
-behind it. On the Signer panel these are kind `32009` statements about that
+behind it. An author who made both is listed once, with the current one
+([ResolverRules § One person](ResolverRules.md#one-person)). On the Signer panel these are kind `32009` statements about that
 key only. `QUERY_TRUST` remains the WoT resolve
 (scores, last-degree evidence, Path). When resolve is empty,
 `QUERY_TRUST.statements` still fills from the same inbound edges so chips can
@@ -181,7 +182,8 @@ show network evidence.
 
 **Trusts:** `QUERY_OUTGOING_TRUST`, for the statements a key authored about X
 users and keys. The Signer panel asks for its own key. The Avatar panel asks
-for the key behind that X user, and says so when there is none. An avatar does
+for the key behind that X user, and says so when there is none. A person it
+names both as an X user and as a key is listed once, with the newest statement. An avatar does
 not author trust.
 
 **Who a row shows:** the X user that stands in for the key, else the Nostr

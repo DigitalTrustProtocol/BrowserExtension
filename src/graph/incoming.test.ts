@@ -9,6 +9,7 @@ import type { TrustSubject, TrustValue } from './types'
 
 const alice = 'aa'.repeat(32)
 const bob = 'bb'.repeat(32)
+const carol = 'cc'.repeat(32)
 
 function statement(spec: {
   eventId: string
@@ -16,10 +17,11 @@ function statement(spec: {
   subject: TrustSubject
   value: TrustValue
   content?: string
+  createdAt?: number
 }) {
   return trustRecord(spec.eventId, spec.author, spec.subject, spec.value, {
     context: 'identity',
-    createdAt: 1_700_000_000,
+    createdAt: spec.createdAt ?? 1_700_000_000,
     ...(spec.content !== undefined ? { content: spec.content } : {}),
   })
 }
@@ -118,11 +120,11 @@ describe('isIncomingUserStatement', () => {
 })
 
 describe('selectIncomingUserStatements', () => {
-  it('keeps every Graph.in edge, including Neutral and distrust', () => {
+  it('lists one row per author, Neutral and distrust included', () => {
     const selected = selectIncomingUserStatements([
       statement({
         eventId: 'trust',
-        author: bob,
+        author: carol,
         subject: { type: 'p', value: alice },
         value: 1,
         content: 'hop mesh',
@@ -151,6 +153,30 @@ describe('selectIncomingUserStatements', () => {
     expect(selected.statements.map((row) => row.value).sort()).toEqual([
       -1, 0, 1,
     ])
+  })
+
+  it.each([
+    { account: 101, current: 'account' },
+    { account: 100, current: 'key' },
+    { account: 99, current: 'key' },
+  ])('an author who spoke about both has one row: the newest, then the key ($account)', ({ account, current }) => {
+    const selected = selectIncomingUserStatements([
+      statement({
+        eventId: 'account',
+        author: bob,
+        subject: { type: 'i', value: 'user:id:42' },
+        value: -1,
+        createdAt: account,
+      }),
+      statement({
+        eventId: 'key',
+        author: bob,
+        subject: { type: 'p', value: alice },
+        value: 1,
+        createdAt: 100,
+      }),
+    ])
+    expect(selected.statements.map((row) => row.eventId)).toEqual([current])
   })
 
   it('lists the key hop once when the same author also trusts that user:id', () => {

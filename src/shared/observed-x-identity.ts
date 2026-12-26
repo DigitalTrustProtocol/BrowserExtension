@@ -30,6 +30,9 @@ const ALLOWED_X_OPERATIONS = [
   /^(?:Home|HomeLatest|Search|ListLatestTweets)Timeline$/,
   // UserOriginalsTimeline is the profile Posts tab in X's newer layout.
   /^(?:UserTweets|UserTweetsAndReplies|UserOriginalsTimeline)$/,
+  // More lists of X's newer app. Personal ones (bookmarks, the viewer) stay out.
+  /^(?:UserRepliesTimeline|UserPhotoTimeline|UserHighlightsTweets|SearchByRawQuery)$/,
+  /^(?:connect|explorePage|followers|following|tweetRetweeters|userFollowers|verifiedFollowers|whoToFollowList)Query$/,
 ] as const
 
 export interface ObservedXIdentity {

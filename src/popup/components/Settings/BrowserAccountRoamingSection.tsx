@@ -46,7 +46,7 @@ export default function BrowserAccountRoamingSection(props: {
       const probe = await rpc<{
         conflict: 'none' | 'same' | 'different'
         syncBlob: unknown | null
-      }>('onboarding_easyProbe')
+      }>('onboarding_easyProbe', { accountId: target?.id })
       if (!probe.syncBlob) setBackupStatus('none')
       else if (probe.conflict === 'same') setBackupStatus('same')
       else if (probe.conflict === 'different') setBackupStatus('different')
@@ -83,7 +83,7 @@ export default function BrowserAccountRoamingSection(props: {
         const probe = await rpc<{
           conflict: 'none' | 'same' | 'different'
           syncBlob: unknown | null
-        }>('onboarding_easyProbe')
+        }>('onboarding_easyProbe', { accountId: target?.id })
         if (cancelled) return
         if (!probe.syncBlob) setBackupStatus('none')
         else if (probe.conflict === 'same') setBackupStatus('same')
@@ -114,7 +114,10 @@ export default function BrowserAccountRoamingSection(props: {
     setBackupError('')
     setBackupMsg('')
     try {
-      await rpc('onboarding_easyBackupActive', { replace })
+      await rpc('onboarding_easyBackupActive', {
+        replace,
+        accountId: target?.id,
+      })
       setShowReplaceConfirm(false)
       setBackupMsg(t('settings.easyBackupSuccess'))
       await refreshBackupStatus()

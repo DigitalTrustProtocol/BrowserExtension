@@ -30,7 +30,10 @@ export interface TrustScoreSummary {
 export type FormatTrustScoreParts = {
   text?: boolean
   degree?: boolean
-  /** Timeline default: hide when there is no path. Notes: show "No connection". */
+  /**
+   * Timeline default: hide when nobody answered. Notes: say "No connection",
+   * or "Neutral" when people you reach have only said Neutral.
+   */
   empty?: 'hidden' | 'noConnection'
 }
 
@@ -76,9 +79,13 @@ export function formatTrustScore(
   parts: FormatTrustScoreParts = { text: true, degree: true },
 ): string | undefined {
   if (summary.resolution === 'none') {
-    return parts.empty === 'noConnection'
-      ? t('content.card.noConnection')
-      : undefined
+    if (summary.direct === 0 && parts.text !== false) {
+      return t('content.card.neutralByYou')
+    }
+    if (parts.empty !== 'noConnection') return undefined
+    return (summary.neutralCount ?? 0) > 0
+      ? t('content.card.neutral')
+      : t('content.card.noConnection')
   }
 
   const showText = parts.text !== false

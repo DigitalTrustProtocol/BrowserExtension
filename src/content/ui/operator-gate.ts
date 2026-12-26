@@ -1,3 +1,4 @@
+import { twitterIdFromTwidCookie } from '../active-account'
 import {
   openSidePanel,
   postPanelChrome,
@@ -24,11 +25,18 @@ function openPanelForTarget(
   })
 }
 
-/** Author chip / hovercard / profile: panel when there is no writable key. */
+/**
+ * Author chip / hovercard / profile: panel when there is no writable key, and
+ * for your own account, which the panel shows without trust buttons.
+ */
 export function openAuthorTrustOrPanel(
   options: TrustDialogOptions,
 ): void {
-  if (!hasWritableOperatorKey()) {
+  const { twitterId } = options.target
+  if (
+    !hasWritableOperatorKey() ||
+    (twitterId !== undefined && twitterId === twitterIdFromTwidCookie())
+  ) {
     openPanelForTarget(options.target)
     return
   }

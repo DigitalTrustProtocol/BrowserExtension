@@ -27,11 +27,6 @@ export interface XProofPost {
   authorHandle: string
 }
 
-export type ProofPostQueryResult =
-  | { status: 'found'; post: XProofPost }
-  | { status: 'not-found' }
-  | { status: 'unavailable' }
-
 export type ProofVerificationResult =
   | {
       state: 'verified'

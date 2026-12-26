@@ -234,48 +234,209 @@ describe('LiveSyncSupervisor', () => {
     supervisor.stop()
   })
 
-  it('defers overflow and reconnects after flushing', async () => {
-    const statuses: string[] = []
-    let latest: RelaySubscribeRequest | undefined
-    const { client } = makeClient((request) => {
-      latest = request
-    })
-    const ingest = vi.fn(async (): Promise<EventIngestResult> => 'stored')
-    const supervisor = new LiveSyncSupervisor({
-      client: { query: async () => undefined, ...client },
-      cursors: new MemoryCursors(),
-      ingest,
-      onStatus: (state) => statuses.push(state),
-      clock: { now: () => 200_000, sleep: async () => undefined },
-    })
+  const makeEvent = (index: number, createdAt = index): Event => ({
+    id: String(index).padStart(64, '0'),
+    pubkey: author,
+    created_at: createdAt,
+    kind: 32009,
+    tags: [],
+    content: '',
+    sig: 's'.repeat(128),
+  })
 
+  it('finishes a backlog in one pass and moves the cursor after it is stored', async () => {
+    const cursors = new MemoryCursors()
+    const subs: RelaySubscribeRequest[] = []
+    const stored: string[] = []
+    const cursorAtStore: Array<SyncCursor | undefined> = []
+    const scope = globalKindSyncScope('attentionx-wot-v1', 32009)
+    const supervisor = new LiveSyncSupervisor({
+      client: {
+        query: async () => undefined,
+        subscribe(request) {
+          subs.push(request)
+          if (request.filter.kinds?.[0] === 32009) {
+            // Relays send the newest first.
+            for (let index = 250; index > 0; index -= 1) {
+              void request.onEvent(makeEvent(index))
+            }
+          }
+          request.onEose?.()
+          return { close: () => undefined }
+        },
+      },
+      cursors,
+      ingest: async (event) => {
+        await Promise.resolve()
+        stored.push(event.id)
+        cursorAtStore.push(cursors.values.get(`${relay}|${scope}`))
+        return 'stored'
+      },
+      clock: { now: () => 1_000_000, sleep: async () => undefined },
+    })
+    await supervisor.start({
+      relayUrls: [relay],
+      mode: 'global',
+      scope: 'attentionx-wot-v1',
+      overlapSeconds: 10,
+    })
+    await vi.waitFor(() =>
+      expect(cursors.values.get(`${relay}|${scope}`)?.lastSeenCreatedAt).toBe(250),
+    )
+    expect(new Set(stored).size).toBe(250)
+    expect(stored).toHaveLength(250)
+    expect(subs).toHaveLength(4)
+    expect(cursorAtStore.every((cursor) => cursor === undefined)).toBe(true)
+    supervisor.stop()
+  })
+
+  it('does not move the cursor past an event that could not be stored', async () => {
+    const cursors = new MemoryCursors()
+    const supervisor = new LiveSyncSupervisor({
+      client: {
+        query: async () => undefined,
+        subscribe(request) {
+          if (request.filter.kinds?.[0] === 32009) {
+            void request.onEvent(makeEvent(2))
+            void request.onEvent(makeEvent(1))
+          }
+          request.onEose?.()
+          return { close: () => undefined }
+        },
+      },
+      cursors,
+      ingest: async (event) => {
+        if (event.created_at === 1) throw new Error('disk full')
+        return 'stored'
+      },
+      clock: { now: () => 1_000_000, sleep: async () => undefined },
+    })
+    await supervisor.start({
+      relayUrls: [relay],
+      mode: 'global',
+      scope: 'attentionx-wot-v1',
+      overlapSeconds: 10,
+    })
+    await vi.waitFor(() => expect(cursors.values.size).toBe(3))
+    expect(
+      cursors.values.get(`${relay}|${globalKindSyncScope('attentionx-wot-v1', 32009)}`),
+    ).toBeUndefined()
+    supervisor.stop()
+  })
+
+  it('waits for every author batch before it moves the shared cursor', async () => {
+    const cursors = new MemoryCursors()
+    const subs: RelaySubscribeRequest[] = []
+    const supervisor = new LiveSyncSupervisor({
+      client: {
+        query: async () => undefined,
+        subscribe(request) {
+          subs.push(request)
+          return { close: () => undefined }
+        },
+      },
+      cursors,
+      ingest: async () => 'stored',
+      clock: { now: () => 1_000_000, sleep: async () => undefined },
+    })
     await supervisor.start({
       relayUrls: [relay],
       mode: 'frontier',
-      authors: [author],
+      authors: Array.from({ length: 21 }, (_, index) =>
+        index.toString(16).padStart(64, '0'),
+      ),
       scope: 'attentionx-wot-v1',
-      overlapSeconds: 60,
-      queueCap: 1,
+      overlapSeconds: 10,
     })
-
-    const event = (id: string): Event => ({
-      id: id.padEnd(64, '0'),
-      pubkey: author,
-      created_at: 100,
-      kind: 32009,
-      tags: [],
-      content: '',
-      sig: 's'.repeat(128),
-    })
-
-    void latest!.onEvent(event('1'))
-    void latest!.onEvent(event('2'))
-    await vi.waitFor(() => {
-      expect(statuses).toContain('partial')
-      expect(statuses).toContain('reconnecting')
-      expect(statuses.at(-1)).toBe('live')
-    })
-    expect(ingest).toHaveBeenCalled()
+    const trust = subs.filter((sub) => sub.filter.kinds?.[0] === 32009)
+    expect(trust).toHaveLength(2)
+    trust[0]!.onEose?.()
+    trust[0]!.onEose?.()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(cursors.values.size).toBe(0)
+    trust[1]!.onEose?.()
+    await vi.waitFor(() => expect(cursors.values.size).toBe(1))
     supervisor.stop()
+  })
+
+  it('reopens only the closed relay, later each time, and tells when it is back', async () => {
+    vi.useFakeTimers()
+    try {
+      const good = 'wss://good.example'
+      const dead = 'wss://dead.example'
+      let deadIsUp = false
+      const opened = new Map<string, number>()
+      const statuses: string[] = []
+      const supervisor = new LiveSyncSupervisor({
+        client: {
+          query: async () => undefined,
+          subscribe(request) {
+            opened.set(request.relayUrl, (opened.get(request.relayUrl) ?? 0) + 1)
+            const down = request.relayUrl === dead && !deadIsUp
+            queueMicrotask(() =>
+              down ? request.onClose?.('connection failed') : request.onEose?.(),
+            )
+            return { close: () => undefined }
+          },
+        },
+        cursors: new MemoryCursors(),
+        ingest: async () => 'stored',
+        onStatus: (state) => statuses.push(state),
+      })
+      await supervisor.start({
+        relayUrls: [good, dead],
+        mode: 'global',
+        scope: 'attentionx-wot-v1',
+        overlapSeconds: 10,
+      })
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(opened.get(good)).toBe(4)
+      // 4 kinds; 1 s, 2 s, 4 s, ... gives about six tries in a minute.
+      expect(opened.get(dead)! / 4).toBeGreaterThan(3)
+      expect(opened.get(dead)! / 4).toBeLessThan(9)
+      expect(statuses.at(-1)).toBe('partial')
+
+      deadIsUp = true
+      await vi.advanceTimersByTimeAsync(6 * 60_000)
+      expect(statuses.at(-1)).toBe('live')
+      const settled = opened.get(dead)
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(opened.get(dead)).toBe(settled)
+      expect(opened.get(good)).toBe(4)
+      supervisor.stop()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not reopen a relay after stop', async () => {
+    vi.useFakeTimers()
+    try {
+      let opened = 0
+      const supervisor = new LiveSyncSupervisor({
+        client: {
+          query: async () => undefined,
+          subscribe(request) {
+            opened += 1
+            queueMicrotask(() => request.onClose?.('connection failed'))
+            return { close: () => undefined }
+          },
+        },
+        cursors: new MemoryCursors(),
+        ingest: async () => 'stored',
+      })
+      await supervisor.start({
+        relayUrls: [relay],
+        mode: 'global',
+        scope: 'attentionx-wot-v1',
+        overlapSeconds: 10,
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      supervisor.stop()
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(opened).toBe(4)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

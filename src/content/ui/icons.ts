@@ -15,10 +15,6 @@ export function setActionIconsEnabled(enabled: boolean): void {
   preferActionIcons = enabled
 }
 
-export function actionIconsEnabled(): boolean {
-  return preferActionIcons
-}
-
 /** Compact stroke icons for Trust / Distrust / Neutral / retract actions. */
 export function actionIcon(
   kind: 'trust' | 'distrust' | 'neutral' | 'delete',
@@ -90,18 +86,6 @@ function chipInnerMark(tone: TrustTone): string {
   }
 }
 
-/** Network / graph glyph for opening the Application Graph page. */
-export function graphLinkIcon(size = 16): string {
-  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" ${STROKE}>
-    <circle cx="6" cy="7" r="2.2"/>
-    <circle cx="18" cy="7" r="2.2"/>
-    <circle cx="12" cy="17" r="2.2"/>
-    <path d="M8 8.2 10.4 15"/>
-    <path d="M16 8.2 13.6 15"/>
-    <path d="M8.2 7h7.6"/>
-  </svg>`
-}
-
 const STAR_PATH =
   'M12 3.2 14.7 8.7l6.1.9-4.4 4.3 1 6.1L12 16.9 6.6 20l1-6.1L3.2 9.6l6.1-.9Z'
 
@@ -155,17 +139,6 @@ export function notesPanelIcon(size = 16): string {
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" ${STROKE}>
     <rect x="3.5" y="4.5" width="17" height="15" rx="2"/>
     <path d="M10 4.5v15"/>
-  </svg>`
-}
-
-/** Linear path glyph for opening trust path mode. */
-export function pathLinkIcon(size = 16): string {
-  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true" ${STROKE}>
-    <circle cx="5" cy="12" r="2.2"/>
-    <circle cx="12" cy="6" r="2.2"/>
-    <circle cx="19" cy="12" r="2.2"/>
-    <path d="M6.8 10.6 10.2 7.4"/>
-    <path d="M13.8 7.4 17.2 10.6"/>
   </svg>`
 }
 

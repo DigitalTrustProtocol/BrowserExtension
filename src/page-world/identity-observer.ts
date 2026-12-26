@@ -490,6 +490,116 @@ export function extractObservedXBioCandidates(
   return [...candidates.values()]
 }
 
+const STREAM_REQUEST =
+  /kind:0,requestId:(\d+),key:"(?:[^"\\]|\\.)*"[^}]{0,400}?name:"(\w+)"/g
+const STREAM_ANSWER =
+  /kind:1,requestId:(\d+),key:"(?:[^"\\]|\\.)*",result:\$R\[\d+\]=\{kind:0,value:"/g
+
+/**
+ * X draws the first page on its server. The answers to the page's own requests
+ * then stand as JSON strings in inline stream scripts, and no request is sent.
+ * `operations` keeps the request names between the scripts of one page.
+ */
+export function readServerAnswers(
+  script: string,
+  operations: Map<string, string>,
+): Array<{ operation: string; payload: unknown }> {
+  if (!script.includes('requestId:')) return []
+  for (const [, requestId, operation] of script.matchAll(STREAM_REQUEST)) {
+    if (isAllowedXOperation(operation!)) operations.set(requestId!, operation!)
+  }
+  const answers: Array<{ operation: string; payload: unknown }> = []
+  STREAM_ANSWER.lastIndex = 0
+  for (
+    let match = STREAM_ANSWER.exec(script);
+    match;
+    match = STREAM_ANSWER.exec(script)
+  ) {
+    const operation = operations.get(match[1]!)
+    if (!operation) continue
+    const start = STREAM_ANSWER.lastIndex
+    let end = script.indexOf('"', start)
+    while (end > 0 && isEscapedAt(script, end)) end = script.indexOf('"', end + 1)
+    if (end < 0) break
+    STREAM_ANSWER.lastIndex = end
+    if (end - start > OBSERVER_LIMITS.maxResponseBytes) continue
+    try {
+      // A JS string, so `<` is written as \x3C. JSON only knows \u003C.
+      const text = script
+        .slice(start, end)
+        .replace(/\\(?:x([\da-f]{2})|[^])/gi, (escape, hex?: string) =>
+          hex ? `\\u00${hex}` : escape,
+        )
+      answers.push({
+        operation,
+        payload: JSON.parse(JSON.parse(`"${text}"`) as string),
+      })
+    } catch {
+      // Another format than we know. The page works without us.
+    }
+  }
+  return answers
+}
+
+function isEscapedAt(text: string, index: number): boolean {
+  let slashes = 0
+  while (text[index - 1 - slashes] === '\\') slashes += 1
+  return slashes % 2 === 1
+}
+
+/** Read each inline script once while X's page is loading, then stop. */
+export function watchServerAnswers(
+  document: Document,
+  accept: (payload: unknown, operation: string) => void,
+): () => void {
+  if (document.readyState !== 'loading') return () => undefined
+  const operations = new Map<string, string>()
+  let queue: HTMLScriptElement[] = []
+
+  const read = (complete: boolean): void => {
+    const waiting: HTMLScriptElement[] = []
+    for (const [index, script] of queue.entries()) {
+      // The parser may still be adding text to the newest script. X's scripts
+      // take themselves out of the page after they ran.
+      if (!complete && script.isConnected && index === queue.length - 1) {
+        waiting.push(script)
+        continue
+      }
+      for (const { operation, payload } of readServerAnswers(
+        script.textContent ?? '',
+        operations,
+      )) {
+        accept(payload, operation)
+      }
+    }
+    queue = waiting
+  }
+
+  const observer = new MutationObserver((records) => {
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (node.nodeName === 'SCRIPT' && !(node as HTMLScriptElement).src) {
+          queue.push(node as HTMLScriptElement)
+        }
+      }
+    }
+    if (queue.length > 0) read(false)
+  })
+  observer.observe(document, { childList: true, subtree: true })
+
+  const stop = (): void => {
+    observer.disconnect()
+    document.removeEventListener('DOMContentLoaded', finish)
+    queue = []
+  }
+  const finish = (): void => {
+    read(true)
+    stop()
+  }
+  document.addEventListener('DOMContentLoaded', finish)
+  return stop
+}
+
 export function installXIdentityObserver(
   target: Window = window,
 ): InstalledObserver {
@@ -669,6 +779,8 @@ export function installXIdentityObserver(
     }
   }
 
+  const stopServerAnswers = watchServerAnswers(target.document, acceptPayload)
+
   const originalFetch = target.fetch
 
   const wrappedFetch: typeof fetch = async (input, init) => {
@@ -742,9 +854,12 @@ export function installXIdentityObserver(
           computed = true
           try {
             if (xhr.status < 200 || xhr.status >= 300) return
-            const raw = nativeResponseTextGet.call(xhr)
-            if (!raw || typeof raw !== 'string') return
-            const payload = JSON.parse(raw) as unknown
+            // `responseText` throws for a 'json' request; its value is parsed.
+            const payload: unknown =
+              xhr.responseType === 'json'
+                ? nativeResponseGet.call(xhr)
+                : JSON.parse(nativeResponseTextGet.call(xhr) as string)
+            if (!payload) return
             const filtered = jsonTrustFilter.filterPayloadSync(payload)
             if (!filtered || filtered.removed === 0) return
             filteredText = JSON.stringify(filtered.payload)
@@ -769,9 +884,7 @@ export function installXIdentityObserver(
           get(): unknown {
             computeFilter()
             if (filteredJson !== undefined) {
-              return xhr.responseType === 'json' || xhr.responseType === ''
-                ? filteredJson
-                : filteredText
+              return xhr.responseType === 'json' ? filteredJson : filteredText
             }
             return nativeResponseGet.call(xhr)
           },
@@ -789,6 +902,7 @@ export function installXIdentityObserver(
   return {
     uninstall(): void {
       stopped = true
+      stopServerAnswers()
       jsonTrustFilter.uninstall()
       if (flushTimer !== undefined) target.clearTimeout(flushTimer)
       if (target.fetch === wrappedFetch) target.fetch = originalFetch

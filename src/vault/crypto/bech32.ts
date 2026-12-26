@@ -9,7 +9,7 @@
  */
 
 import { bech32 as _bech32 } from '@scure/base';
-import { hexToBytes, bytesToHex, concatBytes } from './utils.ts';
+import { hexToBytes, bytesToHex } from './utils.ts';
 
 /**
  * Convert between bit groups
@@ -94,68 +94,3 @@ export function nsecDecode(nsec: string): string {
   return bytesToHex(new Uint8Array(bytes));
 }
 
-export function nprofileEncode(pubkey: string, relays: string[] = []): string {
-  const pubkeyBytes = hexToBytes(pubkey);
-  const parts: Uint8Array[] = [new Uint8Array([0x00, 32]), pubkeyBytes];
-
-  for (const relay of relays) {
-    const relayBytes = new TextEncoder().encode(relay);
-    if (relayBytes.length > 255) {
-      throw new Error(`Relay URL exceeds 255-byte TLV limit: ${relay}`);
-    }
-    parts.push(new Uint8Array([0x01, relayBytes.length]));
-    parts.push(relayBytes);
-  }
-
-  const tlv = concatBytes(...parts);
-  const data = convertBits(Array.from(tlv), 8, 5, true);
-  return bech32Encode('nprofile', data!);
-}
-
-export function nprofileDecode(nprofile: string): { pubkey: string; relays: string[] } {
-  const decoded = bech32Decode(nprofile);
-  if (!decoded || decoded.hrp !== 'nprofile') throw new Error('Invalid nprofile');
-  const bytes = convertBits(decoded.data, 5, 8, false);
-  if (!bytes) throw new Error('Invalid nprofile data');
-
-  let pubkey: string | null = null;
-  const relays: string[] = [];
-  let i = 0;
-  const data = new Uint8Array(bytes);
-
-  while (i < data.length) {
-    const type = data[i];
-    const len = data[i + 1];
-    i += 2;
-
-    if (i + len > data.length) throw new Error('TLV overflow');
-
-    const value = data.slice(i, i + len);
-    if (type === 0x00 && len === 32) {
-      pubkey = bytesToHex(value);
-    } else if (type === 0x01) {
-      relays.push(new TextDecoder().decode(value));
-    }
-    i += len;
-  }
-
-  if (!pubkey) throw new Error('No pubkey in nprofile');
-  return { pubkey, relays };
-}
-
-export function normalizeToHex(input: string): string | null {
-  if (!input || typeof input !== 'string') return null;
-  input = input.trim();
-
-  if (/^[0-9a-f]{64}$/i.test(input)) return input.toLowerCase();
-
-  if (input.startsWith('npub1')) {
-    try { return npubDecode(input); } catch { return null; }
-  }
-
-  if (input.startsWith('nprofile1')) {
-    try { return nprofileDecode(input).pubkey; } catch { return null; }
-  }
-
-  return null;
-}

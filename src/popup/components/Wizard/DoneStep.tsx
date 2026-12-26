@@ -1,10 +1,12 @@
 import { t } from '@lib/i18n.js';
+import type { AccountType } from '../../../vault/types';
 import Button from '@components/Button/Button';
 import styles from './WizardOverlay.module.css';
+import { accountTypeLabelKey } from './account-type-label';
 
 interface DoneAccount {
   name?: string;
-  type: string;
+  type: AccountType;
   pubkey?: string;
 }
 
@@ -31,7 +33,7 @@ export default function DoneStep({ account, onDone }: DoneStepProps) {
           )}
           <div className={styles.summaryField}>
             <label>{t('wizard.typeLabel')}</label>
-            <span>{t(`wizard.type.${account.type}`)}</span>
+            <span>{t(accountTypeLabelKey(account.type))}</span>
           </div>
           <div className={styles.summaryField}>
             <label>{t('wizard.publicKeyLabel')}</label>

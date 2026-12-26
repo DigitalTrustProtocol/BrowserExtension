@@ -420,8 +420,3 @@ export function containsNip39Proof(
   return postContainsProofForNpub(text, npub)
 }
 
-// Role-oriented aliases for callers that do not use event kind names.
-export const mergeTwitterIdentityTags = mergeKind10011TwitterTags
-export const buildTwitterIdentityEvent = buildKind10011Event
-export const parseTwitterIdentityEvent = parseKind10011TwitterIdentity
-export const validateTwitterIdentityEvent = validateKind10011TwitterIdentity

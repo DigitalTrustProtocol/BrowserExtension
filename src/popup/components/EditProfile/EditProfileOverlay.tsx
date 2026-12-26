@@ -4,6 +4,7 @@ import { rpc } from '@shared/rpc.js';
 import { uploadToBlossom } from '@shared/blossom.js';
 import { safeImageUrl } from '@shared/safeUrl.js';
 import { useAccount } from '../../context/AccountContext';
+import { usePanelSession } from '../../context/PanelSessionContext';
 import OverlayPanel from '@components/OverlayPanel/OverlayPanel';
 import Avatar from '@components/Avatar/Avatar';
 import Input from '@components/Input/Input';
@@ -32,6 +33,7 @@ interface ProfileMetadata extends Kind0Metadata {}
 
 export default function EditProfileOverlay({ visible, onClose, xPrefill }: EditProfileOverlayProps) {
   const { active, cachedProfile, reload } = useAccount();
+  const demo = usePanelSession().snapshot?.appMode === 'demo';
   const fileRef = useRef<HTMLInputElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const blobUrlRef = useRef<string | null>(null);
@@ -224,12 +226,16 @@ export default function EditProfileOverlay({ visible, onClose, xPrefill }: EditP
           value={name}
           onChange={(e: ChangeEvent<HTMLInputElement>) => setName(e.target.value)}
         />
-        <Input
-          label={t('profileEdit.about')}
-          placeholder={t('profileEdit.aboutPlaceholder')}
-          value={about}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setAbout(e.target.value)}
-        />
+        <label className={styles.aboutLabel}>
+          {t('profileEdit.about')}
+          <textarea
+            className={styles.about}
+            rows={4}
+            placeholder={t('profileEdit.aboutPlaceholder')}
+            value={about}
+            onChange={(e) => setAbout(e.target.value)}
+          />
+        </label>
 
         <button
           className={styles.advancedToggle}
@@ -270,11 +276,12 @@ export default function EditProfileOverlay({ visible, onClose, xPrefill }: EditP
         )}
       </div>
 
+      {demo && <div className={styles.previewHint}>{t('panel.demoNothingPublished')}</div>}
       {error && <div className={styles.errorText}>{error}</div>}
 
       <div className={styles.actions}>
         <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button onClick={handlePublish} disabled={!hasChanges}>{t('profileEdit.publish')}</Button>
+        <Button onClick={handlePublish} disabled={demo || !hasChanges}>{t('profileEdit.publish')}</Button>
       </div>
     </div>
   );

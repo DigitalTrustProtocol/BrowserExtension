@@ -98,6 +98,8 @@ export function startJsonTrustFilterBridge(
   const port = ensurePageWorldContentPort(targetWindow)
   let stopped = false
   let lastFilters: TrustFilters | undefined
+  /** Changes with the viewer or the graph. Older answers are not used. */
+  let generation = 0
 
   const publishConfig = (
     filters: TrustFilters,
@@ -110,8 +112,8 @@ export function startJsonTrustFilterBridge(
     const filtersChanged =
       !lastFilters || !trustFiltersEqual(lastFilters, filters)
     lastFilters = filters
-    // Stale ad decorate must not survive filter or band changes.
-    if (filtersChanged || extra?.resetResolutions) {
+    // An ad stays an ad when only the verdicts changed; keep its label.
+    if (filtersChanged) {
       clearTimelineDecorateDataset(targetWindow.document)
     }
     writeTrustFiltersDataset(targetWindow.document, filters)
@@ -146,6 +148,7 @@ export function startJsonTrustFilterBridge(
 
     let trustByKey: QueryTrustBatchResult['results'] = {}
     let ratingByKey: QueryRatingBatchResult['results'] = {}
+    const askedIn = generation
 
     try {
       const [trustSettled, ratingSettled] = await Promise.allSettled([
@@ -171,6 +174,7 @@ export function startJsonTrustFilterBridge(
             })
           : Promise.resolve(undefined),
       ])
+      if (stopped || askedIn !== generation) return
 
       if (trustSettled.status === 'fulfilled' && trustSettled.value) {
         trustByKey = trustSettled.value.results
@@ -217,7 +221,7 @@ export function startJsonTrustFilterBridge(
       // Timeouts in page-world still apply; leave resolutions empty.
     }
 
-    if (stopped) return
+    if (stopped || askedIn !== generation) return
 
     const message: JsonTrustFilterResolveResult = {
       source: JSON_TRUST_FILTER_SOURCE,
@@ -244,6 +248,7 @@ export function startJsonTrustFilterBridge(
       publishConfig(lastFilters, { resolutions })
     },
     resetResolutions() {
+      generation += 1
       publishConfig(lastFilters ?? DEFAULT_TRUST_FILTERS, {
         resetResolutions: true,
       })

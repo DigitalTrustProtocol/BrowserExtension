@@ -29,6 +29,8 @@ export interface ClaimsResolver extends IResolveStrategy {
   claimsFor(subjectId: string): Link[]
   /** Every row the walk stored for this avatar, voting or not. */
   recordedClaims(subjectId: string): Link[]
+  /** The npub the walk goes to for this avatar, under the user's `follow` setting. */
+  followedSigner(subjectId: string): string | undefined
 }
 
 function avatarSubjectId(subject: TrustSubject): string {
@@ -82,9 +84,17 @@ function selfClaims(graph: Graph, avatar: string): string[] {
   return [...keys]
 }
 
-function trustedAuthors(graph: Graph, root: string): Set<string> {
+function trustedAuthors(
+  graph: Graph,
+  root: string,
+  context: string | undefined,
+): Set<string> {
   const allowed = new Set<string>([root.toLowerCase()])
-  for (const row of graph.out(root, { kind: TRUST_STATEMENT_KIND, value: 1 })) {
+  for (const row of graph.out(root, {
+    kind: TRUST_STATEMENT_KIND,
+    value: 1,
+    context,
+  })) {
     allowed.add(row.subject.toLowerCase())
   }
   return allowed
@@ -194,7 +204,7 @@ export function executeBindingQuery(
   ).toLowerCase()
   const recorded = resolver.recordedClaims(avatar)
   // The picker offers the operator's direct trustees and every recorded author.
-  const allowed = trustedAuthors(graph, query.rootPubkey)
+  const allowed = trustedAuthors(graph, query.rootPubkey, query.context)
   for (const link of recorded) {
     for (const index of link.authorIndexes) {
       const id = graph.nodesList[index]?.id
@@ -384,6 +394,24 @@ export function executeSignerAvatarsQuery(
     else result.set(row.signer, [row.avatar])
   }
   return result
+}
+
+/**
+ * The key a statement about this avatar is written to: the one the walk itself
+ * goes to. Goes on to `maxDepth`, because a claim can be farther away than the
+ * statements it joins. Undefined means the avatar has no key.
+ */
+export function executeAvatarKeyQuery(
+  graph: Graph,
+  resolver: ClaimsResolver,
+  query: TrustQuery,
+  avatar: string,
+): string | undefined {
+  const id = avatar.toLowerCase()
+  if (graph.claimedKeys(id).size === 0 && !graph.identityLinks.has(id)) return undefined
+  ensureClaimedNode(graph, id)
+  walkAvatarSubjects(graph, resolver, query, [id])
+  return resolver.followedSigner(id)
 }
 
 /** The key behind an X user, by the same rule as `executeSignerAvatarsQuery`. */

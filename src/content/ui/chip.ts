@@ -48,10 +48,9 @@ function chipStyle(buttonSize: number): string {
   button svg { display: block; border-radius: 3px; pointer-events: none; }
   button.tone-neutral {
     color: rgb(83, 100, 113);
+    /* X's own theme, which can differ from the system's. */
+    color: light-dark(rgb(83, 100, 113), rgb(113, 118, 123));
     opacity: .72;
-  }
-  @media (prefers-color-scheme: dark) {
-    button.tone-neutral { color: rgb(113, 118, 123); }
   }
   button.tone-trust svg,
   button.tone-question svg,
@@ -255,7 +254,10 @@ export function createTrustChip(options: {
     if (loading) return
     options.onClick(host)
   }
+  // The dialog is already open and has the focus when mousedown follows.
+  const onHostMouseDown = (event: MouseEvent) => event.preventDefault()
   host.addEventListener('pointerdown', onHostPointerDown, true)
+  host.addEventListener('mousedown', onHostMouseDown, true)
   host.addEventListener('click', onHostClick, true)
 
   return {
@@ -306,6 +308,7 @@ export function createTrustChip(options: {
       clearLoadingTimer()
       if (suppressTimer !== undefined) clearTimeout(suppressTimer)
       host.removeEventListener('pointerdown', onHostPointerDown, true)
+      host.removeEventListener('mousedown', onHostMouseDown, true)
       host.removeEventListener('click', onHostClick, true)
       host.remove()
     },

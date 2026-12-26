@@ -76,6 +76,7 @@ export function ConnectedOnNostr(props: {
     key: string
     binding: BindingQueryResult | null
     chrome: Kind0Chrome
+    failed?: boolean
   } | null>(null)
 
   useEffect(() => {
@@ -94,7 +95,12 @@ export function ConnectedOnNostr(props: {
       })
       .catch(() => {
         if (!cancelled) {
-          setLoaded({ key: subjectKey, binding: null, chrome: {} })
+          setLoaded({
+            key: subjectKey,
+            binding: null,
+            chrome: {},
+            failed: true,
+          })
         }
       })
     return () => {
@@ -103,6 +109,16 @@ export function ConnectedOnNostr(props: {
   }, [props.subject, props.viewerPubkey, subjectKey])
 
   if (loaded?.key !== subjectKey) return null
+  if (loaded.failed) {
+    return (
+      <section className={`${styles.block} ${styles.nostr}`}>
+        <h3 className={styles.title}>{t('panel.connected.onNostr')}</h3>
+        <p className={styles.empty} role="alert">
+          {t('panel.loadFailed')}
+        </p>
+      </section>
+    )
+  }
   const signer = currentHeroPubkey(loaded.binding)
   const connection = connectionFor(loaded.binding, signer)
   const name = signer
@@ -151,6 +167,7 @@ export function ConnectedOnX(props: {
     key: string
     avatars: readonly SignerBindingAvatar[]
     displays: Record<string, XIdentityDisplay>
+    failed?: boolean
   } | null>(null)
 
   useEffect(() => {
@@ -175,7 +192,14 @@ export function ConnectedOnX(props: {
         if (!cancelled) setLoaded({ key: subjectKey, avatars, displays })
       })
       .catch(() => {
-        if (!cancelled) setLoaded({ key: subjectKey, avatars: [], displays: {} })
+        if (!cancelled) {
+          setLoaded({
+            key: subjectKey,
+            avatars: [],
+            displays: {},
+            failed: true,
+          })
+        }
       })
     return () => {
       cancelled = true
@@ -189,7 +213,11 @@ export function ConnectedOnX(props: {
   return (
     <section className={styles.block}>
       <h3 className={styles.title}>{t('panel.connected.onX')}</h3>
-      {loaded.avatars.length === 0 ? (
+      {loaded.failed ? (
+        <p className={styles.empty} role="alert">
+          {t('panel.loadFailed')}
+        </p>
+      ) : loaded.avatars.length === 0 ? (
         <p className={styles.empty}>{t('panel.connected.noX')}</p>
       ) : null}
       {rows.map((row) => {

@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import browser from '@shared/browser.ts'
+import { useMemo, useState, type ReactNode } from 'react'
 import { rpc } from '@shared/rpc.ts'
 import { t, isLanguageChosen } from '@lib/i18n.js'
 import { BACKGROUND_API_VERSION } from '../../../shared/contracts.ts'
@@ -12,7 +11,6 @@ import EmptyState from '@components/EmptyState/EmptyState'
 import LangStep from '../Wizard/LangStep'
 import { IconGlobe } from '@assets'
 import styles from './HomeTab.module.css'
-import type { PendingRequest } from '@lib/types.ts'
 
 export function PanelEmpty({
   text,
@@ -255,44 +253,8 @@ export default function HomeTab({
   onOpenIdentity?: () => void
   onOpenLiveWizard?: () => void
 }) {
-  const [pendingCount, setPendingCount] = useState(0)
-
-  const checkPending = useCallback(async () => {
-    try {
-      const pending: PendingRequest[] = (await rpc('signer_getPending')) || []
-      const actionable = pending.filter(
-        (r) => (r.needsPermission || r.waitingForUnlock) && !r.nip46InFlight,
-      )
-      setPendingCount(actionable.length)
-    } catch {
-      setPendingCount(0)
-    }
-  }, [])
-
-  useEffect(() => {
-    void checkPending()
-    const listener = (message: { type?: string }) => {
-      if (message.type === 'signerPendingUpdated') void checkPending()
-    }
-    browser.runtime.onMessage.addListener(listener)
-    return () => browser.runtime.onMessage.removeListener(listener)
-  }, [checkPending])
-
-  const pendingBanner =
-    pendingCount > 0 ? (
-      <Card className={styles.pendingCard}>
-        <div className={styles.pendingInfo}>
-          <span className={styles.pendingBadge}>{pendingCount}</span>
-          <span className={styles.pendingText}>
-            {t('unlock.pendingCount', { count: pendingCount })}
-          </span>
-        </div>
-      </Card>
-    ) : null
-
   return (
     <>
-      {pendingBanner}
       <AttentionXPanel
         onOpenIdentity={onOpenIdentity}
         onOpenLiveWizard={onOpenLiveWizard}

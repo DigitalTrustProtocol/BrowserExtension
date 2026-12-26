@@ -61,6 +61,7 @@ export class TrustStore {
   #flushTimer: ReturnType<typeof setTimeout> | undefined
   #flushing = false
   #graphVersion = 0
+  #generation = 0
 
   get graphVersion(): number {
     return this.#graphVersion
@@ -156,10 +157,17 @@ export class TrustStore {
   }
 
   /**
-   * Re-query visible subjects without clearing what is on screen.
-   * Listeners run only when the verdict actually changed.
+   * The viewer or the graph changed. What is on screen keeps its answer until
+   * the new one is there; listeners run only when the answer changed. An
+   * answer nobody shows is forgotten, so scrolling back asks again.
    */
   refreshSubscribed(): void {
+    this.#generation += 1
+    for (const key of [...this.#cache.keys(), ...this.#errors.keys()]) {
+      if (this.#listeners.has(key)) continue
+      this.#cache.delete(key)
+      this.#errors.delete(key)
+    }
     for (const key of this.#listeners.keys()) {
       const descriptor = this.#descriptors.get(key)
       if (descriptor) this.#pending.set(key, descriptor)
@@ -211,6 +219,11 @@ export class TrustStore {
     }
   }
 
+  /** Bounds a long session: only what is watched survives past the limit. */
+  pruneIfLarge(limit: number): void {
+    if (this.#descriptors.size > limit) this.prune()
+  }
+
   async flushNow(): Promise<void> {
     if (this.#flushTimer !== undefined) {
       clearTimeout(this.#flushTimer)
@@ -253,6 +266,7 @@ export class TrustStore {
   }
 
   async #runBatch(batch: Array<[string, TrustDescriptor]>): Promise<void> {
+    const generation = this.#generation
     try {
       const response = await sendMessage<QueryTrustBatchResult>({
         type: 'QUERY_TRUST_BATCH',
@@ -268,6 +282,10 @@ export class TrustStore {
         const result = response.results[key]
         const error = response.errors?.[key]
         this.#inflight.delete(key)
+        // Asked before the last change, and nobody shows it: ask again later.
+        if (generation !== this.#generation && !this.#listeners.has(key)) {
+          continue
+        }
         if (result) {
           const previous = this.#cache.get(key)
           this.#cache.set(key, result)

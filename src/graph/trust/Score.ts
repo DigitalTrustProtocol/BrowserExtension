@@ -3,7 +3,7 @@
  */
 
 import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
-import { ratingEdgeScore, trustEdgeValue, type IEdge } from './Edge'
+import { currentStatement, ratingEdgeScore, trustEdgeValue, type IEdge } from './Edge'
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
 import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
 import { Link } from './Bindings'
@@ -29,6 +29,8 @@ export interface IScore {
   degree: number
   connected: boolean
   visited: boolean
+  /** The walk followed this node's own statements. `visited` is also set on a refused node. */
+  expanded: boolean
   edges?: Set<number>
   kind?: number
   /** False on hop scores unless the caller asked for a path. */
@@ -46,6 +48,9 @@ export interface ITrustScore extends IScore {
   distrust: number
 
   delegated: number // Number of edges that are value 1 and delegated is true
+  /** Hop edges in the order the walk met them, one per author. */
+  votes?: IEdge[]
+  addVote(edge: IEdge): void
 
   meetsThreshold(threshold: number): boolean
 }
@@ -59,8 +64,10 @@ export interface IAvatarScore extends ITrustScore {
   signerLink: Link | undefined // The link to a Signer 
   signerScore: ISignerScore | undefined // The score of the Signer
   bindings: BindingAvatarMap
+  /** The walk went through this avatar to its signer. */
+  leads: boolean
 
-  meetsThreshold(threshold: number): boolean
+  leadsTo(signer: ISignerScore, threshold: number): boolean
 }
 
 export interface IRatingScore extends IScore {
@@ -74,6 +81,7 @@ export class Score implements IScore {
   _degree = 0
   connected = false
   visited = false
+  expanded = false
   kind?: number
   //context?: string // Not used
   edges?: Set<number>
@@ -121,39 +129,16 @@ export class Score implements IScore {
 
 
 class TrustScore extends Score implements ITrustScore {
-  _trustValue = 0
-  _trust = 0
+  trustValue = 0
+  trust = 0
   neutral = 0
-  _distrust = 0
-  _delegated = 0
+  distrust = 0
+  delegated = 0
+  votes?: IEdge[]
 
-  get trustValue(): number {
-    return this._trustValue
-  }
-  set trustValue(value: number) {
-    this._trustValue = value
-  }
-
-  get trust() : number {
-    return this._trust
-  }
-
-  set trust(value: number) {
-    this._trust = value
-  }
-
-  get distrust() : number {
-    return this._distrust
-  }
-  set distrust(value: number) {
-    this._distrust = value
-  }
-
-  get delegated() : number {
-    return this._delegated
-  }
-  set delegated(value: number) {
-    this._delegated = value
+  addVote(edge: IEdge): void {
+    if (this.votes) this.votes.push(edge)
+    else this.votes = [edge]
   }
 
   add(edge: IEdge): boolean {
@@ -184,14 +169,18 @@ class TrustScore extends Score implements ITrustScore {
     this.distrust = 0
     this.trust = 0
     this.trustValue = 0
+    this.delegated = 0
     super.reset()
   }
 
   meetsThreshold(threshold: number): boolean {
-    const scored = this._trust + this._distrust // this.neutral is not scored
-    const value =  Math.round((this._trust * 100) / scored);
-    return value >= threshold
+    return meetsShare(this.trust, this.distrust, threshold)
   }
+}
+
+/** Share of trust among trust and distrust. Neutral is not scored. */
+function meetsShare(trust: number, distrust: number, threshold: number): boolean {
+  return Math.round((trust * 100) / (trust + distrust)) >= threshold
 }
 
 export class SignerScore extends TrustScore implements ISignerScore {
@@ -202,51 +191,48 @@ export class SignerScore extends TrustScore implements ISignerScore {
 
 }
 
-// Avatar score has the same properties as SignerScore, with a different kind.
-export class AvatarScore extends TrustScore implements ITrustScore {
-  signerLink: Link | undefined // The link to a Signer 
+/**
+ * Statements about one avatar. Its counts are its own: the signer's are never
+ * added to them. `leadsTo` is where the two are read as one person.
+ */
+export class AvatarScore extends TrustScore implements IAvatarScore {
+  signerLink: Link | undefined // The link to a Signer
   signerScore: ISignerScore | undefined // The score of the Signer
+  leads = false
 
   bindings: BindingAvatarMap = new BindingAvatarMap()
-  
-  get trust() : number {
-    if (!this.signerScore) return this._trust
-    return this.signerScore.trust + this._trust
-  }
-  set trust(value: number) {
-    this._trust = value
-  }
 
-  get distrust() : number {
-    if (!this.signerScore) return this._distrust
-    return this.signerScore.distrust + this._distrust
-  }
-  set distrust(value: number) {
-    this._distrust = value
-  }
-
-  get delegated() : number {
-    if (!this.signerScore) return this._delegated
-    return this.signerScore.delegated + this._delegated
-  }
-  set delegated(value: number) {
-    this._delegated = value
-  }
-
-  get degree(): number {
-    // `this.degree` is this getter. Read the stored hop so a signer link cannot recurse.
-    if (!this.signerScore) return this._degree
-    return Math.min(this._degree, this.signerScore.degree)
-  }
-  set degree(value: number) {
-    this._degree = value
-  }
-
-  meetsThreshold(threshold: number): boolean {
-    if (!this.signerScore) return super.meetsThreshold(threshold)
-    const scored = this._trust + this.signerScore.trust + this.distrust + this.signerScore.distrust // this.neutral is not scored
-    const value =  Math.round(((this._trust + this.signerScore.trust) * 100) / scored);
-    return value >= threshold
+  /**
+   * Whether the walk may go through this avatar to its signer. Each author has
+   * one vote: the current of their statements about the avatar and the signer.
+   * A statement about the avatar never reopens a signer that the same author
+   * distrusts. Authors who met the signer at another degree have no vote here.
+   */
+  leadsTo(signer: ISignerScore, threshold: number): boolean {
+    const votes = new Map<string, IEdge>()
+    for (const edge of this.votes ?? []) votes.set(edge.pubkey, edge)
+    if (signer.degree === this.degree) {
+      for (const edge of signer.votes ?? []) {
+        const current =
+          trustEdgeValue(edge) === -1
+            ? edge
+            : currentStatement(votes.get(edge.pubkey), edge)
+        votes.set(edge.pubkey, current ?? edge)
+      }
+    }
+    let trust = 0
+    let distrust = 0
+    let delegated = 0
+    for (const edge of votes.values()) {
+      const value = trustEdgeValue(edge)
+      if (value === 1) {
+        trust += 1
+        if (edge.delegated) delegated += 1
+      } else if (value === -1) {
+        distrust += 1
+      }
+    }
+    return delegated > 0 && meetsShare(trust, distrust, threshold)
   }
 }
 
@@ -312,7 +298,7 @@ export class IndexScoreMap extends Map<number, IScore> {
   getAvatar(nodeIndex: number): IAvatarScore | undefined {
     const score = this.peek(nodeIndex, AVATAR_TRUST_KIND)
     if (!score || !(score instanceof AvatarScore)) return undefined
-    return score as unknown as IAvatarScore  
+    return score
   }
 
   // Returns the rating score for a given node index, as score object based on the RATING kind 32014

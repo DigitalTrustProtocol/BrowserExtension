@@ -313,12 +313,6 @@ export async function upsertEasyBlobForTwitterId(
       `At most ${MAX_BOUND_X_ACCOUNTS} Easy X-bound backups are allowed`,
     )
   }
-  // Drop other twitterIds with same pubkey
-  for (const [otherTid, row] of Object.entries(map.byTwitterId)) {
-    if (row.pubkeyHint.toLowerCase() === pubkey.toLowerCase() && otherTid !== tid) {
-      delete map.byTwitterId[otherTid]
-    }
-  }
   map.byTwitterId[tid] = await buildEasyBlobV2FromPrivkey(privkeyHex, {
     accountName: meta.accountName,
     boundTwitterId: tid,
@@ -386,7 +380,28 @@ export async function removeEasyBlobForTwitterId(
 }
 
 /**
- * Decode Easy blob into a vault Account (no mnemonic; type generated).
+ * The seed account whose derived key is this one. A backup of a sub-account
+ * carries the seed of its main account, so the index has to be found.
+ */
+async function seedAccountForKey(
+  mnemonic: string,
+  privkeyHex: string,
+  name: string,
+): Promise<Account | null> {
+  for (let index = 0; index <= MAX_BOUND_X_ACCOUNTS; index += 1) {
+    const candidate = await accounts.createFromMnemonicAtIndex(
+      mnemonic,
+      index,
+      name,
+    )
+    if (candidate.privkey === privkeyHex.toLowerCase()) return candidate
+  }
+  return null
+}
+
+/**
+ * Decode Easy blob into a vault Account. The key in `ncryptsec` decides who
+ * is restored; the seed is attached only when it derives that key.
  */
 export async function restoreAccountFromEasyBlob(
   blob: EasyAccountBlob | EasyAccountBlobV2,
@@ -400,12 +415,17 @@ export async function restoreAccountFromEasyBlob(
   if (!blob.ncryptsec) throw new Error('Easy blob missing ncryptsec')
   const privkeyHex = await ncryptsecDecode(blob.ncryptsec, EASY_WRAP_PASSWORD)
   try {
+    const seeded =
+      blob.version === 2 && blob.mnemonic
+        ? await seedAccountForKey(
+            blob.mnemonic,
+            privkeyHex,
+            blob.accountName || 'Main',
+          )
+        : null
     let acct: Account
-    if (blob.version === 2 && blob.mnemonic) {
-      acct = await accounts.createFromMnemonic(
-        blob.mnemonic,
-        blob.accountName || 'Main',
-      )
+    if (seeded) {
+      acct = seeded
     } else {
       acct = await accounts.importNsec(
         privkeyHex,

@@ -4,6 +4,7 @@ import { resetContentI18nForTests } from '../i18n'
 import type { TrustSummary } from '../trust-summary'
 import {
   SIGNAL_STYLE_ID,
+  authorChipLabel,
   findDisplayNameElement,
   formatTrustScore,
   patternForTone,
@@ -31,6 +32,17 @@ describe('formatTrustScore', () => {
     paths: 0,
     truncated: false,
   }
+
+  it('names the chip after its answer, also when there is none', () => {
+    const parts = { text: false, degree: false }
+    expect(authorChipLabel(undefined, parts)).toBe('Attention author trust')
+    expect(authorChipLabel(base, parts)).toBe(
+      'Attention author trust: No connection',
+    )
+    expect(
+      authorChipLabel({ ...base, direct: 0, neutralCount: 1 }, { text: true }),
+    ).toBe('Neutral by you')
+  })
 
   it('labels direct trust at degree 0', () => {
     expect(

@@ -17,10 +17,6 @@ function setMode(mode: AppMode): void {
   for (const listener of listeners) listener(mode)
 }
 
-export function getAppMode(): AppMode {
-  return cachedMode
-}
-
 export function isDemoMode(): boolean {
   return cachedMode === 'demo'
 }

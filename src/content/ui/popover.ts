@@ -22,6 +22,16 @@ let teardown: (() => void) | undefined
 let currentAnchor: HTMLElement | undefined
 let outsideCloseTimer: ReturnType<typeof setTimeout> | undefined
 
+/**
+ * X has single-letter shortcuts on the page (L likes, R replies). Keys typed in
+ * our own fields must not reach them. Our window listeners run before this.
+ */
+export function keepKeysInside(element: HTMLElement): void {
+  for (const type of ['keydown', 'keypress', 'keyup']) {
+    element.addEventListener(type, (event) => event.stopPropagation())
+  }
+}
+
 function ensureHost(): void {
   if (host?.isConnected && shell && panel) {
     applyPageColorScheme(host)
@@ -33,6 +43,7 @@ function ensureHost(): void {
   host.style.cssText =
     'position:fixed;inset:0;pointer-events:none;z-index:2147483646;display:block;margin:0;padding:0;border:0;background:transparent;'
   applyPageColorScheme(host)
+  keepKeysInside(host)
   const root = host.attachShadow({ mode: 'open' })
   root.innerHTML = `
     <style>${POPOVER_STYLE}</style>
@@ -82,6 +93,8 @@ export function openPopover(
   const cleanup = mount(panel)
   currentAnchor = anchorEl
   place(anchorEl)
+  // With the focus left on the post, the next letter is a shortcut of X.
+  panel.querySelector('textarea')?.focus({ preventScroll: true })
 
   const onPointerDown = (event: Event) => {
     const path = event.composedPath()

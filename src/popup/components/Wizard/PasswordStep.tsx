@@ -23,42 +23,46 @@ export default function PasswordStep({ account, upgradeId, onNext }: PasswordSte
   const [vaultExists, setVaultExists] = useState<boolean | null>(null); // null = checking
   const [needsUnlock, setNeedsUnlock] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        const exists = await rpc<boolean>('vault_exists');
-        if (!exists) { setVaultExists(false); return; }
-        // Vault blob exists but may have no accounts (user removed all)
-        // In that case, treat as new vault so user can set auto-lock
-        const data: any = await browser.storage.local.get(['accounts']);
-        const accts = data.accounts || [];
-        if (accts.length === 0) { setVaultExists(false); return; }
+  const addToExistingVault = async () => {
+    setError('');
+    try {
+      const exists = await rpc<boolean>('vault_exists');
+      if (!exists) { setVaultExists(false); return; }
+      // Vault blob exists but may have no accounts (user removed all)
+      // In that case, treat as new vault so user can set auto-lock
+      const data: any = await browser.storage.local.get(['accounts']);
+      const accts = data.accounts || [];
+      if (accts.length === 0) { setVaultExists(false); return; }
 
-        // Vault exists with accounts — auto-add without showing UI
-        // First ensure vault is unlocked
-        const locked = await rpc<boolean>('vault_isLocked');
-        if (locked) {
-          // Try empty password (Never-lock vaults)
-          const ok = await rpc<boolean>('vault_unlock', { password: '' });
-          if (!ok) { setNeedsUnlock(true); setVaultExists(true); return; }
-        }
-        // Vault unlocked — add account and proceed
-        await rpc('onboarding_addToVault', {
-          account,
-          upgradeFromReadOnly: upgradeId || null,
-        });
-        onNext(!!upgradeId);
-      } catch {
-        setVaultExists(false);
+      // Vault exists with accounts — auto-add without showing UI
+      // First ensure vault is unlocked
+      const locked = await rpc<boolean>('vault_isLocked');
+      if (locked) {
+        // Try empty password (Never-lock vaults)
+        const ok = await rpc<boolean>('vault_unlock', { password: '' });
+        if (!ok) { setNeedsUnlock(true); setVaultExists(true); return; }
       }
-    })();
+      // Vault unlocked — add account and proceed
+      await rpc('onboarding_addToVault', {
+        account,
+        upgradeFromReadOnly: upgradeId || null,
+      });
+      onNext(!!upgradeId);
+    } catch (e: any) {
+      // Unknown vault state. Offering "create" here could replace a vault.
+      setVaultExists(true);
+      setError(e?.message || t('wizard.failedCreateVault'));
+    }
+  };
+
+  useEffect(() => {
+    void addToExistingVault();
   }, []);
 
   const isNever = autoLockMs === 0;
 
   const handleContinue = async () => {
-    // Only validate password when creating a new vault
-    if (!vaultExists && !isNever) {
+    if (!isNever) {
       if (password.length < 8) { setError(t('wizard.passwordMin8')); return; }
       if (password !== confirm) { setError(t('wizard.passwordsNoMatch')); return; }
     }
@@ -68,21 +72,12 @@ export default function PasswordStep({ account, upgradeId, onNext }: PasswordSte
     setError('');
 
     try {
-      if (vaultExists) {
-        // Add to existing vault -- does NOT overwrite
-        await rpc('onboarding_addToVault', {
-          account,
-          upgradeFromReadOnly: upgradeId || null,
-        });
-      } else {
-        // Create new vault
-        await rpc('onboarding_createVault', {
-          password: isNever ? '' : password,
-          account,
-          autoLockMinutes: autoLockMs / 60000,
-          upgradeFromReadOnly: upgradeId || null,
-        });
-      }
+      await rpc('onboarding_createVault', {
+        password: isNever ? '' : password,
+        account,
+        autoLockMinutes: autoLockMs / 60000,
+        upgradeFromReadOnly: upgradeId || null,
+      });
 
       onNext(!!upgradeId);
     } catch (e: any) {
@@ -138,6 +133,18 @@ export default function PasswordStep({ account, upgradeId, onNext }: PasswordSte
           <Button onClick={handleUnlock} disabled={loading || !password}>
             {loading ? t('common.loading') : t('common.unlock')}
           </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (vaultExists) {
+    return (
+      <div className={styles.step}>
+        <h2 className={styles.stepTitle}>{t('wizard.addToVault')}</h2>
+        {error && <div className={styles.error}>{error}</div>}
+        <div className={styles.stepActions}>
+          <Button onClick={() => void addToExistingVault()}>{t('common.retry')}</Button>
         </div>
       </div>
     );

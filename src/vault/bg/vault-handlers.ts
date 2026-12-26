@@ -46,6 +46,7 @@ import {
   setBrowserKeyRoaming,
 } from '../browser-key-roaming.ts';
 import { npubEncode } from '../crypto/bech32.ts';
+import { MASTER_BACKUP_DONE_KEY } from '../../shared/operator-binding-status.ts';
 import {
   ACTIVE_X_ACCOUNT_SESSION_KEY,
   ACTIVE_X_TAB_REGISTRY_KEY,
@@ -375,7 +376,7 @@ export const handlers = new Map<string, HandlerFn>([
             boundTwitterIds: after ? boundTwitterIdsOf(after) : [twitterId],
         });
         const acct = vault.getAccountById(accountId);
-        if (acct?.pubkey) {
+        if (acct?.pubkey && (await getBrowserKeyRoaming())) {
             await upsertXNostrBinding({
                 twitterId,
                 pubkey: acct.pubkey,
@@ -466,7 +467,7 @@ export const handlers = new Map<string, HandlerFn>([
             await vault.destroy();
             await clearLocalAccounts({
                 reason: 'lastKeyDelete',
-                extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY],
+                extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, MASTER_BACKUP_DONE_KEY],
             });
             await browser.storage.sync.remove('myPubkey');
             config.myPubkey = '';
@@ -609,7 +610,7 @@ export const handlers = new Map<string, HandlerFn>([
         await vault.destroy();
         await clearLocalAccounts({
             reason: 'destroy',
-            extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY],
+            extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, MASTER_BACKUP_DONE_KEY],
         });
         await browser.storage.sync.remove('myPubkey');
         await clearAllRoamingSyncData();
@@ -625,7 +626,7 @@ export const handlers = new Map<string, HandlerFn>([
         await vault.destroy();
         await clearLocalAccounts({
             reason: 'logout',
-            extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY],
+            extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, MASTER_BACKUP_DONE_KEY],
         });
         await browser.storage.sync.remove('myPubkey');
         await clearAllRoamingSyncData();

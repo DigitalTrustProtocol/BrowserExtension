@@ -1,5 +1,6 @@
 import { SimplePool, type Event, type Filter } from 'nostr-tools'
 import {
+  RelayUnreachableError,
   type EventIngestResult,
   type OutboxEntry,
   type OutboxRepository,
@@ -62,6 +63,9 @@ const DEFAULT_QUERY_EVENT_LIMIT = 1_000
 const NORMAL_EOSE_REASON = 'attentionx received eose'
 const TIMEOUT_REASON = 'attentionx query timeout'
 const OVERFLOW_REASON = 'attentionx query overflow'
+/** nostr-tools publish errors that are not a reply from the relay. */
+const NO_RELAY_ANSWER =
+  /^(connection failure:|relay connection |websocket closed|publish timed out)/i
 
 export interface RelayEventQuery {
   queryEvents(
@@ -219,14 +223,22 @@ export class SimplePoolAdapter
       const [result] = this.#pool.publish([relayUrl], event, {
         maxWait: 3_500,
       })
-      await result
+      // The pool resolves, and does not reject, when it cannot connect.
+      const reason = await result
+      if (NO_RELAY_ANSWER.test(reason ?? '')) throw new Error(reason)
       void logRelaySuccess(relayUrl)
-    } catch (error) {
+    } catch (caught) {
       const message =
-        error instanceof Error ? error.message : 'Relay publish failed'
+        caught instanceof Error ? caught.message : 'Relay publish failed'
+      const error = NO_RELAY_ANSWER.test(message)
+        ? new RelayUnreachableError(message)
+        : caught
       void logRelayFailure({
         relayUrl,
-        kind: isSocketLikeError(error) ? 'websocket' : 'publish',
+        kind:
+          error instanceof RelayUnreachableError || isSocketLikeError(error)
+            ? 'websocket'
+            : 'publish',
         message,
       })
       throw error
@@ -478,6 +490,7 @@ export class RepositoryOutboxAdapter implements OutboxRepository {
           expectedAttempts,
           {
             ok: false,
+            attempts: state.attempts,
             exhausted: state.status === 'exhausted',
             error: state.lastError,
             nextAttemptAt: state.nextAttemptAt,

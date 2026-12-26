@@ -138,6 +138,7 @@ export default function DisplaySettingsSection() {
             <Toggle
               checked={features[key]}
               onChange={(checked) => setFeature(key, checked)}
+              aria-label={t(`x.ui.feature.${key}`)}
             />
           </label>
         ))}
@@ -180,6 +181,7 @@ export default function DisplaySettingsSection() {
             <Toggle
               checked={features.trustFilters[resolution]}
               onChange={(checked) => setTrustFilter(resolution, checked)}
+              aria-label={t(`x.ui.filter.${resolution}`, cuts)}
             />
           </label>
         ))}

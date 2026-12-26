@@ -31,6 +31,25 @@ export function trustEdgeValue(edge: IEdge): -1 | 0 | 1 | undefined {
   }
 }
 
+/**
+ * One author, one person: the statement that counts when the author has one
+ * about the account (32010) and one about its key (32009). The most specific
+ * context first, then the newest. In the same second the key wins, so every
+ * reader gets the same answer. Both edges are active and match the question,
+ * so the longer context is the more specific one.
+ */
+export function currentStatement(
+  account: IEdge | undefined,
+  key: IEdge | undefined,
+): IEdge | undefined {
+  if (!account) return key
+  if (!key) return account
+  if (account.c.length !== key.c.length) {
+    return account.c.length > key.c.length ? account : key
+  }
+  return account.created_at > key.created_at ? account : key
+}
+
 /** Active kind 32014 score. An empty `score` is a Delete; `"0"` is a rating. */
 export function ratingEdgeScore(edge: IEdge): number | undefined {
   return edge.score === '' ? undefined : Number(edge.score)

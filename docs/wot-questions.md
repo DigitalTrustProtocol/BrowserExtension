@@ -16,8 +16,14 @@ avatar to a Signer. It is not a degree. See
 [binding-resolution.md](binding-resolution.md). The Avatar, Signer, and
 Binding panels are specified in [design.md](design.md).
 
+An avatar and its Signer are one person. The two questions have one answer when
+the avatar resolves to a key: each author counts once, with their newest
+statement ([ResolverRules § One person](ResolverRules.md#one-person)).
+
 Answer **trust first** (Signer and Avatar). Then consume ratings only from
-people who passed. Without that walk, a rating is a crowd score (platform
+people who passed the follow threshold (default 75%). Any kind of value added
+later is read the same way: it adds to the trust answer and never changes who is
+trusted. Without that walk, a rating is a crowd score (platform
 likes, public review sites). With it, the rating is **your network’s advice
 on attention**.
 

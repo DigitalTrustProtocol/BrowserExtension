@@ -127,6 +127,8 @@ export default function SubjectNotes(props: {
   } | null>(null)
   const subjectRef = useRef(subject)
   subjectRef.current = subject
+  /** Only the newest load may write; a slow answer is about someone else. */
+  const loadGen = useRef(0)
 
   const resolveSubject = useCallback(async (): Promise<SerializableTrustSubject | null> => {
     if (props.selected?.subject) {
@@ -152,12 +154,16 @@ export default function SubjectNotes(props: {
   }, [props.selected, tabUrl])
 
   const load = useCallback(async () => {
+    const gen = ++loadGen.current
+    const stale = (): boolean => loadGen.current !== gen
     setLoading(true)
     setError(null)
     try {
+      const urlResolved = await resolveSubject()
+      if (stale()) return
       const next = notesSubjectForLoad({
         selected: props.selected,
-        urlResolved: await resolveSubject(),
+        urlResolved,
         previous: subjectRef.current,
       })
       const kind = next ? notesPanelKind(next) : null
@@ -168,29 +174,32 @@ export default function SubjectNotes(props: {
         return
       }
       setSubject(next)
+      const shown = subjectRef.current
+      if (shown?.type !== next.type || shown.value !== next.value) {
+        setTrust(null)
+        setRating(null)
+      }
       switch (kind) {
         case 'post': {
           setTrust(null)
-          setRating(
-            await axRequest<RatingQueryResult>({
-              type: 'QUERY_RATING',
-              version: BACKGROUND_API_VERSION,
-              subject: next,
-            }),
-          )
+          const result = await axRequest<RatingQueryResult>({
+            type: 'QUERY_RATING',
+            version: BACKGROUND_API_VERSION,
+            subject: next,
+          })
+          if (!stale()) setRating(result)
           return
         }
         case 'avatar':
         case 'signer': {
           setRating(null)
-          setTrust(
-            await axRequest<TrustQueryResult>({
-              type: 'QUERY_TRUST',
-              version: BACKGROUND_API_VERSION,
-              subject: next,
-              ...contextField(trustQueryContextForSubject(next)),
-            }),
-          )
+          const result = await axRequest<TrustQueryResult>({
+            type: 'QUERY_TRUST',
+            version: BACKGROUND_API_VERSION,
+            subject: next,
+            ...contextField(trustQueryContextForSubject(next)),
+          })
+          if (!stale()) setTrust(result)
           return
         }
         default: {
@@ -199,11 +208,12 @@ export default function SubjectNotes(props: {
         }
       }
     } catch (err: unknown) {
+      if (stale()) return
       setTrust(null)
       setRating(null)
       setError(err instanceof Error ? err.message : t('common.error'))
     } finally {
-      setLoading(false)
+      if (!stale()) setLoading(false)
     }
   }, [props.selected, resolveSubject])
 
@@ -373,6 +383,7 @@ export default function SubjectNotes(props: {
         </p>
       ) : null}
       <CurationActions
+        key={`${subject.type}:${subject.value}`}
         panel={kind}
         subject={subject}
         trust={kind === 'post' ? null : trust}

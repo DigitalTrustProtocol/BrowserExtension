@@ -23,6 +23,7 @@ import {
 } from './profile-target'
 import { createTrustScoreLabel, type TrustScoreLabel } from './score'
 import {
+  authorChipLabel,
   formatTrustScore,
   readDisplayName,
   setConnectPeopleTone,
@@ -30,7 +31,9 @@ import {
 import { openAuthorTrustOrPanel } from './operator-gate'
 
 export const CONNECT_META_ATTR = 'data-attentionx-connect-meta'
-export const USER_CELL_SELECTOR = '[data-testid="UserCell"]'
+/** X's newer layout has no test id: a link card whose `data-href` is a profile. */
+const LINK_CARD_SELECTOR = '[role="link"][data-href^="/"]'
+export const USER_CELL_SELECTOR = `[data-testid="UserCell"], ${LINK_CARD_SELECTOR}`
 export const USER_CHROME_ATTR = 'data-attentionx-user-chrome'
 
 const SCAN_MS = 180
@@ -39,6 +42,28 @@ const PENDING_CELL_ATTRS = ['data-testid', 'href']
 
 function isHtmlElement(node: Node | null | undefined): node is HTMLElement {
   return node instanceof Element && node.namespaceURI !== 'http://www.w3.org/2000/svg'
+}
+
+/** The same link card also holds quoted posts and pages. */
+function isUserCell(el: HTMLElement): boolean {
+  return (
+    el.dataset.testid === 'UserCell' ||
+    parseProfileHref(el.dataset.href) !== undefined
+  )
+}
+
+/** Follow button of the newer layout: its label names the `@handle`. */
+function findLabeledAction(
+  cell: HTMLElement,
+  handle: string,
+): HTMLElement | undefined {
+  for (const button of cell.querySelectorAll<HTMLElement>(
+    'button[aria-label*="@"]',
+  )) {
+    const label = button.getAttribute('aria-label')?.toLowerCase() ?? ''
+    if (label.split(/[^a-z0-9_@]+/).includes(`@${handle}`)) return button
+  }
+  return undefined
 }
 
 /** Compact suggestion cards X renders as a single control (profile You might like). */
@@ -89,10 +114,12 @@ export function resolveUserCellHandle(
  * Button-hosted suggestion cards still resolve via the handle link + action.
  */
 export function findUserCellSlot(cell: HTMLElement): UserCellSlot | undefined {
-  const actionBtn = cell.querySelector<HTMLElement>(USER_ACTION_TESTID_SELECTOR)
-  if (!actionBtn) return undefined
   const handle = resolveUserCellHandle(cell)
   if (!handle) return undefined
+  const actionBtn =
+    cell.querySelector<HTMLElement>(USER_ACTION_TESTID_SELECTOR) ??
+    findLabeledAction(cell, handle)
+  if (!actionBtn) return undefined
   const twitterId = twitterIdFromFollowTestId(
     actionBtn.getAttribute('data-testid'),
   )
@@ -165,13 +192,14 @@ export function isUserRailCell(
   cell: HTMLElement,
   slot: UserCellSlot,
 ): boolean {
-  if (cell.closest('[data-testid="sidebarColumn"]')) return true
+  if (cell.closest('[data-testid="sidebarColumn"], aside')) return true
   return !userCellHasBio(cell, slot)
 }
 
 const BIO_EXCLUDE_SELECTOR = [
   'a[href^="/"]',
   USER_ACTION_TESTID_SELECTOR,
+  'button[aria-label*="@"]',
   `[${CONNECT_META_ATTR}]`,
   '[data-attentionx-chip]',
   '[data-attentionx-score]',
@@ -233,7 +261,7 @@ interface CellState {
  */
 export class UserCellAugmentor {
   #cells = new Map<HTMLElement, CellState>()
-  #unsubs = new Map<HTMLElement, () => void>()
+  #unsubs = new Map<HTMLElement, { key: string; dispose: () => void }>()
   #pending = new Map<HTMLElement, MutationObserver>()
   #observer?: MutationObserver
   #visibility?: IntersectionObserver
@@ -317,6 +345,7 @@ export class UserCellAugmentor {
     for (const cell of document.querySelectorAll<HTMLElement>(
       USER_CELL_SELECTOR,
     )) {
+      if (!isUserCell(cell)) continue
       seen.add(cell)
       try {
         this.#ensureCell(cell)
@@ -499,38 +528,39 @@ export class UserCellAugmentor {
   }
 
   #watch(cell: HTMLElement): void {
-    this.#unwatch(cell)
-
     const state = this.#cells.get(cell)
     if (!state) return
 
     const target = profileTargetForHandle(state.handle, state.twitterId)
     const descriptor = trustDescriptor(target)
-    if (!descriptor) {
+    const key = descriptor ? descriptorKey(descriptor) : undefined
+    // Every pass lands here. Store notifications repaint while subscribed.
+    if (key && this.#unsubs.get(cell)?.key === key) return
+    this.#unwatch(cell)
+    if (!descriptor || !key) {
       this.#paint(cell, undefined)
       return
     }
 
-    const key = descriptorKey(descriptor)
     const cached = trustStore.get(key)
     if (cached) {
       this.#paint(cell, summarizeTrust(cached), trustStore.isLoading(key))
     }
 
-    const unsubscribe = trustStore.subscribe(key, (result) => {
+    const dispose = trustStore.subscribe(key, (result) => {
       this.#paint(
         cell,
         result ? summarizeTrust(result) : undefined,
         trustStore.isLoading(key),
       )
     })
-    this.#unsubs.set(cell, unsubscribe)
+    this.#unsubs.set(cell, { key, dispose })
     trustStore.request(key, descriptor)
     if (!cached) this.#paint(cell, undefined, trustStore.isLoading(key))
   }
 
   #unwatch(cell: HTMLElement): void {
-    this.#unsubs.get(cell)?.()
+    this.#unsubs.get(cell)?.dispose()
     this.#unsubs.delete(cell)
   }
 
@@ -554,12 +584,7 @@ export class UserCellAugmentor {
     state.chip?.setTone(chipTone)
     state.chip?.setWarning(summary ? trustWarningText(summary, t) : undefined)
     const scoreParts = this.#scoreParts()
-    const chipTitle =
-      summary && summary.resolution !== 'none'
-        ? formatTrustScore(summary, scoreParts) ??
-          t('content.card.authorChipTitle')
-        : t('content.card.authorChipTitle')
-    state.chip?.setLabel(chipTitle)
+    state.chip?.setLabel(authorChipLabel(summary, scoreParts))
 
     switch (state.chrome) {
       case 'rail': {
@@ -574,11 +599,7 @@ export class UserCellAugmentor {
         break
       }
       case 'row': {
-        if (
-          this.#detailScoreEnabled() &&
-          summary &&
-          summary.resolution !== 'none'
-        ) {
+        if (this.#detailScoreEnabled() && summary) {
           state.score?.set(formatTrustScore(summary, scoreParts), tone)
         } else if (!loading) {
           state.score?.set(undefined, tone)

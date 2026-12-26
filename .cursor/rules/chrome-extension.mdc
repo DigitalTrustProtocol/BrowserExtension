@@ -1,6 +1,6 @@
 ---
 description: Manifest V3 Chrome extension coding (runtimes, permissions, messaging, security)
-globs: src/background/**,src/content/**,src/page-world/**,src/popup/**,src/cockpit/**,src/prompt/**,src/lib/nostr/nip07/**,public/manifest.json
+globs: src/background/**,src/content/**,src/page-world/**,src/popup/**,src/cockpit/**,src/lib/nostr/nip07/**,public/manifest.json
 alwaysApply: false
 ---
 

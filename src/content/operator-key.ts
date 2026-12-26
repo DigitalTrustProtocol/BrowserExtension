@@ -35,15 +35,6 @@ export function hasWritableOperatorKey(): boolean {
   return isDemoMode() || cachedHasKey
 }
 
-export function onWritableOperatorKeyChange(
-  listener: (hasKey: boolean) => void,
-): () => void {
-  listeners.add(listener)
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
 export async function initContentOperatorKey(): Promise<boolean> {
   try {
     const data = await chrome.storage.local.get('accounts')

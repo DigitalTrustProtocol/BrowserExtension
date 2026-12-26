@@ -13,7 +13,6 @@ import {
   assertExtraTags,
   contentLimitError,
   getTrustSubjectValidationError,
-  isNewerAddressable,
   isPlatformScope,
   parsePlatformScopeTag,
   requireDTag,
@@ -230,12 +229,3 @@ export async function parseKind32011Event(
   return result.statement
 }
 
-export function isNewerKind32011Replacement(
-  candidate: ParsedKind32011,
-  current: ParsedKind32011,
-): boolean {
-  if (candidate.event.pubkey !== current.event.pubkey || candidate.d !== current.d) {
-    throw new Error('Replacement candidates must have the same author and d tag')
-  }
-  return isNewerAddressable(candidate.event, current.event)
-}

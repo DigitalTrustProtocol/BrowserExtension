@@ -17,6 +17,3 @@ export function menuPathEquals(
   return initial.every((part, index) => part === stack[index])
 }
 
-export function joinMenuPath(stack: readonly string[]): string {
-  return stack.join('/')
-}

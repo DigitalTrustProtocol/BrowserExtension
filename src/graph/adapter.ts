@@ -89,23 +89,6 @@ export function ratingScoreToEdgeValue(score: number): 1 | -1 {
   return score >= 50 ? 1 : -1
 }
 
-export function ratingClaimSlotId(claim: {
-  author: string
-  subject: TrustSubject
-  context: string
-}): string {
-  const subject = claim.subject
-  return [
-    `${claim.author.length}:${claim.author}`,
-    `${subject.type}:${subject.value.length}:${subject.value}`,
-    `${claim.context.length}:${claim.context}`,
-  ].join('|')
-}
-
-export function ratingSubjectKey(subject: TrustSubject, context: string): string {
-  return `${subject.type}:${subject.value.toLowerCase()}|${context}`
-}
-
 export function classifyTrustSubject(subject: TrustSubject): {
   id: string
   kind: 'pubkey' | 'twitter_id' | 'post' | 'other'

@@ -1710,17 +1710,19 @@ export interface DemoIdentityPlan {
  * writes that key as a kind 0 signer. Elon's signer also publishes a kind
  * 32011 whose `p` is that same key and whose avatar is Elon, so the bio
  * column and the self-bind are a verified pair. Tesla is the same. SpaceX
- * keeps the bio pubkey and has no self-bind: one witness confirms it. The tally avatar's link is empty: two witnesses name
- * the winner and one names the loser, all at the same degree.
+ * keeps the bio pubkey and has no self-bind: one witness confirms it. The tally
+ * avatar's link is empty: two witnesses name its own key and one names the
+ * third witness, all at the same degree.
  */
 export function planDemoIdentity(): DemoIdentityPlan {
   const bio = demoActorPubkey(DEMO_BIO_AVATAR_ID)
   const verified = demoActorPubkey(DEMO_VERIFIED_AVATAR_ID)
   const spine = demoActorPubkey(DEMO_SPINE_AVATAR_ID)
   const witnesses = DEMO_TALLY_WITNESS_IDS.map((id) => demoActorPubkey(id))
-  // Winner and loser are witness signers the root already trusts, so both
-  // pubkey nodes exist when the walk records the claims.
-  const winner = witnesses[0]!
+  // The winner is NASA's own demo key. A witness key would not do: the root
+  // trusts the witnesses, and trust in a person's key is trust in the person,
+  // so NASA would sit at degree 1 instead of at the end of the chain.
+  const winner = demoActorPubkey(DEMO_TALLY_AVATAR_ID)
   const loser = witnesses[2]!
   return {
     bioAvatarId: DEMO_BIO_AVATAR_ID,

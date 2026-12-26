@@ -26,6 +26,40 @@ A thousand fake accounts can praise each other all day. It means nothing to you
 while nobody you trust trusts them. Content can be mass-produced. Your trust
 cannot.
 
+## How trust is earned
+
+Time is the most valuable thing anyone has. Trust is what people earn when they
+spend it well.
+
+> **Trust = time × good effort**
+>
+> **Reputation = trust × people**
+
+| | Time | Good effort | Trust |
+| --- | --- | --- | --- |
+| An account unused for ten years | A lot | None | None |
+| Very active for one week | A little | A lot | A little. Too early to say |
+| Good posts for many years | A lot | A lot | High |
+
+This is a picture of how trust works between people. It is not a formula in the
+code. The app does not measure account age or activity, because activity is
+cheap to fake.
+
+> **People decide who they trust. The app collects their answers and applies your
+> limits.**
+
+**Reputation is the stake.** Where everything is free and nobody can lose
+anything, some people take what they can. A reputation is slow to earn and easy
+to lose, so people take care of it. It needs no coin. It works only when an
+unknown account does not get the benefits of a good reputation. Otherwise a bad
+one costs nothing, because anyone can start again with a new key. Unknown is
+still not the same as bad, as [principle 3](#3-no-rating-is-also-information)
+says.
+
+**A reputation should belong to the person, not to a platform.** The goal is an
+identity that people can take with them from one site to the next. A mistake must
+not follow someone forever, so a new statement replaces the old one.
+
 ## The principles
 
 ### 1. Trust is personal
@@ -145,14 +179,19 @@ The duty "check senders, but do not read my mail" is described in
 | Warning when the people you trust disagree with you | Built in the score popups and the dialog on X. [The rest](trust-warnings.md#where-it-shows) is not |
 | Starting new users in a small community | Not built |
 | Ratings of web pages and hashes | The wire format has them ([NIP-32014](NIP-32014.md)). Attention only uses X |
+| One identity and reputation across several sites | Idea. Attention only uses X |
 | Hashed subjects for private things | Idea. No format yet |
 | Email | Idea |
 
-**Known gap.** The "No evidence" filter goes against principles 2 and 3. It hides
-a post when the author has no trust *or* the post has no rating, so an unrated
-post by someone you trust is hidden too. Trust in the author should be enough.
-See `shouldHideTimelineJsonItem` in
+**What the "No evidence" filter does.** It hides a post when the author has no
+trust *and* no rating is known for the post. Trust in the author is enough to
+keep a post, and so is a rating of it. An author who has not been looked up yet
+is kept. See `shouldHideTimelineJsonItem` in
 [timeline-json-filter.ts](../src/shared/timeline-json-filter.ts).
+
+**Known gap.** The filters work on the lists X asks for while you scroll. When you
+open or reload a profile or a search page, X sends the first posts inside the page
+itself. Those first posts are not filtered.
 
 **Order.** X comes first, until people feel the difference in their own feed.
 Which type of content follows is not decided. News links are the closest step:

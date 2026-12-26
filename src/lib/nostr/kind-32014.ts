@@ -677,14 +677,3 @@ export function getRatingStatementActiveStatus(
   return 'active'
 }
 
-export function isRatingStatementActive(
-  statement: ParsedKind32014,
-  now: number,
-): boolean {
-  return getRatingStatementActiveStatus(statement, now) === 'active'
-}
-
-export const buildRatingStatementEvent = buildKind32014Event
-export const parseRatingStatementEvent = parseKind32014Event
-export const validateRatingStatementEvent = validateKind32014Event
-export const reduceRatingStatementEvents = reduceKind32014Events

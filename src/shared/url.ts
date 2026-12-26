@@ -6,10 +6,6 @@ export function getDomainFromUrl(url: string): string | null {
   }
 }
 
-export function isValidWssUrl(url: string): boolean {
-  try { const u = new URL(url); return u.protocol === 'wss:'; } catch { return false; }
-}
-
 /** `ws:` or `wss:` relay URL, including IP hosts and localhost. Trailing slash removed. */
 export function normalizeRelayUrl(raw: string): string | null {
   const trimmed = raw.trim();
@@ -43,6 +39,3 @@ export function isPublicRelayUrl(value: string): boolean {
   return !/\.(?:localhost|local|internal|lan|home|arpa|onion|test)$/.test(host)
 }
 
-export function isValidHttpsUrl(url: string): boolean {
-  try { const u = new URL(url); return u.protocol === 'https:'; } catch { return false; }
-}

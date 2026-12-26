@@ -14,10 +14,6 @@ import {
 
 let memory: ActiveXTabRegistry | null = null
 
-export function getMemoryActiveXTabRegistry(): ActiveXTabRegistry {
-  return memory ?? emptyActiveXTabRegistry()
-}
-
 export async function loadActiveXTabRegistry(
   now: number,
 ): Promise<ActiveXTabRegistry> {

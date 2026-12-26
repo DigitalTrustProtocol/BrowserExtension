@@ -1,4 +1,3 @@
-import { trustQueryContextForSubject } from '../../shared/trust-context'
 import { t } from '../../lib/i18n'
 import type {
   GraphVisId,
@@ -16,11 +15,6 @@ import {
   type GraphVizLink,
   type GraphVizNode,
 } from './types'
-
-export function defaultContextForSubject(subject?: TrustSubject): string {
-  if (!subject) return ''
-  return trustQueryContextForSubject(subject)
-}
 
 export type GraphNodeClickIntent = 'expand' | 'collapse' | 'select'
 

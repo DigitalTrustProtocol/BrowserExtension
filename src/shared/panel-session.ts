@@ -372,8 +372,10 @@ export function resolvePanelRoute(facts: PanelSessionFacts): PanelRoute {
     case 'localBound':
       return 'xHome'
     case 'unbound':
-      if (facts.lifecycle !== 'keysCleared') return 'justWorks'
-      return 'xUnbound'
+      if (facts.lifecycle === 'keysCleared' || facts.justWorksFailed) {
+        return 'xUnbound'
+      }
+      return 'justWorks'
     case 'remoteOnly':
       return 'xUnbound'
     case 'inconsistent':

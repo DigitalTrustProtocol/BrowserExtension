@@ -123,6 +123,8 @@ export class Graph implements IGraph {
   edgesList: Array<IEdge | null> = []
   bindingsIndex: Map<string, number> = new Map()
   bindingsList: Array<IBindingEvent | null> = []
+  /** Avatar subject → kind 32011 slots that speak about it, whoever wrote them. */
+  avatarBindings: Map<string, Set<number>> = new Map()
 
   /** Canonical i-subject (`user:id:<digits>`) → pubkey. */
   iToP: Map<string, string> = new Map()
@@ -148,6 +150,7 @@ export class Graph implements IGraph {
     this.edgesList = []
     this.bindingsIndex.clear()
     this.bindingsList = []
+    this.avatarBindings.clear()
     this.iToP.clear()
     this.pToI.clear()
     this.identityLinks.clear()
@@ -266,6 +269,16 @@ export class Graph implements IGraph {
     return newest
   }
 
+  /** Every key an active kind 32011 names for this avatar. Whose word counts is for the walk to decide. */
+  claimedKeys(avatarSubject: string): Set<string> {
+    const keys = new Set<string>()
+    for (const index of this.avatarBindings.get(avatarSubject.toLowerCase()) ?? []) {
+      const key = this.bindingsList[index]?.p
+      if (key) keys.add(key.toLowerCase())
+    }
+    return keys
+  }
+
   applyTrustEvent(trust: ITrustEvent): boolean {
     if (
       trust.kind !== TRUST_STATEMENT_KIND &&
@@ -346,6 +359,10 @@ export class Graph implements IGraph {
     const index = this.addBinding(binding)
     if (index === null) return false
     if (previous?.p) this.dropIncomingBinding(previous.p, index)
+    const avatar = binding.i.toLowerCase()
+    const slots = this.avatarBindings.get(avatar)
+    if (slots) slots.add(index)
+    else this.avatarBindings.set(avatar, new Set([index]))
     if (!authorNode.bindings) authorNode.bindings = new Set()
     if (binding.p) {
       authorNode.bindings.add(index)
@@ -369,6 +386,10 @@ export class Graph implements IGraph {
     author?.bindings?.delete(index)
     const existing = this.bindingsList[index]
     if (existing?.p) this.dropIncomingBinding(existing.p, index)
+    const avatar = binding.i.toLowerCase()
+    const slots = this.avatarBindings.get(avatar)
+    slots?.delete(index)
+    if (slots?.size === 0) this.avatarBindings.delete(avatar)
     this.bindingsList[index] = null
     this.bindingsIndex.delete(binding.addressKey)
     this.eventRemovedSinceLastSave++

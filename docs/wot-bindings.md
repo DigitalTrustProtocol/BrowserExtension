@@ -151,8 +151,8 @@ evidence. A key that only the bio names is not accepted by default. See
 [binding-design.md](binding-design.md#how-strong-a-binding-is).
 
 When the avatar resolves, that avatar and that npub are one subject for the
-score at this degree. The resolver merges the pair's score into the current
-score. The verified answer is the global list. The tally stays on the score.
+score at this degree. Each author has one vote, their
+[current statement](ResolverRules.md#one-person) about either of the two. The verified answer is the global list. The tally stays on the score.
 
 ## Context
 
@@ -205,10 +205,9 @@ both rows, so the client can show that Y was also claimed.
 
 ## Relation to kind 32010
 
-Kind [32010](NIP-32010.md) still applies an author's own kind `32011` when
-that author's avatar trust falls through to a pubkey. The lists here answer the
-asker's question during the walk: which avatar and which npub are one subject.
-That npub is also the hop target of an active kind `32010` with `delegate="1"`,
+The lists here answer the asker's question during the walk: which avatar and
+which npub are one subject. Kind [32010](NIP-32010.md#the-current-statement) then
+says which statement of each author is used about that subject. That npub is also the hop target of an active kind `32010` with `delegate="1"`,
 when the `bindingFollow` setting accepts its evidence.
 
 ## In this repository
@@ -230,7 +229,7 @@ claims count for the asker; the walk decides that.
 ## References
 
 - [NIP-32011](NIP-32011.md) — the bind event. No `c`, no `v`, not a hop.
-- [NIP-32010](NIP-32010.md) — one author's avatar trust and the layer rule.
+- [NIP-32010](NIP-32010.md) — one author's avatar trust and the current-statement rule.
 - [NIP-32009](NIP-32009.md) — trust of the Signer. The walk expands here.
 - [context.md](context.md) — `c` is a duty. A bind is not a duty.
 - [wot-questions.md](wot-questions.md) — trust and rating stay separate questions.

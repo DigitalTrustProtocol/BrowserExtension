@@ -26,7 +26,8 @@ type IdentityChromeRow = {
   bannerPath?: string
 }
 
-async function readLiveXBio(): Promise<string | undefined> {
+/** The bio of this X user, when one of the X tabs shows their profile. */
+async function readLiveXBio(handle: string): Promise<string | undefined> {
   const tabs = await chrome.tabs.query({
     url: ['https://x.com/*', 'https://twitter.com/*'],
   })
@@ -35,6 +36,7 @@ async function readLiveXBio(): Promise<string | undefined> {
     try {
       const res = (await chrome.tabs.sendMessage(tab.id, {
         type: 'READ_ACTIVE_X_BIO',
+        handle,
       })) as { found?: boolean; bio?: string } | undefined
       if (res?.found && typeof res.bio === 'string') return res.bio
     } catch {
@@ -92,6 +94,9 @@ export default function UserSection(props: { accountId: string }) {
       : undefined
   }, [identity])
   const xName = identity?.displayName?.trim() || displayName
+  const xHandle =
+    identity?.handle ||
+    (compareTwitterId === activeXTwitterId ? activeXHandle : undefined)
 
   const compare = useMemo(
     () =>
@@ -104,7 +109,7 @@ export default function UserSection(props: { accountId: string }) {
   )
 
   const openSync = useCallback(async () => {
-    const about = await readLiveXBio()
+    const about = xHandle ? await readLiveXBio(xHandle) : undefined
     setXPrefill({
       ...(xName ? { name: xName } : {}),
       ...(xPicture ? { picture: xPicture } : {}),
@@ -112,7 +117,7 @@ export default function UserSection(props: { accountId: string }) {
       ...(about !== undefined ? { about, aboutProvided: true } : {}),
     })
     setEditOpen(true)
-  }, [xName, xPicture, xBanner])
+  }, [xHandle, xName, xPicture, xBanner])
 
   return (
     <div className={styles.section}>

@@ -39,9 +39,6 @@ export function startIdentityBridge(
   const pending = new Map<string, ObservedXIdentity>()
   const delay = Math.max(0, options.batchDelayMs ?? 150)
   const now = options.now ?? Date.now
-  const renderedPostIds =
-    options.renderedPostIds ??
-    ((observation) => findRenderedPostIds(target.document, observation.handle))
   let timer: number | undefined
   let stopped = false
 
@@ -80,6 +77,8 @@ export function startIdentityBridge(
     if (!message) return
     const receivedAt = now()
     if (!Number.isSafeInteger(receivedAt) || receivedAt <= 0) return
+    const renderedPostIds =
+      options.renderedPostIds ?? renderedPostIdsReader(target.document)
 
     for (const observation of message.observations) {
       const key = identityKey(observation)
@@ -119,24 +118,24 @@ export function startIdentityBridge(
   }
 }
 
-export function findRenderedPostIds(
+/** Reads the post links of the page once and answers for every handle. */
+export function renderedPostIdsReader(
   document: Document,
-  handle: string,
-): string[] {
-  const normalizedHandle = handle.toLowerCase()
-  const postIds = new Set<string>()
+): (observation: Pick<ObservedXIdentity, 'handle'>) => string[] {
+  const byHandle = new Map<string, Set<string>>()
   const links = document.querySelectorAll<HTMLAnchorElement>('a[href*="/status/"]')
 
   for (let index = 0; index < Math.min(links.length, 500); index += 1) {
     const href = links[index]?.getAttribute('href')
     if (!href) continue
     const match = href.match(/^\/([^/?#]+)\/status\/(\d{1,24})(?:[/?#]|$)/i)
-    if (match?.[1]?.toLowerCase() === normalizedHandle && match[2]) {
-      postIds.add(match[2])
-      if (postIds.size >= 20) break
-    }
+    if (!match?.[1] || !match[2]) continue
+    const handle = match[1].toLowerCase()
+    const postIds = byHandle.get(handle) ?? new Set<string>()
+    if (postIds.size < 20) postIds.add(match[2])
+    byHandle.set(handle, postIds)
   }
-  return [...postIds]
+  return ({ handle }) => [...(byHandle.get(handle.toLowerCase()) ?? [])]
 }
 
 function identityKey(observation: ObservedXIdentity): string {

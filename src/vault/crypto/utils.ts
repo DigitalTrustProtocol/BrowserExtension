@@ -32,25 +32,6 @@ export function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-export function writeU32BE(n: number): Uint8Array {
-  const buf = new Uint8Array(4);
-  buf[0] = (n >>> 24) & 0xff;
-  buf[1] = (n >>> 16) & 0xff;
-  buf[2] = (n >>> 8) & 0xff;
-  buf[3] = n & 0xff;
-  return buf;
-}
-
-export function readU32BE(buf: Uint8Array, offset: number = 0): number {
-  return (
-    ((buf[offset] << 24) |
-      (buf[offset + 1] << 16) |
-      (buf[offset + 2] << 8) |
-      buf[offset + 3]) >>>
-    0
-  );
-}
-
 // ── Base64 helpers ──
 
 export function arrayToBase64(arr: Uint8Array): string {

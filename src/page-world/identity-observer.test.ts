@@ -18,6 +18,23 @@ import {
 } from './__fixtures__/tweet-detail'
 
 describe('page-world identity observer', () => {
+  it('observes the lists of the newer X app, not the personal ones', () => {
+    for (const name of [
+      'SearchByRawQuery',
+      'UserRepliesTimeline',
+      'UserPhotoTimeline',
+      'followersQuery',
+      'followingQuery',
+      'connectQuery',
+      'whoToFollowListQuery',
+    ]) {
+      expect(isAllowedXOperation(name)).toBe(true)
+    }
+    for (const name of ['viewerQuery', 'sidebarPaymentsQuery', 'BookmarkTimeline']) {
+      expect(isAllowedXOperation(name)).toBe(false)
+    }
+  })
+
   it('allowlists operation names parsed from GraphQL URLs', () => {
     expect(
       operationNameFromUrl(

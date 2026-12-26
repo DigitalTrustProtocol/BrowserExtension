@@ -23,16 +23,13 @@ const AD_STYLE_TEXT = `
   font-size: 13px;
   line-height: 16px;
   color: rgb(83, 100, 113);
+  /* X's own theme, which can differ from the system's. */
+  color: light-dark(rgb(83, 100, 113), rgb(113, 118, 123));
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   vertical-align: middle;
   white-space: nowrap;
   pointer-events: none;
   user-select: none;
-}
-@media (prefers-color-scheme: dark) {
-  [${AD_MARKER_ATTR}] {
-    color: rgb(113, 118, 123);
-  }
 }
 `
 

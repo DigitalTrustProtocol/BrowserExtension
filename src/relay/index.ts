@@ -69,6 +69,7 @@ export {
   type SyncTruncationReason,
 } from './synchronizer'
 export {
+  RelayUnreachableError,
   systemClock,
   type Clock,
   type EventIngestResult,

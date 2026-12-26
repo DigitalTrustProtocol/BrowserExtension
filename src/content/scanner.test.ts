@@ -2,17 +2,19 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   ARTICLE_SELECTOR,
+  applyIdentityObservations,
   AUTHOR_META_ATTR,
   classifyPage,
   ensureAuthorNameMetaMount,
   findAuthorAvatarAnchor,
   findAuthorNameRow,
   findAuthorVerifiedBadge,
-  findPostActionBarAnchor,
-  findPostChipSlot,
+  actionStarBeforeBookmark,
+  findPostActionBar,
   findPostMoreMenu,
   placePostActionStar,
   identitiesByHandle,
+  identitiesByPostId,
   parseArticle,
   placeAfterDisplayNameIcons,
   parseProfileHref,
@@ -219,11 +221,9 @@ describe('structure-independent author anchors', () => {
     const avatar = findAuthorAvatarAnchor(article)
     expect(avatar?.querySelector('img')).toBeTruthy()
 
-    const postSlot = findPostChipSlot(article)
-    expect(postSlot?.before).toBe(
-      article.querySelector('[aria-label="Bookmark"]'),
+    expect(findPostActionBar(article)).toBe(
+      article.querySelector('[role="group"]'),
     )
-    expect(findPostActionBarAnchor(article)).toBe(postSlot?.parent)
 
     const wrapped = document.createElement('article')
     wrapped.innerHTML = `
@@ -291,7 +291,7 @@ describe('structure-independent author anchors', () => {
     const bookmark = [...article.querySelectorAll('button[aria-label="Bookmark"]')].find(
       (el) => el.closest('article') === article,
     )
-    expect(findPostActionBarAnchor(article)).toBe(bookmark?.parentElement)
+    expect(findPostActionBar(article)).toBe(bookmark?.closest('[role="group"]'))
     const star = document.createElement('span')
     expect(placePostActionStar(article, star)).toBe(true)
     expect(star.nextElementSibling?.contains(bookmark ?? null)).toBe(true)
@@ -339,6 +339,28 @@ describe('structure-independent author anchors', () => {
     expect(meta?.getAttribute(AUTHOR_META_ATTR)).toBe('true')
     expect(name?.lastElementChild).toBe(meta)
     expect(meta?.parentElement).toBe(name)
+  })
+
+  it('keeps the score beside the name on an opened post, away from the menu', () => {
+    document.body.innerHTML = `
+      <article><div>
+        <div data-anchor-to-hovered-child=""><a href="/nasa">NASA</a> <a href="/nasa">@nasa</a></div>
+        <div><button aria-label="More"></button></div>
+      </div></article>`
+    const mount = ensureAuthorNameMetaMount(document.querySelector('article')!)
+    expect(mount?.style.marginInlineEnd).toBe('auto')
+  })
+
+  it('finds the badge when X runs in another language', () => {
+    document.body.innerHTML = `
+      <article><div data-testid="User-Name">
+        <a href="/nasa">NASA</a>
+        <svg aria-label="Verificeret konto"><use href="#icon-verified-government-color"></use></svg>
+        <a href="/nasa">@nasa</a>
+      </div></article>`
+    expect(
+      findAuthorVerifiedBadge(document.querySelector('article')!),
+    ).toBeDefined()
   })
 
   it('mounts outside the area that opens the X user card', () => {
@@ -412,6 +434,31 @@ describe('rememberObservedHandle', () => {
   })
 })
 
+describe('applyIdentityObservations', () => {
+  afterEach(() => {
+    identitiesByHandle.clear()
+    identitiesByPostId.clear()
+  })
+
+  it('drops the oldest identities instead of growing for the whole session', () => {
+    for (let index = 0; index < 5_010; index += 1) {
+      applyIdentityObservations([
+        {
+          twitterId: String(index + 1),
+          handle: `user_${index}`,
+          observedAt: 1,
+          sourceOperation: 'HomeTimeline',
+          postIds: [String(index + 1)],
+        },
+      ])
+    }
+    expect(identitiesByHandle.size).toBe(5_000)
+    expect(identitiesByPostId.size).toBe(5_000)
+    expect(identitiesByHandle.has('user_9')).toBe(false)
+    expect(identitiesByHandle.has('user_5009')).toBe(true)
+  })
+})
+
 describe('placeAfterDisplayNameIcons', () => {
   it('places UserHero chrome on the unlinked profile name line after verified icons', () => {
     document.body.innerHTML = `
@@ -465,5 +512,112 @@ describe('placeAfterDisplayNameIcons', () => {
     expect(host.closest('.name-column')).toBeTruthy()
     expect(scope?.contains(host)).toBe(true)
     expect(scope?.lastElementChild).not.toBe(host)
+  })
+})
+
+describe('rating star in the action row of X posts', () => {
+  const VIDEO = `
+    <div role="group" aria-label="Video">
+      <video></video>
+      <button aria-label="Play"><svg><use href="#icon-play"></use></svg></button>
+      <div role="group" aria-label="Seek slider"><button aria-label="Seek"></button></div>
+    </div>`
+
+  /** The row as X draws it. `labels` are in the language of the page. */
+  function row(options: { counts?: boolean; labels?: string[] } = {}): string {
+    const [reply, repost, like, bookmark, share] = options.labels ?? [
+      '0 Replies. Reply',
+      '0 reposts. Repost',
+      '0 Likes. Like',
+      'Bookmark',
+      'Share',
+    ]
+    const role = options.counts ? 'role="group" aria-label="3 replies"' : ''
+    const button = (label: string | undefined, icon: string) =>
+      `<button aria-label="${label}"><span><svg><use href="#icon-${icon}"></use></svg></span></button>`
+    return `<div data-row ${role}>
+      <div>${button(reply, 'reply')}</div>
+      <div>${button(repost, 'repost')}</div>
+      <div>${button(like, 'heart')}</div>
+      <div data-end>
+        <button aria-label="Explain this post"></button>
+        <div><span>${button(bookmark, 'bookmark')}</span></div>
+        ${button(share, 'share-ios')}
+      </div>
+    </div>`
+  }
+
+  function post(html: string): HTMLElement {
+    const article = document.createElement('article')
+    article.innerHTML = html
+    document.body.append(article)
+    return article
+  }
+
+  function expectStarInRow(article: HTMLElement): void {
+    const star = document.createElement('span')
+    expect(placePostActionStar(article, star)).toBe(true)
+    const own = [...article.querySelectorAll('[data-row]')].find(
+      (el) => el.closest('article') === article,
+    )
+    expect(star.parentElement).toBe(own)
+    expect(star.nextElementSibling).toBe(own?.querySelector('[data-end]'))
+    expect(actionStarBeforeBookmark(star)).toBe(true)
+  }
+
+  it('finds the row of a post without any count, which has no role', () => {
+    expectStarInRow(post(row()))
+  })
+
+  it('does not take the video player for the row', () => {
+    expectStarInRow(post(VIDEO + row({ counts: true })))
+  })
+
+  it('finds the row of a video post without any count', () => {
+    expectStarInRow(post(VIDEO + row()))
+  })
+
+  it('ignores a quoted video, nested as an article or as a plain card', () => {
+    expectStarInRow(
+      post(`<article>${VIDEO}${row({ counts: true })}</article>${row()}`),
+    )
+    expectStarInRow(post(`<div role="link">${VIDEO}</div>${row({ counts: true })}`))
+  })
+
+  it('finds the row of an opened post, where Reply is a link and Bookmark has a count', () => {
+    expectStarInRow(
+      post(`${VIDEO}<div data-row role="group" aria-label="12 replies, 3 likes">
+        <div><a href="/compose/post" aria-label="12 Replies. Reply"></a></div>
+        <div><button aria-label="3 Likes. Like"></button></div>
+        <div data-end><button aria-label="4 Bookmarks. Bookmark"></button></div>
+      </div>`),
+    )
+  })
+
+  it('works in another language of X', () => {
+    expectStarInRow(
+      post(
+        VIDEO +
+          row({
+            labels: ['0 svar. Svar', '0 reposts', '0 Synes godt om', 'Gem', 'Del'],
+          }),
+      ),
+    )
+  })
+
+  it('uses the row of a post that has no bookmark button', () => {
+    const article = post(`${VIDEO}<div data-row>
+      <div><button data-testid="reply"></button></div>
+      <div><button data-testid="like"></button></div>
+    </div>`)
+    const star = document.createElement('span')
+    expect(placePostActionStar(article, star)).toBe(true)
+    expect(star.parentElement).toBe(article.querySelector('[data-row]'))
+  })
+
+  it('mounts nothing in a video card that has no action row', () => {
+    const star = document.createElement('span')
+    expect(placePostActionStar(post(VIDEO), star)).toBe(false)
+    expect(star.isConnected).toBe(false)
   })
 })

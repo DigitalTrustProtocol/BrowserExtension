@@ -19,7 +19,7 @@ import { ensurePageWorldContentPort } from './page-world-port'
 import { startProofCandidateBridge } from './proof-candidate-bridge'
 import { startBioCandidateBridge } from './bio-candidate-bridge'
 import { startProfileBioObserver, type ProfileBioObserver } from './profile-bio-observer'
-import { openProfileEditDialog, readVisibleXBioText } from './read-x-bio'
+import { openProfileEditDialog, readXBioOf } from './read-x-bio'
 import {
   applyIdentityObservations,
   ArticleScanner,
@@ -38,6 +38,7 @@ import { HoverCardAugmentor } from './ui/hovercard'
 import { destroyPopover } from './ui/popover'
 import {
   createPreset,
+  DEFAULT_TRUST_FILTERS,
   DEFAULT_X_AUGMENTATION_FEATURES,
   detailScoreEnabled,
   needsArticleTrustScan,
@@ -101,6 +102,10 @@ const profileHeader = new ProfileHeaderAugmentor()
 const userCells = new UserCellAugmentor()
 const mountedArticles = new Map<HTMLElement, ArticleTargets>()
 const subscriptions = new Map<HTMLElement, Array<() => void>>()
+/** On or near the screen, as last reported by the scanner. */
+const visibleArticles = new Set<HTMLElement>()
+/** Subjects and descriptors kept per store before unwatched ones are dropped. */
+const STORE_LIMIT = 500
 
 function hostAliases(hostname: string): string[] {
   const bare = hostname.replace(/^www\./i, '').toLowerCase()
@@ -241,6 +246,7 @@ function watch(article: HTMLElement, targets: ArticleTargets): void {
 }
 
 function detach(article: HTMLElement): void {
+  visibleArticles.delete(article)
   unwatch(article)
   mountedArticles.delete(article)
   preset?.unmount(article)
@@ -252,21 +258,33 @@ function detach(article: HTMLElement): void {
  */
 function onScan(article: HTMLElement, targets: ArticleTargets): void {
   if (!augmentationEnabled || !preset) return
-  const previous = mountedArticles.get(article)
-  mountedArticles.set(article, targets)
-  if (targets.postTarget) {
-    noteDomPostChrome(targets.postTarget.id, article, {
-      ...(targets.profileTarget?.twitterId
-        ? { twitterId: targets.profileTarget.twitterId }
-        : targets.profileTarget?.id
-          ? { twitterId: targets.profileTarget.id }
-          : {}),
-      ...(targets.profileTarget?.handle
-        ? { handle: targets.profileTarget.handle }
-        : {}),
-    })
+  let previous = mountedArticles.get(article)
+  if (previous && previous.postTarget.id !== targets.postTarget.id) {
+    // X reused the element for another post.
+    unwatch(article)
+    preset.unmount(article)
+    previous = undefined
   }
+  mountedArticles.set(article, targets)
+  noteArticleChrome(article, targets)
   if (!previous) preset.mount(article, targets)
+  // The observer reports a change of visibility only. A post that is on screen
+  // already needs its answer now: chrome was rebuilt, or the author's numeric
+  // id arrived after the post did.
+  const { twitterId } = targets.profileTarget
+  const idArrived =
+    twitterId !== undefined && twitterId !== previous?.profileTarget.twitterId
+  if ((!previous || idArrived) && visibleArticles.has(article)) {
+    watch(article, targets)
+  }
+}
+
+function noteArticleChrome(article: HTMLElement, targets: ArticleTargets): void {
+  const { id, twitterId, handle } = targets.profileTarget
+  noteDomPostChrome(targets.postTarget.id, article, {
+    twitterId: twitterId ?? id,
+    ...(handle ? { handle } : {}),
+  })
 }
 
 function onVisibility(
@@ -274,21 +292,12 @@ function onVisibility(
   targets: ArticleTargets,
   visible: boolean,
 ): void {
+  if (visible) visibleArticles.add(article)
+  else visibleArticles.delete(article)
   if (!augmentationEnabled || !preset) return
   mountedArticles.set(article, targets)
   if (visible) {
-    if (targets.postTarget) {
-      noteDomPostChrome(targets.postTarget.id, article, {
-        ...(targets.profileTarget?.twitterId
-          ? { twitterId: targets.profileTarget.twitterId }
-          : targets.profileTarget?.id
-            ? { twitterId: targets.profileTarget.id }
-            : {}),
-        ...(targets.profileTarget?.handle
-          ? { handle: targets.profileTarget.handle }
-          : {}),
-      })
-    }
+    noteArticleChrome(article, targets)
     preset.mount(article, targets)
     watch(article, targets)
   } else {
@@ -301,6 +310,8 @@ function onScanBatchEnd(): void {
   profileHeader.sync()
   userCells.sync()
   timelineDecorate?.applyAll()
+  trustStore.pruneIfLarge(STORE_LIMIT)
+  ratingStore.pruneIfLarge(STORE_LIMIT)
 }
 
 function applyFeatures(next: XAugmentationFeatures): void {
@@ -424,12 +435,18 @@ let trustChromeRatings = false
 const TRUST_CHROME_COALESCE_MS = 0
 
 /**
- * The injected UI stays mounted; only the cached verdicts are dropped so the
- * new active Nostr identity is reflected without reloading the host page.
+ * The injected UI stays mounted. Visible verdicts are asked for again, and the
+ * others are dropped, so the new active Nostr identity is reflected without
+ * reloading the host page. The hide filter asks again on the next page.
  */
 function redrawTrustChrome(): void {
   trustStore.refreshSubscribed()
+  redrawRatingChrome()
+}
+
+function redrawRatingChrome(): void {
   ratingStore.refreshSubscribed()
+  jsonFilterBridge?.resetResolutions()
 }
 
 /**
@@ -447,7 +464,7 @@ function scheduleTrustChrome(message?: unknown): void {
     trustChromeFull = false
     trustChromeRatings = false
     if (full) redrawTrustChrome()
-    else if (ratings) ratingStore.refreshSubscribed()
+    else if (ratings) redrawRatingChrome()
   }, TRUST_CHROME_COALESCE_MS)
 }
 
@@ -508,7 +525,7 @@ async function initializeUi(): Promise<void> {
       if (!featuresEqual(next, features)) applyFeatures(next)
     }
   })
-  watchXHostLanguage(refreshLocaleUi)
+  pageServices.push(watchXHostLanguage(refreshLocaleUi))
   chrome.runtime.onMessage.addListener((message: { type?: string }) => {
     if (message?.type === 'NOSTR_ACCOUNT_CHANGED') {
       onActiveNostrAccountChanged()
@@ -540,9 +557,36 @@ async function initializeUi(): Promise<void> {
   await syncAugmentationFromStorage()
   if (await localeReady) refreshLocaleUi()
   scheduleActiveAccountReport()
-  window.setInterval(scheduleActiveAccountReport, 4_000)
+  const interval = window.setInterval(() => {
+    if (extensionContextGone()) {
+      window.clearInterval(interval)
+      shutDown()
+      return
+    }
+    scheduleActiveAccountReport()
+  }, 4_000)
 }
 
+/** The extension was updated, reloaded or removed while this tab stayed open. */
+function extensionContextGone(): boolean {
+  return !chrome.runtime?.id
+}
+
+/**
+ * No request can be answered any more, so nothing may keep running on X's main
+ * thread. The page keeps its posts: the hide filter is switched off.
+ */
+function shutDown(): void {
+  window.clearTimeout(activeAccountTimer)
+  window.clearTimeout(accountChangeTimer)
+  window.clearTimeout(trustChromeTimer)
+  jsonFilterBridge?.pushConfig(DEFAULT_TRUST_FILTERS)
+  disablePageAugmentation()
+  while (pageServices.length > 0) pageServices.pop()?.()
+}
+
+/** Stops for what `bootstrap` starts and keeps for the life of the page. */
+const pageServices: Array<() => void> = []
 let activeAccountTimer: number | undefined
 let lastReportedAccountKey = ''
 
@@ -581,18 +625,24 @@ function bootstrap(): void {
   // Install the page-world MessagePort handshake before any bridge traffic.
   ensurePageWorldContentPort()
   // Keep Graph / extension pages aware of X light vs dark chrome.
-  startXPageColorSchemeSync()
+  pageServices.push(startXPageColorSchemeSync())
 
-  startIdentityBridge({
+  const identityBridge = startIdentityBridge({
     forwardBatch: forwardIdentityBatch,
     onForwardError(error) {
       console.info('Attention identity observation forwarding failed', error)
     },
   })
-  startPostChromeBridge()
-  startProofCandidateBridge()
-  startBioCandidateBridge()
   profileBioObserver = startProfileBioObserver()
+  for (const service of [
+    identityBridge,
+    startPostChromeBridge(),
+    startProofCandidateBridge(),
+    startBioCandidateBridge(),
+    profileBioObserver,
+  ]) {
+    pageServices.push(() => service.stop())
+  }
   setTrustStoreResolvedHook((descriptor, result) => {
     if (descriptor.subject.type !== 'i') return
     if (!descriptor.subject.value.startsWith('post:id:')) return
@@ -611,6 +661,10 @@ function bootstrap(): void {
   })
   jsonFilterBridge = startJsonTrustFilterBridge()
   timelineDecorate = startTimelineDecorateObserver()
+  pageServices.push(
+    () => jsonFilterBridge?.stop(),
+    () => timelineDecorate?.stop(),
+  )
   // Push filters ASAP so page-world can rewrite the first HomeTimeline fetch.
   void chrome.storage.local.get(X_AUGMENTATION_FEATURES_KEY).then((data) => {
     const next = normalizeXAugmentationFeatures(data[X_AUGMENTATION_FEATURES_KEY])
@@ -636,7 +690,7 @@ function bootstrap(): void {
     if (message?.type === 'READ_ACTIVE_X_BIO') {
       try {
         const savedOnly = message.savedBioOnly === true
-        const bio = readVisibleXBioText(document, { savedOnly })
+        const bio = readXBioOf(message.handle, { savedOnly })
         sendResponse(
           bio === undefined ? { found: false } : { found: true, bio },
         )

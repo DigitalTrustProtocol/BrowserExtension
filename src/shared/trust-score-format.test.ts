@@ -87,6 +87,23 @@ describe('formatTrustScore', () => {
     ).toBe('No connection')
   })
 
+  it('says that your own Neutral is yours, on the page and in the panel', () => {
+    const own = { ...disconnected, direct: 0 as const, neutralCount: 1 }
+    expect(formatTrustScore(own, t)).toBe('Neutral by you')
+    expect(formatTrustScore(own, t, { empty: 'noConnection' })).toBe(
+      'Neutral by you',
+    )
+    expect(formatTrustScore(own, t, { text: false })).toBeUndefined()
+  })
+
+  it('does not deny the connection when others said Neutral', () => {
+    const others = { ...disconnected, neutralCount: 2 }
+    expect(formatTrustScore(others, t)).toBeUndefined()
+    expect(formatTrustScore(others, t, { empty: 'noConnection' })).toBe(
+      'Neutral',
+    )
+  })
+
   it('keeps hop labels for network-only evidence', () => {
     expect(
       formatTrustScore(
@@ -205,13 +222,13 @@ describe('trustScoreBoardView', () => {
     expect(view.total).toBe('Total 1')
   })
 
-  it('shows No connection without bars', () => {
+  it('shows Neutral without bars when only Neutral was said', () => {
     const view = trustScoreBoardView(
       { ...disconnected, neutralCount: 2 },
       t,
     )
     expect(view.percentLabel).toBe('—')
-    expect(view.verdict).toBe('No connection')
+    expect(view.verdict).toBe('Neutral')
     expect(view.showBars).toBe(false)
     expect(view.total).toBeUndefined()
     expect(view.footnote).toBe('Neutral 2 — not counted in the score')

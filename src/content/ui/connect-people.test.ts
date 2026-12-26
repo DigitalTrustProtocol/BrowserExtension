@@ -1,6 +1,7 @@
 /** @vitest-environment happy-dom */
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identitiesByHandle } from '../scanner'
+import { trustStore } from '../trust-store'
 import { profileTargetForHandle } from './profile-target'
 import {
   CONNECT_META_ATTR,
@@ -49,6 +50,38 @@ function buildUserCell(options: {
     return cell
   }
   document.body.append(cell)
+  return cell
+}
+
+/** A user row as X's newer layout draws it: no test ids and no numeric id. */
+function newLayoutCell(options: {
+  handle: string
+  name: string
+  bio?: string
+}): HTMLElement {
+  const cell = document.createElement('div')
+  cell.setAttribute('role', 'link')
+  cell.dataset.href = `/${options.handle}`
+  const href = `/${options.handle}`
+  cell.innerHTML = `
+    <a href="${href}"></a>
+    <div>
+      <a href="${href}"><div><img alt=""></div></a>
+      <div>
+        <div class="line">
+          <div class="names">
+            <span class="name-line" style="flex-direction:row">
+              <a href="${href}"><div dir="auto">${options.name}</div></a>
+              <div></div>
+            </span>
+            <span><a href="${href}"><span dir="ltr">@${options.handle}</span></a></span>
+          </div>
+          <span><button type="button" aria-label="Follow @${options.handle}"><span>Follow</span></button></span>
+        </div>
+        ${options.bio ? `<div dir="auto"><span>${options.bio}</span></div>` : ''}
+      </div>
+    </div>
+  `
   return cell
 }
 
@@ -527,6 +560,78 @@ describe('UserCellAugmentor', () => {
     expect(cell.getAttribute(USER_CHROME_ATTR)).toBe('row')
     expect(cell.querySelector('[data-attentionx-chip]')).toBeTruthy()
 
+    augmentor.stop()
+  })
+
+  it('writes nothing to the page while the page itself does not change', () => {
+    buildUserCell({
+      handle: 'nasa',
+      displayName: '<div><span>NASA</span></div>',
+      twitterId: '11348282',
+    })
+    const augmentor = new UserCellAugmentor()
+    augmentor.start()
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.documentElement, { childList: true, subtree: true })
+    augmentor.sync()
+    augmentor.sync()
+    expect(observer.takeRecords()).toHaveLength(0)
+    observer.disconnect()
+    augmentor.stop()
+  })
+
+  it('asks for a visible user once, and again when the numeric id arrives', () => {
+    const cell = newLayoutCell({ handle: 'nasa', name: 'NASA', bio: 'Space.' })
+    document.body.append(cell)
+    const subscribe = vi.spyOn(trustStore, 'subscribe')
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const augmentor = new UserCellAugmentor()
+    augmentor.start()
+    expect(subscribe).toHaveBeenCalledTimes(0)
+
+    identitiesByHandle.set('nasa', {
+      twitterId: '11348282',
+      handle: 'nasa',
+      observedAt: 1,
+    })
+    augmentor.sync()
+    augmentor.sync()
+    expect(subscribe).toHaveBeenCalledTimes(1)
+    augmentor.stop()
+    subscribe.mockRestore()
+    vi.unstubAllGlobals()
+  })
+
+  it('mounts UserRow on a list row of X’s newer layout', () => {
+    const cell = newLayoutCell({ handle: 'nasa', name: 'NASA', bio: 'Space.' })
+    document.body.append(cell)
+    const augmentor = new UserCellAugmentor()
+    augmentor.start()
+    expect(cell.getAttribute(USER_CHROME_ATTR)).toBe('row')
+    const line = cell.querySelector('.name-line')!
+    expect(line.lastElementChild?.hasAttribute(CONNECT_META_ATTR)).toBe(true)
+
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.documentElement, { childList: true, subtree: true })
+    augmentor.sync()
+    expect(observer.takeRecords()).toHaveLength(0)
+    observer.disconnect()
+    augmentor.stop()
+  })
+
+  it('mounts UserRail in the newer right column and skips cards that are not a user', () => {
+    const aside = document.createElement('aside')
+    aside.append(newLayoutCell({ handle: 'nasa', name: 'NASA' }))
+    document.body.append(aside)
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<div role="link" data-href="/nasa/status/1"><a href="/nasa">NASA</a></div>
+       <div role="link" data-href="/home"><a href="/nasa">NASA</a><button aria-label="Follow @nasa"></button></div>`,
+    )
+    const augmentor = new UserCellAugmentor()
+    augmentor.start()
+    expect(aside.firstElementChild?.getAttribute(USER_CHROME_ATTR)).toBe('rail')
+    expect(document.querySelectorAll(`[${CONNECT_META_ATTR}]`)).toHaveLength(1)
     augmentor.stop()
   })
 })

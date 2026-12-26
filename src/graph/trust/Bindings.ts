@@ -230,6 +230,16 @@ export class Bindings {
   }
 
   /**
+   * Whether `signerFor` can no longer change as this walk goes on. The nearest
+   * claims decide, so the first recorded claim settles it.
+   */
+  settled(iIndex: number, follow: BindingFollow): boolean {
+    if (follow === 'confirmed' || follow === 'own') return true
+    if (this.identityVerified(iIndex) || this.ownDecides(iIndex)) return true
+    return (this.slots.get(iIndex)?.rows.size ?? 0) > 0
+  }
+
+  /**
    * Rows that vote for this avatar: the nearest degree plus any self-bind.
    * Empty when the identity-link pair is verified and decides: those claims
    * are ignored.

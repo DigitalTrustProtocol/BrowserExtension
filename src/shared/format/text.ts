@@ -14,6 +14,3 @@ export function getInitial(name: string | null | undefined): string {
   return name.charAt(0).toUpperCase();
 }
 
-export function truncate(s: string | null | undefined, maxLen: number): string {
-  return s && s.length > maxLen ? s.slice(0, maxLen) + '...' : (s || '');
-}

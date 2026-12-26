@@ -13,7 +13,7 @@ The asking user is degree 0. A subject’s degree is the step that matched an au
 | `32009` | Signer trust. Evidence when the score kind is `32009`. A hop when the signer is kept. |
 | `32010` | Avatar trust. A hop only through a linked signer. |
 | `32011` | Avatar bind. Recorded onto the avatar it names when its author is allowed to speak. Not a hop and not a degree. |
-| `32014` | Rating evidence when the score kind is `32014`. Never a hop. |
+| `32014` | Rating evidence when the score kind is `32014`, from people who pass the follow threshold. Never a hop. |
 
 The score kind defaults to `32009`. Hops still walk `32009` and `32010`.
 
@@ -25,7 +25,7 @@ The score kind defaults to `32009`. Hops still walk `32009` and `32010`.
 2. Record the kind `32011` claims of the signers who are still allowed. Each claim is pushed onto the avatar it names.
 3. Bind avatars in this layer, and avatars a claim woke, to signers. A newly linked signer's claims are recorded too, and may bind another avatar (see Sideways passes).
 4. Match those signers to subjects that are still waiting.
-5. Stop the walk when every waiting subject has trust or distrust evidence. With `stopWhenFound: false` the walk goes on to `maxDepth`.
+5. Stop the walk when every waiting subject has trust or distrust evidence. An avatar whose key is not settled yet can keep the walk going (see [One person](#one-person)). With `stopWhenFound: false` the walk goes on to `maxDepth`.
 6. Otherwise expand the allowed signers, and expand each linked avatar through its signer, into the next layer.
 
 Binding finishes before the next layer is built.
@@ -36,6 +36,7 @@ Binding finishes before the next layer is built.
 - Each `next` that is allowed to run increases the degree by one, before matching.
 - A matched trust or distrust edge sets the subject’s degree to that number.
 - A subject with no trust or distrust evidence ends at degree 0. Neutral does not count.
+- An avatar that is asked about takes the degree of the nearest author with trust or distrust about the person.
 - Linking an avatar to a signer does not increase the degree. The signer is matched in the degree the avatar is already in.
 - An avatar the walk met unbound waits (sideways above `0`). When a later claim binds it, it joins that degree's layer through its signer.
 
@@ -58,9 +59,9 @@ Another signer is expanded when both are true:
 
 `delegated` increases by one for a `+1` edge that has `delegate` set. A `+1` without `delegate` does not open that signer. Distrust and Neutral do not increase `delegated`.
 
-A signer who fails that test is marked visited and is not expanded.
+A signer who fails that test is refused and is not expanded.
 
-An avatar is expanded only when it is linked to a signer, and that signer has not already been expanded. The walk then follows that signer’s outgoing edges. An avatar with no signer is not expanded. A second avatar that names a signer already expanded does not open that signer again.
+An avatar is expanded only when it is linked to a signer that has not already been expanded, and the same test passes for the person, with one vote per author (see [One person](#one-person)). A signer refused by its own statements can still be expanded through its avatar: one author's `+1` without `delegate` on the key does not take back another author's delegated trust of the avatar. The walk then follows that signer’s outgoing edges. An avatar with no signer is not expanded. A second avatar that names a signer already expanded does not open that signer again.
 
 ## Evidence
 
@@ -70,13 +71,46 @@ Trust (`+1`) and distrust (`-1`) increase `count`. Neutral (`0`) does not. The f
 
 Subjects remember edge indexes. The same edge added again does not increase the count.
 
+## One person
+
+An avatar and the key it is bound to are one person. An author can have a kind `32009` about the key and a kind `32010` about the avatar. Only the current one of the two is used, for its value and for its `delegate`:
+
+1. In each kind, the most specific context wins.
+2. Of the two, the newest `created_at` wins, whatever its value. A later Neutral on the key overrides an older trust of the avatar.
+3. In the same second, the key wins, so every reader gets the same answer.
+
+| Older | Newer | The avatar reads as | A hop? |
+|-------|-------|---------------------|--------|
+| Avatar: Trust | Key: Trust, delegated | Trust | Yes |
+| Avatar: Trust, delegated | Key: Trust, not delegated | Trust | No |
+| Avatar: Trust, delegated | Key: Neutral | Neutral | No |
+| Avatar: Trust, delegated | Key: Distrust | Distrust | No |
+| Key: Trust, delegated | Avatar: Distrust | Distrust | Not through the avatar. The key's own trust still leads there |
+| Key: Neutral | Avatar: Trust, delegated | Trust | Yes |
+| Key: Distrust | Avatar: Trust, delegated | Trust | No |
+
+- One author counts once. The two statements are never added together.
+- A deleted statement, or one outside its time window, does not take part. The other one is then used.
+- The last row is a rule of its own: a statement about an avatar never reopens a key that the same author distrusts. Only a new statement about the key does.
+- A question about the key reads kind `32009` only.
+- An avatar with no binding, or with a tie, reads kind `32010` only.
+- For the hop, authors who met the key at another degree than the avatar have no vote in it.
+
+**Which key.** The binding the walk itself resolves, under `bindings.follow`. There is no second, stricter rule. A binding can be wrong. The asker's network decides, and the asker can overrule it.
+
+**A key that is found later.** The nearest claims decide the binding, as always. Once it is known, it is applied to everyone who has spoken, nearest author first. Otherwise the asker's own statement about the key would not show on the avatar when only the network names that key. So the walk goes on past a first answer, within `maxDepth`, only while both are true: the binding is not settled, and an author at least as near as the answer has a statement about a key that some claim names.
+
+**Publishing.** The user sees one person and one trust, and is not told which statement is written. The service worker (`#publishTrustStatement` in `src/background/backend.ts`) writes to the key when the avatar has one, else to the avatar. It leaves an older avatar statement as it is, and dates the new one so that it is the newest. Delete takes back both, or the older avatar statement would come back. When the key is the user's own, the avatar is written. In Server mode the worker does not know the binding, so the avatar is written.
+
+**Lists.** "Trusted by" and "Trusts" show the current statement and not the other one.
+
 ## Scope, time, and context
 
 An omitted scope list keeps every edge. An empty scope list matches no edge that lacks a scope. An edge with a scope must be in the list.
 
 An edge outside its `activate` / `expire` window at `now` is ignored. The default `now` is the current unix second.
 
-Traversal uses `trustContext`. Evidence uses `scoreContext`. Both default to the empty context. A longer context also sees its parent buckets, then the bare kind bucket.
+Traversal uses `trustContext`. Evidence uses `scoreContext`. Both default to the empty context. A longer context also sees its parent buckets, then the bare kind bucket. For one author and one subject the most specific valid statement counts and the others do not, for evidence and for hops.
 
 ## Bounds
 
@@ -92,7 +126,7 @@ With `circle: true`, a subject the asker trusts or distrusts itself is asked abo
 
 ## Path
 
-`format: 'path'` backtracks each found subject through stored edge authors, as kind `32009`. When the walk reached a signer through its avatar, the trust edges point at the avatar, so the path goes signer, avatar, then the authors that trust the avatar. An avatar the walk did not go through (not trusted enough, or met later than its signer) is left out. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.
+`format: 'path'` backtracks each found subject through stored edge authors, as kind `32009`. When the walk reached a signer through its avatar, the trust edges point at the avatar, so the path goes signer, avatar, then the authors that trust the avatar. An avatar the walk did not go through (not trusted enough, met later than its signer, or reached only by trust in its key) is left out. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.
 
 ## Which bindings are hops
 
@@ -113,7 +147,7 @@ These describe the same walk, or a piece of it. They are not copies of this file
 | [architecture.md § Local WoT](architecture.md#local-wot-and-synchronization) | Bounded breadth-first walk. `p` subjects are traversable. An avatar is traversable only as the pubkey it resolves to for the asker, when the kind `32010` delegates. Post `i` subjects stay terminal. Ratings never expand traversal. |
 | [context.md § Walk](context.md#walk) and [§ Delegation](context.md#delegation) | Context lookup walks left: exact path, then parents, then omitted `c`. Neutral occupies a slot. Kind `32010` `delegate="1"` enters the pubkey the avatar resolves to for the asker. Without one the statement is an endpoint. `delegate` is read only when `v` is `"1"`. The sentence “the walk never moves sideways” is about context segments, not avatar bind passes. |
 | [NIP-32009.md](NIP-32009.md) | Wire format of Signer trust. `v` is `1`, `0`, `-1`, or empty. |
-| [NIP-32010.md § The layer rule](NIP-32010.md#the-layer-rule) and [§ Delegation](NIP-32010.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey the avatar resolves to for the asker. No accepted pubkey, or `delegate` omitted or `"0"`, is an endpoint. An active kind `32010` hides that author’s kind `32009` for that avatar. Another author’s bind does not reinterpret what this author trusted. |
+| [NIP-32010.md § The current statement](NIP-32010.md#the-current-statement) and [§ Delegation](NIP-32010.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey the avatar resolves to for the asker. No accepted pubkey, or `delegate` omitted or `"0"`, is an endpoint. Of one author’s statements about an avatar and its key, the newest is used. |
 | [NIP-32011.md](NIP-32011.md) | Wire format of the avatar bind. No `c`. `v` only as `"-1"` with an empty `p`, for "no binding". Not a hop. |
 | [wot-bindings.md](wot-bindings.md) | How the asker records avatar ↔ npub pairs by degree. Kind `32011` is read from visited nodes and does not add hops. Identifying a pair merges that avatar and that npub into one score at the current degree. |
 | [binding-resolution.md § What the resolver does](binding-resolution.md#what-the-resolver-does-with-a-result) | A resolved avatar and its npub are one subject for the score at this degree. A slot whose degree is above the current degree is invisible. |

@@ -51,12 +51,12 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [easy-account-roaming.md](easy-account-roaming.md) | Easy onboarding + sealed key roaming (Chrome Sync; later lockers + passkeys) |
 | [context.md](context.md) | Context path: `verb:realm:object:part`, walk, delegation, examples |
 | [NIP-32009.md](NIP-32009.md) | Kind `32009` Signer trust, and why avatar trust is a separate kind |
-| [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust, the layer rule, and why it stays separate from kind `32009` |
+| [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust, the current-statement rule, and why it stays separate from kind `32009` |
 | [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |
 | [binding-design.md](binding-design.md) | Product design of bindings: states, words, screens, what a binding does to trust, gaps. Partly built |
 | [wot-bindings.md](wot-bindings.md) | Asker's verified and unverified avatar ↔ npub lists inside a WoT walk |
 | [binding-resolution.md](binding-resolution.md) | Per-avatar binding resolution by degree, with scenarios |
-| [ResolverRules.md](ResolverRules.md) | Trust walk rules: degree, hops, avatar bind, evidence |
+| [ResolverRules.md](ResolverRules.md) | Trust walk rules: degree, hops, avatar bind, one person with one trust, evidence |
 | [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (wire format unchanged) |
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post: the three questions |
 | [trust-warnings.md](trust-warnings.md) | Trust warnings: when they show, how re-issuing clears them, limits. Partly built |

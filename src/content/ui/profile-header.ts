@@ -18,7 +18,12 @@ import type { TrustTone } from '../types'
 import { createTrustChip, type TrustChip } from './chip'
 import { profileTargetForHandle } from './profile-target'
 import { createTrustScoreLabel, type TrustScoreLabel } from './score'
-import { formatTrustScore, readDisplayName, setProfileTone } from './signals'
+import {
+  authorChipLabel,
+  formatTrustScore,
+  readDisplayName,
+  setProfileTone,
+} from './signals'
 import { openAuthorTrustOrPanel } from './operator-gate'
 import { cloneAuthorVerifiedBadge } from './verified-badge'
 
@@ -98,6 +103,7 @@ export class ProfileHeaderAugmentor {
   }
 
   stop(): void {
+    if (!this.#enabled) return
     this.#enabled = false
     this.#observer?.disconnect()
     this.#observer = undefined
@@ -120,7 +126,8 @@ export class ProfileHeaderAugmentor {
     if (!this.#enabled) return
     const handle = currentProfileHandle()
     if (!handle) {
-      this.#teardown()
+      // Most pages. Nothing is mounted there, so there is nothing to look for.
+      if (this.#handle !== undefined) this.#teardown()
       return
     }
 
@@ -256,12 +263,7 @@ export class ProfileHeaderAugmentor {
     this.#chip?.setTone(chipTone)
     this.#chip?.setWarning(summary ? trustWarningText(summary, t) : undefined)
     const scoreParts = detailScoreParts(this.#detailScoreParts())
-    const chipTitle =
-      summary && summary.resolution !== 'none'
-        ? formatTrustScore(summary, scoreParts) ??
-          t('content.card.authorChipTitle')
-        : t('content.card.authorChipTitle')
-    this.#chip?.setLabel(chipTitle)
+    this.#chip?.setLabel(authorChipLabel(summary, scoreParts))
     if (this.#detailScoreEnabled() && summary) {
       this.#score?.set(formatTrustScore(summary, scoreParts), tone)
     } else if (!loading) {

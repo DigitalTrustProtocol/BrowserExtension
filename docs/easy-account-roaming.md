@@ -130,6 +130,8 @@ exists.
 2. Extension checks `chrome.storage.sync` for an Attention sealed Easy blob.
 3. **Restore path:** sealed blob present → unlock with PIN / never-lock → hydrate
    local vault → set active account → done (skip mnemonic backup / verify).
+   The backup of the signed-in X account is used first. The key always comes
+   from the `ncryptsec`; the seed is attached only when it derives that key.
 4. **Create path:** no blob → generate keypair (same as today’s generated
    account) → create local vault with Easy wrapping → mirror sealed blob to
    `chrome.storage.sync` → done.
@@ -339,7 +341,7 @@ It does not replace bunker support or Advanced import/export.
 | Detecting Sync health | Soft copy only; optional weak signals later |
 | PIN strength | Rate-limit unlock locally; warn on very short PINs |
 | Blob format | Reuse vault envelope vs single `ncryptsec` — decide at implement time |
-| Multi-account Easy | Per-X Easy blobs (`easyAccountBlobs` v2), max **10** X-bound backups; 1↔1 with vault `boundTwitterId`. Sync merge uses latest `updatedAt`. Delete markers silently remove peer accounts. Security toggle **Roaming of Nostr keys** (default ON); logout clears Sync roaming. See [credential-login.md](credential-login.md). |
+| Multi-account Easy | Per-X Easy blobs (`easyAccountBlobs` v2), max **10** X-bound backups; 1↔1 with vault `boundTwitterId`. Sync merge uses latest `updatedAt`. Delete markers silently remove peer accounts, but only when the marker names that key and is newer than the binding. With roaming off, no key copy is written. Security toggle **Roaming of Nostr keys** (default ON); logout clears Sync roaming. See [credential-login.md](credential-login.md). |
 | Migration | Advanced → Easy backup, and Easy → stronger password / passkey, should preserve pubkey |
 | Manifest | Phase 2 may need OAuth / identity permissions and privacy-policy updates |
 | WebAuthn in MV3 | Ceremony from extension pages only; PRF support varies by OS / authenticator |

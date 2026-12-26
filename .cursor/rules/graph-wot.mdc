@@ -61,7 +61,8 @@ payloads.
 
 - Trust results are subjective evidence for the local root, context, and bounds — never an objective or universal score.
 - Preserve direct evidence, paths, source event IDs, graph version, and truncation state in query results.
-- Kind `32009` is Signer trust (`p`). Kind `32010` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and the avatar resolves to a pubkey the `bindingFollow` setting accepts (`docs/binding-design.md`). Kind `32011` is the avatar bind. Kind `32014` is ratings, including `e`, and is never a hop. Product trust context is `rate:information`.
+- Kind `32009` is Signer trust (`p`). Kind `32010` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and the avatar resolves to a pubkey the `bindingFollow` setting accepts (`docs/binding-design.md`). Kind `32011` is the avatar bind. Kind `32014` is ratings, including `e`, and is never a hop; only authors at or above the follow threshold count. Product trust context is `rate:information`.
+- An avatar and the key it resolves to are one person. Each author has one vote: the most specific context, then the newest statement, then the key. See `docs/ResolverRules.md` § One person.
 - Scope (`s`) is **not** part of graph slot identity or resolve. Kind `32009` has no `s`. Kind `32010`, `32011`, and `32014` require exactly one `s`. Handle it at publish, relay filter, and ingest eligibility. See [docs/architecture.md § Scope policy](../../docs/architecture.md#scope-policy-attention-on-xcom).
 
 ## Hot path vs durable state

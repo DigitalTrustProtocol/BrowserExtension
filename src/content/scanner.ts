@@ -57,6 +57,23 @@ export const PROFILE_TAB_SEGMENTS = new Set([
 export const identitiesByHandle = new Map<string, ObservedIdentityLookup>()
 export const identitiesByPostId = new Map<string, ObservedIdentityLookup>()
 
+/** Far more than one session scrolls past. The oldest entry goes first. */
+const MAX_KNOWN_IDENTITIES = 5_000
+
+function remember(
+  map: Map<string, ObservedIdentityLookup>,
+  key: string,
+  lookup: ObservedIdentityLookup,
+): void {
+  map.delete(key)
+  map.set(key, lookup)
+  if (map.size <= MAX_KNOWN_IDENTITIES) return
+  for (const oldest of map.keys()) {
+    map.delete(oldest)
+    break
+  }
+}
+
 function metaContent(root: ParentNode, selector: string): string | undefined {
   return root.querySelector<HTMLMetaElement>(selector)?.content || undefined
 }
@@ -97,13 +114,13 @@ export function applyIdentityObservations(
       !previousHandle ||
       observation.observedAt >= previousHandle.observedAt
     ) {
-      identitiesByHandle.set(observation.handle, lookup)
+      remember(identitiesByHandle, observation.handle, lookup)
     }
 
     for (const postId of observation.postIds ?? []) {
       const previousPost = identitiesByPostId.get(postId)
       if (!previousPost || observation.observedAt >= previousPost.observedAt) {
-        identitiesByPostId.set(postId, lookup)
+        remember(identitiesByPostId, postId, lookup)
       }
     }
   }
@@ -124,7 +141,7 @@ export function rememberObservedHandle(
   const normalized = normalizeObservedHandle(handle)
   if (!normalized || !isXNumericId(twitterId)) return false
   if (identitiesByHandle.has(normalized)) return false
-  identitiesByHandle.set(normalized, {
+  remember(identitiesByHandle, normalized, {
     twitterId,
     handle: normalized,
     observedAt,
@@ -488,15 +505,15 @@ export function findAuthorNameRow(
 export function findProfileNameRoot(
   doc: Document = document,
 ): HTMLElement | undefined {
+  // Never the whole page: the left menu links to the reader's own profile.
   const main =
-    doc.querySelector<HTMLElement>('main[role="main"]') ??
-    doc.querySelector<HTMLElement>('[data-testid="primaryColumn"]') ??
-    doc.body
+    doc.querySelector<HTMLElement>('main') ??
+    doc.querySelector<HTMLElement>('[data-testid="primaryColumn"]')
+  if (!main) return undefined
 
-  const person =
-    main?.querySelector<HTMLElement>(
-      '[itemtype="https://schema.org/Person"], [itemtype="http://schema.org/Person"]',
-    ) ?? undefined
+  const person = main.querySelector<HTMLElement>(
+    '[itemtype="https://schema.org/Person"], [itemtype="http://schema.org/Person"]',
+  )
   if (person) {
     const name =
       person.querySelector<HTMLElement>('[itemprop="name"]') ?? person
@@ -504,13 +521,25 @@ export function findProfileNameRoot(
   }
 
   const byTestId =
-    main?.querySelector<HTMLElement>('[data-testid="UserName"]') ??
-    main?.querySelector<HTMLElement>('[data-testid="User-Name"]')
+    main.querySelector<HTMLElement>('[data-testid="UserName"]') ??
+    main.querySelector<HTMLElement>('[data-testid="User-Name"]')
   if (byTestId) return byTestId
 
-  if (!main) return undefined
-  const links = collectProfileLinks(main, 8)
   const pageHandle = profileHandleFromPathname(location.pathname)
+  // X's newer layout: an <h1> with the name, and the @handle on the next line.
+  let node = main.querySelector('h1')?.parentElement
+  for (let depth = 0; depth < 3 && node && node !== main; depth++) {
+    if (pageHandle && node.textContent?.toLowerCase().includes(`@${pageHandle}`)) {
+      return node
+    }
+    node = node.parentElement
+  }
+
+  // A post or a user row can link to this profile too (affiliate badges do).
+  const links = collectProfileLinks(main, 8).filter(
+    (link) =>
+      !link.closest('article, [data-testid="UserCell"], [role="link"][data-href]'),
+  )
   const matched = pageHandle
     ? links.filter(
         (link) => parseProfileHref(link.getAttribute('href')) === pageHandle,
@@ -535,43 +564,85 @@ export function findProfileNameRoot(
   return display?.parentElement ?? display
 }
 
+/** The icon name of the newer layout is the same in every language of X. */
+const NAME_BADGE_SELECTOR = [
+  'svg[data-testid="icon-verified"]',
+  'svg:has(use[href*="icon-verified"])',
+  'svg[aria-label*="Verified" i]',
+  'svg[aria-label*="Affiliated" i]',
+  'svg[aria-label*="Government" i]',
+].join(', ')
+
 /** Verified / affiliation badge near the author name, if present. */
 export function findAuthorVerifiedBadge(
   root: HTMLElement,
 ): SVGElement | undefined {
   const scope = findAuthorNameRow(root) ?? root
-  return (
-    scope.querySelector<SVGElement>('svg[data-testid="icon-verified"]') ??
-    scope.querySelector<SVGElement>('svg[aria-label*="Verified" i]') ??
-    scope.querySelector<SVGElement>('svg[aria-label*="Affiliated" i]') ??
-    scope.querySelector<SVGElement>('svg[aria-label*="Government" i]') ??
-    undefined
-  )
+  return scope.querySelector<SVGElement>(NAME_BADGE_SELECTOR) ?? undefined
 }
 
-/** The reply / repost / like row at the bottom of a tweet. */
+/**
+ * X's icon names are the same in every language. The row's role and labels are
+ * not enough: a post with no replies, reposts, or likes has no role on it, and
+ * a video player is a `role="group"` with labelled buttons too.
+ */
+const BOOKMARK_SELECTOR = [
+  '[data-testid="bookmark"]',
+  '[data-testid="removeBookmark"]',
+  'use[href^="#icon-bookmark"]',
+  'button[aria-label*="bookmark" i]',
+  '[role="button"][aria-label*="bookmark" i]',
+].join(', ')
+
+const ENGAGEMENT_SELECTOR = [
+  '[data-testid="reply"]',
+  '[data-testid="retweet"]',
+  '[data-testid="unretweet"]',
+  '[data-testid="like"]',
+  '[data-testid="unlike"]',
+  'use[href^="#icon-reply"]',
+  'use[href^="#icon-repost"]',
+  'use[href^="#icon-heart"]',
+  '[aria-label$="reply" i]',
+  '[aria-label$="repost" i]',
+  '[aria-label$="like" i]',
+].join(', ')
+
+function findOwnElement(
+  article: HTMLElement,
+  selector: string,
+): Element | undefined {
+  for (const el of article.querySelectorAll(selector)) {
+    if (!inNestedArticle(el, article)) return el
+  }
+  return undefined
+}
+
+/**
+ * The reply / repost / like / bookmark row of a post: the closest element
+ * around Bookmark that also holds one of the others.
+ */
 export function findPostActionBar(
   article: HTMLElement,
+  bookmark = findBookmarkControl(article),
 ): HTMLElement | undefined {
-  // Prefer the group that contains engagement controls (semantic role).
-  for (const group of article.querySelectorAll<HTMLElement>('[role="group"]')) {
-    if (inNestedArticle(group, article)) continue
-    if (
-      group.querySelector(
-        '[data-testid="reply"], [data-testid="retweet"], [data-testid="like"], [data-testid="bookmark"], [data-testid="removeBookmark"], button[aria-label]',
-      )
-    ) {
-      return group
+  const start = bookmark ?? findOwnElement(article, ENGAGEMENT_SELECTOR)
+  let bar = start?.parentElement
+  while (bar && bar !== article) {
+    const engagement = bar.querySelectorAll(ENGAGEMENT_SELECTOR)
+    // Without Bookmark the start itself is one, so the row needs a second.
+    if (bookmark ? engagement.length > 0 : hasOtherControl(engagement, start!)) {
+      return bar
     }
+    bar = bar.parentElement
   }
-  for (const group of article.querySelectorAll<HTMLElement>('[role="group"]')) {
-    if (!inNestedArticle(group, article)) return group
-  }
-  const reply = article.querySelector<HTMLElement>('[data-testid="reply"]')
-  if (reply && !inNestedArticle(reply, article)) return reply.parentElement ?? undefined
-  const like = article.querySelector<HTMLElement>('button[data-testid="like"]')
-  if (like && !inNestedArticle(like, article)) return like.parentElement ?? undefined
   return undefined
+}
+
+function hasOtherControl(found: Iterable<Element>, start: Element): boolean {
+  const own = start.closest('button, a, [role="button"]') ?? start
+  for (const el of found) if (!own.contains(el)) return true
+  return false
 }
 
 /**
@@ -611,14 +682,7 @@ function isNameLineIcon(el: Element): boolean {
     el instanceof SVGElement && el.tagName.toLowerCase() === 'svg'
       ? el
       : el.querySelector('svg')
-  if (!svg) return false
-  if (svg.getAttribute('data-testid') === 'icon-verified') return true
-  const label = (svg.getAttribute('aria-label') ?? '').toLowerCase()
-  return (
-    label.includes('verified') ||
-    label.includes('affiliated') ||
-    label.includes('government')
-  )
+  return svg?.matches(NAME_BADGE_SELECTOR) ?? false
 }
 
 /** Display-name profile link (not @handle, not a status permalink). */
@@ -704,11 +768,11 @@ function findUnlinkedDisplayNameLeaf(
 function findUnlinkedDisplayNameCluster(
   scope: HTMLElement,
 ): HTMLElement | undefined {
-  const badge =
-    scope.querySelector<SVGElement>('svg[data-testid="icon-verified"]') ??
-    scope.querySelector<SVGElement>('svg[aria-label*="Verified" i]') ??
-    scope.querySelector<SVGElement>('svg[aria-label*="Affiliated" i]') ??
-    scope.querySelector<SVGElement>('svg[aria-label*="Government" i]')
+  // The profile header of X's newer layout: the name is the <h1> of its line.
+  const heading = scope.querySelector('h1')?.parentElement
+  if (heading && heading !== scope) return heading
+
+  const badge = scope.querySelector<SVGElement>(NAME_BADGE_SELECTOR)
   const start: Element | undefined = badge ?? findUnlinkedDisplayNameLeaf(scope)
   if (!start) return undefined
 
@@ -760,31 +824,47 @@ export function placeAfterDisplayNameIcons(
   scope: HTMLElement,
   host: HTMLElement,
 ): void {
+  // Moving a node that is already in place is still a DOM change, and every
+  // DOM change starts another pass. Callers run this on each pass.
+  if (
+    host.parentElement !== scope &&
+    scope.contains(host) &&
+    onlyOursAfter(host)
+  ) {
+    return
+  }
   const cluster = findDisplayNameIconCluster(scope)
   if (cluster) {
-    cluster.append(host)
+    if (host.parentElement !== cluster || !onlyOursAfter(host)) {
+      cluster.append(host)
+    }
     return
   }
   const link = findDisplayNameProfileLink(scope)
   if (link && scope.contains(link)) {
     let last: Element = link
+    let settled = false
     let next = link.nextElementSibling
-    while (next) {
-      if (next === host) {
-        next = next.nextElementSibling
-        continue
-      }
-      if (isNameLineIcon(next)) {
+    while (next && (isAttentionxHost(next) || isNameLineIcon(next))) {
+      if (next === host) settled = true
+      else {
         last = next
-        next = next.nextElementSibling
-        continue
+        if (!isAttentionxHost(next)) settled = false
       }
-      break
+      next = next.nextElementSibling
     }
+    if (settled) return
     last.insertAdjacentElement('afterend', host)
     return
   }
-  scope.append(host)
+  if (host.parentElement !== scope || !onlyOursAfter(host)) scope.append(host)
+}
+
+/** No X element follows `host` in its parent. */
+function onlyOursAfter(host: Element): boolean {
+  let next = host.nextElementSibling
+  while (next && isAttentionxHost(next)) next = next.nextElementSibling
+  return next === null
 }
 
 // X never changes a name row's direction after mount; recycled rows are
@@ -849,6 +929,10 @@ export function ensureAuthorNameMetaMount(
       ) ?? createAuthorMetaMount()
     mount.style.marginInlineStart = '4px'
     hoverArea.after(mount)
+    // An opened post has only the menu on this line, at the far end.
+    const rest = mount.nextElementSibling
+    mount.style.marginInlineEnd =
+      !rest || rest.querySelector('button') ? 'auto' : ''
     return mount
   }
 
@@ -864,23 +948,6 @@ export function ensureAuthorNameMetaMount(
   const mount = createAuthorMetaMount()
   parent.append(mount)
   return mount
-}
-
-/**
- * Inline insert slot for the post chip: immediately before the bookmark icon.
- * Falls back to the end of the action bar.
- */
-export function findPostChipSlot(article: HTMLElement): {
-  parent: HTMLElement
-  before: ChildNode | null
-} | undefined {
-  const bookmark = findBookmarkControl(article)
-  if (bookmark?.parentElement) {
-    return { parent: bookmark.parentElement, before: bookmark }
-  }
-  const bar = findPostActionBar(article)
-  if (!bar) return undefined
-  return { parent: bar, before: null }
 }
 
 const AVATAR_ANCHOR_SELECTOR = [
@@ -909,39 +976,14 @@ export function findAuthorAvatarAnchor(
   return undefined
 }
 
-/**
- * Action-bar container for an absolute post-chip overlay.
- * Prefer the bookmark parent (same visual slot as before), else the group.
- */
-export function findPostActionBarAnchor(
-  article: HTMLElement,
-): HTMLElement | undefined {
-  const bookmark = findBookmarkControl(article)
-  if (bookmark?.parentElement) return bookmark.parentElement
-  return findPostActionBar(article)
-}
-
 /** Bookmark / remove-bookmark control in the post action bar. */
 export function findBookmarkControl(
   article: HTMLElement,
 ): HTMLElement | undefined {
-  for (const el of article.querySelectorAll<HTMLElement>(
-    '[data-testid="bookmark"], [data-testid="removeBookmark"]',
-  )) {
-    if (inNestedArticle(el, article)) continue
-    return el
-  }
-
-  for (const el of article.querySelectorAll<HTMLElement>(
-    'button[aria-label], div[role="button"][aria-label]',
-  )) {
-    if (inNestedArticle(el, article)) continue
-    const label = (el.getAttribute('aria-label') ?? '').toLowerCase()
-    if (label.includes('bookmark') || label.includes('remove bookmark')) {
-      return el
-    }
-  }
-  return undefined
+  const found = findOwnElement(article, BOOKMARK_SELECTOR)
+  if (!found) return undefined
+  if (found instanceof HTMLElement) return found
+  return found.closest<HTMLElement>('button, [role="button"]') ?? undefined
 }
 
 /**
@@ -969,25 +1011,13 @@ export function findPostMoreMenu(
 
 const starNudge = new WeakSet<HTMLElement>()
 
-/** True when the star's next sibling is the bookmark slot. Attribute reads only. */
-function slotIsBookmark(el: HTMLElement): boolean {
-  const id = el.getAttribute('data-testid')
-  if (id === 'bookmark' || id === 'removeBookmark') return true
-  const label = (el.getAttribute('aria-label') ?? '').toLowerCase()
-  if (label.includes('bookmark')) return true
-  for (const node of el.querySelectorAll<HTMLElement>('[data-testid], [aria-label]')) {
-    const nestedId = node.getAttribute('data-testid')
-    if (nestedId === 'bookmark' || nestedId === 'removeBookmark') return true
-    const nestedLabel = (node.getAttribute('aria-label') ?? '').toLowerCase()
-    if (nestedLabel.includes('bookmark')) return true
-  }
-  return false
-}
-
+/** True when the star's next sibling is the bookmark slot. Reads no layout. */
 export function actionStarBeforeBookmark(host: HTMLElement): boolean {
   const next = host.nextElementSibling
-  if (!(next instanceof HTMLElement)) return false
-  return slotIsBookmark(next)
+  return Boolean(
+    next &&
+      (next.matches(BOOKMARK_SELECTOR) || next.querySelector(BOOKMARK_SELECTOR)),
+  )
 }
 
 /**
@@ -1000,9 +1030,9 @@ export function placePostActionStar(
   host: HTMLElement,
   followUp = true,
 ): boolean {
-  const bar = findPostActionBar(article)
-  if (!bar) return false
   const bookmark = findBookmarkControl(article)
+  const bar = findPostActionBar(article, bookmark)
+  if (!bar) return false
   let before: ChildNode | null = null
   if (bookmark && bar.contains(bookmark)) {
     let slot: HTMLElement = bookmark
@@ -1022,13 +1052,6 @@ export function placePostActionStar(
     })
   }
   return true
-}
-
-export function insertAtSlot(
-  node: HTMLElement,
-  slot: { parent: HTMLElement; before: ChildNode | null },
-): void {
-  slot.parent.insertBefore(node, slot.before)
 }
 
 export type ArticleScanHandler = (
@@ -1057,7 +1080,6 @@ export class ArticleScanner {
   #catchUpTimer: ReturnType<typeof setTimeout> | undefined
   #enabled = false
   #needsFullScan = true
-  readonly #pendingArticles = new Set<HTMLElement>()
   readonly #onScan: ArticleScanHandler
   readonly #onVisibility: ArticleVisibilityHandler
   readonly #onRemoved?: ArticleRemovalHandler
@@ -1095,14 +1117,9 @@ export class ArticleScanner {
       for (const mutation of mutations) {
         if (mutation.type === 'attributes') {
           relevant = true
-          const target = mutation.target
-          if (target instanceof HTMLElement) this.#collectArticles(target)
           continue
         }
         if (mutation.type !== 'childList') continue
-        for (const node of mutation.addedNodes) {
-          this.#collectArticles(node)
-        }
         // Also schedule on removals so recycled cells detach cleanly.
         if (
           mutation.addedNodes.length > 0 ||
@@ -1111,7 +1128,7 @@ export class ArticleScanner {
           relevant = true
         }
       }
-      if (relevant || this.#pendingArticles.size > 0) this.schedule()
+      if (relevant) this.schedule()
     })
     this.#mutationObserver.observe(root, {
       childList: true,
@@ -1146,7 +1163,6 @@ export class ArticleScanner {
     this.#intersectionObserver?.disconnect()
     this.#intersectionObserver = undefined
     this.#observed.clear()
-    this.#pendingArticles.clear()
     this.#needsFullScan = true
     window.removeEventListener('popstate', this.#onPopState)
   }
@@ -1201,7 +1217,6 @@ export class ArticleScanner {
     // onScan for "unchanged" targets left chips unmounted after feature apply
     // raced ahead of the first tweet paint.
     this.#needsFullScan = false
-    this.#pendingArticles.clear()
 
     // Hoist the status-page first-article lookup: one document query per
     // pass instead of one per article.
@@ -1239,18 +1254,6 @@ export class ArticleScanner {
     }
 
     this.#onScanBatchEnd?.()
-  }
-
-  #collectArticles(node: Node): void {
-    if (!(node instanceof HTMLElement)) return
-    if (node.matches?.(ARTICLE_SELECTOR)) {
-      this.#pendingArticles.add(node)
-    }
-    for (const article of node.querySelectorAll?.<HTMLElement>(
-      ARTICLE_SELECTOR,
-    ) ?? []) {
-      this.#pendingArticles.add(article)
-    }
   }
 
   #onPopState = (): void => {

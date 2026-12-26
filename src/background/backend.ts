@@ -81,8 +81,10 @@ import {
   DurableOutboxPublisher,
   LiveSyncSupervisor,
   OUTBOX_HOLD_ALARM,
+  OUTBOX_HOLD_MS,
   outboxHoldUntil,
   RelaySynchronizer,
+  systemClock,
   type EventIngestResult,
   type GraphSyncLimits,
   type LiveSyncStatus,
@@ -275,7 +277,11 @@ import {
   type ViewerOverlay,
   type ViewerState,
 } from '../shared/session-actor'
-import { demoActorPubkey, demoOperatorPubkey } from '../shared/demo-actor-key.ts'
+import {
+  demoActorPubkey,
+  demoOperatorPubkey,
+  isDemoActorPubkey,
+} from '../shared/demo-actor-key.ts'
 import { unsignedDemoEvent } from '../shared/demo-local-event.ts'
 import {
   JUST_WORKS_DEMO_PENDING_KEY,
@@ -391,6 +397,7 @@ import {
   buildKind32010Event,
   validateKind32010Event,
 } from '../lib/nostr/kind-32010'
+import { eventRecordSubject } from '../lib/nostr/nip32009'
 import { ratingD } from '../lib/nostr/addressable-tags'
 import {
   BINDING_STATEMENT_KIND,
@@ -473,12 +480,23 @@ import {
 
 const WOT_SCOPE = 'attentionx-wot-v1'
 const ACTIVE_ACCOUNT_TTL_MS = 24 * 60 * 60_000
-const WOT_OVERLAP_SECONDS = 60
+/**
+ * A statement leaves its author's browser at least one hold after its date.
+ * Sync asks again for that window, plus time for retries.
+ */
+const WOT_OVERLAP_SECONDS = OUTBOX_HOLD_MS / 1_000 + 10 * 60
 const MAX_NIP39_EVENTS = 100
 /** Fail fast on silent relays so CHECK can finish from local data. */
 const DEFAULT_NIP39_RELAY_REFRESH_MS = 1_500
 const MAX_RELAYS = 20
-const SERVER_HOLD_SESSION_KEY = 'attentionxServerHold'
+/** Start time and root of the last interval sync that reached a relay. */
+const LAST_SYNC_KEY = 'attentionxLastSync'
+/** The maintenance alarm may ring a little early. */
+const SYNC_ALARM_TOLERANCE_MS = 30_000
+/** Statements held for the graph server. Local, so a browser restart keeps them. */
+const SERVER_HOLD_KEY = 'attentionxServerHold'
+export const OUTBOX_LIVE_ONLY_ERROR =
+  'Statements are sent to relays only in Live mode. This one waits until then.'
 const SERVER_SENT_SESSION_KEY = 'attentionxServerSent'
 
 export interface StoredBackgroundSettings {
@@ -721,6 +739,16 @@ function syncLimits(bounds?: Partial<GraphBounds>): GraphSyncLimits {
   return limits
 }
 
+function withoutIdentityLink(row: AvatarRecord, now: number): AvatarRecord {
+  const next: AvatarRecord = {
+    ...row,
+    identityLink: '',
+    updatedAt: Math.max(row.updatedAt, now),
+  }
+  delete next.identityLinkAt
+  return next
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unexpected Attention error'
 }
@@ -862,33 +890,44 @@ function compareXPostRows(
   return sortDir === 'asc' ? result : -result
 }
 
+/** What a stored trust, bind, or rating row says, for the outbox and event lists. */
+function describeStatement(event: EventRecord): {
+  subject?: TrustSubject
+  trustValue?: string
+  bindPubkey?: string
+  ratingScore?: string
+  ratingLabels?: string[]
+} {
+  const subject = eventRecordSubject(event)
+  if (!subject) return {}
+  switch (event.kind) {
+    case 32009:
+    case 32010:
+      return { subject, trustValue: event.v }
+    case BINDING_STATEMENT_KIND:
+      return { subject, bindPubkey: event.p }
+    case RATING_STATEMENT_KIND:
+      return {
+        subject,
+        ratingScore: event.score,
+        ...(event.l.length > 0 ? { ratingLabels: [...event.l] } : {}),
+      }
+    default:
+      return {}
+  }
+}
+
 function enrichEventSubject(
   event: EventRecord,
   identityByTwitterId?: Map<string, AvatarRecord>,
   postById?: Map<string, PostRecord>,
 ): Partial<EventListRow> {
-  if (event.kind !== 32009 && event.kind !== RATING_STATEMENT_KIND) return {}
-  const trustValue = event.kind === 32009 && event.v !== '' ? event.v : undefined
-  const ratingScore =
-    event.kind === RATING_STATEMENT_KIND && event.score !== ''
-      ? event.score
-      : undefined
-  const ratingLabels = event.kind === RATING_STATEMENT_KIND ? event.l : []
-  const subjectType: 'p' | 'i' | undefined =
-    event.kind === 32009 ? (event.p !== '' ? 'p' : undefined) : event.i !== '' ? 'i' : undefined
-  const subjectValue = subjectType === 'p' ? event.p : subjectType === 'i' ? event.i : undefined
-  const extras: Partial<EventListRow> = {
-    ...(trustValue !== undefined ? { trustValue } : {}),
-    ...(ratingScore !== undefined ? { ratingScore } : {}),
-    ...(ratingLabels.length > 0 ? { ratingLabels } : {}),
-  }
-  if (!subjectType || !subjectValue) {
-    return extras
-  }
-  const subjectId = `${subjectType}:${subjectValue}`
+  const { subject, ...statement } = describeStatement(event)
+  if (!subject) return {}
+  const { type: subjectType, value: subjectValue } = subject
   const base: Partial<EventListRow> = {
-    ...extras,
-    subjectId,
+    ...statement,
+    subjectId: `${subjectType}:${subjectValue}`,
     subjectSummary: subjectValue,
   }
   if (subjectType === 'p') {
@@ -1205,6 +1244,7 @@ export class AttentionXBackend {
     this.#publisher = new DurableOutboxPublisher({
       repository: new RepositoryOutboxAdapter(this.#ctx.repository),
       client: this.#relay,
+      clock: { ...systemClock, now: () => this.#now() },
     })
     setKind0QueryEvents((relayUrls, filter, signal) =>
       this.#relay.queryEvents(relayUrls, filter, signal),
@@ -1303,7 +1343,7 @@ export class AttentionXBackend {
     if (syncArea.relays !== syncCsv) {
       await chrome.storage.sync.set({ relays: syncCsv })
     }
-    await this.#ctx.repository.pruneOutboxRelays(this.#settings.relays, this.#now())
+    await this.#ctx.repository.retargetOutbox(this.#settings.relays, this.#now())
     await this.#ctx.repository.ensureDemoAddressKeysNamespaced()
     await this.#resolveTiming.load()
     await this.#restoreViewerOverlay()
@@ -1628,12 +1668,6 @@ export class AttentionXBackend {
           throw new Error('Invalid xPosts chrome batch')
         }
         return this.#upsertXPostChrome(request.posts)
-      case 'GENERATE_IDENTITY':
-        return this.#generateIdentity()
-      case 'IMPORT_IDENTITY':
-        return this.#importIdentity(requireString(request.nsec, 'nsec', 200))
-      case 'CLEAR_IDENTITY':
-        return this.#clearIdentity()
       case 'SAVE_RELAYS':
         if (
           !Array.isArray(request.relays) ||
@@ -1676,23 +1710,7 @@ export class AttentionXBackend {
           const validObservations =
             observations as NonNullable<(typeof observations)[number]>[]
           for (const observation of validObservations) {
-            const existing = await this.#ctx.repository.getAvatar(
-              observation.twitterId,
-            )
-            const { record, dataChanged } = buildAvatarFromObservation(
-              existing,
-              observation,
-            )
-            await this.#putAvatar(record)
-            if (existing === undefined) this.#enqueueDemoGrow(observation.twitterId)
-            if (dataChanged) {
-              this.#publishStateChange('identity', {
-                twitterId: record.twitterId,
-                handle: record.handle,
-                identityLink: record.identityLink,
-                identityLinkChanged: false,
-              })
-            }
+            await this.#recordAvatarObservation(observation)
           }
           return { ingested: observations.length }
         }
@@ -2256,9 +2274,9 @@ export class AttentionXBackend {
       vaultLocked: await vault.exists() ? vault.isLocked() : false,
       relays: [...this.#settings.relays],
       mode: this.#appMode(),
-      cachedEventCount: (
-        await this.#ctx.repository.getEventsByKind(32009)
-      ).length,
+      cachedEventCount: await this.#ctx.repository.countEventsByKinds([
+        32009, 32010,
+      ]),
       wotMaxDegree: this.#wotMaxDegree(),
       followTrustRed: this.#followTrustBand().red,
       followTrustGreen: this.#followTrustBand().green,
@@ -2579,19 +2597,31 @@ export class AttentionXBackend {
     return this.#openGraphPage('?page=outbox', openerTabId)
   }
 
-  async #scheduleOutboxHoldRelease(heldUntil: number): Promise<void> {
+  /** One alarm, for the earliest statement that still waits to be sent. */
+  async #armOutboxAlarm(): Promise<void> {
     if (typeof chrome === 'undefined' || !chrome.alarms?.create) return
+    const when = await this.#nextOutboxReleaseAt()
     try {
-      const existing = await chrome.alarms.get(OUTBOX_HOLD_ALARM)
-      if (
-        existing?.scheduledTime !== undefined &&
-        existing.scheduledTime <= heldUntil
-      ) {
-        return
-      }
-      await chrome.alarms.create(OUTBOX_HOLD_ALARM, { when: heldUntil })
+      if (when === undefined) await chrome.alarms.clear(OUTBOX_HOLD_ALARM)
+      else await chrome.alarms.create(OUTBOX_HOLD_ALARM, { when })
     } catch {
       // Alarms unavailable in some test environments.
+    }
+  }
+
+  async #nextOutboxReleaseAt(): Promise<number | undefined> {
+    const now = this.#now()
+    switch (this.#appMode()) {
+      case 'demo':
+        return undefined
+      case 'server': {
+        const due = (await this.#readServerHolds())
+          .map((hold) => hold.heldUntil)
+          .filter((heldUntil) => heldUntil > now)
+        return due.length === 0 ? undefined : Math.min(...due)
+      }
+      case 'production':
+        return this.#ctx.repository.nextOutboxAttemptAt(now)
     }
   }
 
@@ -2609,36 +2639,7 @@ export class AttentionXBackend {
         .map((relay) => relay.nextAttemptAt!)
       const heldUntil =
         holdTimes.length === 0 ? undefined : Math.min(...holdTimes)
-      let subjectSummary: string | undefined
-      let trustValue: string | undefined
-      let ratingScore: string | undefined
-      let ratingLabels: string[] | undefined
-      if (event?.kind === 32009) {
-        try {
-          const parsed = await validateKind32009Event(event)
-          if (parsed.valid) {
-            const subject = parsed.statement.subject
-            subjectSummary = `${subject.type}:${subject.value}`
-            trustValue = parsed.statement.value
-          }
-        } catch {
-          // Preview best-effort.
-        }
-      } else if (event?.kind === RATING_STATEMENT_KIND) {
-        try {
-          const parsed = await validateKind32014Event(event)
-          if (parsed.valid) {
-            const subject = parsed.statement.subject
-            subjectSummary = `${subject.type}:${subject.value}`
-            ratingScore = parsed.statement.score
-            if (parsed.statement.labels.length > 0) {
-              ratingLabels = [...parsed.statement.labels]
-            }
-          }
-        } catch {
-          // Preview best-effort.
-        }
-      }
+      const { subject, ...statement } = event ? describeStatement(event) : {}
       const relays = Object.entries(record.relays).map(([relayUrl, state]) => ({
         relayUrl,
         status: state.status,
@@ -2669,10 +2670,10 @@ export class AttentionXBackend {
               sig: event.sig,
             }
           : {}),
-        ...(subjectSummary !== undefined ? { subjectSummary } : {}),
-        ...(trustValue !== undefined ? { trustValue } : {}),
-        ...(ratingScore !== undefined ? { ratingScore } : {}),
-        ...(ratingLabels !== undefined ? { ratingLabels } : {}),
+        ...(subject
+          ? { subjectSummary: `${subject.type}:${subject.value}` }
+          : {}),
+        ...statement,
         relays,
         anyPublished: Object.values(record.relays).some(
           (relay) => relay.status === 'published',
@@ -2689,8 +2690,8 @@ export class AttentionXBackend {
 
   async #readServerHolds(): Promise<Array<{ eventId: string; heldUntil: number }>> {
     try {
-      const stored = await chrome.storage.session.get(SERVER_HOLD_SESSION_KEY)
-      const value = stored[SERVER_HOLD_SESSION_KEY]
+      const stored = await chrome.storage.local.get(SERVER_HOLD_KEY)
+      const value = stored[SERVER_HOLD_KEY]
       if (!Array.isArray(value)) return []
       return value.flatMap((item) => {
         if (typeof item !== 'object' || item === null) return []
@@ -2709,9 +2710,9 @@ export class AttentionXBackend {
     holds: Array<{ eventId: string; heldUntil: number }>,
   ): Promise<void> {
     try {
-      await chrome.storage.session.set({ [SERVER_HOLD_SESSION_KEY]: holds })
+      await chrome.storage.local.set({ [SERVER_HOLD_KEY]: holds })
     } catch {
-      /* session unavailable */
+      /* storage unavailable */
     }
   }
 
@@ -2771,28 +2772,29 @@ export class AttentionXBackend {
   async #releaseServerHolds(): Promise<void> {
     if (this.#appMode() !== 'server') return
     const now = this.#now()
-    const holds = await this.#readServerHolds()
-    const waiting = holds.filter((hold) => hold.heldUntil > now)
-    const due = holds.filter((hold) => hold.heldUntil <= now)
+    const due = (await this.#readServerHolds()).filter(
+      (hold) => hold.heldUntil <= now,
+    )
     if (due.length === 0) return
     this.#prepareResolver()
-    const kept = [...waiting]
+    // Drop holds one at a time: a new one may be added while this one is sent.
     for (const hold of due) {
       const event = await this.#ctx.repository.getEvent(hold.eventId)
-      if (!event) continue
-      try {
-        const result = await this.#resolver.ingestEvent(event)
-        if (result.ok) {
-          await this.#markServerSent(hold.eventId)
-          this.#publishStateChange('trustGraph')
-          continue
+      if (event) {
+        try {
+          const result = await this.#resolver.ingestEvent(event)
+          if (result.ok) {
+            await this.#markServerSent(hold.eventId)
+            this.#publishStateChange('trustGraph')
+          } else if (!result.restricted) {
+            continue
+          }
+        } catch (error) {
+          if (this.#resolverDown(error)) continue
         }
-        if (!result.restricted) kept.push(hold)
-      } catch (error) {
-        if (this.#resolverDown(error)) kept.push(hold)
       }
+      await this.#dropServerHold(hold.eventId)
     }
-    await this.#writeServerHolds(kept)
   }
 
   async #withdrawServerEvent(eventId: string): Promise<void> {
@@ -2821,9 +2823,11 @@ export class AttentionXBackend {
     }
     await this.#dropServerHold(eventId)
     const existing = await this.#ctx.repository.getEvent(eventId)
-    const deleted = await this.#ctx.repository.deleteEvent(eventId)
+    const { deleted, restored } =
+      await this.#ctx.repository.deleteOutboxEvent(eventId)
     if (deleted) {
       if (existing) this.#ctx.graphManager.removeRecord(existing)
+      if (restored) this.#applyGraphRecord(restored)
       this.#trustMemo.clear()
       this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
       this.#publishStateChange('trustGraph')
@@ -2832,13 +2836,21 @@ export class AttentionXBackend {
     return { deleted }
   }
 
+  /** Relays get statements in Live only; in other modes they keep waiting. */
+  #assertOutboxLive(): void {
+    if (this.#appMode() !== 'production') throw new Error(OUTBOX_LIVE_ONLY_ERROR)
+  }
+
   async #publishOutboxNow(eventId: string): Promise<PublishResult> {
+    this.#assertOutboxLive()
     const cleared = await this.#ctx.repository.clearOutboxHold(
       eventId,
       this.#now(),
+      this.#settings.relays,
     )
     if (!cleared) throw new Error(`Outbox event not found: ${eventId}`)
     const delivery = publishResult(await this.#publisher.flush(eventId))
+    await this.#armOutboxAlarm()
     const event = await this.#ctx.repository.getEvent(eventId)
     if (event) this.#logPublishedEvent(event, delivery)
     return delivery
@@ -2848,34 +2860,40 @@ export class AttentionXBackend {
     published: number
     results: PublishResult[]
   }> {
+    this.#assertOutboxLive()
+    const now = this.#now()
     const records = await this.#ctx.repository.listOutbox()
-    const results: PublishResult[] = []
     for (const record of records) {
       const needsPublish = Object.values(record.relays).some(
-        (relay) =>
-          relay.status === 'pending' ||
-          relay.status === 'failed' ||
-          relay.status === 'exhausted',
+        (relay) => relay.status !== 'published',
       )
       if (!needsPublish) continue
-      await this.#ctx.repository.clearOutboxHold(record.eventId, this.#now())
-      let delivery: PublishResult
-      try {
-        delivery = publishResult(await this.#publisher.flush(record.eventId))
-      } catch (error) {
-        delivery = {
-          eventId: record.eventId,
-          deliveredTo: 0,
-          attemptedRelays: 0,
-          deliveryStatus: 'failed',
-        }
-        void error
+      await this.#ctx.repository.clearOutboxHold(
+        record.eventId,
+        now,
+        this.#settings.relays,
+      )
+    }
+    const results: PublishResult[] = []
+    let published = 0
+    // One run, so an unreachable relay is tried once and not once per row.
+    for (const result of records.length === 0
+      ? []
+      : await this.#publisher.retryDue(records.length)) {
+      if (
+        result.attemptedThisRun.some(
+          (url) => result.relays[url]?.status === 'delivered',
+        )
+      ) {
+        published += 1
       }
+      const delivery = publishResult(result)
       results.push(delivery)
-      const event = await this.#ctx.repository.getEvent(record.eventId)
+      const event = await this.#ctx.repository.getEvent(result.eventId)
       if (event) this.#logPublishedEvent(event, delivery)
     }
-    return { published: results.length, results }
+    await this.#armOutboxAlarm()
+    return { published, results }
   }
 
   async #getAppLogs(options: {
@@ -3272,8 +3290,12 @@ export class AttentionXBackend {
     await this.#pruneOrphanXPosts()
   }
 
-  /** Drop `posts` rows that no longer have local trust evidence. */
+  /**
+   * Drop `posts` rows that no longer have local trust evidence. Not in Demo:
+   * its graph does not know the evidence for the Live rows.
+   */
   async #pruneOrphanXPosts(): Promise<number> {
+    if (this.#appMode() === 'demo') return 0
     await this.#ctx.graphManager.ensureLoaded()
     const roots = new Set<string>()
     const operator = this.#operator().pubkey
@@ -3295,22 +3317,23 @@ export class AttentionXBackend {
     }
     const hasEvidence = (root: string, postId: string): boolean => {
       const subject = { type: 'i' as const, value: `post:id:${postId}` }
-      const result = this.#memoizedTrustQuery({
-        rootPubkey: root,
-        subject,
-        context: trustQueryContextForSubject(subject),
-      })
       const rating = this.#ctx.graphManager.queryRating({
         rootPubkey: root,
         subject,
         context: '',
         ...this.#ratingWalkFields(),
       })
+      // A rated post stays; the second walk is only for posts without ratings.
+      if (rating.claimCount > 0) return true
+      const result = this.#memoizedTrustQuery({
+        rootPubkey: root,
+        subject,
+        context: trustQueryContextForSubject(subject),
+      })
       return (
         result.resolution !== 'none' ||
         result.direct?.value === 1 ||
-        result.direct?.value === -1 ||
-        rating.claimCount > 0
+        result.direct?.value === -1
       )
     }
     for (const post of await this.#ctx.repository.getAllPosts()) {
@@ -3413,28 +3436,25 @@ export class AttentionXBackend {
     this.#maintenance = (async () => {
       if (this.#appMode() === 'server') {
         await this.#releaseServerHolds()
+        await this.#armOutboxAlarm()
         return structuredClone(this.#syncStatus)
       }
-      await this.#publisher.retryDue()
-      // Demo mode: never pull kind 32009 from relays (local fixtures only).
+      // Demo mode neither sends statements nor pulls them from relays.
       // NIP-39 refresh still runs via identity/proof paths.
       if (this.#appMode() === 'demo') {
         return structuredClone(this.#syncStatus)
       }
-      const hasRoot = Boolean(await this.#readSyncRootPubkey())
-      const continuous = isContinuousSyncStrategy(this.#syncStrategy())
-      const syncEnabled =
-        continuous ||
-        this.#syncIntervalMinutes() > WOT_SYNC_INTERVAL_PAUSED_MINUTES
-      if (hasRoot) {
+      await this.#sendDueOutbox()
+      const root = await this.#readSyncRootPubkey()
+      if (root) {
         void this.requestOperatorMetadataSync()
-      }
-      if (
-        hasRoot &&
-        syncEnabled &&
-        !this.#isSyncBusy()
-      ) {
-        return this.#startSync()
+        if (
+          this.#isPeriodicSyncOn() &&
+          !this.#isSyncBusy() &&
+          !(await this.#isIntervalSyncFresh(root))
+        ) {
+          return this.#startSync()
+        }
       }
       return structuredClone(this.#syncStatus)
     })()
@@ -3445,22 +3465,36 @@ export class AttentionXBackend {
     }
   }
 
-  async #generateIdentity(): Promise<PublicExtensionState> {
-    throw new Error(
-      'Use the Attention onboarding wizard to create or import an identity',
+  async #sendDueOutbox(): Promise<void> {
+    await this.#publisher.retryDue()
+    await this.#armOutboxAlarm()
+  }
+
+  #isPeriodicSyncOn(): boolean {
+    return (
+      isContinuousSyncStrategy(this.#syncStrategy()) ||
+      this.#syncIntervalMinutes() > WOT_SYNC_INTERVAL_PAUSED_MINUTES
     )
   }
 
-  async #importIdentity(_nsec: string): Promise<PublicExtensionState> {
-    throw new Error(
-      'Use the Attention onboarding wizard to create or import an identity',
+  /** Every worker start runs maintenance; the interval decides about the sync. */
+  async #isIntervalSyncFresh(root: string): Promise<boolean> {
+    if (isContinuousSyncStrategy(this.#syncStrategy())) return false
+    const stored = (await chrome.storage.local.get(LAST_SYNC_KEY))[
+      LAST_SYNC_KEY
+    ] as { root?: unknown; startedAt?: unknown } | undefined
+    if (stored?.root !== root || typeof stored.startedAt !== 'number') {
+      return false
+    }
+    const age = this.#now() - stored.startedAt
+    return (
+      age >= 0 &&
+      age < this.#syncIntervalMinutes() * 60_000 - SYNC_ALARM_TOLERANCE_MS
     )
   }
 
-  async #clearIdentity(): Promise<PublicExtensionState> {
-    throw new Error(
-      'Remove accounts from the Attention account menu or Security settings',
-    )
+  async #forgetLastSync(): Promise<void> {
+    await chrome.storage.local.remove(LAST_SYNC_KEY)
   }
 
   async #saveRelays(relays: string[]): Promise<PublicExtensionState> {
@@ -3476,7 +3510,8 @@ export class AttentionXBackend {
     if (syncArea.relays !== syncCsv) {
       await chrome.storage.sync.set({ relays: syncCsv })
     }
-    await this.#ctx.repository.pruneOutboxRelays(this.#settings.relays, this.#now())
+    await this.#ctx.repository.retargetOutbox(this.#settings.relays, this.#now())
+    await this.#armOutboxAlarm()
     await this.#applyActiveRelaysToLiveSync()
     return this.getPublicState()
   }
@@ -3506,6 +3541,7 @@ export class AttentionXBackend {
       syncIntervalMinutes: this.#syncIntervalMinutes(),
       timelineRefreshSeconds: this.#timelineRefreshSeconds(),
       wotAutoLower: this.#wotAutoLowerEnabled(),
+      autoSelfBind: this.#settings.autoSelfBind !== false,
       graphServerUrl: this.#graphServers().selected,
       graphServerCustom: [...this.#graphServers().custom],
       syncStrategy: this.#syncStrategy(),
@@ -3770,7 +3806,7 @@ export class AttentionXBackend {
     await this.#ctx.repository.ingestEvent({ event })
     const heldUntil = outboxHoldUntil(this.#now())
     await this.#rememberServerHold(event.id, heldUntil)
-    await this.#scheduleOutboxHoldRelease(heldUntil)
+    await this.#armOutboxAlarm()
     return {
       eventId: event.id,
       deliveredTo: 0,
@@ -3814,7 +3850,7 @@ export class AttentionXBackend {
         )
         const stored = await this.#ctx.repository.getEvent(event.id)
         if (stored) this.#applyGraphRecord(stored)
-        await this.#scheduleOutboxHoldRelease(heldUntil)
+        await this.#armOutboxAlarm()
         this.#logPublishedEvent(event, {
           deliveredTo: 0,
           attemptedRelays: 0,
@@ -3859,17 +3895,105 @@ export class AttentionXBackend {
       throw new Error('Posts are rated with kind 32014')
     }
     const context = trustPublishContextForSubject(input.subject)
+    const { targets, after } = await this.#trustTargets(
+      input.subject,
+      input.value,
+      context,
+      viewer.pubkey,
+      local,
+    )
+    let result: PublishResult | undefined
+    for (const subject of targets) {
+      const event = await this.#trustStatementEvent(
+        { ...input, subject, context },
+        viewer,
+        local,
+        after,
+      )
+      result = await this.#commitAddressableEvent(event, viewer.publish)
+    }
+    await this.#syncXPostRowAfterTrustPublish(input.subject, input.value)
+    this.#publishStateChange('trustGraph')
+    return result!
+  }
+
+  /**
+   * One person, one trust. A statement about an X user that has a key is about
+   * the key, and the account is left as it is. A Delete takes back both, or an
+   * older account statement would come back. The user is not told which: docs/
+   * ResolverRules.md § One person. `after` keeps this click the latest word.
+   */
+  async #trustTargets(
+    subject: TrustSubject,
+    value: TrustValue,
+    context: string,
+    author: string,
+    local: boolean,
+  ): Promise<{ targets: TrustSubject[]; after: number }> {
+    // In Server mode the claims are on the server, so no key is known here.
+    if (subject.type !== 'i' || this.#appMode() === 'server') {
+      return { targets: [subject], after: 0 }
+    }
+    await this.#ctx.graphManager.ensureLoaded()
+    const pubkey = this.#ctx.graphManager.avatarKey(
+      this.#trustMemoSlot({ rootPubkey: author, subject, context }).resolved,
+      subject.value,
+    )
+    if (!pubkey || pubkey === author) return { targets: [subject], after: 0 }
+    const key: TrustSubject = { type: 'p', value: pubkey }
+    const account = await this.#ownTrustSlot(author, subject, context, local)
+    if (value !== '') {
+      return { targets: [key], after: account?.created_at ?? 0 }
+    }
+    const targets: TrustSubject[] = []
+    if (account?.v) targets.push(subject)
+    if ((await this.#ownTrustSlot(author, key, context, local))?.v) targets.push(key)
+    return { targets: targets.length > 0 ? targets : [subject], after: 0 }
+  }
+
+  /** The author's stored statement in this slot, a Delete included. */
+  async #ownTrustSlot(
+    author: string,
+    subject: TrustSubject,
+    context: string,
+    local: boolean,
+  ): Promise<EventRecord | undefined> {
+    const signer = subject.type === 'p'
+    const d = signer
+      ? await buildKind32009D(subject.value, context)
+      : await buildKind32010D(subject.value, X_TRUST_SCOPE, context)
+    return this.#ctx.repository.getEventByAddressKey(
+      this.#slotAddressKey(author, signer ? 32009 : 32010, d, local),
+    )
+  }
+
+  async #trustStatementEvent(
+    input: {
+      subject: TrustSubject
+      value: TrustValue
+      context: string
+      content?: string
+      activationTime?: number
+      expirationTime?: number
+      delegate?: boolean
+    },
+    viewer: ViewerIdentity,
+    local: boolean,
+    after: number,
+  ): Promise<Event> {
+    const { context } = input
     const content = sanitizeTrustContent(input.content ?? '')
     const delegate = trustStatementDelegates(input.value, input.delegate)
     const extra = local
       ? { extraTags: DEMO_WOT_EXTRA_TAGS.map((tag) => [...tag]) }
       : {}
-    // A user:id stays kind 32010 even when a signer is already resolved.
-    // Kind 32009 is only a `p` subject.
     let template
     if (input.subject.type === 'p') {
       const d = await buildKind32009D(input.subject.value, context)
-      const createdAt = await this.#slotCreatedAt(viewer.pubkey, 32009, d, local)
+      const createdAt = Math.max(
+        after,
+        await this.#slotCreatedAt(viewer.pubkey, 32009, d, local),
+      )
       template = await buildKind32009Event({
         pubkey: input.subject.value,
         value: input.value,
@@ -3905,10 +4029,7 @@ export class AttentionXBackend {
         : await validateKind32009Event(event, { verifyEvent: !local })
     if (!validation.valid) throw new Error(validation.errors.join('; '))
 
-    const result = await this.#commitAddressableEvent(event, viewer.publish)
-    await this.#syncXPostRowAfterTrustPublish(input.subject, input.value)
-    this.#publishStateChange('trustGraph')
-    return result
+    return event
   }
 
   #onResolverGraph(): void {
@@ -5359,9 +5480,10 @@ export class AttentionXBackend {
       const iconPath =
         display?.iconPath ||
         (signedIn === twitterId ? active?.iconPath : undefined)
+      // A key that only Browser Sync knows is shown, but is not bound here.
       const completeness = await this.#operatorBindingCompleteness(
         twitterId,
-        pubkey,
+        bound?.pubkey,
         identity,
         backupOk,
       )
@@ -5384,13 +5506,13 @@ export class AttentionXBackend {
     return rows
   }
 
-  async #slotCreatedAt(
+  #slotAddressKey(
     pubkey: string,
     kind: number,
     d: string,
     local: boolean,
-  ): Promise<number> {
-    const addressKey = addressKeyForEvent(
+  ): string {
+    return addressKeyForEvent(
       {
         id: '',
         pubkey,
@@ -5402,7 +5524,17 @@ export class AttentionXBackend {
       },
       local ? { state: DEMO_EVENT_STATE } : {},
     )
-    const current = await this.#ctx.repository.getEventByAddressKey(addressKey)
+  }
+
+  async #slotCreatedAt(
+    pubkey: string,
+    kind: number,
+    d: string,
+    local: boolean,
+  ): Promise<number> {
+    const current = await this.#ctx.repository.getEventByAddressKey(
+      this.#slotAddressKey(pubkey, kind, d, local),
+    )
     return Math.max(
       Math.floor(this.#now() / 1_000),
       (current?.created_at ?? -1) + 1,
@@ -5490,6 +5622,7 @@ export class AttentionXBackend {
     })
     const event = this.#assembleViewerEvent(template, viewer)
     await this.#commitAddressableEvent(event, viewer.publish)
+    this.#publishStateChange('trustGraph')
   }
 
   async #operatorBindingCompleteness(
@@ -5972,7 +6105,7 @@ export class AttentionXBackend {
   }
 
   /**
-   * User kick: read the saved UserDescription on the focused X tab and ingest
+   * User kick: read the saved bio of this account on the focused X tab and ingest
    * it through the same bio-candidate path as the profile observer.
    */
   async #ingestSavedXBio(
@@ -6001,6 +6134,7 @@ export class AttentionXBackend {
       try {
         const res = (await chrome.tabs.sendMessage(tabId, {
           type: 'READ_ACTIVE_X_BIO',
+          handle: destination.handle,
           savedBioOnly: true,
         })) as { found?: boolean; bio?: string } | undefined
         if (res?.found === true && typeof res.bio === 'string') {
@@ -6153,6 +6287,7 @@ export class AttentionXBackend {
         try {
           const res = (await chrome.tabs.sendMessage(tab.id, {
             type: 'READ_ACTIVE_X_BIO',
+            handle: destination.handle,
             ...(savedBioOnly ? { savedBioOnly: true } : {}),
           })) as { found?: boolean; bio?: string } | undefined
           if (res?.found === true && typeof res.bio === 'string') {
@@ -6372,7 +6507,7 @@ export class AttentionXBackend {
   }
 
   /**
-   * Publish kind 10011 claiming this X account from the bound Nostr key.
+   * Publish the kind 32011 self-bind of this X account from its bound key.
    * Bio is independent (a public npub hint, not proof) and is not required.
    * This flow never needs or creates an X post.
    */
@@ -6388,15 +6523,11 @@ export class AttentionXBackend {
     const pubkey = this.#requireLiveOperatorPubkey()
     const npub = nip19.npubEncode(pubkey)
 
-    // Local 10011 slot only — do not relay-first for Published Binding state.
     const current = await this.#currentNip39Event(pubkey)
     const existingClaim = current
       ? inspectExistingTwitterTags(current.tags).claim
       : undefined
-    if (
-      !force &&
-      existingClaim?.twitterId === destination.twitterId
-    ) {
+    if (!force && (await this.#hasSelfBind(destination.twitterId, pubkey))) {
       await this.#markXBindingSetup({
         twitterId: destination.twitterId,
         pubkey,
@@ -6404,7 +6535,8 @@ export class AttentionXBackend {
       })
       return {
         status: 'already_published',
-        ...(existingClaim.proofPostId
+        ...(existingClaim?.twitterId === destination.twitterId &&
+        existingClaim.proofPostId
           ? { proofPostId: existingClaim.proofPostId }
           : {}),
         npub,
@@ -6413,14 +6545,10 @@ export class AttentionXBackend {
       }
     }
 
-    const existing = await this.#currentNip39Event(pubkey)
     const published = await this.#signPersistAndPublishXIdentity({
       handle: destination.handle,
       twitterId: destination.twitterId,
-      existing,
-      flush: true,
       npub,
-      verifyProofPost: false,
     })
 
     return {
@@ -6470,15 +6598,10 @@ export class AttentionXBackend {
 
   /** Local Unlink: forget this avatar's bio link until the bio is seen again. */
   async #clearIdentityLink(twitterId: string): Promise<boolean> {
-    const existing = await this.#ctx.repository.getAvatar(twitterId)
-    if (!existing?.identityLink) return false
-    const next: AvatarRecord = {
-      ...existing,
-      identityLink: '',
-      updatedAt: Math.max(existing.updatedAt, this.#now()),
-    }
-    delete next.identityLinkAt
-    await this.#putAvatar(next)
+    const next = await this.#updateAvatar(twitterId, (existing) =>
+      existing?.identityLink ? withoutIdentityLink(existing, this.#now()) : undefined,
+    )
+    if (!next) return false
     this.#publishStateChange('identity', {
       twitterId,
       handle: next.handle,
@@ -6662,8 +6785,7 @@ export class AttentionXBackend {
     }
 
     if (twitterId && focused) {
-      const existing = await this.#ctx.repository.getAvatar(twitterId)
-      const { record, dataChanged } = buildAvatarFromObservation(existing, {
+      await this.#recordAvatarObservation({
         twitterId,
         handle,
         observedAt: detectedAt,
@@ -6671,16 +6793,6 @@ export class AttentionXBackend {
         ...(displayName ? { displayName } : {}),
         ...(iconPath ? { iconPath } : {}),
       })
-      await this.#putAvatar(record)
-      if (existing === undefined) this.#enqueueDemoGrow(twitterId)
-      if (dataChanged) {
-        this.#publishStateChange('identity', {
-          twitterId: record.twitterId,
-          handle: record.handle,
-          identityLink: record.identityLink,
-          identityLinkChanged: false,
-        })
-      }
       await this.#followXBoundNostrAccount(twitterId)
       await this.#adoptDemoRootTwitterId(twitterId)
     }
@@ -7025,7 +7137,7 @@ export class AttentionXBackend {
       deliveryStatus: 'pending',
       heldUntil,
     }
-    await this.#scheduleOutboxHoldRelease(heldUntil)
+    await this.#armOutboxAlarm()
     this.#logPublishedEvent(event, delivery)
 
     return {
@@ -7044,21 +7156,20 @@ export class AttentionXBackend {
   async #signPersistAndPublishXIdentity(input: {
     handle: string
     twitterId: string
-    proofPostId?: string
-    existing: Event | undefined
-    flush: boolean
     npub: string
-    verifyProofPost?: boolean
   }): Promise<Extract<XIdentityPublishResult, { status: 'published' }>> {
     const proofKey = this.#operatorSecretKey()
     const selfPubkey = getPublicKey(proofKey)
+    const subject = `user:id:${input.twitterId}`
     const template = await buildKind32011Event({
-      subject: `user:id:${input.twitterId}`,
+      subject,
       scope: X_TRUST_SCOPE,
       pubkey: selfPubkey,
-      createdAt: Math.max(
-        Math.floor(this.#now() / 1_000),
-        (input.existing?.created_at ?? -1) + 1,
+      createdAt: await this.#slotCreatedAt(
+        selfPubkey,
+        BINDING_STATEMENT_KIND,
+        await buildKind32011D(subject, X_TRUST_SCOPE),
+        false,
       ),
     })
     let event: Event
@@ -7073,39 +7184,11 @@ export class AttentionXBackend {
       throw new Error(signed.errors.join('; '))
     }
 
-    // Persist locally first so the self-bind is stored before relay delivery.
-    if (input.flush) {
-      await this.#ctx.repository.storeEventAndEnqueue(event, this.#settings.relays, {
-        now: this.#now(),
-      })
-    } else {
-      await this.#ctx.repository.ingestEvent({
-        event,
-        observedAt: this.#now(),
-      })
-    }
-    let delivery: PublishResult = {
-      eventId: event.id,
-      deliveredTo: 0,
-      attemptedRelays: 0,
-      deliveryStatus: 'pending',
-    }
-    if (input.flush) {
-      const heldUntil = outboxHoldUntil(this.#now())
-      delivery = {
-        eventId: event.id,
-        deliveredTo: 0,
-        attemptedRelays: 0,
-        deliveryStatus: 'pending',
-        heldUntil,
-      }
-      await this.#scheduleOutboxHoldRelease(heldUntil)
-    }
-    this.#logPublishedEvent(event, {
-      ...delivery,
-      ...(input.flush ? {} : { queued: true }),
-    })
-
+    const delivery = await this.#commitAddressableEvent(
+      event,
+      this.#appMode() === 'server' ? 'server' : 'relay',
+    )
+    this.#publishStateChange('trustGraph')
     await this.#markXBindingSetup({
       twitterId: input.twitterId,
       pubkey: event.pubkey,
@@ -7123,7 +7206,6 @@ export class AttentionXBackend {
         : {}),
       handle: input.handle,
       twitterId: input.twitterId,
-      ...(input.proofPostId ? { proofPostId: input.proofPostId } : {}),
       npub: input.npub,
     }
   }
@@ -7601,6 +7683,11 @@ export class AttentionXBackend {
           result,
           strategy,
         }
+        if (result.queries.some((query) => query.completed)) {
+          await chrome.storage.local.set({
+            [LAST_SYNC_KEY]: { root: rootPubkey, startedAt },
+          })
+        }
       }
     } catch (error: unknown) {
       if (this.#syncController !== controller) return
@@ -7687,12 +7774,6 @@ export class AttentionXBackend {
       return
     }
     if (!this.#isSyncBusy()) return
-    this.#syncStatus = {
-      state: this.#syncStatus.state === 'partial' ? 'partial' : 'live',
-      startedAt,
-      strategy,
-      kinds: supervisor.kindStats,
-    }
     void this.#pullAuthorSources()
   }
 
@@ -8179,17 +8260,16 @@ export class AttentionXBackend {
       } else {
         await chrome.alarms.clear(LIVE_SYNC_KEEPALIVE_ALARM)
       }
-      if (continuous) {
-        await chrome.alarms.create(MAINTENANCE_ALARM, {
-          periodInMinutes: WOT_SYNC_INTERVAL_DEFAULT_MINUTES,
-        })
-        return
-      }
-      const interval = this.#syncIntervalMinutes()
+      const interval = continuous
+        ? WOT_SYNC_INTERVAL_DEFAULT_MINUTES
+        : this.#syncIntervalMinutes()
       if (interval === WOT_SYNC_INTERVAL_PAUSED_MINUTES) {
         await chrome.alarms.clear(MAINTENANCE_ALARM)
         return
       }
+      // Creating it again would restart the period on every worker start.
+      const existing = await chrome.alarms.get(MAINTENANCE_ALARM)
+      if (existing?.periodInMinutes === interval) return
       await chrome.alarms.create(MAINTENANCE_ALARM, {
         periodInMinutes: interval,
       })
@@ -8375,6 +8455,7 @@ export class AttentionXBackend {
       await this.#flushModeCaches()
       await this.#applyModeActionChrome('server')
       await this.reconcileMaintenanceAlarm()
+      await this.#armOutboxAlarm()
       if (previous !== 'server') {
         this.#publishStateChange('appMode', { mode: 'server' })
       }
@@ -8387,6 +8468,7 @@ export class AttentionXBackend {
     if (previous === 'server') this.#resolver.close()
 
     if (next === 'demo') {
+      this.#stopSync()
       this.#settings.mode = 'demo'
       try {
         const existing = await this.#ctx.repository.getEventIdsByState(DEMO_EVENT_STATE)
@@ -8396,12 +8478,15 @@ export class AttentionXBackend {
         }
       } catch (error) {
         this.#settings.mode = previous
+        if (previous === 'production') await this.#resumeRelays()
         throw error
       }
       await this.#persistSettings()
       await this.#mirrorAppMode('demo')
       await this.#flushModeCaches()
       await this.#applyModeActionChrome('demo')
+      await this.reconcileMaintenanceAlarm()
+      await this.#armOutboxAlarm()
       if (previous !== 'demo') {
         this.#publishStateChange('appMode', { mode: 'demo' })
       }
@@ -8417,6 +8502,7 @@ export class AttentionXBackend {
 
     // Enter production: wipe all demo data; production rows stay.
     await this.#clearDemoWot()
+    await this.#dropDemoIdentityLinks()
     this.#settings.mode = 'production'
     await this.#persistSettings()
     await this.#mirrorAppMode('production')
@@ -8428,17 +8514,18 @@ export class AttentionXBackend {
     await this.#reconcileViewerOverlayForMode()
     await this.#recomputeViewer()
     this.#publishStateChange('trustGraph')
-    if (previous === 'server') {
-      await this.reconcileMaintenanceAlarm()
-      const continuous = isContinuousSyncStrategy(this.#syncStrategy())
-      const syncEnabled =
-        continuous ||
-        this.#syncIntervalMinutes() > WOT_SYNC_INTERVAL_PAUSED_MINUTES
-      if (syncEnabled && (await this.#readSyncRootPubkey())) {
-        this.#startSync()
-      }
-    }
+    if (previous !== 'production') await this.#resumeRelays()
     return { mode: 'production', seeded: false }
+  }
+
+  /** Back in Live: alarms, the statements that waited, and sync. */
+  async #resumeRelays(): Promise<void> {
+    await this.reconcileMaintenanceAlarm()
+    await this.#armOutboxAlarm()
+    void this.#sendDueOutbox().catch(() => undefined)
+    if (this.#isPeriodicSyncOn() && (await this.#readSyncRootPubkey())) {
+      this.#startSync()
+    }
   }
 
   /** Drop in-memory trust caches and rebuild the graph for the active mode. */
@@ -8577,7 +8664,10 @@ export class AttentionXBackend {
         updatedAt: now,
         lastSeen: now,
       }
-      await this.#putAvatar(record)
+      const added = await this.#updateAvatar(member.twitterId, (existing) =>
+        existing ? undefined : record,
+      )
+      if (!added) continue
       this.#publishStateChange('identity', {
         twitterId: record.twitterId,
         handle: record.handle,
@@ -8964,18 +9054,33 @@ export class AttentionXBackend {
     identityLink: string,
     observedAt: number,
   ): Promise<void> {
-    const existing = await this.#ctx.repository.getAvatar(twitterId)
-    if (!existing) return
     const link = identityLink.trim().toLowerCase()
-    if (existing.identityLink === link) return
-    const next: AvatarRecord = {
-      ...existing,
-      identityLink: link,
-      updatedAt: observedAt,
+    await this.#updateAvatar(twitterId, (existing) => {
+      if (!existing || existing.identityLink === link) return undefined
+      if (!link) return withoutIdentityLink(existing, observedAt)
+      return {
+        ...existing,
+        identityLink: link,
+        identityLinkAt: observedAt,
+        updatedAt: observedAt,
+      }
+    })
+  }
+
+  /**
+   * The demo writes a derived key as the bio link of its X users. In Live that
+   * is not what the bio says, so those links go; real ones stay.
+   */
+  async #dropDemoIdentityLinks(): Promise<void> {
+    for (const row of await this.#ctx.repository.getAllAvatars()) {
+      if (!row.identityLink) continue
+      if (!isDemoActorPubkey(row.twitterId, row.identityLink)) continue
+      await this.#updateAvatar(row.twitterId, (existing) =>
+        existing?.identityLink === row.identityLink
+          ? withoutIdentityLink(existing, this.#now())
+          : undefined,
+      )
     }
-    if (link) next.identityLinkAt = observedAt
-    else delete next.identityLinkAt
-    await this.#putAvatar(next)
   }
 
   async #ingestUnsignedDemoBinding(input: {
@@ -9175,6 +9280,7 @@ export class AttentionXBackend {
     this.#trustMemo.clear()
     this.#trustMemoVersion = 0
     const counts = await this.#ctx.repository.clearSyncData()
+    await this.#forgetLastSync()
     await this.#ctx.graphManager.load()
     this.#publishStateChange('trustGraph')
     if (
@@ -9196,6 +9302,7 @@ export class AttentionXBackend {
     this.#trustMemo.clear()
     this.#trustMemoVersion = 0
     await this.#ctx.repository.clearAllStores()
+    await this.#forgetLastSync()
     await dropObsoleteKind0StorageKeys().catch(() => undefined)
     this.#ctx.graphManager.clear()
     void chrome.storage.session
@@ -9208,7 +9315,7 @@ export class AttentionXBackend {
     await vault.destroy()
     await clearLocalAccounts({
       reason: 'destroy',
-      extraRemove: ['autoLockMs', 'vaultUnlockGuard'],
+      extraRemove: ['autoLockMs', 'vaultUnlockGuard', MASTER_BACKUP_DONE_KEY],
     })
     await chrome.storage.sync.remove('myPubkey')
     config.myPubkey = ''
@@ -9241,6 +9348,7 @@ export class AttentionXBackend {
       'identityDisabledSites',
       'dismissedRelays',
       'relayFlags',
+      SERVER_HOLD_KEY,
     ])
     await removeOperatorLifecycle()
     await this.#settingsStore.write({
@@ -9337,10 +9445,38 @@ export class AttentionXBackend {
   }
 
 
-  /** Write one `avatars` row to IndexedDB and its chrome onto the heap. */
-  async #putAvatar(avatar: AvatarRecord): Promise<void> {
-    await this.#ctx.repository.putAvatar(avatar)
-    this.#ctx.graphManager.putIdentityChrome(avatar)
+  /** Change one `avatars` row in IndexedDB and put its chrome on the heap. */
+  async #updateAvatar(
+    twitterId: string,
+    build: (existing: AvatarRecord | undefined) => AvatarRecord | undefined,
+  ): Promise<AvatarRecord | undefined> {
+    const record = await this.#ctx.repository.updateAvatar(twitterId, build)
+    if (record) this.#ctx.graphManager.putIdentityChrome(record)
+    return record
+  }
+
+  /** What X shows about this account. A new account joins the demo growth. */
+  async #recordAvatarObservation(
+    observation: Parameters<typeof buildAvatarFromObservation>[1],
+  ): Promise<void> {
+    let isNew = false
+    let dataChanged = false
+    const record = await this.#updateAvatar(observation.twitterId, (existing) => {
+      const built = buildAvatarFromObservation(existing, observation)
+      isNew = existing === undefined
+      dataChanged = built.dataChanged
+      return built.record
+    })
+    if (!record) return
+    if (isNew) this.#enqueueDemoGrow(record.twitterId)
+    if (dataChanged) {
+      this.#publishStateChange('identity', {
+        twitterId: record.twitterId,
+        handle: record.handle,
+        identityLink: record.identityLink,
+        identityLinkChanged: false,
+      })
+    }
   }
 
   /**
@@ -9359,30 +9495,32 @@ export class AttentionXBackend {
       const hex = pubkeyFromNpub(npub)
       if (hex && !pubkeys.includes(hex)) pubkeys.push(hex)
     }
-    const existing = await this.#ctx.repository.getAvatar(input.twitterId)
-    const next = nextIdentityLink(existing, {
-      pubkeys,
-      ...(input.asOf !== undefined ? { asOf: input.asOf } : {}),
-      observedAt: input.observedAt,
+    const observedHandle = input.handle
+      ? normalizeObservedHandle(input.handle)
+      : undefined
+    let linkChanged = false
+    const record = await this.#updateAvatar(input.twitterId, (existing) => {
+      const next = nextIdentityLink(existing, {
+        pubkeys,
+        ...(input.asOf !== undefined ? { asOf: input.asOf } : {}),
+        observedAt: input.observedAt,
+      })
+      if (!next) return undefined
+      const now = this.#now()
+      linkChanged = next.identityLink !== (existing?.identityLink ?? '')
+      const row: AvatarRecord = {
+        twitterId: input.twitterId,
+        handle: observedHandle ?? existing?.handle ?? '',
+        ...preserveAvatarFields(existing),
+        ...next,
+        createdAt: existing?.createdAt ?? now,
+        updatedAt: linkChanged ? now : (existing?.updatedAt ?? now),
+        lastSeen: existing?.lastSeen ?? now,
+      }
+      if (next.identityLink === '') delete row.identityLinkAt
+      return row
     })
-    if (!next) return 'skipped'
-    const now = this.#now()
-    const handle =
-      (input.handle ? normalizeObservedHandle(input.handle) : undefined) ??
-      existing?.handle ??
-      ''
-    const linkChanged = next.identityLink !== (existing?.identityLink ?? '')
-    const record: AvatarRecord = {
-      twitterId: input.twitterId,
-      handle,
-      ...preserveAvatarFields(existing),
-      ...next,
-      createdAt: existing?.createdAt ?? now,
-      updatedAt: linkChanged ? now : (existing?.updatedAt ?? now),
-      lastSeen: existing?.lastSeen ?? now,
-    }
-    if (next.identityLink === '') delete record.identityLinkAt
-    await this.#putAvatar(record)
+    if (!record) return 'skipped'
     if (linkChanged) {
       this.#publishStateChange('identity', {
         twitterId: record.twitterId,

@@ -2,9 +2,6 @@ export const NIP39_EVENT_KIND = 10011
 export const X_TRUST_SCOPE = 'x.com'
 /** Global scope. Applies in every app that queries `*`, including X. */
 export const GLOBAL_TRUST_SCOPE = '*'
-/** Kind 32009 pulls on X: global edges and X edges. `s=nostr` is nostr-only and is not included. */
-export const X_TRUST_QUERY_SCOPES = [GLOBAL_TRUST_SCOPE, X_TRUST_SCOPE] as const
-
 export type StatementScopeSubject = {
   type: 'p' | 'e' | 'i'
   value: string

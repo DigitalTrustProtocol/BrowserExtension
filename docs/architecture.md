@@ -101,7 +101,12 @@ The service worker owns:
 
 `chrome.alarms` schedules maintenance every 15 minutes and after install or
 startup. Maintenance retries due outbox entries and starts bounded incremental
-WoT synchronization when a local identity is configured. The manifest includes
+WoT synchronization when a local identity is configured. A worker start inside
+the chosen interval does not start another full sync. Demo mode neither syncs
+nor sends: entries wait until Live. Only an answer from a relay uses up one of
+its attempts; an unreachable relay is tried again after 5 to 60 minutes. While
+an entry is held, it keeps the statement it replaced (`replaced`), so Remove
+puts that statement back. The manifest includes
 the `alarms` permission. The `sidePanel` permission and
 `side_panel.default_path` configure the Chrome Side Panel UI (Chromium MV3
 Side Panel API). The toolbar action has no
@@ -291,9 +296,11 @@ the subjects Attention asks about.
 - **Signer** — kind [`32009`](NIP-32009.md). One `p`. No `s`. A hop only when
   `v` is `"1"` and `delegate` is `"1"`.
 - **Avatar** — kind [`32010`](NIP-32010.md). One `i` and one `s`. On X that is
-  `user:id:<digits>` and `s=x.com`. An active statement hides that author's
-  kind `32009` for that avatar. A hop only when `delegate` is `"1"`,
-  through the pubkey the avatar resolves to for the asker.
+  `user:id:<digits>` and `s=x.com`. A hop only when `delegate` is `"1"`,
+  through the pubkey the avatar resolves to for the asker. The avatar and that
+  pubkey are one person: each author counts once, with the newest of their
+  statements ([ResolverRules § One person](ResolverRules.md#one-person)). The UI
+  shows one trust, and publishes about the pubkey when there is one.
 - **Post** — kind [`32014`](NIP-32014.md). A rating of an artifact. On X that
   is `post:id:<digits>` and `s=x.com`. Never a hop. `"0"` is a rating; empty
   `score` Deletes.
@@ -836,7 +843,8 @@ key's own statements are not requested (see
 [binding-design.md § Known gaps](binding-design.md#known-gaps)). Depth, fan-out,
 total authors, and event counts are bounded. Each relay/scope cursor advances after EOSE
 and an unsaturated final page; failures persist retry/backoff and remain
-partial. The next query uses an overlap window; event IDs deduplicate overlap
+partial. The next query uses a 15-minute overlap window (the 5-minute outbox
+hold plus 10 minutes for retries); event IDs deduplicate overlap
 and multi-relay results.
 
 Three mutually exclusive strategies live under Data Synchronization settings
@@ -878,7 +886,8 @@ Relay lists are dropped with their author when storage pruning removes someone
 outside the web of trust. A kind `5` is not read: statements only move forward
 ([NIP-32009](NIP-32009.md#forward-only)).
 
-Ratings never expand traversal. Kind `32009` has no `s` tag. Kind `32010`,
+Ratings never expand traversal. A rating counts only when its author passes the
+follow threshold, like a hop. Kind `32009` has no `s` tag. Kind `32010`,
 kind `32011`, and kind `32014` on x.com require `s=x.com`. X chrome stays
 authoritative for
 mapped users; unmapped Nostr `p` nodes may load bounded kind `0` display

@@ -4,7 +4,9 @@ import {
   DEFAULT_RETRY_POLICY,
   retryDelayMs,
 } from './retry'
+import { OUTBOX_HOLD_MS } from './outbox-hold'
 import {
+  RelayUnreachableError,
   systemClock,
   type Clock,
   type RetryPolicy,
@@ -83,6 +85,16 @@ export interface OutboxPublishResult {
   failedRelays: number
   attemptedThisRun: string[]
   relays: Record<string, RelayDeliveryState>
+}
+
+const UNREACHABLE_RETRY_MAX_MS = 60 * 60 * 1000
+
+/** Wait as long as the statement already waited, between 5 and 60 minutes. */
+function unreachableRetryDelayMs(waitedMs: number): number {
+  return Math.min(
+    UNREACHABLE_RETRY_MAX_MS,
+    Math.max(OUTBOX_HOLD_MS, waitedMs),
+  )
 }
 
 export interface OutboxPublisherDependencies {
@@ -185,8 +197,9 @@ export class DurableOutboxPublisher {
         limit,
       )
       const results: OutboxPublishResult[] = []
+      const unreachable = new Set<string>()
       for (const entry of entries) {
-        results.push(await this.#flushUnlocked(entry.eventId))
+        results.push(await this.#flushUnlocked(entry.eventId, unreachable))
       }
       return results
     })
@@ -201,7 +214,14 @@ export class DurableOutboxPublisher {
     return run
   }
 
-  async #flushUnlocked(eventId: string): Promise<OutboxPublishResult> {
+  /**
+   * `unreachable` collects relays that gave no answer in this run, so one dead
+   * relay costs one connection attempt and not one per statement.
+   */
+  async #flushUnlocked(
+    eventId: string,
+    unreachable = new Set<string>(),
+  ): Promise<OutboxPublishResult> {
     const stored = await this.dependencies.repository.get(eventId)
     if (!stored) {
       throw new Error(`Outbox event not found: ${eventId}`)
@@ -227,6 +247,9 @@ export class DurableOutboxPublisher {
 
       attemptedThisRun.push(relayUrl)
       try {
+        if (unreachable.has(relayUrl)) {
+          throw new RelayUnreachableError('Relay unreachable')
+        }
         await this.dependencies.client.publish(relayUrl, stored.event)
         const deliveredAt = this.clock.now()
         await this.dependencies.repository.complete(
@@ -243,6 +266,24 @@ export class DurableOutboxPublisher {
         )
       } catch (error) {
         const failedAt = this.clock.now()
+        if (error instanceof RelayUnreachableError) {
+          unreachable.add(relayUrl)
+          // Only an answer from the relay uses up an attempt.
+          await this.dependencies.repository.complete(
+            eventId,
+            relayUrl,
+            claimed.attempts,
+            {
+              status: 'retrying',
+              attempts: claimed.attempts - 1,
+              lastAttemptAt: claimed.lastAttemptAt ?? now,
+              lastError: errorMessage(error),
+              nextAttemptAt:
+                failedAt + unreachableRetryDelayMs(failedAt - stored.createdAt),
+            },
+          )
+          continue
+        }
         const exhausted =
           claimed.attempts >= this.retryPolicy.maxAttempts
         await this.dependencies.repository.complete(

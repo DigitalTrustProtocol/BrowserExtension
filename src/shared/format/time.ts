@@ -8,6 +8,3 @@ export function formatTimeAgo(timestamp: number): string {
   return t('time.daysAgo', { n: Math.floor(seconds / 86400) });
 }
 
-export function formatTime(ts: number): string {
-  return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-}

@@ -10,9 +10,10 @@ Wire format stays in the NIP drafts. The walk stays in
   Trust, Neutral, distrust, and Delete. A hop only when `v` is `"1"` and
   `delegate` is `"1"`.
 - **Avatar** — addressable kind [`32010`](NIP-32010.md). One `i` and one `s`.
-  On X, `user:id:<digits>` and `s=x.com`. An active statement hides that
-  author's kind `32009` for that avatar. A hop only through that author's
-  own kind [`32011`](NIP-32011.md) when `delegate` is `"1"`.
+  On X, `user:id:<digits>` and `s=x.com`. A hop only when `delegate` is `"1"`,
+  through the pubkey the avatar resolves to for the asker. The avatar and that
+  pubkey are one person: of one author's statements about them, the
+  [newest](NIP-32010.md#the-current-statement) is used.
 - **Binding** — addressable kind [`32011`](NIP-32011.md). Joins an avatar to
   a Signer. No `c` and no `v`. Not a hop and not a degree. See
   [wot-bindings.md](wot-bindings.md) and
@@ -66,8 +67,8 @@ slot.
 
 Context lookup for kind `32009` and kind `32010` tries the exact context,
 its nearest parents, then the omitted `c`. Neutral occupies the slot. A
-Delete does not. An active kind `32010` does not fall through to that
-author's kind `32009` for the same avatar. Kind `32014` does not use that
+Delete does not. For an avatar that is done in both kinds, and the newest of
+the two results is used ([NIP-32010](NIP-32010.md#the-current-statement)). Kind `32014` does not use that
 fallback.
 
 ## Local WoT interpretation

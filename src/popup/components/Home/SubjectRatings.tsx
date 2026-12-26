@@ -9,11 +9,11 @@ const STAR_INDEXES = [0, 1, 2, 3, 4] as const
 const STAR_PATH =
   'M12 3.2 14.7 8.7l6.1.9-4.4 4.3 1 6.1L12 16.9 6.6 20l1-6.1L3.2 9.6l6.1-.9Z'
 
-export const HISTOGRAM_STAR_ORDER = [5, 4, 3, 2, 1] as const
+export const HISTOGRAM_STAR_ORDER = [5, 4, 3, 2, 1, 0] as const
 
 export type RatingStarFill = 'none' | 'half' | 'full'
 
-export type HistogramStar = 1 | 2 | 3 | 4 | 5
+export type HistogramStar = 0 | 1 | 2 | 3 | 4 | 5
 
 export type HistogramStarCounts = Record<HistogramStar, number>
 
@@ -36,10 +36,10 @@ export function ownRatingScore(
 }
 
 /**
- * Bucket a 0–100 wire score onto 0–5 stars. Score `0` is not a star button
- * and is omitted from the histogram.
+ * Bucket a 0–100 wire score onto 0–5 stars. Score `0` is not a star button,
+ * but it is a real answer (Spam) with its own histogram row.
  */
-export function starsFromScore(score: number): 0 | HistogramStar {
+export function starsFromScore(score: number): HistogramStar {
   if (!Number.isFinite(score)) return 0
   const stars = Math.round(Math.min(Math.max(score, 0), 100) / POINTS_PER_STAR)
   if (stars <= 0) return 0
@@ -47,8 +47,12 @@ export function starsFromScore(score: number): 0 | HistogramStar {
   return stars as HistogramStar
 }
 
-export function scoreFromStars(stars: HistogramStar): '20' | '40' | '60' | '80' | '100' {
+export function scoreFromStars(
+  stars: HistogramStar,
+): '0' | '20' | '40' | '60' | '80' | '100' {
   switch (stars) {
+    case 0:
+      return '0'
     case 1:
       return '20'
     case 2:
@@ -69,11 +73,16 @@ export function scoreFromStars(stars: HistogramStar): '20' | '40' | '60' | '80' 
 export function histogramStarCounts(
   claims: readonly RatingClaimEvidence[],
 ): HistogramStarCounts {
-  const counts: HistogramStarCounts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }
+  const counts: HistogramStarCounts = {
+    0: 0,
+    1: 0,
+    2: 0,
+    3: 0,
+    4: 0,
+    5: 0,
+  }
   for (const claim of visibleRatingClaims(claims)) {
-    const stars = starsFromScore(claim.score)
-    if (stars === 0) continue
-    counts[stars] += 1
+    counts[starsFromScore(claim.score)] += 1
   }
   return counts
 }

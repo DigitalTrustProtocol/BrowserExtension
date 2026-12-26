@@ -394,6 +394,9 @@ export default function NetworkSection() {
         mono
       />
 
+      {appMode === 'demo' ? (
+        <p className={styles.hint}>{t('panel.demoNothingPublished')}</p>
+      ) : (
       <PublishRow
         publishing={publishing}
         status={publishResult}
@@ -411,6 +414,7 @@ export default function NetworkSection() {
         }}
         onPublish={publishRelayList}
       />
+      )}
 
       <SectionLabel>{t('network.inactiveRelays')}</SectionLabel>
       {inactive.length === 0 ? (

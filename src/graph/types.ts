@@ -310,7 +310,7 @@ export interface RatingQuery {
   bounds?: Partial<ResolveBounds>
   /** default = score only; path = reconstruct issuer hop chains for graph UI. */
   format?: TrustQueryFormat
-  /** Echoed green knob for rating tones. Hops stay at 1. */
+  /** Follow threshold of the walk, and the green knob for rating tones. */
   followTrustThreshold?: number
   /** Echoed red knob for rating tones. */
   followTrustRed?: number

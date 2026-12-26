@@ -8,13 +8,6 @@ import type { XPostRole } from '../storage/types'
 
 export type { XPostRole }
 
-export const X_POST_ROLES: readonly XPostRole[] = [
-  'root',
-  'reply',
-  'quote',
-  'repost',
-] as const
-
 /** Soft cap aligned with content-script card titles. */
 export const X_POST_HEADLINE_MAX = 40
 export const MAX_X_POST_CHROME_PER_MESSAGE = 40

@@ -1,29 +1,46 @@
 import { describe, expect, it } from 'vitest'
-import { CONTENT_EN } from '../content/i18n/fallback-en'
-import { t, resetContentI18nForTests } from '../content/i18n'
-import { resources } from './resources'
-import en from '../../public/locales/en.json'
-import da from '../../public/locales/da.json'
-import de from '../../public/locales/de.json'
-import es from '../../public/locales/es.json'
-import fr from '../../public/locales/fr.json'
-import itLocale from '../../public/locales/it.json'
-import pt from '../../public/locales/pt.json'
+import { CONTENT_EN } from './fallback-en'
+import { t, resetContentI18nForTests } from './index'
+import en from '../../../public/locales/en.json'
+import da from '../../../public/locales/da.json'
+import de from '../../../public/locales/de.json'
+import es from '../../../public/locales/es.json'
+import fr from '../../../public/locales/fr.json'
+import itLocale from '../../../public/locales/it.json'
+import pt from '../../../public/locales/pt.json'
 
-function leafKeys(value: object, prefix = ''): string[] {
-  return Object.entries(value).flatMap(([key, child]) => {
-    const path = prefix ? `${prefix}.${key}` : key
-    return typeof child === 'object' && child !== null
-      ? leafKeys(child, path)
-      : [path]
-  })
+const catalogs: Record<string, Record<string, string>> = {
+  da,
+  de,
+  es,
+  fr,
+  it: itLocale,
+  pt,
 }
 
-describe('legacy translation resources', () => {
-  it('keeps Danish popup keys aligned with English', () => {
-    expect(leafKeys(resources.da.translation).sort()).toEqual(
-      leafKeys(resources.en.translation).sort(),
+describe('locale catalogs', () => {
+  const placeholders = (text: string) =>
+    [...text.matchAll(/\{\w+\}/g)].map((match) => match[0]).sort()
+
+  it.each(Object.keys(catalogs))('%s has the same keys as English', (lang) => {
+    expect(Object.keys(catalogs[lang]).sort()).toEqual(Object.keys(en).sort())
+  })
+
+  it.each(Object.keys(catalogs))('%s keeps every placeholder', (lang) => {
+    const wrong = Object.entries(en).filter(
+      ([key, text]) =>
+        placeholders(catalogs[lang][key]).join() !== placeholders(text).join(),
     )
+    expect(wrong.map(([key]) => key)).toEqual([])
+  })
+
+  it.each(Object.keys(catalogs))('%s has no wrongly decoded text', (lang) => {
+    // UTF-8 read as cp1252 ("Ã¸", "â€¦") or lost characters (U+FFFD).
+    const garbled = /[ÃÂ][\u0080-\u00bf\u2013-\u2122]|â[\u0080-\u009f€„†‡]|\ufffd/
+    const wrong = Object.entries(catalogs[lang]).filter(([, text]) =>
+      garbled.test(text),
+    )
+    expect(wrong.map(([key]) => key)).toEqual([])
   })
 })
 
@@ -38,21 +55,9 @@ describe('content locale catalog', () => {
     }
   })
 
-  it('keeps Danish content keys aligned with English content keys', () => {
-    const enKeys = Object.keys(en)
-      .filter((key) => key.startsWith('content.'))
-      .sort()
-    const daKeys = Object.keys(da)
-      .filter((key) => key.startsWith('content.'))
-      .sort()
-    expect(daKeys).toEqual(enKeys)
-  })
-
   it('interpolates with single braces from embedded English', () => {
     resetContentI18nForTests()
-    expect(t('content.card.networkCounts', { trust: 2, distrust: 1 })).toBe(
-      '2 trust · 1 distrust',
-    )
+    expect(t('content.card.scoreTotal', { count: 2 })).toBe('Total 2')
   })
 })
 
@@ -61,9 +66,7 @@ describe('X-id data-layer copy', () => {
     'panel.subjectHeader.unknownUser',
     'panel.subjectHeader.notIdentifiedYet',
     'panel.subjectHeader.externalTrusted',
-    'panel.subjectHeader.openXProfile',
     'panel.notes.outgoingUnavailable',
-    'graph.externalTrusted',
     'graph.filterFinalStatements',
     'graph.filterFinalStatementsHint',
     'graph.reset',

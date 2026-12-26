@@ -34,6 +34,30 @@ Live nav note (2026-08): Bookmarks live under **History** (`/i/history`, tabs Bo
 
 `UserCell` action buttons embed the numeric id: `data-testid="<twitterId>-follow"` / `-unfollow`, or `-subscribe` / `-unsubscribe` on creator Connect People (`?is_creator_only=true`).
 
+### Newer layout (December 2026)
+
+X now serves another app with almost no test ids. Both layouts are supported.
+
+| Host | How to find it |
+|------|----------------|
+| Profile header | `main h1[dir="auto"]` with `@handle` on the next line. Never fall back to `body`: the left menu links to the reader's own profile |
+| User row | `[role="link"][data-href="/<handle>"]` with a button whose label names the `@handle`. The same card with a `/status/` link is a quoted post |
+| Right rail | `aside` |
+| Verified badge | `use[href*="icon-verified"]`. The `aria-label` is translated |
+
+A user row there has no numeric id. The id comes from the page's data, see below.
+
+### Where the numeric ids come from
+
+- **Requests.** The page-world observer reads allowlisted answers of X's own
+  requests (`ALLOWED_X_OPERATIONS`).
+- **First page.** When a profile, search, post, or list is opened directly, X
+  draws it on the server and sends no request. The same answers then stand in
+  inline scripts. `watchServerAnswers` reads each script once until the page has
+  loaded, with the same allowlist and the same validation.
+
+Hide filters rewrite request answers only, so posts drawn by the server stay.
+
 ## User chrome catalog
 
 Define **User chromes** once; pick one per visible account.
@@ -114,9 +138,13 @@ Home right rail: a few `UserCell`s, display name consumes the column, Follow on 
 |-|---------------|----------|
 | Name testid | `User-Name` | none (plain links) |
 | Post id | status URL / schema | none |
-| Numeric user id | schema / page-world maps | Follow or Subscribe `data-testid="<id>-follow"` / `-subscribe` |
+| Numeric user id | schema / page-world maps | Follow or Subscribe `data-testid="<id>-follow"` / `-subscribe`; newer layout: page-world maps |
 | Action bar | reply/repost/like/bookmark | Follow or Subscribe |
 | Width | primary column | Rail is narrow; lists are wide |
+
+## The post's action row
+
+The star goes before Bookmark. Find the row by X's icons (`use[href^="#icon-bookmark"]`, `-reply`, `-repost`, `-heart`), which are the same in every language. Do not use `role="group"`: a post without counts has no role on its row, and a video player is a group with labelled buttons.
 
 ## Out of scope
 
@@ -131,4 +159,4 @@ Home right rail: a few `UserCell`s, display name consumes the column, Follow on 
 
 - **UserNotice** / **PostNotice** on Notifications All
 - **PostQuote** for nested quotes
-- GraphQL observe allowlist for History / Notifications (not required for UserCell: follow-button id is enough)
+- GraphQL observe allowlist for History / Notifications

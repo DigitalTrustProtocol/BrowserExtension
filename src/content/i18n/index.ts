@@ -40,16 +40,6 @@ export function t(
   return interpolate(str, params)
 }
 
-export function getContentLanguage(): string {
-  return currentLang
-}
-
-/** Notify when locale strings change (after async load or host-language change). */
-export function onContentLocaleChange(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
 function notifyLocaleChange(): void {
   for (const listener of listeners) listener()
 }

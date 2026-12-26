@@ -22,6 +22,8 @@ const UPSERT_COALESCE_MS = 120
 
 const pendingChrome = new Map<string, XPostChromeInput>()
 const pendingUpsert = new Map<string, XPostChromeInput>()
+/** Records the worker already has. A merge makes a new one, so it is sent. */
+let sent = new WeakSet<XPostChromeInput>()
 let upsertTimer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
 let unsubscribePort: (() => void) | undefined
@@ -48,6 +50,18 @@ function hasRatingEvidence(postId: string): boolean {
   return (result?.claimCount ?? 0) > 0
 }
 
+function keepChrome(next: XPostChromeInput): void {
+  const { postId } = next
+  const previous = pendingChrome.get(postId)
+  if (!previous && pendingChrome.size >= MAX_PENDING) {
+    for (const oldest of pendingChrome.keys()) {
+      pendingChrome.delete(oldest)
+      break
+    }
+  }
+  pendingChrome.set(postId, mergeXPostChrome(previous, next))
+}
+
 function scheduleUpsertFlush(): void {
   if (upsertTimer !== undefined || stopped) return
   upsertTimer = setTimeout(() => {
@@ -59,7 +73,10 @@ function scheduleUpsertFlush(): void {
 async function flushUpserts(): Promise<void> {
   if (stopped || pendingUpsert.size === 0) return
   const batch = [...pendingUpsert.values()].slice(0, 40)
-  for (const item of batch) pendingUpsert.delete(item.postId)
+  for (const item of batch) {
+    pendingUpsert.delete(item.postId)
+    sent.add(item)
+  }
   try {
     await sendMessage<{ upserted: number }>({
       type: 'UPSERT_X_POST_CHROME',
@@ -67,6 +84,7 @@ async function flushUpserts(): Promise<void> {
       posts: batch,
     })
   } catch (error) {
+    for (const item of batch) sent.delete(item)
     console.info('Attention xPosts chrome upsert failed', error)
   }
   if (pendingUpsert.size > 0) scheduleUpsertFlush()
@@ -77,6 +95,7 @@ function queueUpsertIfTrusted(postId: string): void {
   const result = trustStore.get(postSubjectKey(postId))
   if (!hasTrustEvidence(result) && !hasRatingEvidence(postId)) return
   const chrome = pendingChrome.get(postId) ?? { postId }
+  if (sent.has(chrome)) return
   pendingUpsert.set(postId, chrome)
   scheduleUpsertFlush()
 }
@@ -89,18 +108,27 @@ export function noteDomPostChrome(
   if (stopped || !isXNumericId(postId)) return
   // A mounted post's text does not change; skip the DOM read once cached.
   const previous = pendingChrome.get(postId)
+  const authorTwitterId = isXNumericId(author?.twitterId)
+    ? author.twitterId
+    : undefined
+  // Every scan pass lands here. Nothing new, so nothing to merge or send.
+  if (
+    previous?.headline &&
+    (!authorTwitterId || previous.authorTwitterId === authorTwitterId) &&
+    (!author?.handle || previous.authorHandle === author.handle)
+  ) {
+    queueUpsertIfTrusted(postId)
+    return
+  }
   const headline = previous?.headline ?? readPostHeadline(article, postId)
   const next: XPostChromeInput = {
     postId,
-    ...(author?.twitterId && isXNumericId(author.twitterId)
-      ? { authorTwitterId: author.twitterId }
-      : {}),
+    ...(authorTwitterId ? { authorTwitterId } : {}),
     ...(author?.handle ? { authorHandle: author.handle } : {}),
     ...(headline ? { headline } : {}),
     observedAt: Date.now(),
   }
-  if (!previous && pendingChrome.size >= MAX_PENDING) return
-  pendingChrome.set(postId, mergeXPostChrome(previous, next))
+  keepChrome(next)
   queueUpsertIfTrusted(postId)
 }
 
@@ -124,9 +152,7 @@ export function startPostChromeBridge(
     const message = parseObservedXPostMessage(data)
     if (!message) return
     for (const post of message.posts) {
-      const previous = pendingChrome.get(post.postId)
-      if (!previous && pendingChrome.size >= MAX_PENDING) continue
-      pendingChrome.set(post.postId, mergeXPostChrome(previous, post))
+      keepChrome(post)
       queueUpsertIfTrusted(post.postId)
     }
   }
@@ -145,6 +171,7 @@ export function startPostChromeBridge(
         upsertTimer = undefined
       }
       pendingChrome.clear()
+      sent = new WeakSet()
       pendingUpsert.clear()
     },
   }

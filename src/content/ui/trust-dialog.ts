@@ -29,6 +29,7 @@ import {
 import { capCardTitle } from './card-title'
 import { trustWarningText } from '../../shared/trust-score-format'
 import { formatTrustScore, TONE_COLORS } from './signals'
+import { keepKeysInside } from './popover'
 import { applyPageColorScheme } from './theme'
 
 const DIALOG_STYLE = `
@@ -306,6 +307,8 @@ export interface TrustDialogOptions {
   verifiedBadge?: SVGElement
   /** Shown when reopening after a failed publish. */
   initialMessage?: string
+  /** What the user had typed, when reopening after a failed publish. */
+  initialNote?: string
   onPublished?: () => void
 }
 
@@ -334,6 +337,8 @@ export class TrustDialog {
   #unsubscribeMode?: () => void
   #summary: TrustSummary = emptyTrustSummary()
   #busy = false
+  /** The saved note in the field. Another text there is the user's own. */
+  #savedNote = ''
   #previousFocus: HTMLElement | null = null
   #keydown?: (event: KeyboardEvent) => void
 
@@ -351,6 +356,7 @@ export class TrustDialog {
     this.host = document.createElement('div')
     this.host.dataset.attentionxTrustDialog = options.variant
     applyPageColorScheme(this.host)
+    keepKeysInside(this.host)
     this.#root = this.host.attachShadow({ mode: 'open' })
     this.#root.innerHTML = `
       <style>${DIALOG_STYLE}</style>
@@ -450,6 +456,9 @@ export class TrustDialog {
 
     const note = this.#root.querySelector<HTMLTextAreaElement>('textarea.note')
     note?.addEventListener('input', () => this.#paintCount())
+    if (note && options.initialNote !== undefined) {
+      note.value = options.initialNote
+    }
 
     this.#unsubscribeMode = onAppModeChange(() => this.#paint())
     this.#bindTarget()
@@ -465,12 +474,19 @@ export class TrustDialog {
       if (event.key === 'Escape') {
         event.preventDefault()
         this.close()
+      } else if (event.key === 'Tab') {
+        this.#keepTabInside(event)
+      } else {
+        this.#keepTypingInside(event)
       }
     }
     window.addEventListener('keydown', this.#keydown, true)
     this.#paint()
     if (this.#options.initialMessage) {
       this.#setMessage(this.#options.initialMessage)
+    } else if (!this.#descriptor) {
+      // The buttons are off until X has given the account's number.
+      this.#setMessage(t('content.resolveProfileFirst'))
     }
     queueMicrotask(() => {
       this.#root.querySelector<HTMLTextAreaElement>('textarea.note')?.focus()
@@ -490,6 +506,33 @@ export class TrustDialog {
     this.host.remove()
     this.#previousFocus?.focus?.()
     this.#previousFocus = null
+  }
+
+  /**
+   * A letter typed while the page has the focus is meant for the note. On X it
+   * would be a shortcut: L likes the post.
+   */
+  #keepTypingInside(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.composedPath().includes(this.host)) return
+    event.stopImmediatePropagation()
+    this.#root.querySelector<HTMLTextAreaElement>('textarea.note')?.focus()
+  }
+
+  /** The page behind a modal dialog must not get the focus. */
+  #keepTabInside(event: KeyboardEvent): void {
+    const stops = [
+      ...this.#root.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), textarea, input, a[href]',
+      ),
+    ].filter((element) => !element.closest('[hidden]'))
+    const first = stops[0]
+    const last = stops.at(-1)
+    const active = this.#root.activeElement
+    if (!active || active === (event.shiftKey ? first : last)) {
+      event.preventDefault()
+      ;(event.shiftKey ? last : first)?.focus()
+    }
   }
 
   #bindTarget(): void {
@@ -514,6 +557,33 @@ export class TrustDialog {
       this.#root.querySelector<HTMLTextAreaElement>('textarea.note')?.value ??
       ''
     return sanitizeTrustContent(raw)
+  }
+
+  #paintNote(): void {
+    const note =
+      this.#root.querySelector<HTMLTextAreaElement>('textarea.note')
+    const saved = this.#descriptor
+      ? trustStore.get(descriptorKey(this.#descriptor))?.direct?.content ?? ''
+      : ''
+    if (note && !this.#noteEdited()) {
+      note.value = saved
+      this.#savedNote = saved
+    }
+    this.#paintCount()
+  }
+
+  #noteEdited(): boolean {
+    if (this.#options.initialNote !== undefined) return true
+    const note =
+      this.#root.querySelector<HTMLTextAreaElement>('textarea.note')
+    return note !== null && note.value !== this.#savedNote
+  }
+
+  /** Your own statement is not known yet, so its note could get lost. */
+  #waitsForOwn(): boolean {
+    if (!this.#descriptor) return false
+    const key = descriptorKey(this.#descriptor)
+    return trustStore.get(key) === undefined && trustStore.isLoading(key)
   }
 
   #paintCount(): void {
@@ -678,9 +748,10 @@ export class TrustDialog {
       button.disabled =
         this.#busy ||
         !this.#descriptor ||
+        this.#waitsForOwn() ||
         (isDelete && this.#summary.direct === undefined)
     }
-    this.#paintCount()
+    this.#paintNote()
   }
 
   #setMessage(message: string): void {
@@ -778,7 +849,8 @@ export class TrustDialog {
       return
     }
     if (this.#summary.direct === undefined) return
-    const content = this.#noteContent()
+    // The saved note explains the statement, not why it is taken back.
+    const content = this.#noteEdited() ? this.#noteContent() : ''
     await this.#commit(descriptor, async () => {
       await sendMessage<PublishResult>({
         type: 'CANCEL_TRUST_STATEMENT',
@@ -799,6 +871,13 @@ export class TrustDialog {
     const reopen: TrustDialogOptions = {
       ...this.#options,
       initialMessage: undefined,
+      ...(this.#noteEdited()
+        ? {
+            initialNote:
+              this.#root.querySelector<HTMLTextAreaElement>('textarea.note')
+                ?.value ?? '',
+          }
+        : {}),
     }
     this.#busy = true
     trustStore.beginMutation(key)

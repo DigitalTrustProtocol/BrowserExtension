@@ -30,14 +30,14 @@ numeric IDs; edges are portable on Nostr, not locked to a central authority.
   Manifest V3 `MAIN`-world script. Only validated numeric user IDs, handles,
   post IDs, timestamps, and operation names cross into the extension.
 - Manages Nostr identity through an encrypted key vault (BIP-39 generate,
-  import nsec/mnemonic, watch-only, NIP-46, multi-account, unlock/auto-lock).
+  import nsec/mnemonic, watch-only, multi-account, unlock/auto-lock).
   The secret key remains in the background service worker and is never sent to
   content or page code.
-- Publishes addressable kind `32009` trust, Neutral, distrust, and Delete
-  statements for stable `user:id:<id>` and `post:id:<id>` subjects, with
-  exactly one `s` (`x.com` for X ids, `*` for Nostr `p` / `e`). Optional subject hints and proof-post
-  references are advisory metadata; the question control is local-only and
-  publishes no event.
+- Publishes trust, Neutral, and distrust as addressable statements: kind
+  `32009` for a Nostr key and kind `32010` for an X account (`user:id:<id>`) that
+  has no known key. An account and its key are one person with one trust. An
+  empty value takes a statement back.
+- Publishes kind `32011` binds between an X account and a Nostr key.
 - Publishes kind `32014` ratings for posts. Ratings are advice from trusted
   identities; they are never web-of-trust hops.
 - Can hide home-timeline posts that fail the local trust filter by rewriting
@@ -49,22 +49,17 @@ numeric IDs; edges are portable on Nostr, not locked to a central authority.
 - Performs bounded local Web-of-Trust synchronization and returns explainable
   evidence, paths, source event IDs, and truncation state—not an objective or
   universal score.
-- Generates and verifies NIP-39 proof text and verifies and merges replaceable
-  kind `10011` X identity events with `twitter` and `twitter_id` tags.
-- Provides a guarded proof-composer workflow: active-account check, proof
-  preview, explicit confirmation, X compose-intent open, post-ID capture, and
-  kind `10011` publication. `already_proven` links can be refreshed without a
-  new post.
+- Verifies replaceable kind `10011` X identity events with `twitter` and
+  `twitter_id` tags, and reads the Nostr public key from an X bio.
 - Opens a local **Application data** cockpit from Settings that summarizes
   IndexedDB store counts, chrome.storage keys, identity, relays, and sync
-  status (interactive connection graph planned later).
+  status, and shows the connection graph.
 - Retries synchronization and outbox delivery from the service worker through
   `chrome.alarms`.
 - Handles X's client-side navigation and dynamically inserted posts, with
   English, Danish, German, Spanish, French, Italian, and Portuguese UI strings.
 
-The extension never silently posts to X; proof text opens in
-X's compose intent only after preview and confirmation.
+The extension never posts, likes, follows, or sends messages on X.
 
 ## Install for development
 
@@ -102,8 +97,7 @@ and refresh X.
 Private keys are encrypted at rest in an AES-256-GCM vault (PBKDF2, 210,000
 iterations) and cleared from memory on lock / auto-lock. Prefer a dedicated
 low-value key for early testing. Unlock the vault before publishing trust
-statements or NIP-39 proofs. The extension can also act as a NIP-07 signer for
-other websites; grant site access intentionally from the popup.
+statements. The extension does not offer `window.nostr` to websites.
 
 ## Project structure
 
@@ -111,15 +105,15 @@ other websites; grant site access intentionally from the popup.
 src/background/  Service worker orchestration, signing, and messaging
 src/content/     X post discovery, identity bridge, and Shadow DOM interface
 src/graph/       Bounded local trust graph (`trust/` is the heap and the only walk)
-src/i18n/        Shared i18next resources for popup and content script
 src/identity/    X identity resolution and NIP-39 proof verification
-src/lib/         Shared libraries (`nostr/` kinds + NIP-07 signer)
+src/lib/         Shared libraries (`nostr/` kinds, panel texts in `i18n.ts`)
 src/page-world/  Allowlisted passive X response observer
+src/popup/       Side panel (React)
+src/cockpit/     Application data pages (React)
 src/relay/       Cursor synchronization, retry, and durable outbox logic
 src/shared/      Messaging contracts and shared types
 src/storage/     IndexedDB schema and raw event repository
-src/App.tsx      Extension popup
-public/          Chrome extension manifest
+public/          Chrome extension manifest and locale files
 docs/            Architecture and protocol notes
 ```
 

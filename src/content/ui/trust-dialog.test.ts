@@ -432,4 +432,142 @@ describe('openTrustDialog actions', () => {
       expect(dialogHost()).toBeNull()
     })
   })
+
+  const noteField = () => panel().querySelector<HTMLTextAreaElement>('textarea.note')!
+  const sent = (type: string) =>
+    sendMessage.mock.calls
+      .map((call) => call[0] as { type: string; content?: string })
+      .find((message) => message.type === type)
+  const ownWithNote = (content: string): TrustQueryResult => {
+    const own = ownTrustResult(profileTarget)
+    return { ...own, direct: { ...own.direct!, content } }
+  }
+
+  it('shows the saved note and keeps it when the verdict changes', async () => {
+    seed(profileTarget, ownWithNote('Met at a conference'))
+    openTrustDialog({ target: profileTarget, variant: 'author' })
+    expect(noteField().value).toBe('Met at a conference')
+    panel().querySelector<HTMLButtonElement>('button[data-verdict="neutral"]')?.click()
+    await vi.waitFor(() =>
+      expect(sent('PUBLISH_TRUST_STATEMENT')?.content).toBe('Met at a conference'),
+    )
+  })
+
+  it('does not overwrite what the user is typing when the graph changes', () => {
+    seed(profileTarget, ownWithNote('Old note'))
+    openTrustDialog({ target: profileTarget, variant: 'author' })
+    noteField().value = 'New text'
+    seed(profileTarget, ownWithNote('Changed elsewhere'))
+    expect(noteField().value).toBe('New text')
+  })
+
+  it('waits for the own statement before it can be replaced', async () => {
+    let answer: (value: unknown) => void = () => {}
+    sendMessage.mockImplementation(
+      () => new Promise((resolve) => void (answer = resolve)),
+    )
+    openTrustDialog({ target: profileTarget, variant: 'author' })
+    const trust = panel().querySelector<HTMLButtonElement>(
+      'button[data-verdict="trust"]',
+    )!
+    expect(trust.disabled).toBe(true)
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    answer(queryOk(profileTarget, ownWithNote('Saved')))
+    await vi.waitFor(() => expect(trust.disabled).toBe(false))
+    expect(noteField().value).toBe('Saved')
+  })
+
+  it('sends a note with Retract only when it was written for it', async () => {
+    seed(profileTarget, ownWithNote('Great reporter'))
+    openTrustDialog({ target: profileTarget, variant: 'author' })
+    panel().querySelector<HTMLButtonElement>('[data-action="delete"]')?.click()
+    await vi.waitFor(() => expect(sent('CANCEL_TRUST_STATEMENT')).toBeDefined())
+    expect(sent('CANCEL_TRUST_STATEMENT')).not.toHaveProperty('content')
+  })
+
+  it('brings the typed note back when publishing fails', async () => {
+    seed(profileTarget, ownWithNote('Old note'))
+    sendMessage.mockImplementation(async (request: { type: string }) =>
+      request.type === 'PUBLISH_TRUST_STATEMENT'
+        ? { ok: false, version: BACKGROUND_API_VERSION, error: 'no key' }
+        : queryOk(profileTarget, ownWithNote('Old note')),
+    )
+    openTrustDialog({ target: profileTarget, variant: 'author' })
+    noteField().value = 'A long new reason'
+    panel().querySelector<HTMLButtonElement>('button[data-verdict="trust"]')?.click()
+    await vi.waitFor(() =>
+      expect(panel().querySelector('.message')?.textContent).toBe('no key'),
+    )
+    expect(noteField().value).toBe('A long new reason')
+  })
+
+  it('says why the buttons are off when X gave no account number', () => {
+    openTrustDialog({
+      target: { type: 'profile', id: 'nasa', url: 'https://x.com/nasa', handle: 'nasa' },
+      variant: 'author',
+    })
+    expect(
+      panel().querySelector<HTMLButtonElement>('button[data-verdict="trust"]')
+        ?.disabled,
+    ).toBe(true)
+    expect(panel().querySelector('.message')?.textContent).not.toBe('')
+  })
+
+  it('sends a letter typed on the page to the note, not to X', () => {
+    openTrustDialog({ target: profileTarget, variant: 'author' })
+    const chip = document.createElement('button')
+    document.body.append(chip)
+    chip.focus()
+    const pageKeys = vi.fn()
+    document.addEventListener('keydown', pageKeys)
+    const type = (init: KeyboardEventInit) =>
+      chip.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, composed: true, ...init }),
+      )
+
+    type({ key: 'l' })
+    expect(pageKeys).not.toHaveBeenCalled()
+    const host = document.querySelector('[data-attentionx-trust-dialog]')
+    expect(host?.shadowRoot?.activeElement?.className).toContain('note')
+
+    // Browser shortcuts such as Ctrl+C stay as they are.
+    type({ key: 'c', ctrlKey: true })
+    expect(pageKeys).toHaveBeenCalledOnce()
+    document.removeEventListener('keydown', pageKeys)
+    chip.remove()
+  })
+
+  it('keeps typed keys and Tab inside, and still closes on Escape', () => {
+    seed(profileTarget, emptyResult(profileTarget))
+    const pageKeys = vi.fn()
+    document.addEventListener('keydown', pageKeys)
+    const press = (from: Element, key: string, shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', {
+        key,
+        shiftKey,
+        bubbles: true,
+        composed: true,
+        cancelable: true,
+      })
+      from.dispatchEvent(event)
+      return event
+    }
+    openTrustDialog({ target: profileTarget, variant: 'author' })
+    press(noteField(), 'l')
+    expect(pageKeys).not.toHaveBeenCalled()
+
+    const stops = [
+      ...panel().querySelectorAll<HTMLElement>('button:not(:disabled), textarea, input, a'),
+    ].filter((element) => !element.closest('[hidden]'))
+    stops.at(-1)!.focus()
+    expect(press(stops.at(-1)!, 'Tab').defaultPrevented).toBe(true)
+    expect(panel().activeElement).toBe(stops[0])
+    expect(press(stops[0]!, 'Tab', true).defaultPrevented).toBe(true)
+    expect(panel().activeElement).toBe(stops.at(-1))
+
+    press(noteField(), 'Escape')
+    expect(dialogHost()).toBeNull()
+    expect(pageKeys).not.toHaveBeenCalled()
+    document.removeEventListener('keydown', pageKeys)
+  })
 })

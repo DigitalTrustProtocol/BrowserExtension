@@ -13,7 +13,6 @@ import {
   JUST_WORKS_FAILED_KEY,
   PANEL_SESSION_SNAPSHOT_KEY,
   WIZARD_SESSION_KEY,
-  isNewerRevision,
   isPanelMessageOnlyRoute,
   panelSessionSnapshotFromUnknown,
   type PanelSessionSnapshot,
@@ -183,10 +182,8 @@ function maybeKickJustWorks(next: PanelSessionSnapshot): void {
   }
   void pending
     .then(async (result) => {
-      if (
-        !result.ok &&
-        (result.reason === 'locked' || result.reason === 'no-local-key')
-      ) {
+      // Unlocking tries again. Without a key to restore, the panel offers one.
+      if (!result.ok && result.reason === 'locked') {
         justWorksAttemptedKey = null
         return
       }
@@ -668,14 +665,6 @@ export async function resetPanelSessionControllerForTests(): Promise<void> {
 
 export function currentPanelSessionRevisionForTests(): number {
   return revision
-}
-
-export function isNewerPanelSession(
-  incoming: PanelSessionSnapshot,
-  current: PanelSessionSnapshot | null,
-): boolean {
-  if (!current) return true
-  return isNewerRevision(incoming.revision, current.revision)
 }
 
 export type { FocusedProductTab }

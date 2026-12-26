@@ -34,6 +34,7 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
 
   // seed state
   const [seedWords, setSeedWords] = useState<string[]>([]);
+  const [revealError, setRevealError] = useState<string>('');
   const [seedRevealed, setSeedRevealed] = useState<boolean>(false);
   const [seedBlurred, setSeedBlurred] = useState<boolean>(true);
   const [seedEncMode, setSeedEncMode] = useState<boolean>(false);
@@ -99,6 +100,7 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
 
   // --- nsec ---
   const revealNsec = async () => {
+    setRevealError('');
     try {
       const nsec = await rpc<string>('vault_exportNsec', accountId ? { accountId } : {});
       if (nsec) {
@@ -112,7 +114,9 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
           setNsecBlurred(true);
         }, 30000);
       }
-    } catch { /* ignore */ }
+    } catch {
+      setRevealError(t('key.failedExport'));
+    }
   };
 
   const copyNsec = () => {
@@ -144,6 +148,7 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
 
   // --- seed ---
   const revealSeed = async () => {
+    setRevealError('');
     try {
       const result = await rpc<{ mnemonic: string }>(
         'vault_exportSeed',
@@ -159,7 +164,9 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
           setSeedBlurred(true);
         }, 60000);
       }
-    } catch { /* ignore */ }
+    } catch {
+      setRevealError(t('key.failedExport'));
+    }
   };
 
   const copySeed = () => {
@@ -215,8 +222,8 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
     if (cpNew.length < 8) { setCpError(t('key.newPasswordMin8')); return; }
     if (cpNew !== cpConfirm) { setCpError(t('key.passwordsNoMatch')); return; }
     try {
-      const result = await rpc<{ success?: boolean; error?: string }>('vault_changePassword', { currentPassword: cpCurrent, newPassword: cpNew });
-      if (result?.success) {
+      const result = await rpc<{ ok?: boolean; error?: string }>('vault_changePassword', { currentPassword: cpCurrent, newPassword: cpNew });
+      if (result?.ok) {
         setCpSuccess(true);
         setTimeout(handleClose, 1500);
       } else {
@@ -262,6 +269,7 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
                   <IconWarning />
                   <span>{t('key.nsecWarning')}</span>
                 </div>
+                {revealError && <div className={styles.error}>{revealError}</div>}
                 <div className={styles.actions}>
                   <Button variant="secondary" small onClick={handleClose}>{t('common.cancel')}</Button>
                   <Button variant="danger" small onClick={revealNsec}>{t('key.revealKey')}</Button>
@@ -328,6 +336,7 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
                   <IconWarning />
                   <span>{t('key.seedWarning')}</span>
                 </div>
+                {revealError && <div className={styles.error}>{revealError}</div>}
                 <div className={styles.actions}>
                   <Button variant="secondary" small onClick={handleClose}>{t('common.cancel')}</Button>
                   <Button variant="danger" small onClick={revealSeed}>{t('key.revealKey')}</Button>

@@ -49,7 +49,7 @@ export function buildProfileBioCandidateFromDocument(
   const handle = profileHandleFromPathname(locationPathname)
   if (!handle) return undefined
 
-  const description = readVisibleXBioText(doc, { savedOnly: true })
+  const description = readVisibleXBioText(doc, { savedOnly: true, handle })
   if (description === undefined) return undefined
   // Empty string is a valid “bio seen, no npub” sighting.
   const classified = classifyBioNpubs(description)

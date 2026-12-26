@@ -14,6 +14,7 @@ import {
   frontierKindSyncScope,
   globalKindSyncScope,
 } from './filters'
+import { retryDelayMs } from './retry'
 import {
   type Clock,
   type EventIngestResult,
@@ -21,6 +22,7 @@ import {
   type RelayQueryClient,
   type RelaySubscribeClient,
   type RelaySubscription,
+  type RetryPolicy,
   type SyncCursorRepository,
   systemClock,
 } from './types'
@@ -40,9 +42,16 @@ export type LiveSyncStatus =
   | 'partial'
   | 'stopped'
 
-const DEFAULT_QUEUE_CAP = 100
+/** A relay that stayed open this long starts again with the short delay. */
+const STABLE_CONNECTION_MS = 60_000
+const RECONNECT_DELAY: RetryPolicy = {
+  maxAttempts: 1,
+  initialDelayMs: 1_000,
+  maxDelayMs: 5 * 60_000,
+  multiplier: 2,
+  jitterRatio: 0.2,
+}
 const FRONTIER_REPLACE_DEBOUNCE_MS = 1_500
-const FLUSH_BATCH = 20
 
 export interface LiveKindStat {
   kind: number
@@ -67,7 +76,6 @@ export interface LiveSyncStartOptions {
   scope: string
   overlapSeconds: number
   signal?: AbortSignal
-  queueCap?: number
 }
 
 interface QueuedLiveEvent {
@@ -77,19 +85,54 @@ interface QueuedLiveEvent {
   kind: number
 }
 
+interface LiveRequest {
+  filter: Filter
+  scope: string
+  kind: number
+}
+
+interface OpenSubscription {
+  relayUrl: string
+  closed: boolean
+  handle?: RelaySubscription
+}
+
+function frontierFilter(
+  kind: (typeof GLOBAL_SYNC_KINDS)[number],
+  authors: readonly string[],
+  since: number | undefined,
+): Filter {
+  switch (kind) {
+    case TRUST_STATEMENT_KIND:
+      return buildAuthorsTrustSyncFilter(authors, since)
+    case RATING_STATEMENT_KIND:
+      return buildAuthorsRatingSyncFilter(authors, since)
+    default:
+      return buildAuthorsScopedKindSyncFilter(kind, authors, since)
+  }
+}
+
 export class LiveSyncSupervisor {
   readonly #deps: LiveSyncSupervisorDependencies
   readonly #clock: Clock
-  #subscriptions: RelaySubscription[] = []
+  #subscriptions: OpenSubscription[] = []
   #queue: QueuedLiveEvent[] = []
   #flushChain: Promise<void> = Promise.resolve()
-  #recovering = false
+  /** Opens run one after another; a request during an open is not lost. */
+  #openChain: Promise<void> = Promise.resolve()
+  /** Changes on stop, so work that was under way does not touch a new run. */
+  #run = 0
+  /** Relays that closed and have not answered since. */
+  readonly #waiting = new Set<string>()
+  readonly #failures = new Map<string, number>()
+  readonly #openedAt = new Map<string, number>()
+  readonly #reconnectTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Relay scopes with an event that could not be stored: the cursor stays. */
+  readonly #unstored = new Set<string>()
   #authors: string[] = []
   #options?: LiveSyncStartOptions
   #replaceTimer: ReturnType<typeof setTimeout> | undefined
-  #relayReplace: Promise<void> = Promise.resolve()
   #started = false
-  #opening = false
   #highWater = new Map<string, number>()
   #kindStats = new Map<number, LiveKindStat>()
 
@@ -112,49 +155,49 @@ export class LiveSyncSupervisor {
     this.#authors = [...new Set(options.authors ?? [])]
     this.#started = true
     this.#deps.onStatus?.('connecting')
-    await this.#openSubscriptions()
-    if (this.#started && this.#deps.client.subscribe) {
-      this.#deps.onStatus?.('live')
-    }
+    await this.#open(options.relayUrls)
+    this.#emitStatus()
   }
 
   stop(): void {
     this.#started = false
+    this.#run += 1
+    for (const timer of this.#reconnectTimers.values()) clearTimeout(timer)
+    this.#reconnectTimers.clear()
+    this.#waiting.clear()
+    this.#failures.clear()
     if (this.#replaceTimer !== undefined) {
       clearTimeout(this.#replaceTimer)
       this.#replaceTimer = undefined
     }
     this.#closeSubscriptions('attentionx live sync stopped')
     this.#queue = []
-    this.#recovering = false
     this.#deps.onStatus?.('stopped')
   }
 
   /**
-   * Rebuild live subscriptions for a new active relay list. Removed relays
-   * have their sockets closed. A no-op when the set is unchanged.
+   * Follow a new active relay list. Removed relays have their sockets
+   * closed, new ones are opened, the rest stays as it is.
    */
-  replaceRelays(relayUrls: readonly string[]): Promise<void> {
-    if (!this.#started || !this.#options) return Promise.resolve()
+  async replaceRelays(relayUrls: readonly string[]): Promise<void> {
+    if (!this.#started || !this.#options) return
     const next = [...new Set(relayUrls.filter(Boolean))]
     const previous = this.#options.relayUrls
-    const previousSorted = [...previous].sort()
-    const nextSorted = [...next].sort()
-    if (
-      previousSorted.length === nextSorted.length &&
-      previousSorted.every((url, index) => url === nextSorted[index])
-    ) {
-      return Promise.resolve()
-    }
-    const nextSet = new Set(next)
-    const removed = previous.filter((url) => !nextSet.has(url))
+    const removed = previous.filter((url) => !next.includes(url))
+    const added = next.filter((url) => !previous.includes(url))
+    if (removed.length === 0 && added.length === 0) return
     this.#options = { ...this.#options, relayUrls: next }
-    const run = this.#relayReplace.then(() => this.#rebuildRelaySubscriptions(removed))
-    this.#relayReplace = run.then(
-      () => undefined,
-      () => undefined,
-    )
-    return run
+    for (const url of removed) {
+      clearTimeout(this.#reconnectTimers.get(url))
+      this.#reconnectTimers.delete(url)
+      this.#waiting.delete(url)
+      this.#failures.delete(url)
+      this.#closeSubscriptions('attentionx relay removed', url)
+      this.#deps.client.releaseRelay?.(url)
+    }
+    this.#deps.onStatus?.('reconnecting')
+    await this.#open(added)
+    this.#emitStatus()
   }
 
   replaceAuthors(authors: readonly string[]): void {
@@ -171,182 +214,181 @@ export class LiveSyncSupervisor {
     if (this.#replaceTimer !== undefined) clearTimeout(this.#replaceTimer)
     this.#replaceTimer = setTimeout(() => {
       this.#replaceTimer = undefined
-      if (!this.#started) return
+      if (!this.#started || !this.#options) return
       this.#deps.onStatus?.('reconnecting')
-      void this.#openSubscriptions().then(() => {
-        if (this.#started && this.#deps.client.subscribe) {
-          this.#deps.onStatus?.('live')
-        }
-      })
+      void this.#reopen(this.#options.relayUrls)
     }, FRONTIER_REPLACE_DEBOUNCE_MS)
   }
 
-  async #rebuildRelaySubscriptions(removed: readonly string[]): Promise<void> {
-    if (!this.#started) return
-    this.#deps.onStatus?.('reconnecting')
-    while (this.#opening) await Promise.resolve()
-    if (!this.#started) return
-    await this.#openSubscriptions()
-    if (!this.#started) return
-    for (const url of removed) this.#deps.client.releaseRelay?.(url)
-    if (this.#deps.client.subscribe) this.#deps.onStatus?.('live')
+  #emitStatus(): void {
+    if (!this.#started || !this.#deps.client.subscribe) return
+    const relays = this.#options?.relayUrls.length ?? 0
+    if (this.#waiting.size === 0) this.#deps.onStatus?.('live')
+    else if (this.#waiting.size < relays) this.#deps.onStatus?.('partial')
+    else this.#deps.onStatus?.('reconnecting')
   }
 
-  #closeSubscriptions(reason: string): void {
+  /** Close every subscription, or only those on one relay. */
+  #closeSubscriptions(reason: string, relayUrl?: string): void {
+    const open: OpenSubscription[] = []
     for (const sub of this.#subscriptions) {
+      if (relayUrl !== undefined && sub.relayUrl !== relayUrl) {
+        open.push(sub)
+        continue
+      }
+      sub.closed = true
       try {
-        sub.close(reason)
+        sub.handle?.close(reason)
       } catch {
         /* ignore */
       }
     }
-    this.#subscriptions = []
+    this.#subscriptions = open
   }
 
-  async #openSubscriptions(): Promise<void> {
-    const options = this.#options
-    if (!options || this.#opening) return
-    this.#opening = true
+  #open(relayUrls: readonly string[]): Promise<void> {
+    const run = this.#run
+    const opened = this.#openChain.then(async () => {
+      for (const relayUrl of relayUrls) await this.#openRelay(relayUrl, run)
+    })
+    this.#openChain = opened.catch(() => undefined)
+    return opened
+  }
+
+  async #reopen(relayUrls: readonly string[]): Promise<void> {
     try {
-      this.#closeSubscriptions('attentionx replace subscriptions')
-      const client = this.#deps.client
-      if (!client.subscribe) {
-        this.#deps.onStatus?.('partial')
-        return
-      }
-      const nowSeconds = Math.floor(this.#clock.now() / 1_000)
-      const overlap = Math.max(0, Math.floor(options.overlapSeconds))
-
-      const open = (
-        relayUrl: string,
-        filter: Filter,
-        scope: string,
-        kind: number,
-      ) => {
-        const sub = client.subscribe!({
-          relayUrl,
-          filter,
-          signal: options.signal,
-          onEvent: (event) => {
-            this.#trackHighWater(relayUrl, scope, event.created_at)
-            this.#enqueue({ event, relayUrl, scope, kind })
-          },
-          onEose: () => {
-            void this.#checkpoint(relayUrl, scope, kind)
-          },
-          onClose: () => {
-            if (!this.#started || options.signal?.aborted || this.#opening) {
-              return
-            }
-            this.#deps.onStatus?.('reconnecting')
-            void this.#openSubscriptions().then(() => {
-              if (this.#started && this.#deps.client.subscribe) {
-                this.#deps.onStatus?.('live')
-              }
-            })
-          },
-        })
-        this.#subscriptions.push(sub)
-      }
-
-      for (const relayUrl of options.relayUrls) {
-        if (options.mode === 'global') {
-          for (const kind of GLOBAL_SYNC_KINDS) {
-            this.#ensureKindStat(kind)
-            const scope = globalKindSyncScope(options.scope, kind)
-            const since = await this.#sinceForScope(
-              relayUrl,
-              scope,
-              overlap,
-              nowSeconds,
-              true,
-            )
-            const extra =
-              kind === TRUST_STATEMENT_KIND
-                ? undefined
-                : { '#s': [X_TRUST_SCOPE] }
-            open(
-              relayUrl,
-              buildGlobalKindSyncFilter(kind, since, extra),
-              scope,
-              kind,
-            )
-          }
-          continue
-        }
-
-        const trustScope = frontierKindSyncScope(
-          options.scope,
-          TRUST_STATEMENT_KIND,
-        )
-        const ratingScope = frontierKindSyncScope(
-          options.scope,
-          RATING_STATEMENT_KIND,
-        )
-        const scopedKinds = [AVATAR_TRUST_KIND, BINDING_STATEMENT_KIND] as const
-        this.#ensureKindStat(TRUST_STATEMENT_KIND)
-        this.#ensureKindStat(RATING_STATEMENT_KIND)
-        for (const kind of scopedKinds) this.#ensureKindStat(kind)
-        const trustSince = await this.#frontierSince(
-          relayUrl,
-          trustScope,
-          TRUST_STATEMENT_KIND,
-          overlap,
-          nowSeconds,
-        )
-        const ratingSince = await this.#frontierSince(
-          relayUrl,
-          ratingScope,
-          RATING_STATEMENT_KIND,
-          overlap,
-          nowSeconds,
-        )
-        const scopedSince = new Map<number, number>()
-        for (const kind of scopedKinds) {
-          scopedSince.set(
-            kind,
-            await this.#frontierSince(
-              relayUrl,
-              frontierKindSyncScope(options.scope, kind),
-              kind,
-              overlap,
-              nowSeconds,
-            ),
-          )
-        }
-        for (const batch of batchAuthors(
-          this.#authors,
-          AUTHOR_SYNC_FILTER_BATCH,
-        )) {
-          open(
-            relayUrl,
-            buildAuthorsTrustSyncFilter(batch, trustSince),
-            trustScope,
-            TRUST_STATEMENT_KIND,
-          )
-          for (const kind of scopedKinds) {
-            open(
-              relayUrl,
-              buildAuthorsScopedKindSyncFilter(
-                kind,
-                batch,
-                scopedSince.get(kind),
-              ),
-              frontierKindSyncScope(options.scope, kind),
-              kind,
-            )
-          }
-          open(
-            relayUrl,
-            buildAuthorsRatingSyncFilter(batch, ratingSince),
-            ratingScope,
-            RATING_STATEMENT_KIND,
-          )
-        }
-      }
-    } finally {
-      this.#opening = false
+      await this.#open(relayUrls)
+      this.#emitStatus()
+    } catch {
+      /* worker shutdown / closed database */
     }
+  }
+
+  /** Reconnect one relay. The others keep their subscriptions. */
+  #scheduleReconnect(relayUrl: string): void {
+    if (this.#reconnectTimers.has(relayUrl)) return
+    const openFor = this.#clock.now() - (this.#openedAt.get(relayUrl) ?? 0)
+    const failures =
+      openFor >= STABLE_CONNECTION_MS
+        ? 1
+        : (this.#failures.get(relayUrl) ?? 0) + 1
+    this.#failures.set(relayUrl, failures)
+    this.#waiting.add(relayUrl)
+    this.#reconnectTimers.set(
+      relayUrl,
+      setTimeout(
+        () => {
+          this.#reconnectTimers.delete(relayUrl)
+          void this.#reopen([relayUrl])
+        },
+        retryDelayMs(RECONNECT_DELAY, failures),
+      ),
+    )
+    this.#emitStatus()
+  }
+
+  async #openRelay(relayUrl: string, run: number): Promise<void> {
+    if (run !== this.#run) return
+    const client = this.#deps.client
+    if (!client.subscribe) {
+      this.#deps.onStatus?.('partial')
+      return
+    }
+    const requests = await this.#requestsFor(relayUrl)
+    const options = this.#options
+    if (run !== this.#run || !options?.relayUrls.includes(relayUrl)) return
+    this.#closeSubscriptions('attentionx replace subscriptions', relayUrl)
+    this.#openedAt.set(relayUrl, this.#clock.now())
+    const unanswered = new Map<string, number>()
+    for (const { scope } of requests) {
+      this.#unstored.delete(`${relayUrl}|${scope}`)
+      unanswered.set(scope, (unanswered.get(scope) ?? 0) + 1)
+    }
+    for (const { filter, scope, kind } of requests) {
+      const sub: OpenSubscription = { relayUrl, closed: false }
+      let answered = false
+      this.#subscriptions.push(sub)
+      sub.handle = client.subscribe({
+        relayUrl,
+        filter,
+        signal: options.signal,
+        onEvent: (event) => {
+          if (!sub.closed) this.#enqueue({ event, relayUrl, scope, kind })
+        },
+        onEose: () => {
+          if (sub.closed || answered) return
+          answered = true
+          if (this.#waiting.delete(relayUrl)) this.#emitStatus()
+          // Author batches share one cursor: move it after the last of them.
+          const left = (unanswered.get(scope) ?? 0) - 1
+          unanswered.set(scope, left)
+          if (left > 0) return
+          this.#afterFlush(async () => {
+            if (run === this.#run) await this.#checkpoint(relayUrl, scope, kind)
+          })
+        },
+        onClose: () => {
+          if (sub.closed || !this.#started || options.signal?.aborted) return
+          sub.closed = true
+          this.#scheduleReconnect(relayUrl)
+        },
+      })
+    }
+  }
+
+  async #requestsFor(relayUrl: string): Promise<LiveRequest[]> {
+    const options = this.#options
+    if (!options) return []
+    const nowSeconds = Math.floor(this.#clock.now() / 1_000)
+    const overlap = Math.max(0, Math.floor(options.overlapSeconds))
+    const requests: LiveRequest[] = []
+
+    if (options.mode === 'global') {
+      for (const kind of GLOBAL_SYNC_KINDS) {
+        this.#ensureKindStat(kind)
+        const scope = globalKindSyncScope(options.scope, kind)
+        const since = await this.#sinceForScope(
+          relayUrl,
+          scope,
+          overlap,
+          nowSeconds,
+          true,
+        )
+        const extra =
+          kind === TRUST_STATEMENT_KIND ? undefined : { '#s': [X_TRUST_SCOPE] }
+        requests.push({
+          filter: buildGlobalKindSyncFilter(kind, since, extra),
+          scope,
+          kind,
+        })
+      }
+      return requests
+    }
+
+    const since = new Map<number, number>()
+    for (const kind of GLOBAL_SYNC_KINDS) {
+      this.#ensureKindStat(kind)
+      since.set(
+        kind,
+        await this.#frontierSince(
+          relayUrl,
+          frontierKindSyncScope(options.scope, kind),
+          kind,
+          overlap,
+          nowSeconds,
+        ),
+      )
+    }
+    for (const batch of batchAuthors(this.#authors, AUTHOR_SYNC_FILTER_BATCH)) {
+      for (const kind of GLOBAL_SYNC_KINDS) {
+        requests.push({
+          filter: frontierFilter(kind, batch, since.get(kind)),
+          scope: frontierKindSyncScope(options.scope, kind),
+          kind,
+        })
+      }
+    }
+    return requests
   }
 
   async #frontierSince(
@@ -428,51 +470,35 @@ export class LiveSyncSupervisor {
     return created
   }
 
+  /** The queue is as long as the relays make it: dropping events loses them. */
   #enqueue(item: QueuedLiveEvent): void {
-    if (this.#recovering) return
-    this.#trackHighWater(item.relayUrl, item.scope, item.event.created_at)
     this.#queue.push(item)
-    const cap = this.#options?.queueCap ?? DEFAULT_QUEUE_CAP
-    if (this.#queue.length > cap) {
-      this.#recovering = true
-      this.#deps.onStatus?.('partial')
-      this.#closeSubscriptions('attentionx live backpressure')
-      this.#flushChain = this.#flushChain
-        .then(() => this.#runFlush(), () => this.#runFlush())
-        .then(async () => {
-          if (!this.#started) return
-          this.#deps.onStatus?.('reconnecting')
-          await this.#openSubscriptions()
-          if (this.#started && this.#deps.client.subscribe) {
-            this.#deps.onStatus?.('live')
-          }
-        })
-        .finally(() => {
-          this.#recovering = false
-        })
-      return
-    }
-    this.#flushChain = this.#flushChain.then(
-      () => this.#runFlush(),
-      () => this.#runFlush(),
-    )
+    this.#afterFlush(() => this.#runFlush())
+  }
+
+  #afterFlush(work: () => Promise<void>): void {
+    this.#flushChain = this.#flushChain.then(work, work)
   }
 
   async #runFlush(): Promise<void> {
-    while (this.#queue.length > 0) {
-      const batch = this.#queue.splice(0, FLUSH_BATCH)
-      for (const item of batch) {
-        const stat = this.#ensureKindStat(item.kind)
-        stat.received += 1
-        const ingestResult = await this.#deps.ingest(item.event)
-        if (ingestResult === 'stored') stat.stored += 1
-        await this.#deps.onProvenance?.({
-          relayUrl: item.relayUrl,
-          eventId: item.event.id,
-          observedAt: this.#clock.now(),
-          ingestResult,
-        })
+    for (let item = this.#queue.shift(); item; item = this.#queue.shift()) {
+      const stat = this.#ensureKindStat(item.kind)
+      stat.received += 1
+      let ingestResult: EventIngestResult
+      try {
+        ingestResult = await this.#deps.ingest(item.event)
+      } catch {
+        this.#unstored.add(`${item.relayUrl}|${item.scope}`)
+        continue
       }
+      this.#trackHighWater(item.relayUrl, item.scope, item.event.created_at)
+      if (ingestResult === 'stored') stat.stored += 1
+      await this.#deps.onProvenance?.({
+        relayUrl: item.relayUrl,
+        eventId: item.event.id,
+        observedAt: this.#clock.now(),
+        ingestResult,
+      })
     }
   }
 
@@ -483,6 +509,7 @@ export class LiveSyncSupervisor {
   ): Promise<void> {
     try {
       const key = `${relayUrl}|${scope}`
+      if (this.#unstored.has(key)) return
       const previous = await this.#deps.cursors.getCursor(relayUrl, scope)
       const lastSeenCreatedAt = Math.max(
         previous?.lastSeenCreatedAt ?? 0,

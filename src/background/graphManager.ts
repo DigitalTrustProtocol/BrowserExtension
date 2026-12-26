@@ -28,6 +28,7 @@ import {
   type NeighborhoodResult,
 } from '../graph/graph'
 import {
+  executeAvatarKeyQuery,
   executeAvatarSignerQuery,
   executeBindingQuery,
   executeSignerAvatarsQuery,
@@ -445,6 +446,19 @@ export class GraphManager {
     return linked && this.#ctx.graph.authorBindsAvatar(linked, avatar)
       ? linked
       : undefined
+  }
+
+  /**
+   * The key that a statement about this avatar is written to: the one the
+   * trust walk goes to. Undefined means the avatar has no key.
+   */
+  avatarKey(query: TrustQuery, avatar: string): string | undefined {
+    return executeAvatarKeyQuery(
+      this.#ctx.graph,
+      stepResolver,
+      { ...query, bounds: { ...this.defaultBounds, ...query.bounds } },
+      avatar,
+    )
   }
 
   /** Every pubkey node in the heap. */

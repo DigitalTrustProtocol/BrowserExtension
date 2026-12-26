@@ -1,5 +1,4 @@
 import {
-  isPageColorScheme,
   type PageColorScheme,
   X_PAGE_COLOR_SCHEME_KEY,
 } from '../../shared/page-color-scheme'
@@ -49,8 +48,3 @@ export function startXPageColorSchemeSync(): () => void {
   }
 }
 
-export function parseStoredXPageColorScheme(
-  value: unknown,
-): PageColorScheme | undefined {
-  return isPageColorScheme(value) ? value : undefined
-}

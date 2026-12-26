@@ -6,7 +6,6 @@ import {
   type GraphNeighborhoodDirection,
   type GraphNeighborhoodValueFilter,
   type GraphSnapshot,
-  type PublishResult,
   type QueryTrustBatchItem,
   type QueryTrustBatchResult,
   type SerializableTrustSubject,
@@ -96,30 +95,6 @@ export function queryTrustBatch(
   return send<QueryTrustBatchResult>({
     type: 'QUERY_TRUST_BATCH',
     items,
-  })
-}
-
-export function publishTrust(options: {
-  subject: SerializableTrustSubject
-  value: '1' | '0' | '-1'
-  context?: string
-}): Promise<PublishResult> {
-  return send<PublishResult>({
-    type: 'PUBLISH_TRUST_STATEMENT',
-    subject: options.subject,
-    value: options.value,
-    ...(options.context ? { context: options.context } : {}),
-  })
-}
-
-export function cancelTrust(options: {
-  subject: SerializableTrustSubject
-  context?: string
-}): Promise<PublishResult> {
-  return send<PublishResult>({
-    type: 'CANCEL_TRUST_STATEMENT',
-    subject: options.subject,
-    ...(options.context ? { context: options.context } : {}),
   })
 }
 

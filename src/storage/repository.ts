@@ -18,7 +18,6 @@ import {
   scopesFromEventTags,
 } from '../shared/x-identity'
 import { isDemoWotEvent } from '../shared/demo-wot'
-import { pickXVerifiedChrome } from '../shared/x-verified'
 import {
   isOutboxClaimActive,
   OUTBOX_HOLD_MS,
@@ -217,6 +216,16 @@ function pendingRelayState(now = Date.now()): OutboxRelayState {
     attempts: 0,
     nextAttemptAt: now + OUTBOX_HOLD_MS,
   }
+}
+
+function isWaitingRelay(state: OutboxRelayState): boolean {
+  return state.status === 'pending' || state.status === 'failed'
+}
+
+function hasPublishedRelay(record: OutboxRecord): boolean {
+  return Object.values(record.relays).some(
+    (state) => state.status === 'published',
+  )
 }
 
 function isEventRecord(value: unknown): value is EventRecord {
@@ -598,6 +607,10 @@ export class AttentionXRepository {
       : collection.limit(limit).toArray()
   }
 
+  async countEventsByKinds(kinds: number[]): Promise<number> {
+    return this.db.nEvents.where('kind').anyOf(kinds).count()
+  }
+
   async countEvents(): Promise<number> {
     return this.db.nEvents.count()
   }
@@ -832,6 +845,21 @@ export class AttentionXRepository {
     })
   }
 
+  /**
+   * Read one row and write what `build` makes of it, in one transaction, so
+   * two writers cannot overwrite each other. `undefined` writes nothing.
+   */
+  async updateAvatar(
+    twitterId: string,
+    build: (existing: AvatarRecord | undefined) => AvatarRecord | undefined,
+  ): Promise<AvatarRecord | undefined> {
+    return this.db.transaction('rw', this.db.avatars, async () => {
+      const record = build(await this.db.avatars.get(twitterId))
+      if (record) await this.putAvatar(record)
+      return record
+    })
+  }
+
   async getAvatar(twitterId: string): Promise<AvatarRecord | undefined> {
     return this.db.avatars.get(twitterId)
   }
@@ -992,6 +1020,7 @@ export class AttentionXRepository {
         relays[relayUrl] ??= pendingRelayState(now)
       }
       const record: OutboxRecord = {
+        ...existing,
         eventId,
         relays,
         createdAt: existing?.createdAt ?? now,
@@ -1000,6 +1029,31 @@ export class AttentionXRepository {
       await this.db.outbox.put(record)
       return record
     })
+  }
+
+  /**
+   * Remove a statement and its outbox row. When no relay has it yet, the
+   * statement it replaced takes the slot back.
+   */
+  async deleteOutboxEvent(
+    eventId: string,
+  ): Promise<{ deleted: boolean; restored?: EventRecord }> {
+    return this.db.transaction(
+      'rw',
+      [
+        this.db.nEvents,
+        this.db.signers,
+        this.db.relayObservations,
+        this.db.outbox,
+      ],
+      async () => {
+        const restored = (await this.db.outbox.get(eventId))?.replaced
+        if (!(await this.deleteEvent(eventId))) return { deleted: false }
+        if (restored === undefined) return { deleted: true }
+        await putEventWinner(this.db, restored)
+        return { deleted: true, restored }
+      },
+    )
   }
 
   async storeEventAndEnqueue(
@@ -1025,12 +1079,18 @@ export class AttentionXRepository {
           .where('addressKey')
           .equals(addressKey)
           .first()
+        let replaced: EventRecord | undefined
         if (slotWinner !== undefined && slotWinner.id !== event.id) {
           if (!isNewerSignedEvent(event, slotWinner)) {
             throw new Error(
               'Cannot enqueue an event that loses its addressable slot',
             )
           }
+          const previous = await this.db.outbox.get(slotWinner.id)
+          replaced =
+            previous === undefined || hasPublishedRelay(previous)
+              ? slotWinner
+              : previous.replaced
           await this.db.nEvents.delete(slotWinner.id)
           await this.db.outbox.delete(slotWinner.id)
         }
@@ -1050,8 +1110,10 @@ export class AttentionXRepository {
           relays[relayUrl] ??= pendingRelayState(now)
         }
         await this.db.outbox.put({
+          ...existingOutbox,
           eventId: event.id,
           relays,
+          ...(replaced ? { replaced } : {}),
           createdAt: existingOutbox?.createdAt ?? now,
           updatedAt: now,
         })
@@ -1068,32 +1130,40 @@ export class AttentionXRepository {
   }
 
   /**
-   * Clear the regret hold so pending/failed relays are due immediately.
+   * Make every undelivered relay due now. `activeRelayUrls` is the user's
+   * current list: a relay on it gets a fresh start after it was given up, and
+   * is added when no relay has the statement yet.
    * Returns undefined when the outbox row is missing.
    */
   async clearOutboxHold(
     eventId: string,
     now = Date.now(),
+    activeRelayUrls: readonly string[] = [],
   ): Promise<OutboxRecord | undefined> {
-    const existing = await this.getOutbox(eventId)
-    if (!existing) return undefined
-    const relays: Record<string, OutboxRelayState> = {}
-    for (const [relayUrl, state] of Object.entries(existing.relays)) {
-      if (state.status === 'pending' || state.status === 'failed') {
-        const cleared: OutboxRelayState = { ...state, nextAttemptAt: now }
-        delete cleared.claimedAt
-        relays[relayUrl] = cleared
-      } else {
-        relays[relayUrl] = { ...state }
+    return this.db.transaction('rw', this.db.outbox, async () => {
+      const existing = await this.db.outbox.get(eventId)
+      if (!existing) return undefined
+      const relays: Record<string, OutboxRelayState> = {}
+      for (const [relayUrl, state] of Object.entries(existing.relays)) {
+        if (isWaitingRelay(state)) {
+          const cleared: OutboxRelayState = { ...state, nextAttemptAt: now }
+          delete cleared.claimedAt
+          relays[relayUrl] = cleared
+        } else {
+          relays[relayUrl] = { ...state }
+        }
       }
-    }
-    const updated: OutboxRecord = {
-      ...existing,
-      relays,
-      updatedAt: now,
-    }
-    await this.db.outbox.put(updated)
-    return updated
+      const delivered = hasPublishedRelay(existing)
+      for (const relayUrl of activeRelayUrls) {
+        const status = relays[relayUrl]?.status
+        if (status === 'exhausted' || (status === undefined && !delivered)) {
+          relays[relayUrl] = { status: 'pending', attempts: 0, nextAttemptAt: now }
+        }
+      }
+      const updated: OutboxRecord = { ...existing, relays, updatedAt: now }
+      await this.db.outbox.put(updated)
+      return updated
+    })
   }
 
   async getDueOutbox(now = Date.now()): Promise<OutboxRecord[]> {
@@ -1102,9 +1172,7 @@ export class AttentionXRepository {
       relay: OutboxRelayState,
       createdAt: number,
     ): boolean => {
-      if (relay.status !== 'pending' && relay.status !== 'failed') {
-        return false
-      }
+      if (!isWaitingRelay(relay)) return false
       if (isOutboxClaimActive(relay.claimedAt, now)) return false
       return (relay.nextAttemptAt ?? createdAt) <= now
     }
@@ -1126,6 +1194,19 @@ export class AttentionXRepository {
           left.record.eventId.localeCompare(right.record.eventId),
       )
       .map(({ record }) => record)
+  }
+
+  /** When the next waiting relay is due after `now`; overdue work is skipped. */
+  async nextOutboxAttemptAt(now = Date.now()): Promise<number | undefined> {
+    let next: number | undefined
+    await this.db.outbox.each((record) => {
+      for (const relay of Object.values(record.relays)) {
+        if (!isWaitingRelay(relay)) continue
+        const at = relay.nextAttemptAt ?? record.createdAt
+        if (at > now && (next === undefined || at < next)) next = at
+      }
+    })
+    return next
   }
 
   /**
@@ -1211,7 +1292,7 @@ export class AttentionXRepository {
           }
         : {
             status: result.exhausted ? 'exhausted' : 'failed',
-            attempts: expectedAttempts,
+            attempts: result.attempts ?? expectedAttempts,
             lastAttemptAt: previous.lastAttemptAt ?? completedAt,
             ...(result.exhausted
               ? {}
@@ -1223,6 +1304,7 @@ export class AttentionXRepository {
         relays: { ...record.relays, [relayUrl]: next },
         updatedAt: completedAt,
       }
+      if (result.ok) delete updated.replaced
       await this.db.outbox.put(updated)
       return 'applied'
     })
@@ -1271,48 +1353,42 @@ export class AttentionXRepository {
   }
 
   /**
-   * Stop retrying relays that are no longer in the user's configured list.
-   * Leaves already-published deliveries intact.
+   * Point statements that still wait at the user's current relay list: a
+   * removed relay is dropped, a new one is added with what is left of the
+   * hold. Delivered and given-up relays stay as they are.
    */
-  async pruneOutboxRelays(
-    allowedRelayUrls: readonly string[],
+  async retargetOutbox(
+    relayUrls: readonly string[],
     now = Date.now(),
   ): Promise<number> {
-    const allowed = new Set(
-      allowedRelayUrls.map((url) => url.replace(/\/$/, '')),
-    )
+    const trimmed = (url: string): string => url.replace(/\/$/, '')
+    const active = new Set(relayUrls.map(trimmed))
     return this.db.transaction('rw', this.db.outbox, async () => {
-      let pruned = 0
-      const records = await this.db.outbox.toArray()
-      for (const record of records) {
-        let changed = false
-        const relays = { ...record.relays }
-        for (const [relayUrl, state] of Object.entries(relays)) {
-          const normalized = relayUrl.replace(/\/$/, '')
-          if (allowed.has(normalized) || allowed.has(relayUrl)) continue
-          if (state.status === 'published' || state.status === 'exhausted') {
-            continue
-          }
-          relays[relayUrl] = {
-            status: 'exhausted',
-            attempts: state.attempts,
-            ...(state.lastAttemptAt !== undefined
-              ? { lastAttemptAt: state.lastAttemptAt }
-              : { lastAttemptAt: now }),
-            lastError: 'Relay removed from network settings',
-          }
-          changed = true
-          pruned += 1
-        }
-        if (changed) {
-          await this.db.outbox.put({
-            ...record,
-            relays,
-            updatedAt: now,
-          })
-        }
+      let retargeted = 0
+      for (const record of await this.db.outbox.toArray()) {
+        const entries = Object.entries(record.relays)
+        if (!entries.some(([, state]) => isWaitingRelay(state))) continue
+        const kept = entries.filter(
+          ([url, state]) => !isWaitingRelay(state) || active.has(trimmed(url)),
+        )
+        const known = new Set(kept.map(([url]) => trimmed(url)))
+        const added = relayUrls.filter((url) => !known.has(trimmed(url)))
+        if (kept.length === entries.length && added.length === 0) continue
+        const nextAttemptAt = Math.max(now, record.createdAt + OUTBOX_HOLD_MS)
+        await this.db.outbox.put({
+          ...record,
+          relays: Object.fromEntries([
+            ...kept,
+            ...added.map((url): [string, OutboxRelayState] => [
+              url,
+              { status: 'pending', attempts: 0, nextAttemptAt },
+            ]),
+          ]),
+          updatedAt: now,
+        })
+        retargeted += 1
       }
-      return pruned
+      return retargeted
     })
   }
 

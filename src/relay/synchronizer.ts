@@ -243,22 +243,6 @@ export function authorRatingSyncScope(scope: string, author: string): string {
   return `${scope}:kind:${RATING_STATEMENT_KIND}:author:${author}`
 }
 
-export function authorsTrustBatchScope(
-  scope: string,
-  authors: readonly string[],
-): string {
-  if (authors.length === 1) return authorSyncScope(scope, authors[0]!)
-  return `${scope}:kind:${TRUST_STATEMENT_KIND}:authors:${[...authors].sort().join(',')}`
-}
-
-export function authorsRatingBatchScope(
-  scope: string,
-  authors: readonly string[],
-): string {
-  if (authors.length === 1) return authorRatingSyncScope(scope, authors[0]!)
-  return `${scope}:kind:${RATING_STATEMENT_KIND}:authors:${[...authors].sort().join(',')}`
-}
-
 export class RelaySynchronizer {
   private readonly dependencies: RelaySynchronizerDependencies
   private readonly clock: Clock

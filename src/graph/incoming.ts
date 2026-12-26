@@ -1,7 +1,7 @@
 import { parseCanonicalTwitterSubject } from '../shared/x-identity'
-import { cloneLabelHints } from '../lib/nostr/kind-32009'
+import { cloneLabelHints, TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
 import { eventRecordSubject } from '../lib/nostr/nip32009'
-import { trustEdgeValue } from './trust/Edge'
+import { currentStatement, trustEdgeValue } from './trust/Edge'
 import type { EventRecord } from '../storage/types'
 import type { ResolvedStatement, TrustSubject } from './types'
 
@@ -108,9 +108,8 @@ export function incomingSubjectKeys(subject: TrustSubject): {
 /**
  * Map Graph.in winners to Notes rows.
  * A derived nostr key is the only issuer. An X id is a subject, not an author.
- * When that key already trusts the same person via `p` at the same value, the
- * matching `user:id` row is the same trust and is not listed again.
- * A different value stays (hop-mesh Trust plus user:id distrust).
+ * An X user and its key are one person: an author with a statement about each
+ * is listed once, with the current one (`currentStatement`).
  */
 export function selectIncomingUserStatements(
   statements: readonly EventRecord[],
@@ -118,13 +117,11 @@ export function selectIncomingUserStatements(
   statements: ResolvedStatement[]
   truncated: boolean
 } {
-  const matched: ResolvedStatement[] = []
-  for (const statement of statements) {
-    if (trustEdgeValue(statement) === undefined) continue
-    if (!eventRecordSubject(statement)) continue
-    matched.push(toIncomingResolvedStatement(statement))
-  }
-  const listed = omitSameValueUserIdDuplicate(matched)
+  const active = statements.filter(
+    (statement) =>
+      trustEdgeValue(statement) !== undefined && eventRecordSubject(statement),
+  )
+  const listed = currentPerAuthor(active).map(toIncomingResolvedStatement)
   const truncated = listed.length > MAX_INCOMING_TRUST_STATEMENTS
   return {
     statements: truncated
@@ -134,18 +131,20 @@ export function selectIncomingUserStatements(
   }
 }
 
-/** Drop `user:id` when this author already has a `p` row with the same value. */
-function omitSameValueUserIdDuplicate(
-  statements: readonly ResolvedStatement[],
-): ResolvedStatement[] {
-  const keyTrust = new Set(
-    statements.flatMap((row) =>
-      row.subject.type === 'p' ? [`${row.author}:${row.value}`] : [],
-    ),
-  )
-  return statements.filter((row) => {
-    if (row.subject.type !== 'i') return true
-    if (!row.subject.value.startsWith('user:id:')) return true
-    return !keyTrust.has(`${row.author}:${row.value}`)
+/** One row for an author who spoke about both the account and its key. */
+function currentPerAuthor(statements: readonly EventRecord[]): EventRecord[] {
+  const spoken = new Map<string, { account?: EventRecord; key?: EventRecord }>()
+  for (const statement of statements) {
+    const author = pubkeyKey(statement.pubkey)
+    const said = spoken.get(author) ?? {}
+    const side = statement.kind === TRUST_STATEMENT_KIND ? 'key' : 'account'
+    // Within one side the more specific context counts, like in the walk.
+    const known = said[side]
+    if (!known || statement.c.length > known.c.length) said[side] = statement
+    spoken.set(author, said)
+  }
+  return statements.filter((statement) => {
+    const { account, key } = spoken.get(pubkeyKey(statement.pubkey))!
+    return !account || !key || currentStatement(account, key) === statement
   })
 }

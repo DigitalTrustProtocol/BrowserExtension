@@ -279,6 +279,14 @@ describe('resolvePanelRoute', () => {
     expect(
       resolvePanelRoute(
         facts({
+          justWorksFailed: true,
+          binding: { kind: 'unbound', twitterId: '42' },
+        }),
+      ),
+    ).toBe('xUnbound')
+    expect(
+      resolvePanelRoute(
+        facts({
           appMode: 'demo',
           vault: { kind: 'absent' },
           lifecycle: 'keysCleared',

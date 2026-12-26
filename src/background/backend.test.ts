@@ -12,7 +12,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   RelayQueryRequest,
 } from '../relay'
-import { OUTBOX_HOLD_MS } from '../relay'
+import { OUTBOX_HOLD_ALARM, OUTBOX_HOLD_MS } from '../relay'
 import {
   AttentionXRepository,
   deleteAttentionXDatabase,
@@ -26,6 +26,8 @@ import { buildKind32014Event } from '../lib/nostr/kind-32014'
 import {
   BACKGROUND_API_VERSION,
   PROFILE_METADATA_UPDATED_MESSAGE,
+  type EventsState,
+  type OutboxState,
   type QueryTrustBatchResult,
   type StorageRetentionState,
 } from '../shared/contracts'
@@ -62,6 +64,7 @@ import {
 import { buildAuthorTrustSyncFilter, buildXAccountTrustDiscoveryFilter } from '../relay/filters'
 import {
   AttentionXBackend,
+  OUTBOX_LIVE_ONLY_ERROR,
   type BackgroundRelayTransport,
   type BackgroundSettingsStore,
   type StoredBackgroundSettings,
@@ -690,29 +693,7 @@ describe('AttentionXBackend integration', () => {
 
   it('publishes user:id as kind 32010 and p as kind 32009, with delegate only for Trust', async () => {
     const secretKey = generateSecretKey()
-    const signerKey = generateSecretKey()
-    const signerPubkey = getPublicKey(signerKey).toLowerCase()
     const storage = await repository('trust-kind-delegate')
-    await storage.putAvatar({
-      twitterId: '424242',
-      handle: 'confirmed',
-      identityLink: signerPubkey,
-      identityLinkAt: 1,
-      createdAt: 1,
-      updatedAt: 1,
-      lastSeen: 1,
-    })
-    await storage.ingestEvent({
-      event: finalizeEvent(
-        await buildKind32011Event({
-          subject: 'user:id:424242',
-          scope: 'x.com',
-          pubkey: signerPubkey,
-          createdAt: 10,
-        }),
-        signerKey,
-      ),
-    })
     const backend = await AttentionXBackend.create({
       repository: storage,
       settingsStore: new MemorySettings({
@@ -822,6 +803,208 @@ describe('AttentionXBackend integration', () => {
         delegate: '1' as unknown as boolean,
       }),
     ).rejects.toThrow('Invalid trust statement delegate')
+  })
+
+  describe('one person, one trust', () => {
+    const account = { type: 'i' as const, value: 'user:id:424242' }
+
+    async function setup(
+      name: string,
+      input: { key?: 'confirmed' | 'bio' | 'mine' } = {},
+    ) {
+      const me = generateSecretKey()
+      const signerKey = input.key === 'mine' ? me : generateSecretKey()
+      const key = getPublicKey(signerKey)
+      const storage = await repository(name)
+      await storage.putAvatar({
+        twitterId: '424242',
+        handle: 'person',
+        identityLink: input.key ? key : '',
+        identityLinkAt: 1,
+        createdAt: 1,
+        updatedAt: 1,
+        lastSeen: 1,
+      })
+      const confirm = async () =>
+        finalizeEvent(
+          await buildKind32011Event({
+            subject: account.value,
+            scope: 'x.com',
+            pubkey: key,
+            createdAt: 10,
+          }),
+          signerKey,
+        )
+      if (input.key === 'confirmed' || input.key === 'mine') {
+        await storage.ingestEvent({ event: await confirm() })
+      }
+      let now = 200_000
+      const backend = await AttentionXBackend.create({
+        repository: storage,
+        settingsStore: new MemorySettings({
+          secretKeyHex: hex(me),
+          relays: ['wss://relay.example'],
+        }),
+        relay: new FakeRelay(),
+        now: () => now,
+      })
+      const click = (value: '1' | '0' | '-1') =>
+        backend.handleRequest({
+          type: 'PUBLISH_TRUST_STATEMENT',
+          version: 1,
+          subject: account,
+          value,
+        })
+      const remove = () =>
+        backend.handleRequest({
+          type: 'CANCEL_TRUST_STATEMENT',
+          version: 1,
+          subject: account,
+        })
+      const mine = async () => {
+        const rows = [
+          ...(await storage.getEventsByKind(32009)),
+          ...(await storage.getEventsByKind(32010)),
+        ].filter((event) => event.pubkey === getPublicKey(me))
+        return rows.map((event) => ({
+          kind: event.kind,
+          value: event.tags.find((tag) => tag[0] === 'v')?.[1],
+          at: event.created_at,
+        }))
+      }
+      const seen = async () =>
+        ((await backend.handleRequest({
+          type: 'QUERY_TRUST',
+          version: 1,
+          subject: account,
+        })) as TrustQueryResult).resolution
+      return {
+        me, key, storage, backend, confirm, click, remove, mine, seen,
+        tick: (ms: number) => { now += ms },
+      }
+    }
+
+    it('writes to the account while no key is known', async () => {
+      const t = await setup('one-no-key')
+      await t.click('1')
+      expect(await t.mine()).toEqual([
+        expect.objectContaining({ kind: 32010, value: '1' }),
+      ])
+      expect(await t.seen()).toBe('trusted')
+    })
+
+    it('writes to a confirmed key on the very first click, and leaves the account alone', async () => {
+      const t = await setup('one-confirmed', { key: 'confirmed' })
+      await t.click('1')
+      expect(await t.mine()).toEqual([
+        expect.objectContaining({ kind: 32009, value: '1' }),
+      ])
+      expect(await t.seen()).toBe('trusted')
+      t.tick(1000)
+      await t.click('-1')
+      expect(await t.mine()).toEqual([
+        expect.objectContaining({ kind: 32009, value: '-1' }),
+      ])
+      expect(await t.seen()).toBe('distrusted')
+    })
+
+    it('does not follow a bio that nobody confirms', async () => {
+      const t = await setup('one-bio', { key: 'bio' })
+      await t.click('1')
+      expect(await t.mine()).toEqual([
+        expect.objectContaining({ kind: 32010, value: '1' }),
+      ])
+    })
+
+    it('writes to the account when the key is my own', async () => {
+      const t = await setup('one-mine', { key: 'mine' })
+      await t.click('1')
+      expect(await t.mine()).toEqual([
+        expect.objectContaining({ kind: 32010, value: '1' }),
+      ])
+    })
+
+    it('writes to a key that only my network names', async () => {
+      const t = await setup('one-network')
+      const friendKey = generateSecretKey()
+      await t.backend.handleRequest({
+        type: 'PUBLISH_TRUST_STATEMENT',
+        version: 1,
+        subject: { type: 'p', value: getPublicKey(friendKey) },
+        value: '1',
+      })
+      await t.storage.ingestEvent({
+        event: finalizeEvent(
+          await buildKind32011Event({
+            subject: account.value,
+            scope: 'x.com',
+            pubkey: t.key,
+            createdAt: 10,
+          }),
+          friendKey,
+        ),
+      })
+      const backend = await AttentionXBackend.create({
+        repository: t.storage,
+        settingsStore: new MemorySettings({
+          secretKeyHex: hex(t.me),
+          relays: ['wss://relay.example'],
+        }),
+        relay: new FakeRelay(),
+        now: () => 300_000,
+      })
+      await backend.handleRequest({
+        type: 'PUBLISH_TRUST_STATEMENT',
+        version: 1,
+        subject: account,
+        value: '-1',
+      })
+      expect(await t.mine()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ kind: 32009, value: '-1' }),
+        ]),
+      )
+      expect(await t.storage.getEventsByKind(32010)).toHaveLength(0)
+    })
+
+    it('a click on the key in the same second overrules the older account statement', async () => {
+      const t = await setup('one-late-key')
+      await t.click('-1')
+      expect(await t.seen()).toBe('distrusted')
+      await t.backend.handleRequest({
+        type: 'PUBLISH_AVATAR_BIND',
+        version: 1,
+        twitterId: '424242',
+        pubkey: t.key,
+      })
+      expect(await t.seen()).toBe('distrusted')
+      await t.click('0')
+      const rows = await t.mine()
+      const at = (kind: number) => rows.find((row) => row.kind === kind)!.at
+      expect(at(32009)).toBeGreaterThanOrEqual(at(32010))
+      expect(rows.find((row) => row.kind === 32010)?.value).toBe('-1')
+      expect(await t.seen()).not.toBe('distrusted')
+    })
+
+    it('Delete takes back both, so nothing older returns', async () => {
+      const t = await setup('one-delete')
+      await t.click('-1')
+      await t.backend.handleRequest({
+        type: 'PUBLISH_AVATAR_BIND',
+        version: 1,
+        twitterId: '424242',
+        pubkey: t.key,
+      })
+      t.tick(1000)
+      await t.click('1')
+      t.tick(1000)
+      await t.remove()
+      expect((await t.mine()).map(({ kind, value }) => ({ kind, value }))).toEqual([
+        { kind: 32009, value: '' },
+        { kind: 32010, value: '' },
+      ])
+      expect(await t.seen()).toBe('none')
+    })
   })
 
   it('lists inbound user statements when WoT resolve has no hitting degree', async () => {
@@ -994,7 +1177,7 @@ describe('AttentionXBackend integration', () => {
     expect(incoming.statements).toHaveLength(3)
   })
 
-  it('lists hop-mesh Trust and user:id distrust from the same author on QUERY_INCOMING_TRUST', async () => {
+  it('lists an author who spoke about the key and the account once, with the newest on QUERY_INCOMING_TRUST', async () => {
     const rootKey = generateSecretKey()
     const witnessKey = generateSecretKey()
     const teslaKey = generateSecretKey()
@@ -1087,10 +1270,6 @@ describe('AttentionXBackend integration', () => {
       expect.arrayContaining([
         expect.objectContaining({
           author: witnessPubkey,
-          value: 1,
-        }),
-        expect.objectContaining({
-          author: witnessPubkey,
           value: -1,
           content: 'user slot distrust',
         }),
@@ -1100,8 +1279,9 @@ describe('AttentionXBackend integration', () => {
         }),
       ]),
     )
+    // The witness trusted the key first and distrusted the account later.
     expect(incoming.statements.filter((row) => row.author === witnessPubkey)).toHaveLength(
-      2,
+      1,
     )
   })
 
@@ -5007,9 +5187,10 @@ describe('AttentionXBackend integration', () => {
     )
     // Demo never synthesizes posts. Elon's latest is rated by hop-1 extras
     // whose X users You trusts and whose keys are connected to them. SpaceX's
-    // latest is rated by Elon. The older Elon post never had evidence.
+    // latest is rated by Elon. The older Elon post has no demo evidence, and
+    // stays: Demo does not know whether Live has a rating of it.
     const xPosts = await storage.getAllPosts()
-    expect(xPosts.map((row) => row.postId).sort()).toEqual(['8001', '9002'])
+    expect(xPosts.map((row) => row.postId).sort()).toEqual(['8001', '9001', '9002'])
 
     const events = await storage.getEventsByKind(32009)
     expect(events.every((event) =>
@@ -5137,8 +5318,7 @@ describe('AttentionXBackend integration', () => {
     await expectDemoChainDegrees(storage, root.rootPubkey)
     await expectDemoPanels(backend)
 
-    // People in the lists are X users. NASA's claims name witness keys, so its
-    // own key is the one Nostr user left.
+    // People in the lists are X users, NASA too: two witnesses name its key.
     const elonTrustedBy = (await backend.handleRequest({
       type: 'QUERY_INCOMING_TRUST',
       version: 1,
@@ -5150,9 +5330,7 @@ describe('AttentionXBackend integration', () => {
       version: 1,
       pubkeys: [...listed, identity.tallyLoserPubkey],
     })) as Record<string, string[]>
-    expect(listed.filter((author) => !standIns[author])).toEqual([
-      demoActorPubkey(identity.tallyAvatarId),
-    ])
+    expect(listed.filter((author) => !standIns[author])).toEqual([])
     expect(standIns[root.rootPubkey]).toEqual(['user:id:100'])
     expect(standIns[identity.tallyLoserPubkey]).toBeUndefined()
 
@@ -7169,5 +7347,697 @@ describe('Demo-first onboarding gates', () => {
         mode: 'production',
       }),
     ).rejects.toThrow(VIEWER_NO_IDENTITY_ERROR)
+  })
+})
+
+describe('Outbox delivery', () => {
+  const ONE = 'wss://one.example'
+  const TWO = 'wss://two.example'
+  const TARGET = 'b'.repeat(64)
+
+  async function liveOutbox(
+    label: string,
+    options: { relays?: string[]; mode?: 'server'; resolver?: StubResolver } = {},
+  ) {
+    const storage = await repository(label)
+    const relay = new FakeRelay()
+    const clock = { now: 1_000_000_000 }
+    const settings = new MemorySettings({
+      secretKeyHex: hex(generateSecretKey()),
+      relays: options.relays ?? [ONE],
+      syncIntervalMinutes: 0,
+      ...(options.mode ? { mode: options.mode } : {}),
+    })
+    const backend = await AttentionXBackend.create({
+      repository: storage,
+      settingsStore: settings,
+      relay,
+      now: () => clock.now,
+      ...(options.resolver ? { resolver: options.resolver } : {}),
+    })
+    const trust = async (value: '1' | '-1' | '', target = TARGET) =>
+      (
+        (await backend.handleRequest({
+          version: 1,
+          subject: { type: 'p', value: target },
+          ...(value === ''
+            ? { type: 'CANCEL_TRUST_STATEMENT' }
+            : { type: 'PUBLISH_TRUST_STATEMENT', value }),
+        })) as { eventId: string }
+      ).eventId
+    const setMode = (mode: 'demo' | 'production') =>
+      backend.handleRequest({ type: 'SET_APP_MODE', version: 1, mode })
+    const resolution = async () =>
+      (
+        (await backend.handleRequest({
+          type: 'QUERY_TRUST',
+          version: 1,
+          subject: { type: 'p', value: TARGET },
+        })) as TrustQueryResult
+      ).resolution
+    return { backend, storage, relay, clock, settings, trust, setMode, resolution }
+  }
+
+  it('revives a refused relay on Publish now and Publish all, and counts only what a relay took', async () => {
+    const { backend, storage, relay, clock, trust } = await liveOutbox('outbox-revive')
+    const accept = relay.publish
+    let calls = 0
+    relay.publish = async () => {
+      calls += 1
+      throw new Error('blocked: try later')
+    }
+    const first = await trust('1')
+    const second = await trust('1', 'c'.repeat(64))
+    for (let run = 0; run < 4; run += 1) {
+      clock.now += OUTBOX_HOLD_MS + 1
+      await backend.runMaintenance()
+    }
+    expect(calls).toBe(6)
+    expect((await storage.getOutbox(first))?.relays[ONE]?.status).toBe('exhausted')
+
+    expect(
+      await backend.handleRequest({ type: 'PUBLISH_OUTBOX_ALL_NOW', version: 1 }),
+    ).toMatchObject({ published: 0 })
+    expect(calls).toBe(8)
+    expect(await publishOutboxNow(backend, first)).toMatchObject({ deliveredTo: 0 })
+    expect(calls).toBe(9)
+
+    relay.publish = accept
+    expect(await publishOutboxNow(backend, first)).toMatchObject({
+      deliveredTo: 1,
+      deliveryStatus: 'complete',
+    })
+    expect(
+      await backend.handleRequest({ type: 'PUBLISH_OUTBOX_ALL_NOW', version: 1 }),
+    ).toMatchObject({ published: 1 })
+    expect(relay.published.map((event) => event.id)).toEqual([first, second])
+  })
+
+  it('sends a held statement to the relays that replaced the old ones', async () => {
+    const { backend, storage, relay, clock, trust } = await liveOutbox('outbox-relays')
+    const urls: string[] = []
+    const accept = relay.publish.bind(relay)
+    relay.publish = async (url, event) => {
+      urls.push(url)
+      await accept(url, event)
+    }
+    const id = await trust('1')
+    clock.now += 60_000
+    await backend.handleRequest({ type: 'SAVE_RELAYS', relays: [TWO] })
+    await backend.runMaintenance()
+    expect(urls).toEqual([])
+
+    clock.now += OUTBOX_HOLD_MS
+    await backend.runMaintenance()
+    expect(urls).toEqual([TWO])
+    expect(Object.keys((await storage.getOutbox(id))!.relays)).toEqual([TWO])
+
+    // Delivered: a relay added later does not get old statements.
+    await backend.handleRequest({ type: 'SAVE_RELAYS', relays: [TWO, ONE] })
+    clock.now += OUTBOX_HOLD_MS + 1
+    await backend.runMaintenance()
+    expect(urls).toEqual([TWO])
+  })
+
+  it('arms the release alarm for the earliest statement that still waits', async () => {
+    const chromeApi = (globalThis as { chrome: typeof chrome }).chrome
+    const alarms = new Map<string, number>()
+    const createSpy = vi
+      .spyOn(chromeApi.alarms, 'create')
+      .mockImplementation((async (name: string, info: { when?: number }) => {
+        if (info.when !== undefined) alarms.set(name, info.when)
+      }) as never)
+    const clearSpy = vi
+      .spyOn(chromeApi.alarms, 'clear')
+      .mockImplementation((async (name: string) => alarms.delete(name)) as never)
+    try {
+      const { backend, relay, clock, trust, setMode } = await liveOutbox('outbox-alarm')
+      const start = clock.now
+      await trust('1')
+      clock.now += 120_000
+      await trust('1', 'c'.repeat(64))
+      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + OUTBOX_HOLD_MS)
+
+      clock.now = start + OUTBOX_HOLD_MS
+      await backend.runMaintenance()
+      expect(relay.published).toHaveLength(1)
+      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + 120_000 + OUTBOX_HOLD_MS)
+
+      await setMode('demo')
+      expect(alarms.has(OUTBOX_HOLD_ALARM)).toBe(false)
+      await setMode('production')
+      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + 120_000 + OUTBOX_HOLD_MS)
+
+      clock.now = start + 120_000 + OUTBOX_HOLD_MS
+      await backend.runMaintenance()
+      expect(relay.published).toHaveLength(2)
+      expect(alarms.has(OUTBOX_HOLD_ALARM)).toBe(false)
+    } finally {
+      createSpy.mockRestore()
+      clearSpy.mockRestore()
+    }
+  })
+
+  it('sends nothing in Demo, not on a schedule and not on request', async () => {
+    const { backend, storage, relay, clock, trust, setMode } = await liveOutbox('outbox-demo')
+    const id = await trust('1')
+    await setMode('demo')
+    clock.now += OUTBOX_HOLD_MS + 1
+    await backend.runMaintenance()
+    await expect(publishOutboxNow(backend, id)).rejects.toThrow(OUTBOX_LIVE_ONLY_ERROR)
+    await expect(
+      backend.handleRequest({ type: 'PUBLISH_OUTBOX_ALL_NOW', version: 1 }),
+    ).rejects.toThrow(OUTBOX_LIVE_ONLY_ERROR)
+    expect(relay.published).toEqual([])
+    expect((await storage.getOutbox(id))?.relays[ONE]?.status).toBe('pending')
+
+    await setMode('production')
+    await backend.runMaintenance()
+    expect(relay.published.map((event) => event.id)).toEqual([id])
+  })
+
+  it('brings back the delivered statement when its held change is removed', async () => {
+    const { backend, storage, clock, trust, resolution } = await liveOutbox('outbox-undo')
+    const remove = (eventId: string) =>
+      backend.handleRequest({ type: 'DELETE_OUTBOX_EVENT', version: 1, eventId })
+    const delivered = await trust('1')
+    await publishOutboxNow(backend, delivered)
+    clock.now += 60_000
+
+    await trust('')
+    const held = await trust('-1')
+    expect(await resolution()).toBe('distrusted')
+    expect(await remove(held)).toEqual({ deleted: true })
+    expect(await resolution()).toBe('trusted')
+    expect((await storage.getEventsByKind(32009)).map((row) => row.id)).toEqual([
+      delivered,
+    ])
+
+    // A change that a relay has cannot be undone here.
+    const sent = await trust('-1')
+    await publishOutboxNow(backend, sent)
+    expect((await storage.getOutbox(sent))?.replaced).toBeUndefined()
+    await remove(sent)
+    expect(await resolution()).toBe('none')
+
+    // A statement that was never sent leaves nothing behind.
+    await remove(await trust('1'))
+    expect(await storage.getEventsByKind(32009)).toEqual([])
+  })
+
+  it('keeps a server statement made while another is being sent, also after a browser restart', async () => {
+    const resolver = new StubResolver()
+    resolver.allowWrites = true
+    const { backend, clock, trust } = await liveOutbox('server-holds', {
+      mode: 'server',
+      resolver,
+    })
+    await trust('1')
+    clock.now += OUTBOX_HOLD_MS + 1
+    const ingest = resolver.ingestEvent.bind(resolver)
+    let during: Promise<string> | undefined
+    resolver.ingestEvent = async () => {
+      during ??= trust('1', 'c'.repeat(64))
+      await during
+      return ingest()
+    }
+    await backend.runMaintenance()
+    expect(resolver.ingestCalls).toBe(1)
+
+    await chrome.storage.session.remove(
+      Object.keys(await chrome.storage.session.get(null)),
+    )
+    clock.now += OUTBOX_HOLD_MS + 1
+    await backend.runMaintenance()
+    expect(resolver.ingestCalls).toBe(2)
+  })
+})
+
+describe('Relay sync schedule', () => {
+  const RELAY = 'wss://relay.example'
+
+  async function syncBackend(
+    label: string,
+    stored: Partial<StoredBackgroundSettings> = {},
+  ) {
+    const relay = new FakeRelay()
+    const clock = { now: 1_000_000_000 }
+    const settings = new MemorySettings({
+      secretKeyHex: hex(generateSecretKey()),
+      relays: [RELAY],
+      ...stored,
+    })
+    const storage = await repository(label)
+    const start = () =>
+      AttentionXBackend.create({
+        repository: storage,
+        settingsStore: settings,
+        relay,
+        now: () => clock.now,
+      })
+    return { relay, clock, storage, start }
+  }
+
+  const syncState = async (backend: AttentionXBackend) =>
+    (
+      (await backend.handleRequest({
+        type: 'GET_WOT_SYNC_STATUS',
+        version: 1,
+      })) as { state: string }
+    ).state
+
+  const settled = (backend: AttentionXBackend) =>
+    vi.waitFor(async () => expect(await syncState(backend)).toBe('complete'))
+
+  it('does not sync again on a worker start within the interval', async () => {
+    const { relay, clock, start } = await syncBackend('sync-fresh', {
+      syncIntervalMinutes: 60,
+    })
+    const first = await start()
+    await first.runMaintenance()
+    await settled(first)
+    const queried = relay.filters.length
+    expect(queried).toBeGreaterThan(0)
+
+    clock.now += 10 * 60_000
+    const second = await start()
+    await second.runMaintenance()
+    expect(await syncState(second)).toBe('idle')
+    expect(relay.filters).toHaveLength(queried)
+
+    clock.now += 50 * 60_000
+    const third = await start()
+    await third.runMaintenance()
+    await settled(third)
+    expect(relay.filters.length).toBeGreaterThan(queried)
+  })
+
+  it('syncs on the next worker start when no relay answered', async () => {
+    const { relay, clock, start } = await syncBackend('sync-offline')
+    const query = relay.query.bind(relay)
+    relay.query = async () => {
+      throw new Error('offline')
+    }
+    const first = await start()
+    await first.runMaintenance()
+    await vi.waitFor(
+      async () => expect(await syncState(first)).not.toBe('running'),
+      { timeout: 10_000 },
+    )
+    relay.query = query
+    clock.now += 60_000
+    const second = await start()
+    await second.runMaintenance()
+    await settled(second)
+    expect(relay.filters.length).toBeGreaterThan(0)
+  }, 15_000)
+
+  it('stops relay sync in Demo and starts it again in Live', async () => {
+    const chromeApi = (globalThis as { chrome: typeof chrome }).chrome
+    const alarms = new Set<string>()
+    const createSpy = vi
+      .spyOn(chromeApi.alarms, 'create')
+      .mockImplementation((async (name: string) => void alarms.add(name)) as never)
+    const clearSpy = vi
+      .spyOn(chromeApi.alarms, 'clear')
+      .mockImplementation((async (name: string) => alarms.delete(name)) as never)
+    try {
+      const { relay, start } = await syncBackend('sync-demo', {
+        syncStrategy: 'global-continuous',
+      })
+      let open = 0
+      const subscribe = relay.subscribe
+      relay.subscribe = (request) => {
+        const sub = subscribe(request)
+        open += 1
+        let closed = false
+        return {
+          close: () => {
+            if (!closed) open -= 1
+            closed = true
+            sub.close()
+          },
+        }
+      }
+      const backend = await start()
+      await backend.runMaintenance()
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      expect(open).toBe(4)
+
+      await backend.handleRequest({ type: 'SET_APP_MODE', version: 1, mode: 'demo' })
+      expect(await syncState(backend)).toBe('stopped')
+      expect(open).toBe(0)
+      expect(alarms.has(LIVE_SYNC_KEEPALIVE_ALARM)).toBe(false)
+
+      await backend.handleRequest({
+        type: 'SET_APP_MODE',
+        version: 1,
+        mode: 'production',
+      })
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      expect(open).toBe(4)
+      expect(alarms.has(LIVE_SYNC_KEEPALIVE_ALARM)).toBe(true)
+      await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
+    } finally {
+      createSpy.mockRestore()
+      clearSpy.mockRestore()
+    }
+  })
+
+  it('asks again for the time a statement is held before it is sent', async () => {
+    const { relay, clock, storage, start } = await syncBackend('sync-overlap', {
+      syncStrategy: 'global-continuous',
+    })
+    const seconds = clock.now / 1_000
+    await storage.putSyncCursor({
+      relayUrl: RELAY,
+      scopeHash: 'attentionx-wot-v1:kind:32009:global',
+      lastSeenCreatedAt: seconds,
+      lastEoseAt: clock.now,
+      retry: { attempts: 0 },
+      updatedAt: clock.now,
+    })
+    const backend = await start()
+    await backend.keepLiveSyncWarm()
+    const trustFilter = () =>
+      relay.filters.find((row) => row.kinds?.[0] === 32009)
+    await vi.waitFor(() => expect(trustFilter()).toBeDefined())
+    expect(seconds - trustFilter()!.since!).toBeGreaterThan(OUTBOX_HOLD_MS / 1_000)
+    await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
+  })
+})
+
+describe('Avatar rows and bindings', () => {
+  async function liveBackend(
+    label: string,
+    stored: Partial<StoredBackgroundSettings> = {},
+  ) {
+    const secretKey = generateSecretKey()
+    const storage = await repository(label)
+    const clock = { now: 1_000_000_000 }
+    const settings = new MemorySettings({
+      secretKeyHex: hex(secretKey),
+      relays: ['wss://relay.example'],
+      syncIntervalMinutes: 0,
+      ...stored,
+    })
+    const start = () =>
+      AttentionXBackend.create({
+        repository: storage,
+        settingsStore: settings,
+        relay: new FakeRelay(),
+        now: () => clock.now,
+      })
+    const backend = await start()
+    return {
+      backend,
+      storage,
+      clock,
+      settings,
+      start,
+      secretKey,
+      pubkey: getPublicKey(secretKey),
+    }
+  }
+
+  const signIn = async (backend: AttentionXBackend, twitterId: string) => {
+    await backend.handleRequest({
+      type: 'REPORT_ACTIVE_X_ACCOUNT',
+      version: 1,
+      account: { handle: 'alice', twitterId, detectedAt: 1 },
+    })
+    await bindActiveVaultToX(twitterId)
+  }
+
+  const binding = (backend: AttentionXBackend, twitterId: string) =>
+    backend.handleRequest({
+      type: 'QUERY_BINDING',
+      version: 1,
+      subject: { type: 'i', value: `user:id:${twitterId}` },
+    }) as Promise<BindingQueryResult>
+
+  /** Counts TRUST_GRAPH_UPDATED on the extension bus while `run` works. */
+  async function graphUpdates(run: () => Promise<unknown>): Promise<number> {
+    const chromeApi = (globalThis as { chrome: typeof chrome }).chrome
+    let count = 0
+    const spy = vi
+      .spyOn(chromeApi.runtime, 'sendMessage')
+      .mockImplementation((async (message: { type?: string }) => {
+        if (message?.type === 'TRUST_GRAPH_UPDATED') count += 1
+      }) as never)
+    try {
+      await run()
+    } finally {
+      spy.mockRestore()
+    }
+    return count
+  }
+
+  it('keeps the name and the bio link when both arrive at once', async () => {
+    const { backend, storage, clock } = await liveBackend('avatar-race')
+    const ids = Array.from({ length: 20 }, (_, index) => String(9_000 + index))
+    const key = getPublicKey(generateSecretKey())
+    const npub = nip19.npubEncode(key)
+    const names = () =>
+      backend.handleRequest({
+        type: 'INGEST_X_IDENTITIES',
+        version: 1,
+        observations: ids.map((twitterId) => ({
+          twitterId,
+          handle: `user${twitterId}`,
+          displayName: `Name ${twitterId}`,
+          observedAt: clock.now,
+          sourceOperation: 'HomeTimeline',
+        })),
+      })
+    const bios = () =>
+      backend.handleRequest({
+        type: 'REPORT_X_BIO_CANDIDATES',
+        version: 1,
+        candidates: ids.map((twitterId) => ({
+          twitterId,
+          handle: `user${twitterId}`,
+          npubCount: 1 as const,
+          npub,
+          observedAt: clock.now,
+        })),
+      })
+    await Promise.all([names(), bios()])
+    const rows = [...(await storage.getAvatars(ids)).values()]
+    expect(rows).toHaveLength(20)
+    expect(rows.filter((row) => !row.displayName)).toEqual([])
+    expect(rows.filter((row) => row.identityLink !== key)).toEqual([])
+  })
+
+  it('leaves no demo key and loses no Live post after a visit to Demo', async () => {
+    const { backend, storage, clock } = await liveBackend('demo-leftovers')
+    await signIn(backend, '42')
+    const real = getPublicKey(generateSecretKey())
+    await storage.putAvatar({
+      twitterId: '77',
+      handle: 'bob',
+      identityLink: real,
+      identityLinkAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+      lastSeen: 1,
+    })
+    await storage.putPost({
+      postId: '500',
+      headline: 'a rated live post',
+      createdAt: clock.now,
+      updatedAt: clock.now,
+      lastSeen: clock.now,
+    })
+    const setMode = (mode: 'demo' | 'production') =>
+      backend.handleRequest({ type: 'SET_APP_MODE', version: 1, mode })
+    await setMode('demo')
+    expect((await storage.getAvatar('42'))?.identityLink).toBe(demoActorPubkey('42'))
+    await backend.handleRequest({
+      type: 'PUBLISH_RATING_STATEMENT',
+      version: 1,
+      subject: { type: 'i', value: 'post:id:501' },
+      score: '80',
+    })
+    await setMode('production')
+
+    const linked = (await storage.getAllAvatars()).filter((row) => row.identityLink)
+    expect(linked.map((row) => row.twitterId)).toEqual(['77'])
+    expect(linked[0]?.identityLink).toBe(real)
+    expect((await storage.getAvatar('42'))?.identityLinkAt).toBeUndefined()
+    expect((await storage.getPost('500'))?.headline).toBe('a rated live post')
+    expect((await binding(backend, '44196397')).identityLink).toBe('')
+  })
+
+  it('shows a published binding as verified at once and tells open pages', async () => {
+    const { backend, storage, secretKey, pubkey } = await liveBackend('bind-verified')
+    await signIn(backend, '42')
+    // An old kind 10011 for this X user is not the binding.
+    await storage.ingestEvent({
+      event: finalizeEvent(
+        buildKind10011Event({ handle: 'alice', twitterId: '42', createdAt: 100 }),
+        secretKey,
+      ),
+    })
+    await backend.handleRequest({
+      type: 'REPORT_X_BIO_CANDIDATES',
+      version: 1,
+      candidates: [
+        {
+          twitterId: '42',
+          handle: 'alice',
+          npubCount: 1,
+          npub: nip19.npubEncode(pubkey),
+          observedAt: 1_000_000_000,
+        },
+      ],
+    })
+    expect((await binding(backend, '42')).verified).toBe(false)
+
+    const publish = (force?: boolean) =>
+      backend.handleRequest({
+        type: 'PUBLISH_X_BINDING',
+        version: 1,
+        handle: 'alice',
+        twitterId: '42',
+        ...(force ? { force } : {}),
+      })
+    let result: unknown
+    expect(
+      await graphUpdates(async () => {
+        result = await publish()
+      }),
+    ).toBe(1)
+    expect(result).toMatchObject({ status: 'published' })
+    expect((await binding(backend, '42')).verified).toBe(true)
+    expect(await publish()).toMatchObject({ status: 'already_published' })
+    expect(await publish(true)).toMatchObject({ status: 'published' })
+    expect(await storage.getEventsByKind(32011)).toHaveLength(1)
+  })
+
+  it('tells open pages when a pair is confirmed', async () => {
+    const { backend } = await liveBackend('bind-broadcast')
+    await signIn(backend, '42')
+    expect(
+      await graphUpdates(() =>
+        backend.handleRequest({
+          type: 'PUBLISH_AVATAR_BIND',
+          version: 1,
+          twitterId: '77',
+          pubkey: 'd'.repeat(64),
+        }),
+      ),
+    ).toBe(1)
+  })
+
+  it('keeps the self-bind choice through other changes and a restart', async () => {
+    const { backend, settings, start } = await liveBackend('auto-self-bind')
+    await backend.handleRequest({
+      type: 'SET_AUTO_SELF_BIND',
+      version: 1,
+      enabled: false,
+    })
+    await backend.handleRequest({
+      type: 'SET_WOT_AUTO_LOWER',
+      version: 1,
+      enabled: false,
+    })
+    expect(settings.value).toMatchObject({ autoSelfBind: false })
+    const again = await start()
+    expect(settings.value).toMatchObject({ autoSelfBind: false })
+    expect(
+      await again.handleRequest({ type: 'GET_AUTO_SELF_BIND', version: 1 }),
+    ).toEqual({ enabled: false })
+  })
+
+  it('does not report an X user as bound when only Browser Sync knows the key', async () => {
+    const { backend, pubkey } = await liveBackend('bound-sync-only')
+    await signIn(backend, '42')
+    await upsertXNostrBinding({
+      twitterId: '99',
+      pubkey: 'e'.repeat(64),
+      updatedAt: 1,
+    })
+    const rows = (await backend.handleRequest({
+      type: 'GET_OPERATOR_X_BINDINGS',
+      version: 1,
+    })) as Array<{ twitterId: string; pubkey?: string; completeness: { bound: boolean } }>
+    const row = (id: string) => rows.find((item) => item.twitterId === id)
+    expect(row('42')).toMatchObject({ pubkey, completeness: { bound: true } })
+    expect(row('99')).toMatchObject({
+      pubkey: 'e'.repeat(64),
+      completeness: { bound: false },
+    })
+  })
+
+  it('describes trust in an X user and confirmed pairs in the outbox and event lists', async () => {
+    const { backend } = await liveBackend('statement-previews')
+    await signIn(backend, '42')
+    const key = 'd'.repeat(64)
+    const avatar = (twitterId: string) => ({
+      type: 'i' as const,
+      value: `user:id:${twitterId}`,
+    })
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: avatar('77'),
+      value: '1',
+    })
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: { type: 'p', value: key },
+      value: '-1',
+    })
+    await backend.handleRequest({
+      type: 'PUBLISH_AVATAR_BIND',
+      version: 1,
+      twitterId: '78',
+      pubkey: key,
+    })
+    const outbox = (await backend.handleRequest({
+      type: 'GET_OUTBOX',
+      version: 1,
+    })) as OutboxState
+    const events = (await backend.handleRequest({
+      type: 'GET_EVENTS',
+      version: 1,
+    })) as EventsState
+    const avatarTrust = { kind: 32010, trustValue: '1' }
+    const bind = { kind: 32011, bindPubkey: key }
+    const signerTrust = { kind: 32009, trustValue: '-1' }
+    const byKind = <T extends { kind?: number }>(rows: T[], kind: number) =>
+      rows.find((row) => row.kind === kind)
+    expect(byKind(outbox.items, 32010)).toMatchObject({
+      ...avatarTrust,
+      subjectSummary: 'i:user:id:77',
+    })
+    expect(byKind(outbox.items, 32011)).toMatchObject({
+      ...bind,
+      subjectSummary: 'i:user:id:78',
+    })
+    expect(byKind(outbox.items, 32009)).toMatchObject({
+      ...signerTrust,
+      subjectSummary: `p:${key}`,
+    })
+    expect(byKind(events.events, 32010)).toMatchObject({
+      ...avatarTrust,
+      subjectId: 'i:user:id:77',
+      subjectKind: 'twitter_id',
+    })
+    expect(byKind(events.events, 32011)).toMatchObject({
+      ...bind,
+      subjectId: 'i:user:id:78',
+      subjectKind: 'twitter_id',
+    })
+    expect(byKind(events.events, 32009)).toMatchObject({
+      ...signerTrust,
+      subjectId: `p:${key}`,
+    })
+    // Trust in a key and trust in an X user are both trust statements.
+    expect(await backend.handleRequest({ type: 'GET_STATE' })).toMatchObject({
+      cachedEventCount: 2,
+    })
   })
 })

@@ -25,7 +25,8 @@ alwaysApply: false
 ## Page-world → content bridge
 
 - Passive observer: clone allowlisted successful JSON only; discard raw payloads after extracting public tuples.
-- Timeline trust filter (exception): when hide filters are active, rewrite allowlisted timeline GraphQL response bodies in place. Do not fetch another page. Prefer fail-open (pass through the original body) on parse/rewrite failure. Keep rewrite scoped to hide/filter of timeline entries — do not invent posts, mutate non-timeline operations, or perform X account actions.
+- First page: X draws it on the server and sends no request. `watchServerAnswers` reads the inline stream scripts once, until `DOMContentLoaded`, with the same operation allowlist and validation. No extra request, no observer after load.
+- Timeline trust filter (exception): when hide filters are active, rewrite allowlisted timeline GraphQL response bodies in place. Do not fetch another page. Prefer fail-open (pass through the original body) on parse/rewrite failure. Keep rewrite scoped to hide/filter of timeline entries — do not invent posts, mutate non-timeline operations, or perform X account actions. A missing verdict is not "No evidence": keep the post. "No evidence" hides only when the author is known to have none and no rating is known. Posts in the server-drawn first page are not filtered.
 - Forward only validated, normalized records (`twitterId`, handle, post IDs, etc.) — never raw GraphQL bodies, cookies, or bearer tokens.
 - Do not start an X search. Forward validated proof matches only when the post is already in an allowlisted response.
 - Page↔content identity / proof / JSON-filter traffic uses a capability-bound `MessageChannel` (`page-world-bridge-protocol.ts`); do not put application payloads on public `window.postMessage` after handshake. Persist `post*` identity fields from the passive candidate. Do not request the post from X.
@@ -37,6 +38,8 @@ alwaysApply: false
 
 ## Trust UI hot path
 
+- Our own DOM writes start the next scan. Mount helpers must not move or rewrite a node that is already right.
+- When the viewer or graph changes: visible subjects are asked again and keep their answer until then; answers nobody shows are dropped (`refreshSubscribed`), and the JSON filter verdicts are reset.
 - Batch visible account IDs via `QUERY_TRUST_BATCH` and post IDs via `QUERY_RATING_BATCH` (roughly 20–50), not one RPC per cell.
 - Debounce/coalesce with the existing scan timer (~180 ms).
 - Do not read IndexedDB from the content script for trust answers — query the service worker.
@@ -44,4 +47,4 @@ alwaysApply: false
 ## Build
 
 - Content and page bundles are self-contained IIFEs (`vite.content.config.ts`, `vite.page.config.ts`).
-- Content-script strings use `src/i18n/resources.ts` (`en`/`da`); see `internationalization.mdc`.
+- Content-script strings use `src/content/i18n`; see `internationalization.mdc`.

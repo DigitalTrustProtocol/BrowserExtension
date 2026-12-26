@@ -144,6 +144,7 @@ function ratingWalkKey(prepared: PreparedRatingQuery): string {
     prepared.root,
     prepared.context,
     prepared.maxDepth,
+    prepared.followTrustThreshold,
     prepared.bindingFollow,
     prepared.now,
   ].join('|')
@@ -160,7 +161,7 @@ function ratingResolveOptions(
     scoreContext: prepared.context,
     maxDepth: prepared.maxDepth,
     format,
-    followTrustThreshold: 1,
+    followTrustThreshold: prepared.followTrustThreshold,
     now: prepared.now,
     kind: RATING_STATEMENT_KIND as 32014,
     bindings: {
@@ -325,7 +326,7 @@ export function executeRatingQuery(
 }
 
 /**
- * One shared walk for ratings that use the same root, depth, and time.
+ * One shared walk for ratings that use the same root, depth, threshold, and time.
  * Labels are applied after the walk. Path stays on resolve.
  */
 export function executeRatingQueryBatch(

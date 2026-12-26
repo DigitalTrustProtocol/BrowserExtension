@@ -87,7 +87,12 @@ export function parseViewerState(value: unknown): ViewerState | null {
   const origin = record.origin
   if (origin !== 'operator' && origin !== 'impersonation') return null
   const publish = record.publish
-  if (publish !== 'relay' && publish !== 'local' && publish !== 'forbidden') {
+  if (
+    publish !== 'relay' &&
+    publish !== 'local' &&
+    publish !== 'server' &&
+    publish !== 'forbidden'
+  ) {
     return null
   }
   if (typeof record.readOnly !== 'boolean') return null

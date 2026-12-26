@@ -4,6 +4,10 @@ Local **Demo** mode seeds a bounded Web-of-Trust graph for the panels and the
 graph. `SEED_DEMO_WOT` clears the local demo rows and writes them again. It
 does not publish to relays and it does not put demo ids in the outbox.
 
+Demo does not remove Live `posts` rows. Leaving Demo clears every
+`identityLink` that is the demo key derived for that account; links read from a
+real bio stay.
+
 The rows live in the current stores:
 
 | Store | What the seed writes |
@@ -23,7 +27,7 @@ streams `identityLink` with `setIdentityLink`. It does not bind an avatar to
 |--------|----|----------------|--------------|
 | Elon (verified pair) | `44196397` | `demoActorPubkey` of that id | One event from that signer: author = `p` = that key, `i` = `user:id:44196397`. The bio column and this self-bind are the verified pair |
 | SpaceX (confirmed by a witness, not verified) | `34743251` | `demoActorPubkey` of that id | One claim, by the first witness, that names the bio key. No event by that key itself |
-| NASA (tally winner) | `11348282` | `""` | Three claims from witness signers the root trusts at one degree. Two name the same winner. One names a loser. That is a strict nearest-degree tally, not a tie |
+| NASA (tally winner) | `11348282` | `""` | Three claims from witness signers the root trusts at one degree. Two name `demoActorPubkey` of that id. One names a loser. That is a strict nearest-degree tally, not a tie |
 
 Tesla (`13298072`) is a verified pair like Elon. The walk does not follow a key
 that only a bio names, so every avatar on the way to NASA has a kind `32011`
@@ -31,12 +35,16 @@ behind it.
 
 Every other demo author gets two kind `32011` rows for its own X user: one by
 its own key and one by the first witness. So the lists and the graph show X
-users. NASA's own demo key and two of the witnesses have none, and stay as the
-examples of a Nostr user without an X user. With Settings → Graph on "Only when the X bio and the key confirm each
+users. The three witnesses have none, and stay as the examples of a Nostr user
+without an X user. With Settings → Graph on "Only when the X bio and the key confirm each
 other", the walk stops at SpaceX. The signed-in X, when it is not NASA, gets
 `identityLink` set to its derived key, plus the same two rows. Witness ids
 `880001`, `880002`, and `880003` are signers only. They are not avatar rows.
-The tally winner is the first witness key. The loser is the third.
+The tally winner is NASA's own demo key. The loser is the third witness key. The
+winner cannot be a witness: the root trusts the witnesses, and trust in a
+person's key is trust in the person
+([ResolverRules § One person](ResolverRules.md#one-person)), so NASA would be at
+degree 1.
 
 ## What the panels show
 
@@ -46,8 +54,8 @@ The live walk gives this after a seed. `expectDemoPanels` in
 | Panel | Result |
 |-------|--------|
 | Avatar trust | Elon at degree 1, SpaceX 2, Tesla 3, NASA 4. NASA has 3 trust and 1 distrust |
-| Binding panel | Elon is verified. SpaceX resolves to its bio key with 1 claim and is not verified. NASA resolves to the first witness with 2 claims; the loser is listed with 1 |
-| Nostr user panel, Connected on X | Elon's key lists Elon, Verified with 1 claim. SpaceX's key lists SpaceX with 1 claim. The first witness lists NASA with 2 claims. The loser and NASA's own key list nothing |
+| Binding panel | Elon is verified. SpaceX resolves to its bio key with 1 claim and is not verified. NASA resolves to its own key with 2 claims; the loser is listed with 1 |
+| Nostr user panel, Connected on X | Elon's key lists Elon, Verified with 1 claim. SpaceX's key lists SpaceX with 1 claim. NASA's key lists NASA with 2 claims. The loser lists nothing |
 | Signer trust of a chain key | `none`. No kind `32009` names it; the walk reaches it through the avatar |
 
 ## Authors and subjects

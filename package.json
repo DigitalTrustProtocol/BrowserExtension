@@ -27,13 +27,11 @@
     "@scure/bip32": "^2.2.0",
     "@scure/bip39": "^2.2.0",
     "dexie": "^4.4.5",
-    "i18next": "^26.3.6",
     "nostr-tools": "^2.24.1",
     "qrcode-generator": "^2.0.4",
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
-    "react-force-graph-2d": "^1.29.1",
-    "react-i18next": "^17.0.11"
+    "react-force-graph-2d": "^1.29.1"
   },
   "devDependencies": {
     "@types/chrome": "^0.2.2",

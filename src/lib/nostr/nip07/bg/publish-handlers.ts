@@ -17,6 +17,7 @@ import {
     logRelaySuccess,
 } from '../../../../storage/relay-health-log.ts';
 import { normalizeRelayUrl } from '../../../../shared/url.ts';
+import { APP_MODE_STORAGE_KEY, parseAppMode } from '../../../../shared/app-mode.ts';
 
 // ── Event Broadcasting ──
 
@@ -105,10 +106,19 @@ function probeRelaySocket(url: string, timeoutMs = 5000): Promise<void> {
     });
 }
 
+/** Demo promises that nothing leaves the device, so it signs nothing public. */
+async function assertNotDemoMode(): Promise<void> {
+    const stored = await browser.storage.local.get([APP_MODE_STORAGE_KEY]) as Record<string, unknown>;
+    if (parseAppMode(stored[APP_MODE_STORAGE_KEY]) === 'demo') {
+        throw new Error('Demo mode: nothing is published');
+    }
+}
+
 // ── Handler Map ──
 
 export const handlers = new Map<string, HandlerFn>([
     ['publishRelayList', async () => {
+        await assertNotDemoMode();
         const privkeyBytes = vault.getPrivkey();
         if (!privkeyBytes) throw new Error('Vault is locked or no private key');
 
@@ -154,6 +164,7 @@ export const handlers = new Map<string, HandlerFn>([
     }],
 
     ['signEvent', async (params) => {
+        await assertNotDemoMode();
         if (!params.event || typeof (params.event as Record<string, unknown>).kind !== 'number') throw new Error('Invalid event');
         const privkeyBytes = vault.getPrivkey();
         if (!privkeyBytes) throw new Error('Vault is locked');
@@ -165,6 +176,7 @@ export const handlers = new Map<string, HandlerFn>([
     }],
 
     ['signAndPublishEvent', async (params) => {
+        await assertNotDemoMode();
         if (!params.event || typeof (params.event as Record<string, unknown>).kind !== 'number') throw new Error('Invalid event');
         const privkeyBytes = vault.getPrivkey();
         if (!privkeyBytes) throw new Error('Vault is locked');

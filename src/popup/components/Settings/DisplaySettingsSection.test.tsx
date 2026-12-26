@@ -73,6 +73,9 @@ describe('DisplaySettingsSection', () => {
     expect(host.textContent).toContain('Trusted (≥60%)')
     expect(host.textContent).toContain('Distrusted (<40%)')
     expect(host.textContent).toContain('newly loaded posts')
+    for (const box of host.querySelectorAll('input[type="checkbox"]')) {
+      expect(box.getAttribute('aria-label')).toBeTruthy()
+    }
     expect(host.querySelectorAll('select')).toHaveLength(0)
     expect(host.querySelectorAll('input[type="range"]')).toHaveLength(0)
     expect(host.querySelectorAll('input[type="checkbox"]').length).toBeGreaterThanOrEqual(

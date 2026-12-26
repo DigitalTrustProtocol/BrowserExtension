@@ -24,6 +24,13 @@ article:has(> [${OVERLAY_ATTR}]) {
   z-index: 7;
   overflow: visible;
 }
+[${GUTTER_ATTR}] {
+  left: 0;
+}
+/* X's newer posts have no padding of their own: the free strip is outside. */
+article:not([data-testid="tweet"]) > [${OVERLAY_ATTR}] > [${GUTTER_ATTR}] {
+  left: -12px;
+}
 article[${POST_SELECTED_ATTR}] > [${OVERLAY_ATTR}] {
   background-image:
     linear-gradient(currentColor, currentColor),
@@ -46,18 +53,14 @@ article[${POST_SELECTED_ATTR}] > [${OVERLAY_ATTR}] {
     calc(100% - 4px) calc(100% - 4px), calc(100% - 4px) calc(100% - 12px);
   background-repeat: no-repeat;
   color: rgb(83, 100, 113);
-}
-@media (prefers-color-scheme: dark) {
-  article[${POST_SELECTED_ATTR}] > [${OVERLAY_ATTR}] {
-    color: rgb(113, 118, 123);
-  }
+  /* X's own theme, which can differ from the system's. */
+  color: light-dark(rgb(83, 100, 113), rgb(113, 118, 123));
 }
 `
 
 const GUTTER_HOST_STYLE = [
   'display:block',
   'position:absolute',
-  'left:0',
   'top:0',
   'bottom:0',
   'width:12px',
@@ -136,10 +139,6 @@ export function ensureOverlayStylesheet(): void {
   style.id = OVERLAY_STYLE_ID
   style.textContent = OVERLAY_STYLE_TEXT
   ;(document.head ?? document.documentElement).append(style)
-}
-
-export function removeOverlayStylesheet(): void {
-  document.getElementById(OVERLAY_STYLE_ID)?.remove()
 }
 
 /** Last-child overlay host. Out of flow — does not change article box size. */

@@ -5,13 +5,12 @@ import type { TrustTone } from '../types'
 import {
   formatTrustScore as formatTrustScoreShared,
   TONE_COLORS,
+  type FormatTrustScoreParts,
 } from '../../shared/trust-score-format'
 
 export const SIGNAL_STYLE_ID = 'attentionx-signals'
 
 export { TONE_COLORS }
-
-export const CONNECT_TONE_ATTR = 'data-attentionx-connect-tone'
 
 export type TonePattern = 'solid' | 'dashed' | 'double'
 
@@ -46,6 +45,10 @@ function displayNameRule(tone: keyof typeof TONE_COLORS): string {
     ':not([data-attentionx-score]):not([data-attentionx-connect-meta]):not([data-attentionx-chip])'
   const leaf =
     `a[href^="/"]:not([href*="/status/"]) span > span:not(:has(span))${axHost}`
+  // X's newer layout has no test ids: the name is a `<div dir="auto">` in the
+  // profile link, and the profile header is an `<h1>`.
+  const newLayoutName =
+    'a[href^="/"]:not([href*="/status/"]) > div[dir="auto"]'
   const style = patternForTone(tone)
   return `
 [data-attentionx-author-tone="${tone}"] [data-testid="User-Name"] ${leaf},
@@ -53,7 +56,10 @@ function displayNameRule(tone: keyof typeof TONE_COLORS): string {
 [data-attentionx-profile-tone="${tone}"] [data-testid="User-Name"] ${leaf},
 [data-attentionx-profile-tone="${tone}"] [data-testid="UserName"] ${leaf},
 [data-attentionx-connect-tone="${tone}"] ${leaf},
-[data-attentionx-connect-tone="${tone}"] > a[href^="/"]:not([href*="/status/"]):first-of-type:not(:has(span)) {
+[data-attentionx-connect-tone="${tone}"] > a[href^="/"]:not([href*="/status/"]):first-of-type:not(:has(span)),
+[data-attentionx-author-tone="${tone}"] ${newLayoutName},
+[data-attentionx-connect-tone="${tone}"] ${newLayoutName},
+[data-attentionx-profile-tone="${tone}"] h1 {
   text-decoration: underline;
   text-decoration-style: ${style};
   text-decoration-color: ${TONE_COLORS[tone]};
@@ -271,7 +277,20 @@ export function clearAllSignals(): void {
 
 export function formatTrustScore(
   summary: TrustSummary,
-  parts: { text?: boolean; degree?: boolean } = { text: true, degree: true },
+  parts: FormatTrustScoreParts = { text: true, degree: true },
 ): string | undefined {
   return formatTrustScoreShared(summary, t, parts)
+}
+
+/** Tooltip and accessible name of an author chip. Once known, it has the answer. */
+export function authorChipLabel(
+  summary: TrustSummary | undefined,
+  parts: FormatTrustScoreParts,
+): string {
+  const title = t('content.card.authorChipTitle')
+  if (!summary) return title
+  return (
+    formatTrustScore(summary, parts) ??
+    `${title}: ${formatTrustScore(summary, { empty: 'noConnection' })}`
+  )
 }

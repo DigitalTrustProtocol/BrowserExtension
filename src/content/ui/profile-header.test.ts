@@ -155,4 +155,100 @@ describe('ProfileHeaderAugmentor', () => {
 
     augmentor.stop()
   })
+
+  it('writes nothing to the page while the page itself does not change', () => {
+    window.history.replaceState({}, '', '/NASA')
+    document.body.innerHTML = NASA_FIXTURE
+    const augmentor = new ProfileHeaderAugmentor()
+    augmentor.start()
+
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.documentElement, { childList: true, subtree: true })
+    augmentor.sync()
+    augmentor.sync()
+    expect(observer.takeRecords()).toHaveLength(0)
+
+    // A badge that arrives late still ends up before score and chip.
+    const line = document.querySelector('.name-line')!
+    const badge = document.createElement('div')
+    badge.className = 'late-badge'
+    line.append(badge)
+    augmentor.sync()
+    expect([...line.children].map((el) => el.className)).toEqual([
+      'name-text',
+      'badge',
+      'late-badge',
+      '',
+      '',
+    ])
+    observer.takeRecords()
+    augmentor.sync()
+    expect(observer.takeRecords()).toHaveLength(0)
+
+    observer.disconnect()
+    augmentor.stop()
+  })
+
+  it('does no lookups on a page that is not a profile', () => {
+    window.history.replaceState({}, '', '/home')
+    document.body.innerHTML = NASA_FIXTURE
+    const augmentor = new ProfileHeaderAugmentor()
+    const query = vi.spyOn(document, 'querySelector')
+    const queryAll = vi.spyOn(document, 'querySelectorAll')
+    augmentor.start()
+    augmentor.sync()
+    augmentor.sync()
+    expect(query).not.toHaveBeenCalled()
+    expect(queryAll).not.toHaveBeenCalled()
+    augmentor.stop()
+  })
+
+  it('mounts in the header of X’s newer layout and never in the left menu', () => {
+    window.history.replaceState({}, '', '/NASA')
+    document.body.innerHTML = `
+      <nav aria-label="Primary">
+        <a href="/home" aria-label="Home"><span>Home</span></a>
+        <a href="/NASA" aria-label="Profile"><span>Profile</span></a>
+      </nav>
+    `
+    const augmentor = new ProfileHeaderAugmentor()
+    augmentor.start()
+    expect(document.querySelector('[data-attentionx-profile-chip]')).toBeNull()
+
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<main>
+        <div class="column">
+          <span class="name-line">
+            <h1 dir="auto">NASA</h1>
+            <div class="badges"><span role="button"><svg aria-label="Verificeret konto"></svg></span></div>
+          </span>
+          <span><span dir="ltr">@NASA</span></span>
+        </div>
+        <article><a href="/NASA">NASA</a><a href="/NASA">@NASA</a></article>
+      </main>`,
+    )
+    // No header drawn yet: a post or a user row by NASA is not the header.
+    const column = document.querySelector('.column')!
+    column.remove()
+    document.querySelector('main')!.insertAdjacentHTML(
+      'beforeend',
+      '<div role="link" data-href="/x"><a href="/NASA" aria-label="NASA"></a></div>',
+    )
+    augmentor.sync()
+    expect(document.querySelector('[data-attentionx-profile-chip]')).toBeNull()
+    document.querySelector('main')!.prepend(column)
+    augmentor.sync()
+    const line = document.querySelector('.name-line')!
+    expect(line.children[2]?.hasAttribute('data-attentionx-profile-score')).toBe(true)
+    expect(line.children[3]?.hasAttribute('data-attentionx-profile-chip')).toBe(true)
+    expect(document.querySelectorAll('[data-attentionx-profile-chip]')).toHaveLength(1)
+
+    const observer = new MutationObserver(() => {})
+    observer.observe(document.documentElement, { childList: true, subtree: true })
+    augmentor.sync()
+    expect(observer.takeRecords()).toHaveLength(0)
+    observer.disconnect()
+    augmentor.stop()
+  })
 })

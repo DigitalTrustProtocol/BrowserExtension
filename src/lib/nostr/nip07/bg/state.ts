@@ -50,13 +50,6 @@ export const PROFILE_CACHE_TTL = PROFILE_CACHE_TTL_MS;
 export interface ProfileCacheEntry { metadata: Record<string, unknown>; fetchedAt: number; }
 export const profileCache = new Map<string, ProfileCacheEntry>();
 
-// ── Method Sets ──
-
-export const NIP07_SIGNING_METHODS = new Set([
-    'nip07_signEvent', 'nip07_nip04Encrypt', 'nip07_nip04Decrypt',
-    'nip07_nip44Encrypt', 'nip07_nip44Decrypt'
-]);
-
 /**
  * Build the set of privileged methods from handler maps.
  * This is called once at startup by background.ts — any method registered in a handler map
@@ -79,13 +72,6 @@ export let PRIVILEGED_METHODS = new Set<string>();
 
 export function setPrivilegedMethods(methods: Set<string>): void {
     PRIVILEGED_METHODS = methods;
-}
-
-// ── Utilities ──
-
-export function isRestrictedUrl(url: string | undefined): boolean {
-    return !url || url.startsWith('chrome://') || url.startsWith('edge://') ||
-        url.startsWith('about:') || url.startsWith('chrome-extension://') || url.startsWith('moz-extension://');
 }
 
 export function npubToHex(npub: string): string | null {

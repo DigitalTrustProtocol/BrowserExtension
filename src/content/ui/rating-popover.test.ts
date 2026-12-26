@@ -202,6 +202,17 @@ describe('openRatingPopover claims', () => {
     expect(openPanel?.querySelector('svg')).not.toBeNull()
   })
 
+  it('puts the focus in the comment, so typing does not reach X', () => {
+    seed(emptyResult())
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    openRatingPopover({ target, anchor })
+    const host = document.querySelector('[data-attentionx-popover]')
+    expect(host?.shadowRoot?.activeElement).toBe(
+      host?.shadowRoot?.querySelector('textarea'),
+    )
+  })
+
   it('keeps a typed comment when rating chrome refreshes', () => {
     seed(emptyResult())
     const anchor = document.createElement('span')
@@ -339,5 +350,72 @@ describe('openRatingPopover claims', () => {
     await vi.waitFor(() => {
       expect(ratingStore.isLoading(key)).toBe(false)
     })
+  })
+
+  const withNote = (content: string): RatingQueryResult => {
+    const result = ownResult()
+    return { ...result, own: { ...result.own!, content } }
+  }
+  const field = () => panel().querySelector<HTMLTextAreaElement>('textarea.comment')!
+
+  it('shows the saved note when the own rating arrives after opening', async () => {
+    const key = descriptorKey(descriptor())
+    let answer: (value: unknown) => void = () => {}
+    sendMessage.mockImplementation(
+      () => new Promise((resolve) => void (answer = resolve)),
+    )
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    openRatingPopover({ target, anchor })
+    expect(field().value).toBe('')
+    expect(panel().querySelector<HTMLButtonElement>('.star-btn')?.disabled).toBe(true)
+    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    answer({
+      ok: true,
+      version: BACKGROUND_API_VERSION,
+      data: { graphVersion: 2, results: { [key]: withNote('Checked the source') } },
+    })
+    await vi.waitFor(() => expect(field().value).toBe('Checked the source'))
+    expect(panel().querySelector<HTMLButtonElement>('.star-btn')?.disabled).toBe(false)
+  })
+
+  it('brings the typed note back when publishing fails, and keeps keys inside', async () => {
+    seed(withNote('Old note'))
+    sendMessage.mockImplementation(async () => ({
+      ok: false,
+      version: BACKGROUND_API_VERSION,
+      error: 'no key',
+    }))
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    openRatingPopover({ target, anchor })
+    field().value = 'New reason'
+
+    const pageKeys = vi.fn()
+    document.addEventListener('keydown', pageKeys)
+    field().dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'l', bubbles: true, composed: true }),
+    )
+    document.removeEventListener('keydown', pageKeys)
+    expect(pageKeys).not.toHaveBeenCalled()
+
+    panel().querySelectorAll<HTMLButtonElement>('.star-btn')[0]?.click()
+    await vi.waitFor(() =>
+      expect(panel().querySelector('.message')?.textContent).toBe('no key'),
+    )
+    expect(field().value).toBe('New reason')
+  })
+
+  it('does not send the saved note as the reason for a retraction', async () => {
+    seed(withNote('Old note'))
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    openRatingPopover({ target, anchor })
+    panel().querySelector<HTMLButtonElement>('.claim-cancel')?.click()
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'CANCEL_RATING_STATEMENT', content: '' }),
+      ),
+    )
   })
 })

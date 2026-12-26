@@ -183,6 +183,17 @@ describe('statementScanListPhase', () => {
     ).toBe('pending')
   })
 
+  it('does not call a failed load an empty list', () => {
+    const input = {
+      statementsReady: true,
+      chromeReady: true,
+      statementCount: 0,
+      visibleCount: 0,
+    }
+    expect(statementScanListPhase({ ...input, failed: true })).toBe('failed')
+    expect(statementScanListPhase({ ...input, failed: false })).toBe('empty')
+  })
+
   it('does not show emptyOutgoing while outgoing is still loading', () => {
     expect(
       statementScanListPhase({
@@ -313,8 +324,15 @@ describe('statementRows', () => {
       })
     const bound = { [key]: { twitterId: '1' } }
     expect(statementRows([onX, onKey(1)], bound, 'out')).toHaveLength(1)
-    // A different value about the same person is news, not a repeat.
-    expect(statementRows([onX, onKey(-1)], bound, 'out')).toHaveLength(2)
+    // Different values are still one trust: the newest, then the key.
+    const values = (rows: ResolvedStatement[]) =>
+      statementRows(rows, bound, 'out').map((row) => row.statement.value)
+    const older = { ...onX, createdAt: onX.createdAt - 1 }
+    const newer = { ...onX, createdAt: onX.createdAt + 1 }
+    for (const [account, value] of [[older, -1], [onX, -1], [newer, 1]] as const) {
+      expect(values([account, onKey(-1)])).toEqual([value])
+      expect(values([onKey(-1), account])).toEqual([value])
+    }
     // An unconnected key is a Nostr user of its own.
     expect(statementRows([onX, onKey(1)], {}, 'out')).toHaveLength(2)
   })

@@ -7,7 +7,6 @@ import {
   inspectExistingTwitterTags,
   type TwitterIdentityLink,
 } from '../lib/nostr/kind-10011'
-import { collectNpubsInText } from './proof-composer'
 
 export interface XIdentitySuggestFlags {
   /**
@@ -23,15 +22,6 @@ export interface XIdentitySuggestFlags {
   otherBioNpub?: string
   /** Resolved X handle used for this query (when looked up from storage). */
   resolvedHandle?: string
-}
-
-export function bioContainsActiveNpub(
-  bioText: string | undefined,
-  activeNpub: string,
-): boolean {
-  const npub = activeNpub.trim().toLowerCase()
-  if (!npub.startsWith('npub1')) return false
-  return collectNpubsInText(bioText ?? '').includes(npub)
 }
 
 export function resolveIdentitySuggestFlags(input: {

@@ -6,12 +6,6 @@ import {
 /** X platform verification badge. Not NIP-39 `state` / `verifiedAt`. */
 export type XVerifiedType = 'blue' | 'business' | 'government'
 
-export const X_VERIFIED_TYPES: readonly XVerifiedType[] = [
-  'blue',
-  'business',
-  'government',
-] as const
-
 /** Observation sentinel: GraphQL User had verification keys and is not badged. */
 export type ObservedXVerifiedType = XVerifiedType | 'none'
 

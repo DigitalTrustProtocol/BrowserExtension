@@ -120,4 +120,49 @@ describe('identity bridge', () => {
     })
     bridge.stop()
   })
+
+  it('reads the post links of the page once per message', () => {
+    let deliver: ((data: unknown) => void) | undefined
+    const link = (href: string) => ({ getAttribute: () => href })
+    const querySelectorAll = vi.fn(() => [
+      link('/NASA/status/1'),
+      link('/esa/status/2'),
+      link('/nasa/status/3/photo/1'),
+    ])
+    const forwardBatch = vi.fn()
+    const bridge = startIdentityBridge({
+      targetWindow: {
+        setTimeout: vi.fn(() => 1),
+        clearTimeout: vi.fn(),
+        document: { querySelectorAll },
+      } as unknown as Window,
+      now: () => 500,
+      forwardBatch,
+      subscribeInbound: (handler) => {
+        deliver = handler
+        return () => undefined
+      },
+    })
+    const seen = (twitterId: string, handle: string) => ({
+      twitterId,
+      handle,
+      observedAt: 100,
+      sourceOperation: 'TweetDetail',
+    })
+    deliver?.({
+      source: OBSERVED_X_IDENTITY_SOURCE,
+      type: OBSERVED_X_IDENTITY_MESSAGE,
+      version: OBSERVED_X_IDENTITY_VERSION,
+      observations: [seen('10', 'nasa'), seen('20', 'esa'), seen('30', 'jaxa')],
+    })
+    bridge.flush()
+    expect(querySelectorAll).toHaveBeenCalledOnce()
+    const batch = forwardBatch.mock.calls[0]![0] as {
+      observations: Array<{ handle: string; postIds?: string[] }>
+    }
+    expect(
+      Object.fromEntries(batch.observations.map((o) => [o.handle, o.postIds])),
+    ).toEqual({ nasa: ['1', '3'], esa: ['2'], jaxa: undefined })
+    bridge.stop()
+  })
 })

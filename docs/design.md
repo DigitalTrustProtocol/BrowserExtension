@@ -247,12 +247,12 @@ or rating statement. They are not hops and they are not part of `d`.
 - `c` optionally scopes trust. Product trust uses `rate:information`.
 - One newest valid event is resolved per `(author pubkey, d)`.
 
-An X account is an avatar. Trust of that account is kind `32010`, including
-when a signer is already resolved for it. Trust of the key is kind `32009`
-and is published from the Signer panel. The two statements stay independent.
-An active kind `32010` hides that author's kind `32009` for that avatar.
-Asking about the Signer still reads kind `32009`. See
-[architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol).
+An X account and the key it is bound to are one person with one trust. A
+statement about an X user is published about the key (kind `32009`) when there is
+one, and about the account (kind `32010`) when there is none. The account
+statement is then left as it is. When one author has both, the newest is used.
+Asking about the Signer reads kind `32009` only. The rule, with a table, is
+[ResolverRules.md § One person](ResolverRules.md#one-person).
 
 Avatar trust on X:
 
@@ -361,8 +361,8 @@ is a rating subject. Binding is not a fourth trust question.
 
 On-page mounts (UserHero, UserAuthor, UserRow, UserRail, UserHover) present
 the Avatar. They open the Avatar panel. The trust dialog on those mounts
-publishes kind `32010`. The timeline shows one avatar indicator. See
-[x-page-chrome.md](x-page-chrome.md).
+publishes about the person ([§ 4.5](#45-trust-popup)). The timeline shows one
+avatar indicator. See [x-page-chrome.md](x-page-chrome.md).
 
 Operator chrome (AccountBar, Settings) stays the signed-in X user. The header
 is not a Nostr switcher. The Signer panel is the place a pubkey is shown as
@@ -381,7 +381,8 @@ photo, display name, @handle, and the **X user** label.
   behind it.
 - **Trusts** lists what the key behind this X user has said. Without such a
   key it says that outgoing trust is unavailable.
-- **Trust this X user** publishes kind `32010` only.
+- **Trust this X user** publishes about the key when there is one, else about
+  the account. The panel shows one trust and does not say which.
 
 An avatar still authors nothing. The list is the key's statements, shown under
 the person who made them.
@@ -449,11 +450,13 @@ popup:
 - A **Delegate** checkbox appears only for Trust. The default is on. Checked
   writes `delegate="1"` (the walk may continue). Unchecked publishes Trust as
   an endpoint. Neutral, Distrust, and Delete omit the tag.
-- Trust on an X user writes kind `32010`, including when a signer is already
-  resolved. Trust on a Signer panel writes kind `32009`.
-- Trusting an avatar hides that author's kind `32009` for that avatar only.
-  Trusting the signer does not trust the avatar. The two actions stay
-  separate.
+- Trust on an X user writes kind `32009` about the key the walk goes to for that
+  X user, and kind `32010` when there is no key or the key is the user's own.
+  Trust on a Signer panel writes kind `32009`.
+- The user never sees two trusts for one person, and is not asked which of the
+  two to write. Delete on an X user takes back both statements.
+- In Server mode the worker does not know the key, so an X user writes kind
+  `32010`.
 
 `PUBLISH_TRUST_STATEMENT` carries `delegate?: boolean`. When `value` is `"1"`
 and the field is omitted, the publish writes `delegate="1"`.
@@ -674,8 +677,7 @@ Bootstrap:
 2. Query kind `32009` events authored by the roots. Do not send `#s`.
 3. Validate, fill columns, and store the events.
 4. Follow kind `32009` hops (`v` is `"1"` and `delegated` is set) up to the
-   configured bounds. Kind `32010` expands only through that author's kind
-   `32011`.
+   configured bounds. Kind `32010` does not expand the pull.
 5. Query newly discovered authors and repeat. Then pull kind `32010` and kind
    `32011` for the frozen authors with `#s: ["x.com"]`. Those pulls do not
    expand the frontier. Then pull kind `32014` with `#s: ["x.com"]`.
@@ -713,8 +715,8 @@ passed the validator and been stored.
 Node types:
 
 - Signer pubkey: traversable when a kind `32009` hop is delegated;
-- X avatar (`user:id`): traversable only as the pubkey that author's kind
-  `32011` names when the kind `32010` delegates;
+- X avatar (`user:id`): traversable only as the pubkey it resolves to for the
+  asker, when the current statement delegates;
 - X post ID: terminal rating evidence.
 
 Edge and statement rules:
@@ -727,8 +729,8 @@ Edge and statement rules:
   statement;
 - kind `32014` never expands traversal;
 - context resolution for trust follows exact context, nearest parent, then
-  omitted `c`; an active kind `32010` does not fall through to kind `32009`
-  for that avatar;
+  omitted `c`; of one author's statements about an avatar and its key, the newest
+  is used;
 - expired or not-yet-active newest events contribute nothing;
 - path depth, fan-out, authors, and total events are capped;
 - every result retains source event IDs, and path format retains the path view.
@@ -740,7 +742,8 @@ heap survived in memory across a worker restart.
 ### 6.6 Trust query
 
 The panels read one result. Counts are the hitting-degree edges. An avatar
-result includes the linked signer's counts (`AvatarScore` already adds them).
+result counts each author once, with the current of their statements about the
+avatar and its key.
 The percent is the asker's share of trust among scored statements at that
 degree: `trust / (trust + distrust)`, as a percentage. Neutral is excluded.
 The result is evidence for this asker, this context, and these bounds.
@@ -840,8 +843,9 @@ version `1`. The groups below are the API. Names match
 This specification adds two fields the panels require:
 
 - `PUBLISH_TRUST_STATEMENT` accepts `delegate?: boolean`, default on for
-  Trust, as in [§ 4.5](#45-trust-popup). A `user:id` subject publishes kind
-  `32010`. A `p` subject publishes kind `32009`.
+  Trust, as in [§ 4.5](#45-trust-popup). A `user:id` subject publishes about the
+  key when there is one (kind `32009`), else kind `32010`. A `p` subject
+  publishes kind `32009`.
 - `QUERY_SIGNER_BINDINGS` returns the Signer panel Bindings list in
   [§ 6.6](#66-trust-query).
 - `QUERY_BINDING` returns the Binding panel payload in

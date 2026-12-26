@@ -259,4 +259,64 @@ describe('TrustStore', () => {
       setTrustStoreResolvedHook(undefined)
     }
   })
+
+  it('forgets answers nobody shows when the viewer or the graph changes', async () => {
+    const store = new TrustStore()
+    const listener = vi.fn()
+    store.subscribe('shown', listener)
+    store.request('shown', descriptorFor('user:id:1'))
+    store.request('scrolled-past', descriptorFor('user:id:2'))
+    await store.flushNow()
+    listener.mockClear()
+
+    store.refreshSubscribed()
+    // Still on screen, so it keeps its answer until the new one is there.
+    expect(store.get('shown')).toBeDefined()
+    expect(listener).not.toHaveBeenCalled()
+    expect(store.get('scrolled-past')).toBeUndefined()
+
+    sendMessage.mockClear()
+    store.request('scrolled-past', descriptorFor('user:id:2'))
+    await store.flushNow()
+    const asked = sendMessage.mock.calls.flatMap(([request]) =>
+      (request as { items: { key: string }[] }).items.map((item) => item.key),
+    )
+    expect(asked).toContain('scrolled-past')
+  })
+
+  it('does not keep an answer that was asked for before the change', async () => {
+    let answer: (value: unknown) => void = () => {}
+    sendMessage.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    )
+    const store = new TrustStore()
+    store.request('gone', descriptorFor('user:id:1'))
+    const flushed = store.flushNow()
+    store.refreshSubscribed()
+    answer({
+      ok: true,
+      version: BACKGROUND_API_VERSION,
+      data: { graphVersion: 1, results: { gone: resultFor('gone') } },
+    })
+    await flushed
+    expect(store.get('gone')).toBeUndefined()
+    expect(store.isLoading('gone')).toBe(false)
+  })
+
+  it('keeps only what is watched once it holds more than the limit', async () => {
+    const store = new TrustStore()
+    store.subscribe('0', () => {})
+    store.seed(
+      Array.from({ length: 600 }, (_, index) => ({
+        key: String(index),
+        descriptor: descriptorFor(`user:id:${index}`),
+        result: resultFor(String(index)),
+      })),
+    )
+    store.pruneIfLarge(700)
+    expect(store.get('599')).toBeDefined()
+    store.pruneIfLarge(500)
+    expect(store.get('599')).toBeUndefined()
+    expect(store.get('0')).toBeDefined()
+  })
 })

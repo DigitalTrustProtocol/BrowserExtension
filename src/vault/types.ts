@@ -103,37 +103,6 @@ export interface VaultPayload {
 
 export type PermissionDecision = 'allow' | 'deny' | 'ask'
 
-export type PermissionBucket = Record<string, PermissionDecision>
-
-export type DomainPermissions = Record<string, PermissionBucket>
-
-export type PermissionMap = Record<string, DomainPermissions>
-
-// ── Signer ──
-
-export interface PendingRequest {
-  id: string
-  type: string
-  origin: string
-  pubkey?: string
-  event?: Partial<UnsignedEvent>
-  theirPubkey?: string
-  permKey?: string | null
-  eventKind?: number
-  needsPermission?: boolean
-  waitingForUnlock?: boolean
-  nip46InFlight?: boolean
-  accountId?: string | null
-  timestamp: number
-}
-
-export interface RequestDecision {
-  allow: boolean
-  remember?: boolean
-  rememberKind?: boolean
-  reason?: string
-}
-
 // ── i18n ──
 
 export interface SupportedLanguage {
@@ -144,28 +113,3 @@ export interface SupportedLanguage {
   prompt: string
 }
 
-// ── Relay / liveQuery ──
-
-export interface NostrFilter {
-  ids?: string[]
-  authors?: string[]
-  kinds?: number[]
-  '#e'?: string[]
-  '#p'?: string[]
-  since?: number
-  until?: number
-  limit?: number
-}
-
-export type LiveEvent =
-  | { type: 'event'; event: SignedEvent; source: 'local' | 'relay'; relay?: string }
-  | { type: 'update'; event: SignedEvent; supersedes: string }
-  | { type: 'delete'; eventId: string }
-  | { type: 'eose'; relay: string }
-  | { type: 'exhausted' }
-
-export interface LiveQueryOptions {
-  closeOnExhaust?: boolean
-  cache?: boolean
-  _createSocket?: (url: string) => WebSocket
-}

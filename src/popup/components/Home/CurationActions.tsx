@@ -421,6 +421,7 @@ export default function CurationActions(props: {
   const directContent = trust?.direct?.content ?? ''
   const ratingId = rating?.own?.eventId
   const ratingContent = rating?.own?.content ?? ''
+  const storedNote = panel === 'post' ? ratingContent : directContent
   const current = ownDirectPolarity(trust)
   const ownScore = ownRatingScore(rating?.own)
   const previewScore = overlayPreviewScore(hoverStarIndex, ownScore)
@@ -561,9 +562,11 @@ export default function CurationActions(props: {
   }
 
   const deleteOwn = (): void => {
+    // The saved note explains the statement, not why it is taken back.
+    const unedited = overlayIntent === 'publish' && note === storedNote
+    const content = unedited ? '' : sanitizedNote()
     if (panel === 'post') {
       if (!rating?.own) return
-      const content = sanitizedNote()
       void run(async () => {
         await axRequest({
           type: 'CANCEL_RATING_STATEMENT',
@@ -576,7 +579,6 @@ export default function CurationActions(props: {
     }
     if (!trust?.direct) return
     const context = trust.direct.context
-    const content = sanitizedNote()
     void run(async () => {
       await axRequest({
         type: 'CANCEL_TRUST_STATEMENT',
@@ -745,7 +747,6 @@ export default function CurationActions(props: {
     panel === 'post'
       ? t('content.rating.clear')
       : t('content.card.delete')
-  const storedNote = panel === 'post' ? ratingContent : directContent
   const openTrustOverlay = (intent: TrustOverlayIntent): void => {
     if (isSelf && intent === 'publish') return
     setOverlayIntent(intent)

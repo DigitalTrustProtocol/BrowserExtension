@@ -273,7 +273,7 @@ export interface StatementRow {
 
 /**
  * Rows sorted by name. Outgoing trust in an X user and in the key behind that
- * X user is one person: the same value is listed once, a different value stays.
+ * X user is one person with one trust: only the current statement is listed.
  */
 export function statementRows(
   statements: readonly ResolvedStatement[],
@@ -281,15 +281,20 @@ export function statementRows(
   direction: StatementDirection,
 ): StatementRow[] {
   const rows: StatementRow[] = []
-  const seen = new Set<string>()
+  const listed = new Map<string, number>()
   for (const statement of statements) {
     const person = statementPerson(statement, direction)
     if (!person) continue
     if (direction === 'out') {
       const subject = personSubject(person, lookupProfile(profiles, person))
-      const key = `${subject.value}:${statement.value}`
-      if (seen.has(key)) continue
-      seen.add(key)
+      const at = listed.get(subject.value)
+      if (at !== undefined) {
+        if (isNewerStatement(statement, rows[at]!.statement)) {
+          rows[at] = { person, statement }
+        }
+        continue
+      }
+      listed.set(subject.value, rows.length)
     }
     rows.push({ person, statement })
   }
@@ -304,6 +309,16 @@ export function statementRows(
         statementRowId(right.statement),
       ),
   )
+}
+
+/** The latest statement counts. In the same second, the one about the key does. */
+function isNewerStatement(
+  statement: ResolvedStatement,
+  listed: ResolvedStatement,
+): boolean {
+  return statement.createdAt === listed.createdAt
+    ? statement.subject.type === 'p'
+    : statement.createdAt > listed.createdAt
 }
 
 /** Distinct people in these statements, in first-seen order. */
@@ -431,6 +446,7 @@ export function windowedItems<T>(items: readonly T[], loaded: number): T[] {
 
 export type StatementScanListPhase =
   | 'pending'
+  | 'failed'
   | 'empty'
   | 'emptyFilter'
   | 'rows'
@@ -438,11 +454,13 @@ export type StatementScanListPhase =
 /** Hold the list until statements and chrome for this direction are ready. */
 export function statementScanListPhase(input: {
   statementsReady: boolean
+  failed?: boolean
   chromeReady: boolean
   statementCount: number
   visibleCount: number
 }): StatementScanListPhase {
   if (!input.statementsReady) return 'pending'
+  if (input.failed) return 'failed'
   if (input.statementCount === 0) return 'empty'
   if (!input.chromeReady) return 'pending'
   if (input.visibleCount === 0) return 'emptyFilter'
@@ -1223,6 +1241,7 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
   const [incomingKey, setIncomingKey] = useState<string | null>(null)
   const [outgoing, setOutgoing] = useState<ResolvedStatement[]>([])
   const [outgoingKey, setOutgoingKey] = useState<string | null>(null)
+  const [failed, setFailed] = useState({ in: false, out: false })
   /** No key is known for this X user, so nothing can be signed by it. */
   const [noSigner, setNoSigner] = useState(false)
   const outgoingMode = direction === 'out'
@@ -1272,11 +1291,13 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
       .then((result) => {
         if (cancelled) return
         setIncoming(result.statements)
+        setFailed((current) => ({ ...current, in: false }))
         setIncomingKey(key)
       })
       .catch(() => {
         if (cancelled) return
         setIncoming([])
+        setFailed((current) => ({ ...current, in: true }))
         setIncomingKey(key)
       })
     void axRequest<QueryOutgoingTrustResult>({
@@ -1287,12 +1308,14 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
       .then((result) => {
         if (cancelled) return
         setOutgoing(result.statements)
+        setFailed((current) => ({ ...current, out: false }))
         setNoSigner(result.unavailable === true)
         setOutgoingKey(key)
       })
       .catch(() => {
         if (cancelled) return
         setOutgoing([])
+        setFailed((current) => ({ ...current, out: true }))
         setNoSigner(false)
         setOutgoingKey(key)
       })
@@ -1331,6 +1354,7 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
   const visible = windowedItems(matched, loaded)
   const listPhase = statementScanListPhase({
     statementsReady,
+    failed: failed[direction],
     chromeReady,
     statementCount: statements.length,
     visibleCount: visible.length,
@@ -1400,6 +1424,10 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
             <StatementRowSkeleton key={`pending:${index}`} />
           ))}
         </ul>
+      ) : listPhase === 'failed' ? (
+        <p className={styles.empty} role="alert">
+          {t('panel.loadFailed')}
+        </p>
       ) : listPhase === 'empty' || listPhase === 'emptyFilter' ? (
         <p className={styles.empty} role="status">
           {listPhase === 'empty'

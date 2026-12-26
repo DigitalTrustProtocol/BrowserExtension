@@ -4,6 +4,7 @@ import {
   isProfileEditSaveTarget,
   openProfileEditDialog,
   readVisibleXBioText,
+  readXBioOf,
 } from './read-x-bio'
 
 describe('readVisibleXBioText', () => {
@@ -23,6 +24,58 @@ describe('readVisibleXBioText', () => {
     el.value = 'Settings bio'
     doc.body.appendChild(el)
     expect(readVisibleXBioText(doc)).toBe('Settings bio')
+  })
+
+  /** The profile header of X's newer layout, which has no test ids. */
+  function newLayout(bio: string): Document {
+    const doc = document.implementation.createHTMLDocument('x')
+    doc.body.innerHTML = `<main>
+      <div>
+        <div>
+          <div><a href="/nasa/photo"></a></div>
+          <div><span><h1 dir="auto">NASA</h1></span><span><span dir="ltr">@NASA</span></span></div>
+        </div>
+        ${bio}
+        <div><div>Joined 2007</div></div>
+        <div><a href="/nasa/following">5 Following</a></div>
+      </div>
+      <article><div dir="auto">A post, not the bio</div></article>
+    </main>`
+    return doc
+  }
+
+  it('reads the saved bio in the newer profile layout', () => {
+    const doc = newLayout('<div dir="auto"><span>Space agency.\nnpub1abc</span></div>')
+    expect(readVisibleXBioText(doc, { savedOnly: true })).toBe(
+      'Space agency.\nnpub1abc',
+    )
+  })
+
+  it('does not read the bio of the person shown before', () => {
+    const doc = newLayout('<div dir="auto">Space agency</div>')
+    expect(
+      readVisibleXBioText(doc, { savedOnly: true, handle: 'esa' }),
+    ).toBeUndefined()
+    expect(readVisibleXBioText(doc, { savedOnly: true, handle: 'NASA' })).toBe(
+      'Space agency',
+    )
+  })
+
+  it('answers for the asked account only', () => {
+    const doc = newLayout('<div dir="auto">Space agency</div>')
+    const saved = { savedOnly: true }
+    expect(readXBioOf('@Nasa', saved, doc, '/NASA')).toBe('Space agency')
+    expect(readXBioOf('esa', saved, doc, '/NASA')).toBeUndefined()
+    expect(readXBioOf(undefined, saved, doc, '/NASA')).toBeUndefined()
+
+    const old = document.implementation.createHTMLDocument('x')
+    old.body.innerHTML = '<div data-testid="UserDescription">Stranger</div>'
+    expect(readXBioOf('esa', saved, old, '/nasa')).toBeUndefined()
+    expect(readXBioOf('nasa', saved, old, '/nasa')).toBe('Stranger')
+  })
+
+  it('does not report an empty bio when the newer layout shows none', () => {
+    expect(readVisibleXBioText(newLayout(''), { savedOnly: true })).toBeUndefined()
   })
 
   it('returns undefined when no bio node exists', () => {

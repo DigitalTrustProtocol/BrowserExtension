@@ -11,7 +11,8 @@ const SUPPORTED_LANGUAGES: SupportedLanguage[] = [
   { code: 'pt', name: 'Portuguese', native: 'Portugu\u00eas', flag: '\u{1F1E7}\u{1F1F7}', prompt: 'Selecione seu idioma' },
   { code: 'de', name: 'German', native: 'Deutsch', flag: '\u{1F1E9}\u{1F1EA}', prompt: 'W\u00e4hle deine Sprache' },
   { code: 'fr', name: 'French', native: 'Fran\u00e7ais', flag: '\u{1F1EB}\u{1F1F7}', prompt: 'Choisissez votre langue' },
-  { code: 'it', name: 'Italian', native: 'Italiano', flag: '\u{1F1EE}\u{1F1F9}', prompt: 'Seleziona la tua lingua' }
+  { code: 'it', name: 'Italian', native: 'Italiano', flag: '\u{1F1EE}\u{1F1F9}', prompt: 'Seleziona la tua lingua' },
+  { code: 'da', name: 'Danish', native: 'Dansk', flag: '\u{1F1E9}\u{1F1F0}', prompt: 'V\u00e6lg dit sprog' }
 ];
 
 const DEFAULT_LANG = 'en';
@@ -47,7 +48,7 @@ export function t(key: string, params?: Record<string, string | number>): string
   if (str === undefined) return key;
   if (params) {
     for (const [k, v] of Object.entries(params)) {
-      str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), String(v));
+      str = str.replace(new RegExp(`\\{${k}\\}`, 'g'), () => String(v));
     }
   }
   return str;

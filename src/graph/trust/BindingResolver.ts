@@ -13,9 +13,14 @@
  * can bind a sibling (sideways) and a later degree can bind an avatar the walk
  * left unbound. Nothing rescans the layer. `bindings.follow` is the weakest
  * evidence that may lead from an avatar to its npub.
+ *
+ * An avatar and its npub are one person. Each author has one vote about a
+ * person: the current of their kind 32010 on the avatar and their kind 32009
+ * on the npub (`currentStatement`). For a hop that is `AvatarScore.leadsTo`.
+ * For an avatar that is asked about it is `PersonSubject`.
  */
 
-import { IEdge, isValidAt } from './Edge'
+import { currentStatement, IEdge, isValidAt, trustEdgeValue } from './Edge'
 import type { Graph } from './Graph'
 import type { IResolveStrategy, IResolveStrategyOptions, ScoreKind } from './IResolveStrategy'
 import {
@@ -40,6 +45,25 @@ import { AVATAR_TRUST_KIND } from '@lib/nostr'
 const MAX_DEPTH = WOT_MAX_DEGREE_HARD_CAP
 
 type LayerMap = Map<number, Map<number, ITrustScore>> // Kind, NodeIndex, Score
+
+/**
+ * An avatar subject that a statement about a key may answer. Most subjects are
+ * not one: it takes a claim that names a key somebody has a statement about.
+ *
+ * The binding can be known later than the statements it joins, so the answer is
+ * read again on each degree from every author who has spoken, nearest first.
+ */
+interface PersonSubject {
+  score: AvatarScore
+  /** Kind 32010 on the avatar, by author. */
+  account: Map<number, IEdge>
+  /** Kind 32009 on each key a claim names, by author. Keys nobody speaks about are left out. */
+  keys: Map<number, Map<number, IEdge>>
+  /** Answered, and no later claim can change the answer. */
+  settled: boolean
+}
+
+const NO_EDGES: ReadonlyMap<number, IEdge> = new Map()
 
 export class BindingResolver implements IResolveStrategy {
   readonly name = 'graph'
@@ -66,7 +90,8 @@ export class BindingResolver implements IResolveStrategy {
   private scoreMap = new IndexScoreMap()
   private scoreKind: ScoreKind = TRUST_STATEMENT_KIND as ScoreKind
   private maxDepth = MAX_DEPTH
-  private trustContextIndexes: number[] = []
+  /** Trust context buckets of each hop kind, most specific first. */
+  private trustContexts: Array<{ kind: number; indexes: number[] }> = []
   private degreeStarts = 0
   /** Undefined means no scope filter. An empty list matches no scoped edge. */
   private scopes: readonly string[] | undefined
@@ -93,6 +118,10 @@ export class BindingResolver implements IResolveStrategy {
   private recordDepth = 0
   /** Subjects the asker answered, waiting for what the asker's own trustees say. */
   private circlePending: IScore[] = []
+  /** Avatar subjects that a statement about their key may answer. Usually empty. */
+  private persons = new Map<IScore, PersonSubject>()
+  /** Author → degree where the author spoke. Kept only when there are `persons`. */
+  private spoke = new Map<number, number>()
 
 
   /**
@@ -133,6 +162,8 @@ export class BindingResolver implements IResolveStrategy {
     this.deferred = []
     this.recordDepth = 0
     this.circlePending = []
+    this.persons = new Map()
+    this.spoke = new Map()
 
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
@@ -142,20 +173,30 @@ export class BindingResolver implements IResolveStrategy {
     observerId = observerId.toLowerCase().trim()
 
     const observerNode = graph.getNode(observerId)
-    if (!observerNode) return false
+    if (!observerNode) {
+      // Somebody who has said nothing yet. A confirmed pair can still be named, see `followedSigner`.
+      this.bindings = new Bindings(graph)
+      return false
+    }
 
     this.observerIndex = observerNode.index
+    this.scoreKind = options.kind ?? TRUST_STATEMENT_KIND as ScoreKind
+    const personKeys = this.scoreKind === AVATAR_TRUST_KIND
+      ? this.loadPersonKeys(graph, subjectIds, options.scoreContext ?? '')
+      : undefined
     this.bindings = new Bindings(this.graph, this.observerIndex)
     if (this.avatarExpandSideways > 0) {
       this.bindings.onClaim = (iIndex) => this.wake(iIndex)
     }
-    this.scoreKind = options.kind ?? TRUST_STATEMENT_KIND as ScoreKind
     const observerSignerScore = this.scoreMap.getOrCreate(
       { kind: TRUST_STATEMENT_KIND, nodeIndex: this.observerIndex, degree: 0, keepEdges: this.isPath }
     ) as ISignerScore
 
     this.maxDepth = Math.min(options.maxDepth ?? MAX_DEPTH, MAX_DEPTH)
-    this.trustContextIndexes = graph.getAllContextIndexes(options.trustContext ?? '', [TRUST_STATEMENT_KIND, AVATAR_TRUST_KIND])
+    this.trustContexts = [TRUST_STATEMENT_KIND, AVATAR_TRUST_KIND].map((kind) => ({
+      kind,
+      indexes: graph.getContextIndexes(options.trustContext ?? '', kind),
+    }))
     const scoreContextIndexes = graph.getContextIndexes(options.scoreContext ?? '', this.scoreKind) // in the future, it should graph.getContextIndexes(context, scoreKind)
 
     for (const rawSubjectId of subjectIds) {
@@ -165,7 +206,7 @@ export class BindingResolver implements IResolveStrategy {
       if (!subjectNode) continue
 
 
-      const subjectScore = this.scoreMap.getOrCreate({ kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements }) as ISignerScore
+      const subjectScore = this.scoreMap.getOrCreate({ kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements }) as ITrustScore
       subjectScore.keepEdges = true // Keep the edges for subjects by default, avoid double counting of delegated edges
       subjectScore.subject = subjectId
 
@@ -178,6 +219,14 @@ export class BindingResolver implements IResolveStrategy {
       )
       subjectScore.incomingEdges = subjectIncomingEdges
       this.subjects.push(subjectScore)
+
+      const keys = personKeys?.get(subjectId)
+      if (keys && subjectScore instanceof AvatarScore) {
+        subjectScore.incomingEdges = new Map() // Read as one person instead, see `answerPerson`
+        this.persons.set(subjectScore, { score: subjectScore, account: subjectIncomingEdges, keys, settled: false })
+        this.subjectsToProcess.push(subjectScore)
+        continue
+      }
       if (subjectIncomingEdges.size === 0) continue
 
       this.subjectsToProcess.push(subjectScore)
@@ -269,6 +318,7 @@ export class BindingResolver implements IResolveStrategy {
     this.degree++
 
     for (const subject of this.subjectsToProcess) {
+      if (this.persons.has(subject)) continue // Read again from every author on each degree
       this.holdNeutral(subject)
       subject.reset()
     }
@@ -284,6 +334,9 @@ export class BindingResolver implements IResolveStrategy {
   private matchSubjects(signerLayer: Map<number, ISignerScore>, avatarLayer: Map<number, IAvatarScore>): void {
 
     const matchSubject = (score: ITrustScore): void => {
+      if (this.persons.size > 0 && !this.spoke.has(score.subjectIndex)) {
+        this.spoke.set(score.subjectIndex, this.degree)
+      }
       for (const subject of this.subjectsToProcess) {
         if (score.subjectIndex === subject.subjectIndex) continue // Self-loops are not evidence
         const edge = subject.incomingEdges?.get(score.subjectIndex)
@@ -305,6 +358,104 @@ export class BindingResolver implements IResolveStrategy {
       if (score.visited) continue // If the score has been visited, continue next node
       matchSubject(score as ISignerScore)
     }
+
+    for (const subject of this.subjectsToProcess) {
+      const person = this.persons.get(subject)
+      if (!person) continue
+      this.answerPerson(person)
+      if (subject.count > 0) this.found = true
+    }
+  }
+
+  /**
+   * The keys that claims name for these avatars, with the statements about
+   * each. An avatar with none is not in the map and is read as before. One that
+   * nobody has a statement about gets a node here, so its key can answer.
+   */
+  private loadPersonKeys(
+    graph: Graph,
+    subjectIds: readonly string[],
+    context: string,
+  ): Map<string, Map<number, Map<number, IEdge>>> {
+    const result = new Map<string, Map<number, Map<number, IEdge>>>()
+    const contextIndexes = graph.getContextIndexes(context, TRUST_STATEMENT_KIND)
+    if (contextIndexes.length === 0) return result
+    for (const rawSubjectId of subjectIds) {
+      const subjectId = rawSubjectId.toLowerCase().trim()
+      if (result.has(subjectId)) continue
+      const claimed = graph.claimedKeys(subjectId)
+      if (this.follow === 'bio') {
+        const named = graph.identityLinks.get(subjectId)
+        if (named) claimed.add(named)
+      }
+      const keys = new Map<number, Map<number, IEdge>>()
+      for (const pubkey of claimed) {
+        const node = graph.getNode(pubkey)
+        if (!node) continue
+        const edges = this.buildIncomingEdges(node, graph, TRUST_STATEMENT_KIND, this.time, contextIndexes)
+        edges.delete(node.index) // A key's word about itself is not evidence
+        if (edges.size > 0) keys.set(node.index, edges)
+      }
+      if (keys.size === 0) continue
+      if (!graph.getNode(subjectId)) graph.addNode(subjectId, 'i')
+      result.set(subjectId, keys)
+    }
+    return result
+  }
+
+  /** The current statement of this author about the person, and nothing about itself. */
+  private personEdge(person: PersonSubject, author: number): IEdge | undefined {
+    if (author === person.score.subjectIndex) return undefined
+    const link = this.bindings!.signerFor(person.score.subjectIndex, this.follow)
+    const key = link ? person.keys.get(link.pIndex)?.get(author) : undefined
+    return currentStatement(person.account.get(author), key)
+  }
+
+  /**
+   * Read the person from every author who has spoken so far. The nearest trust
+   * or distrust answers. Neutral answers only when nobody says more.
+   */
+  private answerPerson(person: PersonSubject): void {
+    const { score, account } = person
+    const link = this.bindings!.signerFor(score.subjectIndex, this.follow)
+    const key = (link && person.keys.get(link.pIndex)) ?? NO_EDGES
+    let scored = Number.POSITIVE_INFINITY
+    let neutral = Number.POSITIVE_INFINITY
+    const said: Array<[number, IEdge]> = []
+    const hear = (author: number, edge: IEdge | undefined): void => {
+      const degree = this.spoke.get(author)
+      if (degree === undefined || !edge || author === score.subjectIndex) return
+      if (trustEdgeValue(edge) === 0) neutral = Math.min(neutral, degree)
+      else scored = Math.min(scored, degree)
+      said.push([degree, edge])
+    }
+    for (const [author, edge] of account) hear(author, currentStatement(edge, key.get(author)))
+    for (const [author, edge] of key) {
+      if (!account.has(author)) hear(author, edge)
+    }
+    score.reset()
+    const nearest = scored < Number.POSITIVE_INFINITY ? scored : neutral
+    for (const [degree, edge] of said) {
+      if (degree === nearest) score.add(edge)
+    }
+    score.degree = said.length > 0 ? nearest : 0
+    person.settled = score.count > 0 && !this.mayRebind(person)
+  }
+
+  /**
+   * The avatar has no settled key yet, and somebody at least as near as the
+   * answer has a statement about a key that a claim names. If the walk comes to
+   * believe that claim, the answer changes, so it goes on.
+   */
+  private mayRebind(person: PersonSubject): boolean {
+    if (this.bindings!.settled(person.score.subjectIndex, this.follow)) return false
+    for (const edges of person.keys.values()) {
+      for (const author of edges.keys()) {
+        const degree = this.spoke.get(author)
+        if (degree !== undefined && degree <= person.score.degree) return true
+      }
+    }
+    return false
   }
 
   /**
@@ -316,7 +467,7 @@ export class BindingResolver implements IResolveStrategy {
     if (!this.options.circle || this.degree > 2) return
     if (this.degree === 1) {
       this.circlePending = this.subjectsToProcess.filter((subject) => subject.count > 0)
-      return
+      return // `result` reads the circle of a person, whose key may still be unknown here
     }
     if (this.circlePending.length === 0) return
 
@@ -328,6 +479,7 @@ export class BindingResolver implements IResolveStrategy {
       if (!score.visited) signers.add(score)
     }
     for (const subject of this.circlePending) {
+      if (this.persons.has(subject)) continue
       const circle = new Set<number>()
       for (const signer of signers) {
         if (signer.subjectIndex === this.observerIndex) continue
@@ -341,9 +493,29 @@ export class BindingResolver implements IResolveStrategy {
     this.circlePending = []
   }
 
+  /** What the asker's own trustees say about a person the asker answered. */
+  private readPersonCircles(): void {
+    if (!this.options.circle) return
+    for (const person of this.persons.values()) {
+      const { score } = person
+      if (score.count === 0 || score.degree !== 1) continue
+      const own = this.bindings!.signerFor(score.subjectIndex, this.follow)?.pIndex
+      const circle = new Set<number>()
+      for (const [author, degree] of this.spoke) {
+        if (degree !== 2 || author === own) continue
+        const edge = this.personEdge(person, author)
+        if (edge?.index !== undefined) circle.add(edge.index)
+      }
+      score.circle = circle
+    }
+  }
+
   /** Drop subjects that received evidence this degree. Returns true when none remain. */
   private releaseFoundSubjects(): boolean {
-    this.subjectsToProcess = this.subjectsToProcess.filter((subject) => subject.count === 0)
+    this.subjectsToProcess = this.subjectsToProcess.filter((subject) => {
+      const person = this.persons.get(subject)
+      return person ? !person.settled : subject.count === 0
+    })
     return this.subjectsToProcess.length === 0
   }
 
@@ -430,7 +602,6 @@ export class BindingResolver implements IResolveStrategy {
     }
 
     const signerScore = this.scoreMap.getOrCreate({ kind: TRUST_STATEMENT_KIND, nodeIndex: link.pIndex, degree: this.layerDegree(), keepEdges: this.isPath }) as ISignerScore
-    // Read before the merge: the avatar's degree follows its signer once linked.
     const validDegree = signerScore.degree >= score.degree
 
     this.waiting.delete(score.subjectIndex)
@@ -441,7 +612,8 @@ export class BindingResolver implements IResolveStrategy {
     signerScore.avatars = bound
     avatarLayer.set(score.subjectIndex, score) // A woken avatar joins this layer. Members are already here.
 
-    if (validDegree && score.meetsThreshold(this.followTrustThreshold) && score.delegated) {
+    score.leads = validDegree && !signerScore.expanded && score.leadsTo(signerScore, this.followTrustThreshold)
+    if (score.leads) {
       this.boundSigners.push(link.pIndex)
       this.boundDepths.push(depth + 1)
     } else {
@@ -475,32 +647,42 @@ export class BindingResolver implements IResolveStrategy {
       const node = this.graph!.nodesList[nodeIndex]
       if (!node) return // If the node is not found, return, should never happen
 
-      for (const [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 and avatar trust 32010 edges are considered
-        const edge = this.graph!.edgesList[edgeIndex]!
-        if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
-        if (!this.allowsScope(edge)) continue
+      for (const { kind, indexes } of this.trustContexts) { // Only trust 32009 and avatar trust 32010 edges are considered
+        const layer = result.get(kind)!
+        const contexts = indexes.filter((index) => node.outbound.has(index))
+        // The most specific valid statement about a peer counts, and only that one.
+        // Edges of one peer follow each other, so one bucket needs no set.
+        const heard = contexts.length > 1 ? new Set<number>() : undefined
+        let last = -1
+        for (const [peerIndex, edgeIndex] of node.getOut(contexts)) {
+          if (heard ? heard.has(peerIndex) : peerIndex === last) continue
+          const edge = this.graph!.edgesList[edgeIndex]!
+          if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
+          if (!this.allowsScope(edge)) continue
+          if (heard) heard.add(peerIndex)
+          else last = peerIndex
 
-        const resultKind = result.get(edge.kind === AVATAR_TRUST_KIND ? AVATAR_TRUST_KIND : TRUST_STATEMENT_KIND)
-        if (!resultKind) continue // If the result kind is not found, continue
+          const score = layer.get(peerIndex) ?? this.scoreMap.getOrCreate({ kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
+          if (score.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
 
-        const score = resultKind.get(peerIndex) ?? this.scoreMap.getOrCreate({ kind: edge.kind, nodeIndex: peerIndex, degree: this.degree, keepEdges: this.isPath }) as ITrustScore
-        if (score.degree < this.degree) continue // If the score's degree is less than the current degree, continue next edge
+          score.addVote(edge)
+          if (!score.incomingEdges) score.add(edge) // Add the edge to the score if it is not already added and is not a self-loop
 
-        if (!score.incomingEdges) score.add(edge) // Add the edge to the score if it is not already added and is not a self-loop
-
-        resultKind.set(peerIndex, score)
+          layer.set(peerIndex, score)
+        }
       }
     }
 
     const expandAvatars = (layer: Map<number, IAvatarScore>, result: LayerMap): void => {
       for (const score of layer.values()) {
         if (!score.signerScore) continue // Avatar cannot issue trust or distrust without a signer
-        if (score.visited || score.signerScore.visited) continue // If the score has been visited, continue next node
+        if (score.visited || score.signerScore.expanded) continue // A signer refused by its own statements can still be reached here
 
         expandNode(score.signerLink!.pIndex, result)
 
         score.visited = true
         score.signerScore.visited = true
+        score.signerScore.expanded = true
       }
     }
 
@@ -511,6 +693,7 @@ export class BindingResolver implements IResolveStrategy {
         expandNode(nodeIndex, result)
 
         score.visited = true
+        score.expanded = true
       }
     }
 
@@ -530,6 +713,7 @@ export class BindingResolver implements IResolveStrategy {
   result(): Score[] {
     this.finished = true
     this.restoreNeutralOnly()
+    this.readPersonCircles()
     this.resolveSubjectAvatars()
 
     if (!this.isPath || !this.started || !this.graph) {
@@ -553,8 +737,8 @@ export class BindingResolver implements IResolveStrategy {
   /**
    * Name the npub of each avatar subject from the strongest evidence this walk
    * recorded, even when `follow` would not hop through it. Subjects are
-   * terminal, so this is the one place they resolve. The signer score is not
-   * merged into the subject here.
+   * terminal, so this is the one place they resolve. This only names the npub.
+   * Statements about it are read under `follow`, in `answerPerson`.
    */
   private resolveSubjectAvatars(): void {
     const bindings = this.bindings
@@ -636,9 +820,8 @@ export class BindingResolver implements IResolveStrategy {
       for (const link of score.avatars) {
         const avatar = this.scoreMap.peek(link.iIndex, AVATAR_TRUST_KIND)
         if (!(avatar instanceof AvatarScore)) continue
-        // Same test as `tryBind`: an avatar met later, or not trusted enough, did not lead here
-        if (avatar._degree > score.degree) continue
-        if (!avatar.meetsThreshold(this.followTrustThreshold) || !avatar.delegated) continue
+        // Met later than its signer, not trusted enough, or trusted only through the key
+        if (!avatar.leads || avatar.trust === 0) continue
         this.backtrack(link.iIndex, AVATAR_TRUST_KIND, pathScores, originIndex)
       }
     }
@@ -697,6 +880,15 @@ export class BindingResolver implements IResolveStrategy {
     const index = graph.nodesIndex.get(subjectId.toLowerCase())
     if (index === undefined) return []
     return bindings.claims(index)
+  }
+
+  /** The npub this walk goes to for the avatar, under the user's `follow` setting. */
+  followedSigner(subjectId: string): string | undefined {
+    const graph = this.graph
+    const index = graph?.nodesIndex.get(subjectId.toLowerCase())
+    if (!graph || !this.bindings || index === undefined) return undefined
+    const link = this.bindings.signerFor(index, this.follow)
+    return link ? graph.nodesList[link.pIndex]?.id : undefined
   }
 
   /** Every pair this walk recorded for the avatar, voting or not. */

@@ -37,6 +37,19 @@ describe('article overlay', () => {
     expect(ensureArticleOverlay(article)).toBe(overlay)
   })
 
+  it('puts the gutter beside a post that has no padding of its own', () => {
+    const left = (testid?: string): string => {
+      const article = document.createElement('article')
+      if (testid) article.dataset.testid = testid
+      document.body.append(article)
+      const { host } = createGutterControl({ onClick: () => undefined })
+      ensureArticleOverlay(article).append(host)
+      return getComputedStyle(host).left
+    }
+    expect(left('tweet')).toBe('0px')
+    expect(left()).toBe('-12px')
+  })
+
   it('paints a patterned gutter bar and reports selection', () => {
     const onClick = vi.fn()
     const gutter = createGutterControl({ onClick })

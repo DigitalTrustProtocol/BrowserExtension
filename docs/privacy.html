@@ -21,12 +21,12 @@
 </head>
 <body>
   <h1>Privacy Policy for Attention</h1>
-  <p class="meta">Last updated: 25 September 2026</p>
+  <p class="meta">Last updated: 26 December 2026</p>
   <p>
     Attention is a browser extension that lets you trust and rate X accounts and
     posts with a Nostr key stored in an encrypted vault on your device. This
-    policy describes the data the extension handles. Attention does not run its
-    own server and does not use analytics.
+    policy describes the data the extension handles. Attention does not use
+    analytics. A graph server is used only when you choose Server mode.
   </p>
 
   <h2>What data the extension handles</h2>
@@ -63,12 +63,14 @@
     <li>An encrypted vault of your Nostr secret key, plus public account metadata such as an optional binding to an X account ID</li>
     <li>Relay URLs, the interface language, and small settings</li>
     <li>A non-secret index of X account ID, Nostr public key, and timestamps</li>
-    <li>When “Roaming of Nostr keys” is on: optional Easy-account roaming blobs, which are NIP-49 ciphertext only, plus credential checksums used to recognize a login. The secret key itself stays in the local vault. Turning roaming off clears those Sync copies and leaves the local vault in place.</li>
-    <li>Signed Nostr events you create or sync, including kind 32009 trust statements, kind 32014 ratings, and kind 10011 identity links, plus indexes, sync cursors, X identity records, and pending relay delivery state</li>
+    <li>When “Roaming of Nostr keys” is on: a copy of the key for each X account, so another browser can restore it without asking for a password. The copy is in NIP-49 format with an empty password, and it includes the seed phrase in readable form when the key has one. Anyone who can read your Chrome Sync data can use that key. Turning roaming off clears those Sync copies and leaves the local vault in place.</li>
+    <li>Credential checksums used to recognize a login</li>
+    <li>Signed Nostr events you create or sync, including trust statements (kinds 32009 and 32010), binds between an X account and a key (32011), ratings (32014), and identity links (10011), plus indexes, sync cursors, X identity records, and pending relay delivery state</li>
   </ul>
   <p>
-    The secret key stays in the extension service worker. Attention signs trust
-    and rating statements you choose to publish. It does not offer
+    The vault key is used only in the extension service worker. Attention signs
+    the trust, rating, and bind statements, profile and relay-list changes,
+    identity links, and picture uploads you ask for. It does not offer
     <code>window.nostr</code> to websites and does not implement payments.
   </p>
 
@@ -81,7 +83,7 @@
     <li>
       <code>chrome.storage.sync</code> holds relay URLs, the interface language,
       your active Nostr public key, the X-to-Nostr binding index, and, when
-      roaming is on, the Easy-account ciphertext. Attention writes this area
+      roaming is on, the key copies described above. Attention writes this area
       whether or not Chrome is signed in. It does not read your Google account
       email. Chrome copies <code>chrome.storage.sync</code> to your other
       browsers only when Chrome Sync is on for that profile. Chrome Sync stores
@@ -100,13 +102,33 @@
   </ul>
 
   <h2>Third-party services</h2>
-  <p>Attention does not send this data to a server operated by Attention. Data leaves your device only in these cases:</p>
+  <p>Data leaves your device only in these cases:</p>
   <ul>
     <li>
       <strong>Nostr relays you configure.</strong> The extension queries them for
-      public trust statements, ratings, and identity links, and publishes events
-      you choose to sign. Published events are public. A relay may keep them
-      indefinitely. Each relay operator has its own practices.
+      public trust statements, ratings, binds, profiles, and identity links, and
+      publishes events you choose to sign. These queries name Nostr public keys
+      and can name X account and post IDs. Published events are public. A relay
+      may keep them indefinitely. Each relay operator has its own practices.
+    </li>
+    <li>
+      <strong>Relays of people in your network.</strong> To find their
+      statements, the extension also asks up to eight relays that they name.
+    </li>
+    <li>
+      <strong>A graph server, in Server mode only.</strong> The server you
+      choose (by default <code>graph.trust.dance</code>) receives your public
+      key, the X accounts, posts, and keys you look up, and the statements you
+      publish or take back.
+    </li>
+    <li>
+      <strong>Picture hosts.</strong> A picture you upload for your Nostr
+      profile goes to <code>blossom.primal.net</code>. Pictures named in a
+      Nostr profile are loaded from the host that profile names.
+    </li>
+    <li>
+      <strong>Nostr Connect.</strong> If you connect a remote signer, the
+      extension uses <code>relay.nsec.app</code> and the default relays.
     </li>
     <li>
       <strong>X</strong> (<code>x.com</code> and <code>twitter.com</code>).
@@ -141,9 +163,10 @@
   </p>
   <p>
     You can remove a local X binding, change relays, and delete or replace
-    statements from inside Attention. Clearing the extension’s site data in
-    Chrome removes the local vault. Export or back up a key you want to keep
-    before you do that.
+    statements from inside Attention. Removing a key or deleting all local data
+    can leave its copy in Chrome Sync; turn “Roaming of Nostr keys” off first to
+    clear it. Export or back up a key you want to keep before you remove it or
+    uninstall Attention.
   </p>
 
   <h2>Changes to this policy</h2>

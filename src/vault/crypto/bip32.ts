@@ -29,14 +29,3 @@ export async function derivePath(seed: Uint8Array, path: string): Promise<Uint8A
   }
 }
 
-export async function masterKeyFromSeed(seed: Uint8Array): Promise<{ privateKey: Uint8Array; chainCode: Uint8Array }> {
-  const master = HDKey.fromMasterSeed(seed);
-  try {
-    return {
-      privateKey: Uint8Array.from(master.privateKey!),
-      chainCode: Uint8Array.from(master.chainCode!)
-    };
-  } finally {
-    master.wipePrivateData();
-  }
-}

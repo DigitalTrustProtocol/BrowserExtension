@@ -10,8 +10,8 @@ alwaysApply: false
 
 - React 19 + TypeScript (strict) + Vite
 - CSS Modules (`Component.module.css`) for component styles
-- `@lib/i18n.js` `t()` for user-facing copy (loads `locales/*.json`); `react-i18next` only where already wired
-- Shared `@shared/theme.css` and `@shared/animations.css` at popup, cockpit, and prompt entry points
+- `@lib/i18n.js` `t()` for user-facing copy (loads `locales/*.json`)
+- Shared `@shared/theme.css` and `@shared/animations.css` at popup and cockpit entry points
 - Vitest (+ happy-dom) for tests
 - Background RPC + IndexedDB for durable/extension state — not a SPA data layer
 - For i18n stack details (including content-script strings), see `internationalization.mdc`

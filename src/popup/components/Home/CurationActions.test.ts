@@ -134,9 +134,6 @@ describe('rateLaunchLabelKey', () => {
     expect(en['content.rating.title']).toBe('Rate this post')
     expect(en['content.rating.clear']).toBe('Retract my rating')
     expect(en['content.card.delete']).toBe('Retract my statement')
-    expect(en['panel.curate.alreadySelected']).toBe(
-      'This is already your statement. Retract it if you want to take it back.',
-    )
     expect(en['content.rating.commentPlaceholder']).toBe(
       'Optional note (not a reply)',
     )

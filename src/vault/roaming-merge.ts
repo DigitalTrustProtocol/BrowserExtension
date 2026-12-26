@@ -118,6 +118,12 @@ export async function mergeRoamingSyncIntoLocal(): Promise<{
     const views = vault.listAccounts().map((a) => toBoundAccountView(a))
     const local = findAccountByBoundTwitterId(views, tid)
     if (!local) continue
+    // The marker names one key. A key bound to this X later, or on this
+    // browser only, is another decision and must not be removed.
+    if (blob.pubkeyHint.toLowerCase() !== local.pubkey.toLowerCase()) continue
+    const boundAt =
+      local.boundUpdatedAtByTwitterId?.[tid] ?? local.boundUpdatedAt ?? 0
+    if (blob.updatedAt < boundAt) continue
     const remaining = boundTwitterIdsOf(local).filter((id) => id !== tid)
     if (remaining.length > 0) {
       await vault.setAccountXBinding(local.id, null, null, {

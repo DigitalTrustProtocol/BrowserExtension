@@ -75,6 +75,12 @@ Kind `32009` and kind `32010` both carry `delegate`. On kind `32010` the
 walk enters the pubkey the avatar resolves to for the asker.
 Without one the statement is an endpoint.
 
+The most specific context also decides for a hop. A general Trust with
+`delegate="1"` and a Neutral for one duty is no hop when the question is about
+that duty. An avatar and its pubkey are one person: the context walk is done for
+each of the two, and the newer result is used
+([NIP-32010](NIP-32010.md#the-current-statement)).
+
 `delegate` is not part of `d`. Changing it replaces the same slot. Read it
 only when `v` is `"1"`. Otherwise ignore it. A missing tag means the same
 as `"0"`.

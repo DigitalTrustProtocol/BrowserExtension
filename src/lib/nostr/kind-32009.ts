@@ -384,13 +384,6 @@ export function getTrustStatementActiveStatus(
   )
 }
 
-export function isTrustStatementActive(
-  statement: ParsedKind32009,
-  now: number,
-): boolean {
-  return getTrustStatementActiveStatus(statement, now) === 'active'
-}
-
 export function resolveTrustStatementContext(
   statements: readonly ParsedKind32009[],
   requestedContext: string,
@@ -402,7 +395,3 @@ export function resolveTrustStatementContext(
   return undefined
 }
 
-export const buildTrustStatementEvent = buildKind32009Event
-export const parseTrustStatementEvent = parseKind32009Event
-export const validateTrustStatementEvent = validateKind32009Event
-export const reduceTrustStatementEvents = reduceKind32009Events

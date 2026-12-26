@@ -76,6 +76,21 @@
   gap: 12px;
 }
 
+/* A bio has line breaks, which a one-line input drops. */
+.aboutLabel {
+  composes: label from '../../../components/Input/Input.module.css';
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.about {
+  composes: input from '../../../components/Input/Input.module.css';
+  font-family: inherit;
+  font-weight: 400;
+  resize: vertical;
+}
+
 /* Advanced toggle */
 .advancedToggle {
   display: flex;
@@ -149,6 +164,7 @@
 }
 
 .previewAbout {
+  white-space: pre-line;
   font-size: 12px;
   color: var(--text-body);
   line-height: 1.4;

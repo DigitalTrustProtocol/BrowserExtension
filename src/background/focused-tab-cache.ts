@@ -27,11 +27,6 @@ export function getCachedFocusedProductTab(): FocusedProductTab | null {
   return cached
 }
 
-export function setCachedFocusedProductTab(next: FocusedProductTab): void {
-  cached = next
-  if (next.kind === 'ok' && next.isX) lastXTab = next
-}
-
 export function clearCachedFocusedProductTab(): void {
   cached = null
   lastXTab = null

@@ -31,6 +31,7 @@ import { readPostHeadline } from './card-title'
 import { cloneAuthorVerifiedBadge } from './verified-badge'
 import {
   clearArticleSignals,
+  authorChipLabel,
   formatTrustScore,
   readDisplayName,
   setAuthorTone,
@@ -94,15 +95,6 @@ interface ArticleState {
   scoreCard?: ScoreCardHover
   postStar?: RatingStar
   targets: ArticleTargets
-}
-
-function chipLabel(
-  summary: TrustSummary | undefined,
-  defaultTitle: string,
-  parts: { text: boolean; degree: boolean },
-): string {
-  if (!summary || summary.resolution === 'none') return defaultTitle
-  return formatTrustScore(summary, parts) ?? defaultTitle
 }
 
 function openAuthorPath(targets: ArticleTargets): void {
@@ -343,11 +335,7 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
           summaries.author ? trustWarningText(summaries.author, t) : undefined,
         )
         state.authorChip?.setLabel(
-          chipLabel(
-            summaries.author,
-            t('content.card.authorChipTitle'),
-            scoreParts,
-          ),
+          authorChipLabel(summaries.author, scoreParts),
         )
         const ratingLabel =
           summaries.post && summaries.post.averageScore !== null

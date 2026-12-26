@@ -21,7 +21,11 @@ export type JsonTrustResolution = TrustFilterResolution
 export function isTimelineJsonFilterOperation(operation: string): boolean {
   return (
     /^(?:Home|HomeLatest|Search|ListLatestTweets)Timeline$/.test(operation) ||
-    /^(?:UserTweets|UserTweetsAndReplies)$/.test(operation)
+    /^(?:UserTweets|UserTweetsAndReplies)$/.test(operation) ||
+    // The same lists under the names X's current app uses.
+    /^(?:UserOriginalsTimeline|UserRepliesTimeline|SearchByRawQuery)$/.test(
+      operation,
+    )
   )
 }
 
@@ -47,7 +51,9 @@ function isFilterResolution(
 
 /**
  * Whether a timeline item should be stripped from GraphQL JSON.
- * Hidden when the author or post resolution toggle is on. Ads always pass.
+ * Hidden when the author or post resolution toggle is on. "No evidence" needs
+ * more: the author was looked up and has none, and no rating is known for the
+ * post. An author we have not looked up yet is kept. Ads always pass.
  */
 export function shouldHideTimelineJsonItem(options: {
   filters: TrustFilters
@@ -57,19 +63,18 @@ export function shouldHideTimelineJsonItem(options: {
 }): boolean {
   if (options.promoted) return false
 
-  if (
-    isFilterResolution(options.authorResolution) &&
-    options.filters[options.authorResolution]
-  ) {
+  const { filters, authorResolution: author, postResolution: post } = options
+  if (isFilterResolution(author) && author !== 'none' && filters[author]) {
     return true
   }
-  if (
-    isFilterResolution(options.postResolution) &&
-    options.filters[options.postResolution]
-  ) {
+  if (isFilterResolution(post) && post !== 'none' && filters[post]) {
     return true
   }
-  return false
+  return (
+    filters.none &&
+    author === 'none' &&
+    (post === undefined || post === 'none')
+  )
 }
 
 export interface TimelineTweetRef {
@@ -316,7 +321,7 @@ export function collectTimelineTweetSubjects(payload: unknown): Array<{
 }
 
 /**
- * Hide-strip matching organic tweets. Missing resolutions ≈ `none`.
+ * Hide-strip matching organic tweets. A missing resolution stays missing.
  */
 export function processTimelineGraphqlPayload(
   payload: unknown,
@@ -350,10 +355,10 @@ export function processTimelineGraphqlPayload(
     if (ref.promoted) return 'keep'
 
     const authorResolution = ref.userId
-      ? (options.resolutions[resolutionKey('user', ref.userId)] ?? 'none')
+      ? options.resolutions[resolutionKey('user', ref.userId)]
       : undefined
     const postResolution = ref.postId
-      ? (options.resolutions[resolutionKey('post', ref.postId)] ?? 'none')
+      ? options.resolutions[resolutionKey('post', ref.postId)]
       : undefined
 
     if (stripAllOrganic) {

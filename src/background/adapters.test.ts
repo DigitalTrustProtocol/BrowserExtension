@@ -14,6 +14,7 @@ import {
 } from '../storage'
 import { buildKind32009Event } from '../lib/nostr/kind-32009'
 import { buildKind32014Event } from '../lib/nostr/kind-32014'
+import { RelayUnreachableError } from '../relay'
 import {
   RepositoryOutboxAdapter,
   RepositorySyncAdapter,
@@ -130,6 +131,47 @@ describe('SimplePoolAdapter', () => {
     expect(pool.close).not.toHaveBeenCalled()
     sub.close('done')
     expect(pool.close).toHaveBeenCalledWith('done')
+  })
+})
+
+describe('SimplePoolAdapter publish', () => {
+  function adapterFor(publish: () => Promise<string>[]): SimplePoolAdapter {
+    return new SimplePoolAdapter({ publish } as unknown as SimplePool)
+  }
+
+  it('rejects when the pool resolves with a connection failure', async () => {
+    const adapter = adapterFor(() => [
+      Promise.resolve('connection failure: connection timed out'),
+    ])
+    await expect(
+      adapter.publish('wss://relay.example', event),
+    ).rejects.toBeInstanceOf(RelayUnreachableError)
+  })
+
+  it.each(['publish timed out', 'relay connection closed'])(
+    'counts "%s" as no answer from the relay',
+    async (message) => {
+      const adapter = adapterFor(() => [Promise.reject(new Error(message))])
+      await expect(
+        adapter.publish('wss://relay.example', event),
+      ).rejects.toBeInstanceOf(RelayUnreachableError)
+    },
+  )
+
+  it('keeps a refusal by the relay as its own error', async () => {
+    const adapter = adapterFor(() => [
+      Promise.reject(new Error('blocked: not on the list')),
+    ])
+    const refused = adapter.publish('wss://relay.example', event)
+    await expect(refused).rejects.toThrow('blocked: not on the list')
+    await expect(refused).rejects.not.toBeInstanceOf(RelayUnreachableError)
+  })
+
+  it('resolves when the relay accepts the event', async () => {
+    const adapter = adapterFor(() => [Promise.resolve('')])
+    await expect(
+      adapter.publish('wss://relay.example', event),
+    ).resolves.toBeUndefined()
   })
 })
 

@@ -94,6 +94,9 @@ describe('timeline-json-filter', () => {
     expect(isTimelineJsonFilterOperation('HomeTimeline')).toBe(true)
     expect(isTimelineJsonFilterOperation('HomeLatestTimeline')).toBe(true)
     expect(isTimelineJsonFilterOperation('UserTweets')).toBe(true)
+    expect(isTimelineJsonFilterOperation('UserOriginalsTimeline')).toBe(true)
+    expect(isTimelineJsonFilterOperation('UserRepliesTimeline')).toBe(true)
+    expect(isTimelineJsonFilterOperation('SearchByRawQuery')).toBe(true)
     expect(isTimelineJsonFilterOperation('TweetDetail')).toBe(false)
     expect(isTimelineJsonFilterOperation('CreateTweet')).toBe(false)
   })
@@ -180,14 +183,42 @@ describe('timeline-json-filter', () => {
     ])
   })
 
-  it('treats missing resolutions as no evidence', () => {
+  it('keeps posts by authors that were not looked up yet', () => {
     const { removed } = filterTimelineGraphqlPayload(homePayload, {
       filters: { ...DEFAULT_TRUST_FILTERS, none: true },
-      resolutions: {},
+      resolutions: { [resolutionKey('post', '111')]: 'none' },
     })
-    // Organic tweets (not promoted) hide; promoted + cursor stay.
-    expect(removed).toBe(2)
+    expect(removed).toBe(0)
   })
+
+  it.each([
+    ['none', 'trusted', 'none', false],
+    ['none', 'mixed', 'none', false],
+    ['none', 'distrusted', 'none', false],
+    ['none', 'none', 'trusted', false],
+    ['none', 'none', 'mixed', false],
+    ['none', 'none', 'distrusted', false],
+    ['none', 'none', 'none', true],
+    ['none', 'none', undefined, true],
+    ['none', undefined, 'none', false],
+    ['none', undefined, undefined, false],
+    ['distrusted', 'trusted', 'distrusted', true],
+    ['distrusted', 'distrusted', 'none', true],
+    ['distrusted', 'none', 'none', false],
+  ] as const)(
+    'with "%s" hidden, author %s and post %s: hide = %s',
+    (toggle, authorResolution, postResolution, hidden) => {
+      const item = {
+        filters: { ...DEFAULT_TRUST_FILTERS, [toggle]: true },
+        authorResolution,
+        postResolution,
+      }
+      expect(shouldHideTimelineJsonItem({ ...item, promoted: false })).toBe(
+        hidden,
+      )
+      expect(shouldHideTimelineJsonItem({ ...item, promoted: true })).toBe(false)
+    },
+  )
 
   it('strips all organics when every hide toggle is on', () => {
     const { removed, payload } = filterTimelineGraphqlPayload(homePayload, {

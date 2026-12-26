@@ -762,6 +762,39 @@ describe('PanelSessionController', () => {
     expect(calls).toBe(0)
   })
 
+  it('offers a key to a watch-only user and does not retry in a loop', async () => {
+    let calls = 0
+    setJustWorksProvisionListener(async () => {
+      calls += 1
+      return { ok: false, reason: 'no-local-key' }
+    })
+    await seedIdentifiedXSession()
+    await writeLocalAccounts({
+      accounts: [
+        {
+          id: 'watch',
+          name: 'Default',
+          pubkey: 'aa'.repeat(32),
+          type: 'npub',
+          readOnly: true,
+          boundTwitterIds: [],
+          boundTwitterId: null,
+          boundUpdatedAt: null,
+        },
+      ],
+      activeAccountId: 'watch',
+      markPersisted: true,
+    })
+    await chrome.storage.local.set({ keyVault: { version: 1 }, autoLockMs: 0 })
+    notifyPanelVaultLockChanged(false)
+    await getPanelSessionSnapshot()
+    await vi.waitFor(async () =>
+      expect((await getPanelSessionSnapshot()).route).toBe('xUnbound'),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(calls).toBe(1)
+  })
+
   it('records justWorksFailed when provision fails', async () => {
     setJustWorksProvisionListener(async () => ({
       ok: false,

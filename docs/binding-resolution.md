@@ -239,7 +239,8 @@ i1 resolves to p1.
 ## What the resolver does with a result
 
 When resolve(avatar) returns an npub, that avatar and that npub are one
-subject for the score at this degree. The tally travels with the score.
+subject for the score at this degree. Each author has one vote in it
+([ResolverRules § One person](ResolverRules.md#one-person)). The tally travels with the score.
 A verified result is the same join. An empty result joins nothing.
 
 While the walk is at degree D, a slot with degree above D is invisible.
@@ -274,7 +275,8 @@ a layer for claims, and no avatar searches.
 - **Bio last.** With `follow: 'bio'`, an avatar that no claim could bind in this
   degree is bound to its bio key after the sideways step.
 - **Subjects.** An avatar subject resolves when the walk ends, from the
-  strongest evidence recorded, whatever `follow` is. `stopWhenFound: false` walks on to `maxDepth`, so
+  strongest evidence recorded, whatever `follow` is. Trust in its key counts for
+  the avatar only when `follow` accepts the binding. `stopWhenFound: false` walks on to `maxDepth`, so
   claims out to that depth are recorded first.
 - **Product default.** Every local trust and rating walk passes
   `sideways: 1` (`WOT_BINDING_SIDEWAYS_DEFAULT` in

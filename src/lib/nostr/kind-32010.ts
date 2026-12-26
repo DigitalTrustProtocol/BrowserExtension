@@ -8,7 +8,6 @@ import type { Event, EventTemplate } from 'nostr-tools'
 import { sanitizeTrustContent } from '../../shared/trust-content'
 import {
   ADDRESSABLE_CONTENT_LIMIT,
-  addressableActiveStatus,
   assertExtraTags,
   assertTimeOrder,
   contentLimitError,
@@ -18,7 +17,6 @@ import {
   isCanonicalTrustContext,
   isCanonicalTrustLabel,
   isIdentifierClass,
-  isNewerAddressable,
   isPlatformScope,
   parseHumanLabelTags,
   parsePlatformScopeTag,
@@ -28,15 +26,12 @@ import {
   signedEventErrors,
   singleTagValue,
   tagsNamed,
-  type AddressableActiveStatus,
-} from './addressable-tags'
+  } from './addressable-tags'
 import { isTrustValue, readDelegate, type TrustValue } from './kind-32009'
 
 export const AVATAR_TRUST_KIND = 32010
 
 const RESERVED_TAGS = new Set(['d', 'i', 's', 'v', 'k', 'c', 'delegate', 'l', 'x', 'y'])
-
-export type AvatarTrustActiveStatus = AddressableActiveStatus
 
 export interface BuildKind32010Input {
   /** `i` value, for example `user:id:11348282`. */
@@ -309,28 +304,3 @@ export async function parseKind32010Event(
   return result.statement
 }
 
-export function isNewerKind32010Replacement(
-  candidate: ParsedKind32010,
-  current: ParsedKind32010,
-): boolean {
-  if (candidate.event.pubkey !== current.event.pubkey || candidate.d !== current.d) {
-    throw new Error('Replacement candidates must have the same author and d tag')
-  }
-  return isNewerAddressable(candidate.event, current.event)
-}
-
-export function getAvatarTrustActiveStatus(
-  statement: ParsedKind32010,
-  now: number,
-): AvatarTrustActiveStatus {
-  return addressableActiveStatus(
-    statement.value === '',
-    statement.activationTime,
-    statement.expirationTime,
-    now,
-  )
-}
-
-export function isAvatarTrustActive(statement: ParsedKind32010, now: number): boolean {
-  return getAvatarTrustActiveStatus(statement, now) === 'active'
-}

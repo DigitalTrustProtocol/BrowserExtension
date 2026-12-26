@@ -73,6 +73,15 @@ describe('parseViewerState', () => {
     })
   })
 
+  it('accepts every destination that a viewer can have', () => {
+    for (const mode of ['demo', 'server', 'production'] as const) {
+      const publish = publishDestinationForOperator(mode, true)
+      expect(
+        parseViewerState({ origin: 'operator', publish, readOnly: false }),
+      ).toEqual({ origin: 'operator', publish, readOnly: false })
+    }
+  })
+
   it('accepts a VIEWER_CHANGED impersonation payload', () => {
     expect(
       parseViewerState({

@@ -44,6 +44,8 @@ function starStyle(): string {
     cursor: pointer;
     background: transparent;
     color: rgb(83, 100, 113);
+    /* X's own theme, which can differ from the system's. */
+    color: light-dark(rgb(83, 100, 113), rgb(113, 118, 123));
     opacity: .84;
     font-family: ${X_FONT};
     font-size: 12px;
@@ -105,9 +107,6 @@ function starStyle(): string {
       0%, 100% { opacity: 1; }
       50% { opacity: .4; }
     }
-  }
-  @media (prefers-color-scheme: dark) {
-    button.tone-neutral { color: rgb(113, 118, 123); }
   }
 `
 }

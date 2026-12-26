@@ -38,6 +38,8 @@ import {
 const RESOLVE_TIMEOUT_MS = 2_500
 /** Wait for content to push storage filters before the first timeline rewrite. */
 const CONFIG_WAIT_MS = 1_200
+/** A long scroll must not grow the map for ever; the oldest are asked again. */
+const MAX_RESOLUTIONS = 4_000
 
 export interface JsonTrustFilterController {
   enabled: boolean
@@ -136,6 +138,16 @@ export function createJsonTrustFilterController(
     pending.clear()
   }
 
+  const remember = (
+    resolutions: Record<string, JsonTrustResolution>,
+  ): void => {
+    Object.assign(state.resolutions, resolutions)
+    const keys = Object.keys(state.resolutions)
+    for (let index = 0; index < keys.length - MAX_RESOLUTIONS; index += 1) {
+      delete state.resolutions[keys[index]!]
+    }
+  }
+
   const applyConfigMessage = (message: {
     enabled: boolean
     filters: unknown
@@ -149,9 +161,7 @@ export function createJsonTrustFilterController(
       state.resolutions = {}
       dropPending()
     }
-    if (message.resolutions) {
-      Object.assign(state.resolutions, message.resolutions)
-    }
+    if (message.resolutions) remember(message.resolutions)
     state.receivedConfig = true
     notifyConfig()
   }
@@ -166,7 +176,7 @@ export function createJsonTrustFilterController(
     if (message.type === 'resolve-result') {
       const match = /^jtf-(\d+)-/.exec(message.requestId)
       if (match && Number(match[1]) !== state.epoch) return
-      Object.assign(state.resolutions, message.resolutions)
+      remember(message.resolutions)
       const waiter = pending.get(message.requestId)
       if (!waiter) return
       pending.delete(message.requestId)
@@ -255,7 +265,7 @@ export function createJsonTrustFilterController(
     },
 
     mergeResolutions(resolutions) {
-      Object.assign(state.resolutions, resolutions)
+      remember(resolutions)
     },
 
     filterPayloadSync(payload) {
@@ -273,9 +283,10 @@ export function createJsonTrustFilterController(
       })
 
       // HomeTimeline is XHR/sync — cannot await trust here. Fire resolve so
-      // later pages can hide with a warm cache.
+      // later pages can hide with a warm cache. Ask about the original page:
+      // what was hidden here still needs an answer for the next one.
       if (!hidesAllOrganicTimelineItems(state.filters)) {
-        void requestResolutions(collectTimelineTweetSubjects(processed.payload))
+        void requestResolutions(collectTimelineTweetSubjects(payload))
       }
 
       const finished = finishProcess(processed)

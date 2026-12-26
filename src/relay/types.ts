@@ -34,6 +34,11 @@ export interface RelaySubscribeClient {
   releaseRelay?(relayUrl: string): void
 }
 
+/** The relay gave no answer: no connection, a lost socket, or a timeout. */
+export class RelayUnreachableError extends Error {
+  override readonly name = 'RelayUnreachableError'
+}
+
 export interface GraphFrontierReader {
   positiveChildren(
     authors: readonly string[],

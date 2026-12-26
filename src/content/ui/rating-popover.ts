@@ -273,6 +273,8 @@ export function openRatingPopover(options: {
   title?: string
   postChrome?: PostPanelChrome
   initialMessage?: string
+  /** What the user had typed, when reopening after a failed publish. */
+  initialNote?: string
   onCommitted?: () => void
 }): void {
   const descriptor = trustDescriptor(options.target)
@@ -290,9 +292,17 @@ export function openRatingPopover(options: {
     let busy = false
     let message = options.initialMessage ?? ''
     let closedForCommit = false
+    /** The saved note in the field. Another text there is the user's own. */
+    let savedNote = ''
 
     function currentOwn() {
       return ratingStore.get(key)?.own
+    }
+
+    function noteEdited(): boolean {
+      if (options.initialNote !== undefined) return true
+      const field = card.querySelector('textarea')
+      return field !== null && field.value !== savedNote
     }
 
     function setMessage(next: string): void {
@@ -305,6 +315,7 @@ export function openRatingPopover(options: {
       polarity: RatingClaimPolarity,
       ownLabels: string[] | undefined,
       band: FollowTrustBand,
+      locked: boolean,
     ): void {
       const group = document.createElement('div')
       group.className = `claim-group ${polarity}`
@@ -325,7 +336,7 @@ export function openRatingPopover(options: {
       group.append(heading)
 
       for (const claim of claimsForPolarity(polarity)) {
-        group.append(claimButton(claim, ownLabels, band))
+        group.append(claimButton(claim, ownLabels, band, locked))
       }
       parent.append(group)
     }
@@ -334,12 +345,13 @@ export function openRatingPopover(options: {
       claim: RatingQuickClaim,
       ownLabels: string[] | undefined,
       band: FollowTrustBand,
+      locked: boolean,
     ): HTMLButtonElement {
       const label = quickLabelText(claim.id)
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = `claim-btn tone-${toneForRatingScore(Number(claim.score), band)}`
-      btn.disabled = busy
+      btn.disabled = locked
       btn.dataset.claim = claim.id
       btn.setAttribute(
         'aria-pressed',
@@ -372,7 +384,13 @@ export function openRatingPopover(options: {
       const avgLabel = summary ? formatRatingScore(summary) : undefined
       const title = capCardTitle(options.title ?? t('content.rating.title'))
       const liveComment = card.querySelector<HTMLTextAreaElement>('textarea')
-      const commentDraft = liveComment?.value ?? own?.content ?? ''
+      let commentDraft = liveComment?.value ?? options.initialNote ?? ''
+      if (!noteEdited()) {
+        savedNote = own?.content ?? ''
+        commentDraft = savedNote
+      }
+      // Your own rating is not known yet, so its note could get lost.
+      const locked = busy || (!result && ratingStore.isLoading(key))
       const root = card.getRootNode()
       const active =
         root instanceof ShadowRoot || root instanceof Document
@@ -434,7 +452,7 @@ export function openRatingPopover(options: {
         const btn = document.createElement('button')
         btn.type = 'button'
         btn.className = 'star-btn'
-        btn.disabled = busy
+        btn.disabled = locked
         btn.setAttribute(
           'aria-label',
           t('content.rating.starN', { n: String(count) }),
@@ -455,8 +473,8 @@ export function openRatingPopover(options: {
 
       const claims = document.createElement('div')
       claims.className = 'claims'
-      appendClaimGroup(claims, 'good', own?.labels, band)
-      appendClaimGroup(claims, 'bad', own?.labels, band)
+      appendClaimGroup(claims, 'good', own?.labels, band, locked)
+      appendClaimGroup(claims, 'bad', own?.labels, band, locked)
       if (own) {
         const clear = document.createElement('button')
         clear.type = 'button'
@@ -467,7 +485,9 @@ export function openRatingPopover(options: {
         clearLabel.textContent = t('content.rating.clear')
         clear.append(clearLabel)
         clear.addEventListener('click', () => {
-          void commit(cancelRating)
+          // The saved note explains the rating, not why it is taken back.
+          const edited = noteEdited()
+          void commit((content) => cancelRating(edited ? content : ''))
         })
         claims.append(clear)
       }
@@ -528,6 +548,9 @@ export function openRatingPopover(options: {
     ): Promise<void> {
       if (busy || closedForCommit) return
       const content = noteContent()
+      const typed = noteEdited()
+        ? (card.querySelector('textarea')?.value ?? '')
+        : undefined
       busy = true
       closedForCommit = true
       ratingStore.beginMutation(key)
@@ -544,6 +567,7 @@ export function openRatingPopover(options: {
       } catch (error) {
         openRatingPopover({
           ...options,
+          ...(typed !== undefined ? { initialNote: typed } : {}),
           initialMessage:
             error instanceof Error ? error.message : t('content.publishError'),
         })

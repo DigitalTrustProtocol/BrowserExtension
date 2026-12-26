@@ -1,9 +1,11 @@
 /**
- * Shared DOM read of a visible X bio (saved UserDescription, or the edit
+ * Shared DOM read of a visible X bio (the saved description, or the edit
  * textarea when not `savedOnly`). Prepare returns the text to the popup
  * ephemerally. The profile observer classifies npubs and discards the raw
  * string — never IndexedDB.
  */
+
+import { profileHandleFromPathname } from './scanner'
 
 const MAX_READ_BIO_CHARS = 500
 
@@ -42,6 +44,11 @@ export interface ReadVisibleXBioOptions {
    * draft and must not count as a save.
    */
   savedOnly?: boolean
+  /**
+   * Whose bio it must be. After a click X changes the address before the
+   * header, so for a moment the page still shows the previous person.
+   */
+  handle?: string
 }
 
 /** Edit-profile fields. Present while the draft dialog is open on the profile page. */
@@ -87,6 +94,36 @@ export function openProfileEditDialog(
   return 'opened'
 }
 
+const SAVED_BIO_SELECTOR = '[data-testid="UserDescription"]'
+
+/** Levels between the name and the profile header in X's newer layout. */
+const MAX_HEADER_DEPTH = 6
+
+/**
+ * The saved bio in the profile header. X's newer layout has no test id: there
+ * the bio is the text block after the name, in the header that also holds the
+ * link to the followed accounts. No such block means no bio was read.
+ */
+function findSavedBio(doc: Document, handle?: string): Element | undefined {
+  const byTestId = doc.querySelector(SAVED_BIO_SELECTOR)
+  if (byTestId) return byTestId
+  let block = doc.querySelector('main h1')?.parentElement
+  for (let depth = 0; block && depth < MAX_HEADER_DEPTH; depth += 1) {
+    const header: Element | null = block.parentElement
+    const link = header?.querySelector('a[href$="/following"]')
+    if (header && link) {
+      const owner = link.getAttribute('href')?.split('/').at(-2)
+      if (handle && owner?.toLowerCase() !== handle.toLowerCase()) return undefined
+      for (let next = block.nextElementSibling; next; next = next.nextElementSibling) {
+        if (next.matches('div[dir="auto"]')) return next
+      }
+      return undefined
+    }
+    block = block.parentElement
+  }
+  return undefined
+}
+
 /**
  * Read the visible profile bio from the current x.com document, if present.
  * Returns `undefined` when no bio node is found (caller should treat as unread).
@@ -97,10 +134,10 @@ export function readVisibleXBioText(
   doc: Document = document,
   options: ReadVisibleXBioOptions = {},
 ): string | undefined {
-  const candidates: Array<Element | null> = options.savedOnly
-    ? [doc.querySelector('[data-testid="UserDescription"]')]
+  const candidates: Array<Element | null | undefined> = options.savedOnly
+    ? [findSavedBio(doc, options.handle)]
     : [
-        doc.querySelector('[data-testid="UserDescription"]'),
+        findSavedBio(doc, options.handle),
         doc.querySelector('textarea[name="description"]'),
         doc.querySelector('textarea[data-testid="ProfileDescription"]'),
         doc.querySelector('textarea[aria-label="Bio"]'),
@@ -117,4 +154,22 @@ export function readVisibleXBioText(
     return normalized
   }
   return undefined
+}
+
+/**
+ * The bio of the account `handle`, for its owner. Another profile may be open
+ * in this tab: its bio is never the answer. The edit page has no profile path.
+ */
+export function readXBioOf(
+  handle: unknown,
+  options: { savedOnly?: boolean } = {},
+  doc: Document = document,
+  pathname: string = location.pathname,
+): string | undefined {
+  if (typeof handle !== 'string') return undefined
+  const owner = handle.trim().replace(/^@/, '').toLowerCase()
+  if (!owner) return undefined
+  const shown = profileHandleFromPathname(pathname)
+  if (shown && shown.toLowerCase() !== owner) return undefined
+  return readVisibleXBioText(doc, { ...options, handle: owner })
 }

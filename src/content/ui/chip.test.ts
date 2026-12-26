@@ -35,6 +35,15 @@ describe('createTrustChip', () => {
     chip.destroy()
   })
 
+  it('does not take the focus back from the dialog it opened', () => {
+    const chip = createTrustChip({ title: 'Trust', onClick: vi.fn() })
+    document.body.append(chip.host)
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true })
+    chip.host.dispatchEvent(press)
+    expect(press.defaultPrevented).toBe(true)
+    chip.destroy()
+  })
+
   it('opens on pointerdown so X cannot swallow the first click', () => {
     const onClick = vi.fn()
     const chip = createTrustChip({

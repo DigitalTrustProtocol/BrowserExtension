@@ -74,7 +74,7 @@ describe('GraphSettingsOverlay', () => {
       'graph.trust',
       'graph.neutral',
       'graph.distrust',
-      'graph.reset',
+      'graph.all',
     ])
     expect(links.every((btn) => btn.getAttribute('aria-pressed') !== 'true')).toBe(
       true,
@@ -94,9 +94,9 @@ describe('GraphSettingsOverlay', () => {
     expect(links[2]?.getAttribute('aria-pressed')).toBe('false')
   })
 
-  it('applies polarity filters and Reset clears search', () => {
+  it('applies polarity filters and All clears search', () => {
     render()
-    const [trust, , distrust, reset] = [
+    const [trust, , distrust, all] = [
       ...host.querySelectorAll('[role="group"] button'),
     ]
     act(() => {
@@ -110,7 +110,7 @@ describe('GraphSettingsOverlay', () => {
     expect(changes.at(-1)?.finalStatementFilter).toBe('distrust')
 
     act(() => {
-      reset?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      all?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     })
     expect(changes.at(-1)).toMatchObject({
       finalStatementFilter: 'all',

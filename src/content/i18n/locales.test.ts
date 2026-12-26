@@ -69,7 +69,7 @@ describe('X-id data-layer copy', () => {
     'panel.notes.outgoingUnavailable',
     'graph.filterFinalStatements',
     'graph.filterFinalStatementsHint',
-    'graph.reset',
+    'graph.all',
     'graph.refresh',
     'graph.staleHint',
     'application.refresh',

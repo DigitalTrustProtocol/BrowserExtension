@@ -1173,7 +1173,7 @@ function PolarityFilterLinks({
         className={`${styles.quickLink} ${styles.quickLinkReset}`}
         onClick={onReset}
       >
-        {t('panel.statementScan.reset')}
+        {t('panel.statementScan.all')}
       </button>
     </div>
   )

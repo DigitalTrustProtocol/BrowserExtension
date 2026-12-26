@@ -204,7 +204,7 @@ export default function GraphSettingsOverlay({
               className={`${styles.quickLink} ${styles.quickLinkReset}`}
               onClick={resetFinalStatements}
             >
-              {t('graph.reset')}
+              {t('graph.all')}
             </button>
           </div>
           <p className={styles.hint}>{t('graph.filterFinalStatementsHint')}</p>

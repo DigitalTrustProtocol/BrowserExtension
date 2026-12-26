@@ -1,17 +1,22 @@
 /**
  * Logout-surviving (until logout / roaming OFF) credential login checksums.
- * Stored in chrome.storage.sync when roaming is enabled and Chrome is signed in.
+ * Kept in this browser, or in Chrome Sync when keys are copied to Google.
  *
  * @module vault/credential-checksums
  */
 
 import browser from './browser.ts'
+import { GOOGLE_KEY_COPY_ENABLED } from './google-key-copy.ts'
 import {
   CREDENTIAL_PBKDF2_ITERATIONS,
   MAX_CREDENTIAL_CHECKSUMS,
 } from './crypto/credential-seed.ts'
 
 export const CREDENTIAL_CHECKSUMS_KEY = 'credentialChecksums'
+
+function checksumArea() {
+  return GOOGLE_KEY_COPY_ENABLED ? browser.storage.sync : browser.storage.local
+}
 
 export type CredentialChecksumEntry = {
   checksum: string
@@ -33,7 +38,7 @@ function isEntry(value: unknown): value is CredentialChecksumEntry {
 export async function readCredentialChecksums(): Promise<
   CredentialChecksumEntry[]
 > {
-  const data = (await browser.storage.sync.get(CREDENTIAL_CHECKSUMS_KEY)) as Record<
+  const data = (await checksumArea().get(CREDENTIAL_CHECKSUMS_KEY)) as Record<
     string,
     unknown
   >
@@ -55,10 +60,11 @@ export async function writeCredentialChecksums(
       iterations: e.iterations,
     }))
     .slice(-MAX_CREDENTIAL_CHECKSUMS)
-  await browser.storage.sync.set({ [CREDENTIAL_CHECKSUMS_KEY]: cleaned })
+  await checksumArea().set({ [CREDENTIAL_CHECKSUMS_KEY]: cleaned })
 }
 
 export async function clearCredentialChecksums(): Promise<void> {
+  await browser.storage.local.remove(CREDENTIAL_CHECKSUMS_KEY)
   await browser.storage.sync.remove(CREDENTIAL_CHECKSUMS_KEY)
 }
 

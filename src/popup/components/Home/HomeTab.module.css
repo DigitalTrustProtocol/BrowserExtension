@@ -25,27 +25,33 @@
   text-wrap: pretty;
 }
 
-.demoQuestion {
-  margin-top: 16px;
+.startDemo {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  width: 100%;
+  gap: 4px;
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(13, 148, 136, 0.12);
 }
 
-.demoQuestionTitle {
-  margin: 0;
-  font-size: 14px;
+.startDemoLink {
+  padding: 4px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--text-heading);
+  color: var(--brand);
+  cursor: pointer;
 }
 
-.demoQuestionHint {
-  margin: 0;
-  font-size: 12px;
-  line-height: 1.45;
+.startDemoLink:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.startDemoLink:disabled {
   color: var(--text-muted);
-  text-wrap: pretty;
+  cursor: default;
 }
 
 /* Site controls */

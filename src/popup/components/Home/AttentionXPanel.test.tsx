@@ -7,7 +7,10 @@ import {
   type AppMode,
   type OperatorXBindingRow,
 } from '../../../shared/contracts'
-import type { OperatorBindingCompleteness } from '../../../shared/operator-binding-status.ts'
+import {
+  SAVED_KEYS_KEY,
+  type OperatorBindingCompleteness,
+} from '../../../shared/operator-binding-status.ts'
 
 vi.mock('@lib/i18n.js', () => ({
   t: (key: string) => key,
@@ -45,7 +48,12 @@ const sessionState: { snapshot: { appMode: AppMode } } = {
 
 const accountState: {
   operatorBindings: OperatorXBindingRow[]
-  accounts: Array<{ id: string; readOnly?: boolean; type?: string }>
+  accounts: Array<{
+    id: string
+    pubkey?: string
+    readOnly?: boolean
+    type?: string
+  }>
 } = {
   operatorBindings: [],
   accounts: [],
@@ -58,6 +66,12 @@ vi.mock('../../context/PanelSessionContext', () => ({
 vi.mock('../../context/AccountContext', () => ({
   useAccount: () => accountState,
 }))
+
+vi.mock('../../context/VaultContext', () => ({
+  useVault: () => ({ exists: true, locked: false }),
+}))
+vi.mock('../Vault/RecoveryFileSave.module.css', () => ({ default: cssProxy }))
+vi.mock('@components/Input/Input.module.css', () => ({ default: cssProxy }))
 
 type MockRpc = {
   mode: AppMode
@@ -118,6 +132,21 @@ function mockResponse(type: string | undefined): unknown {
     default:
       return {}
   }
+}
+
+type StorageListener = Parameters<
+  typeof chrome.storage.onChanged.addListener
+>[0]
+
+/** The storage mock keeps values but tells nobody about them. */
+function storageListeners(): StorageListener[] {
+  const list: StorageListener[] = []
+  vi.spyOn(chrome.storage.onChanged, 'addListener').mockImplementation(
+    (listener) => {
+      list.push(listener)
+    },
+  )
+  return list
 }
 
 async function flush() {
@@ -225,6 +254,33 @@ describe('AttentionXPanel', () => {
 
     expect(host.textContent).not.toContain('account.completeSetup')
     expect(host.textContent).toContain('panel.modeLive')
+  })
+
+  it('reminds about the recovery file until the key is saved', async () => {
+    const listeners = storageListeners()
+    const pubkey = 'a'.repeat(64)
+    accountState.operatorBindings = [
+      signedInBinding({ ...completeCompleteness, backupOk: false, complete: false }),
+    ]
+    accountState.accounts = [{ id: 'a', pubkey, type: 'generated' }]
+    await renderPanel()
+    expect(host.textContent).toContain('recovery.reminder')
+    expect(host.textContent).not.toContain('account.completeSetup')
+
+    await act(async () => {
+      for (const tell of listeners) {
+        tell({ [SAVED_KEYS_KEY]: { newValue: [pubkey] } }, 'local')
+      }
+    })
+    expect(host.textContent).not.toContain('recovery.reminder')
+  })
+
+  it('does not remind about a watch-only key', async () => {
+    accountState.accounts = [
+      { id: 'a', pubkey: 'b'.repeat(64), type: 'npub', readOnly: true },
+    ]
+    await renderPanel()
+    expect(host.textContent).not.toContain('recovery.reminder')
   })
 
   it('shows Demo stats and hides Complete setup in Demo', async () => {

@@ -40,24 +40,25 @@ posts, and keys that are looked up, and the statements the user publishes or
 takes back. Live and Demo mode do not use it.
 
 Other outside contacts happen only for the feature that needs them: a picture
-the user uploads for a Nostr profile goes to `blossom.primal.net`, Nostr Connect
-uses `relay.nsec.app` and the default relays, and pictures named in a Nostr
-profile are loaded from the host that profile names.
+the user uploads for a Nostr profile goes to `blossom.primal.net`, and pictures
+named in a Nostr profile are loaded from the host that profile names.
 
 The browser profile stores:
 
 - encrypted vault ciphertext, public account metadata (including optional
   `boundTwitterId` / `boundUpdatedAt` operator bindings), relay URLs, and small
   settings in `chrome.storage.local` / `sync`;
-- non-secret Sync index `xNostrBindings` (X numeric id ↔ Nostr pubkey +
-  timestamps) and optional Easy per-X sealed key map `easyAccountBlobs`
-  (NIP-49 `ncryptsec`, wrapped with an empty password so another browser can
-  restore it without asking, and the seed phrase in readable form when the key
-  has one). Anyone who can read the Chrome Sync data of the profile can use
-  such a key. Turning roaming off clears these copies;
+- the active Nostr public key, relay URLs, and language in
+  `chrome.storage.sync`. Private keys are not copied there. Versions before
+  2026-12-26 did copy them; such a copy stays until the user deletes the key or
+  logs out;
 - raw signed Nostr events, reducer indexes, relay observations, synchronization
   cursors, X identity records, and pending per-relay outbox delivery state in
   IndexedDB.
+
+The user can save a recovery file with their private keys. It is written only
+when asked for, to a place on the user's computer, and is readable unless the
+user sets a password. Anyone who has a readable file can use the keys.
 
 The vault key is used only in the service worker. Attention signs trust, rating,
 and bind statements, profile and relay-list changes, X identity links, and

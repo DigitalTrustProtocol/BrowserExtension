@@ -1,9 +1,8 @@
 /**
  * Pure wizard state machine -- no React dependencies.
  *
- * Used only for user-initiated Add account (afterKeyClear / Settings), the
- * Demo / Live intro’s Live path, and the JustWorks provision-failure
- * fallback (`firstRun`). Auto-provision is owned by `resolvePanelRoute` +
+ * Used only for the start screen (`demoChoice` / `afterKeyClear`), Add account
+ * in Settings, and the JustWorks provision-failure fallback (`firstRun`). Auto-provision is owned by `resolvePanelRoute` +
  * the panel session controller, not these steps.
  *
  * State shape: { step: string, ctx: { method, account, mnemonic, upgradeId, visitedPreMethod } }
@@ -17,7 +16,12 @@ export interface WizardContext {
   mnemonic: string | null;
   upgradeId: string | null;
   visitedPreMethod: boolean;
+  /** The user said they already have a key, so creating one is not offered. */
+  haveKey?: boolean;
 }
+
+/** Where the start screen opens the wizard. */
+export type WizardStart = 'easy' | 'haveKey';
 
 export interface WizardState {
   step: string;
@@ -98,6 +102,14 @@ const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
     BACK: () => ({ step: 'method' }),
   },
 
+  recoveryFile: {
+    RESTORED: (_ctx, { account }) => ({
+      step: 'done',
+      ctx: { account: account as unknown },
+    }),
+    BACK: () => ({ step: 'method' }),
+  },
+
   credential: {
     CREATED: (_ctx, { account }, { hasAccounts }) => ({
       step: hasAccounts ? 'permCopy' : 'done',
@@ -119,7 +131,7 @@ const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
       step: 'password',
       ctx: { account: account as unknown, upgradeId: upgradeId as string },
     }),
-    BACK: () => ({ step: 'advanced' }),
+    BACK: () => ({ step: 'method' }),
   },
 
   npub: {
@@ -189,6 +201,14 @@ export function createInitialState({ initialStep = 'lang', skipLang = false }: W
 export function reducer(state: WizardState, action: WizardAction, options: WizardOptions = {}): WizardState {
   if (action.type === 'RESET') {
     return createInitialState(options);
+  }
+
+  // The start screen already asked for the language, so skip that step.
+  if (action.type === 'START') {
+    const { ctx } = createInitialState();
+    return action.payload?.start === 'haveKey'
+      ? { step: 'method', ctx: { ...ctx, haveKey: true } }
+      : { step: 'easy', ctx: { ...ctx, method: 'easy' } };
   }
 
   if (action.type === 'RESTORE' && action.payload) {

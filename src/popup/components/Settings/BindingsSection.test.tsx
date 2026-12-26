@@ -63,6 +63,9 @@ vi.mock('../../context/AccountContext', () => ({
 }))
 
 vi.mock('@shared/rpc.ts', () => ({ rpc: vi.fn() }))
+vi.mock('../Vault/RecoveryFileSave', () => ({
+  default: () => <button type="button">Save recovery file</button>,
+}))
 vi.mock('./UnlinkPanel', () => ({ default: () => null }))
 vi.mock('../Home/BioUpdateWizard', () => ({ default: () => null }))
 vi.mock('@components/Avatar/Avatar', () => ({ default: () => null }))
@@ -161,8 +164,9 @@ describe('BindingsSection setup steps', () => {
 
     const steps = host.querySelectorAll('ol[aria-label] > li')
     expect(steps).toHaveLength(3)
-    expect(steps[0]?.textContent).toContain('Recovery phrase')
-    expect(steps[0]?.textContent).toContain('Save your recovery phrase')
+    expect(steps[0]?.textContent).toContain('Recovery file')
+    expect(steps[0]?.textContent).toContain('Save recovery file')
+    expect(steps[0]?.textContent).toContain('I have another backup')
     expect(steps[1]?.textContent).toContain('Bio')
     expect(steps[1]?.textContent).toContain('Add your npub')
     expect(steps[1]?.textContent).toContain('public hint')

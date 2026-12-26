@@ -1,10 +1,12 @@
 /**
  * Non-secret Sync index of X twitterId ↔ Nostr pubkey bindings.
+ * Empty and never written while `GOOGLE_KEY_COPY_ENABLED` is false.
  *
  * @module vault/x-nostr-bindings-sync
  */
 
 import browser from './browser.ts'
+import { GOOGLE_KEY_COPY_ENABLED } from './google-key-copy.ts'
 import {
   MAX_BOUND_X_ACCOUNTS,
   mergeBindingsLatestWins,
@@ -74,6 +76,7 @@ function isXNostrBindingsSync(value: unknown): value is XNostrBindingsSync {
 }
 
 export async function readXNostrBindings(): Promise<XNostrBindingsSync> {
+  if (!GOOGLE_KEY_COPY_ENABLED) return { version: 1, byTwitterId: {} }
   const data = (await browser.storage.sync.get(X_NOSTR_BINDINGS_KEY)) as Record<
     string,
     unknown
@@ -89,6 +92,7 @@ export async function writeXNostrBindings(
   if (!isXNostrBindingsSync(bindings)) {
     throw new Error('Invalid xNostrBindings')
   }
+  if (!GOOGLE_KEY_COPY_ENABLED) return
   const keys = Object.keys(bindings.byTwitterId)
   if (keys.length > MAX_BOUND_X_ACCOUNTS) {
     throw new Error(

@@ -1,5 +1,12 @@
 # Easy account and key roaming
 
+> **Switched off since 2026-12-26.** Nothing is copied to Chrome Sync, and the
+> backup is the [recovery file](recovery-file.md). This document describes the
+> dormant design. Its claim that a reinstall restores the key is wrong: Chrome
+> clears `storage.sync` when the extension is uninstalled. What must be solved
+> before it returns is listed in
+> [recovery-file.md § Google copy](recovery-file.md#google-copy-off).
+
 ## 1. Purpose
 
 Attention needs a Nostr identity (an `nsec`) to sign trust statements and

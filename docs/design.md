@@ -108,13 +108,13 @@ in an encrypted vault (AES-256-GCM, PBKDF2 210k iterations) in
 `chrome.storage.local`. Keys are decrypted only in the background service
 worker while the vault is unlocked. Content and page-context code never
 receive them. Supported account types include BIP-39 generated keys, imported
-nsec / mnemonic / ncryptsec, watch-only npub, and NIP-46 bunker. Attention
+nsec / mnemonic / ncryptsec, and watch-only npub. A NIP-46 bunker can be
+connected in code but is not offered: it cannot sign trust statements yet. Attention
 does not expose `window.nostr` to other sites.
 
-Planned Easy onboarding (“Use this browser account”) hides key handling for
-casual users and mirrors a sealed vault blob via Chrome Sync. Advanced wizard
-methods stay available. See
-[easy-account-roaming.md](easy-account-roaming.md).
+Easy onboarding (“Use this browser account”) hides key handling for casual
+users. The key exists only in that browser, so the user is asked to save a
+[recovery file](recovery-file.md). Advanced wizard methods stay available.
 
 ### 3.2 X accounts
 

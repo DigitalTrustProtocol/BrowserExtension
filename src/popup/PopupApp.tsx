@@ -14,6 +14,7 @@ import {
   type PanelSessionSnapshot,
 } from '../shared/panel-session.ts'
 import { t } from '@lib/i18n.js'
+import type { WizardStart } from '../shared/wizardMachine.ts'
 import { isWritableNostrAccount } from '../accounts/x-binding.ts'
 import '@shared/theme.css'
 import styles from './PopupApp.module.css'
@@ -26,9 +27,8 @@ import Splash from '@components/Splash/Splash'
 import Button from '@components/Button/Button'
 import TopBar from './components/TopBar/TopBar'
 import HomeTab, {
-  AfterKeyClearPanel,
-  DemoChoicePanel,
   PanelEmpty,
+  StartPanel,
   XUnboundGate,
 } from './components/Home/HomeTab'
 import SubjectNotes from './components/Home/SubjectNotes'
@@ -44,18 +44,33 @@ function closePanelNotes(): void {
   )
 }
 
+function UnsupportedSite() {
+  return (
+    <PanelEmpty
+      text={t('home.unsupportedSite')}
+      hint={t('home.unsupportedSiteHint')}
+    >
+      <Button
+        small
+        onClick={() => {
+          void chrome.tabs
+            .create({ url: 'https://x.com/home' })
+            .catch(() => undefined)
+        }}
+      >
+        {t('home.openX')}
+      </Button>
+    </PanelEmpty>
+  )
+}
+
 function MessageOnlyBody({ snapshot }: { snapshot: PanelSessionSnapshot }) {
   const route: PanelRoute = snapshot.route
   switch (route) {
     case 'unsupportedSite':
     case 'noSite':
     case 'offXHome':
-      return (
-        <PanelEmpty
-          text={t('home.unsupportedSite')}
-          hint={t('home.unsupportedSiteHint')}
-        />
-      )
+      return <UnsupportedSite />
     case 'xLoggedOut':
       return (
         <PanelEmpty
@@ -85,12 +100,7 @@ function MessageOnlyBody({ snapshot }: { snapshot: PanelSessionSnapshot }) {
         </PanelEmpty>
       )
     default:
-      return (
-        <PanelEmpty
-          text={t('home.unsupportedSite')}
-          hint={t('home.unsupportedSiteHint')}
-        />
-      )
+      return <UnsupportedSite />
   }
 }
 
@@ -98,11 +108,13 @@ function PanelRouteBody({
   snapshot,
   onOpenWizard,
   onOpenLiveWizard,
+  onStart,
   onOpenBindings,
 }: {
   snapshot: PanelSessionSnapshot
   onOpenWizard: () => void
   onOpenLiveWizard: () => void
+  onStart: (start: WizardStart) => void
   onOpenBindings: (twitterId?: string) => void
 }) {
   const route: PanelRoute = snapshot.route
@@ -131,9 +143,15 @@ function PanelRouteBody({
         />
       )
     case 'demoChoice':
-      return <DemoChoicePanel onOpenLive={onOpenLiveWizard} />
     case 'afterKeyClear':
-      return <AfterKeyClearPanel onOpenWizard={onOpenWizard} />
+      return (
+        <StartPanel
+          xHandle={
+            snapshot.x.kind === 'identified' ? snapshot.x.handle : undefined
+          }
+          onStart={onStart}
+        />
+      )
     case 'xUnbound':
       return (
         <XUnboundGate
@@ -164,6 +182,7 @@ function PanelRouteBody({
 function PopupInner() {
   const [activeOverlay, setActiveOverlay] = useState<OverlayType>(null)
   const [wizardLiveIntent, setWizardLiveIntent] = useState(false)
+  const [wizardStart, setWizardStart] = useState<WizardStart | null>(null)
   const [menuInitialSection, setMenuInitialSection] = useState<string | null>(
     null,
   )
@@ -211,11 +230,13 @@ function PopupInner() {
   }
 
   const openWizard = () => {
+    setWizardStart(null)
     setWizardLiveIntent(false)
     setActiveOverlay('wizard')
   }
 
-  const openLiveWizard = () => {
+  const openLiveWizard = (start: WizardStart | null = null) => {
+    setWizardStart(start)
     setWizardLiveIntent(true)
     setActiveOverlay('wizard')
   }
@@ -261,7 +282,8 @@ function PopupInner() {
             <PanelRouteBody
               snapshot={snapshot}
               onOpenWizard={openWizard}
-              onOpenLiveWizard={openLiveWizard}
+              onOpenLiveWizard={() => openLiveWizard()}
+              onStart={openLiveWizard}
               onOpenBindings={(twitterId) =>
                 openMenu(twitterId ? `bindings/${twitterId}` : 'bindings')
               }
@@ -281,6 +303,7 @@ function PopupInner() {
         visible={wizardFromRoute || activeOverlay === 'wizard'}
         canClose={!wizardFromRoute}
         hasAccounts={hasRealAccounts}
+        start={wizardStart}
         onClose={() => {
           setWizardLiveIntent(false)
           setActiveOverlay(null)

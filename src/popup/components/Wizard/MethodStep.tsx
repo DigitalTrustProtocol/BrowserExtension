@@ -1,22 +1,28 @@
 import { t } from '@lib/i18n.js';
-import { IconCloud, IconKey, IconLock } from '@assets';
+import { IconDownload, IconKey, IconLock, IconSettings, IconUser } from '@assets';
 import styles from './WizardOverlay.module.css';
 
 interface MethodStepProps {
   onSelect: (id: string) => void;
-  /** When true (add-account flow), Easy create/restore is hidden. */
+  /** When true (add-account flow), Easy create is hidden. */
   hasAccounts?: boolean;
+  /** When true (start screen, "I already have a key"), Easy create is hidden. */
+  haveKey?: boolean;
 }
 
-export default function MethodStep({ onSelect, hasAccounts }: MethodStepProps) {
+export default function MethodStep({ onSelect, hasAccounts, haveKey }: MethodStepProps) {
   return (
     <div className={`${styles.step} ${styles.methodStep}`}>
       <h2 className={styles.stepTitle}>
-        {hasAccounts ? t('wizard.addAccount') : t('wizard.chooseSetup')}
+        {hasAccounts
+          ? t('wizard.addAccount')
+          : haveKey
+            ? t('start.haveKey')
+            : t('wizard.chooseSetup')}
       </h2>
 
       <div className={styles.methodGrid}>
-        {!hasAccounts && (
+        {!hasAccounts && !haveKey && (
           <>
             <button
               className={`${styles.methodCard} ${styles.methodPrimary}`}
@@ -24,7 +30,7 @@ export default function MethodStep({ onSelect, hasAccounts }: MethodStepProps) {
               type="button"
             >
               <div className={styles.methodIcon}>
-                <IconCloud />
+                <IconUser />
               </div>
               <div className={styles.methodInfo}>
                 <strong>{t('wizard.useBrowserAccount')}</strong>
@@ -35,9 +41,33 @@ export default function MethodStep({ onSelect, hasAccounts }: MethodStepProps) {
           </>
         )}
 
-        {hasAccounts && (
-          <p className={styles.methodHint}>{t('wizard.easyBackupInSettingsHint')}</p>
-        )}
+        <button
+          className={styles.methodCard}
+          type="button"
+          onClick={() => onSelect('recoveryFile')}
+        >
+          <div className={styles.methodIcon}>
+            <IconDownload />
+          </div>
+          <div className={styles.methodInfo}>
+            <strong>{t('recovery.have')}</strong>
+            <span>{t('recovery.haveDesc')}</span>
+          </div>
+        </button>
+
+        <button
+          className={styles.methodCard}
+          type="button"
+          onClick={() => onSelect('import')}
+        >
+          <div className={styles.methodIcon}>
+            <IconKey />
+          </div>
+          <div className={styles.methodInfo}>
+            <strong>{t('wizard.importKeyBackup')}</strong>
+            <span>{t('wizard.importKeyBackupDesc')}</span>
+          </div>
+        </button>
 
         <div className={styles.methodDivider}>
           <div className={styles.methodDividerLine} />
@@ -71,7 +101,7 @@ export default function MethodStep({ onSelect, hasAccounts }: MethodStepProps) {
           onClick={() => onSelect('advanced')}
         >
           <div className={styles.methodIcon}>
-            <IconKey />
+            <IconSettings />
           </div>
           <div className={styles.methodInfo}>
             <strong>{t('wizard.showAdvancedSetup')}</strong>

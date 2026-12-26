@@ -122,4 +122,13 @@ export const UNBOUND_COMPLETENESS: OperatorBindingCompleteness = {
   complete: false,
 }
 
-export const MASTER_BACKUP_DONE_KEY = 'attentionxMasterBackupDone' as const
+/** Local list of public keys the user has a backup of. */
+export const SAVED_KEYS_KEY = 'attentionxSavedKeys' as const
+
+export function savedKeysFromUnknown(value: unknown): Set<string> {
+  return new Set(
+    Array.isArray(value)
+      ? value.filter((entry): entry is string => typeof entry === 'string')
+      : [],
+  )
+}

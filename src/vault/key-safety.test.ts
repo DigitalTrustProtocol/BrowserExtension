@@ -1,4 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+
+// The Google copy is off (google-key-copy.ts). These tests keep its code working.
+vi.mock('./google-key-copy.ts', () => ({
+  GOOGLE_KEY_COPY_ENABLED: true,
+}))
+
 import { resetChromeStorage } from '../background/test-chrome-mock.ts'
 import * as accounts from '../accounts/accounts.ts'
 import {

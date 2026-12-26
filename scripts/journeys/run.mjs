@@ -159,7 +159,7 @@ async function journeyFirstLogin() {
     return { clicked: clicked.ref, probe: next.probe };
   });
 
-  const reached = await step('first-login.provision', 'Empty vault shows Demo/Live intro without minting a key', async () => {
+  const reached = await step('first-login.provision', 'Empty vault shows the start screen without minting a key', async () => {
     const { probe } = await pollSession(
       (row) => {
         if (!row) return false;
@@ -205,22 +205,28 @@ async function journeyFirstLogin() {
     throw new Error(`Unexpected first-login route ${route}: ${JSON.stringify(reached.probe)}`);
   });
 
-  await step('first-login.ui', 'Popup shows Demo/Live choice copy', async () => {
+  await step('first-login.ui', 'Popup shows the start screen', async () => {
     const snap = await openPopup();
-    const demo = includesText(snap, 'Use Demo') || includesText(snap, 'Try Demo');
-    const live = includesText(snap, 'Use Live');
+    const demo = includesText(snap, 'Try the demo first');
+    const create = includesText(snap, 'Create my key');
+    const haveKey = includesText(snap, 'I already have a key');
     if (reached.probe.route === 'xHome') {
       return { skipped: 'already xHome', preview: compact(snap) };
     }
-    expect(demo && live, 'Demo/Live buttons missing on demoChoice', compact(snap));
-    return { demo, live };
+    expect(demo && create && haveKey, 'Start screen buttons missing on demoChoice', compact(snap));
+    return { demo, create, haveKey };
   });
+}
+
+/** Both routes show the same start screen. */
+function isStartRoute(route) {
+  return route === 'demoChoice' || route === 'afterKeyClear';
 }
 
 function summarizePopup(snap) {
   return {
-    useDemo: includesText(snap, 'Use Demo'),
-    useLive: includesText(snap, 'Use Live'),
+    createKey: includesText(snap, 'Create my key'),
+    tryDemo: includesText(snap, 'Try the demo first'),
     settingUp: includesText(snap, 'Setting up'),
     demoBanner: includesText(snap, 'Demo data is random'),
     addAccount: includesText(snap, 'Add account'),
@@ -229,14 +235,14 @@ function summarizePopup(snap) {
 }
 
 async function journeyDemo() {
-  await step('demo.choose', 'Choose Use Demo from first-login gate', async () => {
+  await step('demo.choose', 'Choose the demo from the start screen', async () => {
     const { probe } = await probeSession();
     if (probe?.route === 'xHome' && (probe.appMode === 'demo' || probe.appMode?.mode === 'demo')) {
       return { skipped: 'already in demo', probe };
     }
     await openPopup();
     if (probe?.route === 'demoChoice') {
-      const clicked = await clickNamed('Use Demo', { query: 'Demo' });
+      const clicked = await clickNamed('Try the demo first', { query: 'demo' });
       await waitMs(2000);
       const next = await pollSession(
         (row) => row?.route === 'xHome' || row?.appMode === 'demo' || row?.appMode?.mode === 'demo',
@@ -378,7 +384,7 @@ async function journeyLive() {
   await step('live.switch', 'Switch from Demo to Live on the home panel', async () => {
     await openPopup();
     const snap = await axOk(['snapshot', '--query', 'Live', '--full']);
-    const liveRef = findRef(snap, 'Use Live') || findRef(snap, 'Live');
+    const liveRef = findRef(snap, 'Live');
     if (!liveRef) throw new Error(`No Live control on home:\n${compact(snap, 800)}`);
     await axOk(['click', liveRef.id]);
     await waitMs(1500);
@@ -465,38 +471,35 @@ async function journeyAfterClear() {
       throw new Error(`Expected afterKeyClear or auto-reprovision, got ${probe.route}`);
     }
     const snap = await openPopup();
-    expect(includesText(snap, 'Add account') || includesText(snap, 'Get started'), 'Add-account CTA missing', compact(snap));
-    const clicked = await clickNamed('Add account', { query: 'account', required: false });
-    if (!clicked.clicked) await clickNamed('Get started', { query: 'started', required: false });
+    expect(includesText(snap, 'Create my key'), 'Start screen missing after key clear', compact(snap));
+    await clickNamed('I already have a key', { query: 'key' });
     await waitMs(600);
     const wizard = await axOk(['snapshot', '--full']);
     expect(
-      includesText(wizard, 'Advanced') ||
-        includesText(wizard, 'passkey') ||
-        includesText(wizard, 'Credential') ||
-        includesText(wizard, 'browser'),
+      includesText(wizard, 'I have a recovery file') &&
+        includesText(wizard, 'Import Key or Backup'),
       'Wizard method step missing',
       compact(wizard),
     );
     return compact(wizard);
   });
 
-  await step('after-clear.reprovision', 'Re-run JustWorks and choose Live so the profile stays usable', async () => {
+  await step('after-clear.reprovision', 'Create a key from the start screen so the profile stays usable', async () => {
     await ensureXHome();
     const { probe } = await pollSession(
-      (row) => row?.route === 'demoChoice' || row?.route === 'xHome' || row?.route === 'justWorks',
+      (row) => isStartRoute(row?.route) || row?.route === 'xHome' || row?.route === 'justWorks',
       { timeoutMs: 25_000, label: 'reprovision' },
     );
     if (probe.route === 'justWorks') {
       const next = await pollSession(
-        (row) => row?.route === 'demoChoice' || row?.route === 'xHome',
+        (row) => isStartRoute(row?.route) || row?.route === 'xHome',
         { timeoutMs: 20_000, label: 'reprovision settle' },
       );
       if (next.probe.route === 'xHome') return next.probe;
     }
-    if (probe.route === 'demoChoice' || (await probeSession()).probe?.route === 'demoChoice') {
+    if (isStartRoute((await probeSession()).probe?.route)) {
       await openPopup();
-      await clickNamed('Use Live', { query: 'Live' });
+      await clickNamed('Create my key', { query: 'key' });
       const live = await pollSession(
         (row) => row?.route === 'xHome',
         { timeoutMs: 20_000, label: 'reprovision Live' },
@@ -515,7 +518,7 @@ async function journeyWizardMethods() {
     }
     const snap = await openPopup();
     if (probe.route === 'afterKeyClear') {
-      await clickNamed('Add account', { query: 'account', required: false });
+      await clickNamed('I already have a key', { query: 'key', required: false });
     }
     const wizard = await axOk(['snapshot', '--full']);
     const methods = ['Advanced', 'Credential', 'browser', 'Create', 'Import'].filter((name) =>

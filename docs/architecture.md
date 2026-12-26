@@ -164,15 +164,15 @@ Local **soft bind** (vault + Sync index, not NIP-39 / Identity Link):
   account. Home offers **Create new**, **bind an existing key** (including a
   key already bound to another X), or open Settings **Bindings**.
 - Settings **Nostr Keys** lists vault Nostr keys (npub, kind 0 title, type
-  nsec / readonly / derivative / NIP-46, roaming, bound X). Each key’s
-  submenu is bound-X jump(s), **Profile (kind 0)**, **Security**, and
-  **Browser Account Roaming**. Vault password / auto-lock live in that nested
-  Security screen.
-- Settings **Bindings** lists known operator X users (binding index + easy
-  roaming blobs + the signed-in X — not the timeline `avatars` catalog)
+  nsec / readonly / derivative / NIP-46, backed up or not, bound X) and saves
+  the [recovery file](recovery-file.md). Each key’s
+  submenu is bound-X jump(s), **Profile (kind 0)**, and **Security**. Vault
+  password / auto-lock live in that nested Security screen.
+- Settings **Bindings** lists known operator X users (vault bindings + the
+  signed-in X — not the timeline `avatars` catalog)
   with X chrome. Each card has a Nostr dropdown, Bind, and a **missing
   summary**. The per-X detail page has three independent setup steps: recovery
-  phrase saved, X bio contains this npub (public hint — anyone can put any
+  file saved, X bio contains this npub (public hint — anyone can put any
   npub in a bio), and kind `10011` claims this X (signed proof of key
   control). Kind `10011` publication uses the bound Nostr key plus the active
   account's numeric X ID; it does not require Bio and does not create an X
@@ -181,10 +181,10 @@ Local **soft bind** (vault + Sync index, not NIP-39 / Identity Link):
   pass, otherwise a warning.
 - Bind / change / unbind is per X. Unbind removes this twitterId only; other X
   on the same key remain.
-- Non-secret Sync index: `xNostrBindings`; Easy roaming may mirror per-X sealed
-  blobs (`easyAccountBlobs`). Sync-only evidence is **not** a usable local
-  binding: the panel treats it as `remoteOnly` and stays on the unbound gate
-  until a local vault/mirror account is bound to that X.
+- Keys and bindings are not copied to Chrome Sync. The code for it
+  (`xNostrBindings`, `easyAccountBlobs`) is dormant behind
+  `GOOGLE_KEY_COPY_ENABLED`; see
+  [recovery-file.md § Google copy](recovery-file.md#google-copy-off).
 - The identity link on `avatars` and kind `10011` stay separate from this
   operator session binding. See
   [design.md § Identity link](design.md#35-identity-link).
@@ -216,7 +216,7 @@ and does not live on the Graph heap.
   explicit tab observation.
 - **Operator lifecycle** (`attentionxOperatorLifecycleV1`) is device-local:
   first persist sets `everHadAccounts`; last-key delete / logout / Forget vault
-  keeps that flag and sets `restoreSuppressed` so roaming Sync blobs cannot
+  keeps that flag and sets `restoreSuppressed` so a Sync copy cannot
   recreate an empty vault. Delete All removes the lifecycle record (true
   first-run). `changedAt` is audit-only.
 - **ENSURE_ACTIVE_X_ACCOUNT** runs after first paint as the worker identify
@@ -225,8 +225,15 @@ and does not live on the Graph heap.
   account A cannot overwrite a newer observation of account B.
 - Timed lock shows Unlock. Never-lock service-worker startup is vault
   `starting`, then `ready` after empty-password unlock — not the Unlock
-  surface. After keys are cleared, the panel does not auto-open first-run
-  onboarding (`afterKeyClear`).
+  surface.
+- **Start screen.** An empty vault (`demoChoice`) and a cleared one
+  (`afterKeyClear`: logout, last key deleted) show the same screen,
+  `StartPanel`. *Create my key* is one click: it opens the wizard on its
+  `easy` step, which makes the key, links it to the signed-in X user, and ends
+  on the offer to save a recovery file. *I already have a key* opens the list
+  of ways to bring one back. *Try the demo first* needs no key. The wizard does
+  not open by itself. Signing out in Demo also leaves Demo, so the user meets
+  this screen and not the Demo home.
 - **Supported-site and signed-in gates** sit immediately after integrity.
   A focused tab on a readable non-X http(s) page is `site.kind =
   unsupported` and route `unsupportedSite`; X product hosts are `x.com` /
@@ -253,11 +260,10 @@ and does not live on the Graph heap.
   never persisted (a stored demo binding would look like a
   duplicate-local-binding). Live uses the
   real vault binding. Empty vault
-  with no Easy blob in Browser Sync routes to the Demo / Live intro
-  (`demoChoice`); boolean Easy-blob presence (never `ncryptsec` on the
-  snapshot) with `neverUsed` routes to restore-only `justWorks`. Demo
+  routes to the start screen (`demoChoice`); restore-only `justWorks`
+  is dormant with the Google copy. Demo
   home is selected before lifecycle, so a keys-cleared user can still
-  enter Demo. The popup mounts only
+  choose Demo from the start screen. The popup mounts only
   `PanelSessionProvider` plus a message on `unsupportedSite`, `xLoggedOut`,
   and `xUnknown` (legacy `noSite` / `offXHome` snapshots render the same
   message). TopBar, vault, wizard, and approvals stay unmounted until the

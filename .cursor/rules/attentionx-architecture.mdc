@@ -26,7 +26,9 @@ alwaysApply: true
   If this X has no binding, do not silent auto-bind — offer create new, bind an
   existing key (including one already used on another X), or Settings Bindings.
   Unbind is per X. Cap 10 counts distinct twitterIds per profile.
-  Settings **Nostr Keys** = vault Nostr keys (Profile / Security / Roaming nested).
+  Settings **Nostr Keys** = vault Nostr keys (Profile / Security nested) and the recovery file.
+  Keys are not copied to Chrome Sync (`GOOGLE_KEY_COPY_ENABLED`); see
+  `docs/recovery-file.md`.
   Settings **Bindings** = operator X cards + completeness (bio / kind 0 /
   10011 from `xIdentities` + kind 0).
   **Identity Link** (mutual double-signed npub↔npub) is a future concept — do

@@ -5,6 +5,7 @@
 
 import browser from '../vault/browser.ts'
 import * as vault from '../vault/vault.ts'
+import { GOOGLE_KEY_COPY_ENABLED } from '../vault/google-key-copy.ts'
 import { randomHex } from '../vault/crypto/utils.ts'
 import {
   config,
@@ -68,7 +69,9 @@ async function loadConfig(): Promise<void> {
   ])) as Record<string, unknown>
   let activeAccountId = localData.activeAccountId as string | undefined
 
-  if (!activeAccountId && data.myPubkey) {
+  // A synced public key without its secret must not take the start screen away
+  // from a new computer: that is where the recovery file is opened.
+  if (!activeAccountId && data.myPubkey && GOOGLE_KEY_COPY_ENABLED) {
     let accts =
       (localData.accounts as Array<{
         id: string

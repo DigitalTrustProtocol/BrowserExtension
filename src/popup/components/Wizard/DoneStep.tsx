@@ -1,6 +1,8 @@
+import { useState } from 'react';
 import { t } from '@lib/i18n.js';
 import type { AccountType } from '../../../vault/types';
 import Button from '@components/Button/Button';
+import RecoveryFileSave, { useUnsavedKey } from '../Vault/RecoveryFileSave';
 import styles from './WizardOverlay.module.css';
 import { accountTypeLabelKey } from './account-type-label';
 
@@ -16,6 +18,8 @@ interface DoneStepProps {
 }
 
 export default function DoneStep({ account, onDone }: DoneStepProps) {
+  const [saved, setSaved] = useState(false);
+  const unsaved = useUnsavedKey(account ? [account] : []);
   return (
     <div className={styles.step}>
       <h2 className={styles.stepTitle}>{t('wizard.yourAllSet')}</h2>
@@ -42,8 +46,13 @@ export default function DoneStep({ account, onDone }: DoneStepProps) {
         </div>
       )}
 
+      {unsaved && <p className={styles.stepDesc}>{t('recovery.saveDesc')}</p>}
+      {(unsaved || saved) && <RecoveryFileSave onSaved={() => setSaved(true)} />}
+
       <div className={styles.stepActions}>
-        <Button onClick={onDone}>{t('wizard.getStarted')}</Button>
+        <Button variant={unsaved ? 'secondary' : undefined} onClick={onDone}>
+          {unsaved ? t('recovery.later') : t('wizard.getStarted')}
+        </Button>
       </div>
     </div>
   );

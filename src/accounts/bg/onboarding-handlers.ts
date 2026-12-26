@@ -55,6 +55,8 @@ import { getBrowserKeyRoaming } from '../../vault/browser-key-roaming.ts';
 import { AttentionXRepository } from '../../storage/repository.ts'
 import { keyTitleFromXIdentities } from '../key-title.ts'
 import { nameForNewKey } from '../mint-key-name.ts'
+import { markKeysSaved } from '../saved-keys.ts'
+import { readRecoveryFile, type RecoveryFileProblem } from '../../vault/recovery-file.ts'
 import {
     readLocalAccounts,
     toLocalAccountEntry,
@@ -151,6 +153,17 @@ async function maybeBindAndRoam(
     }
     await notifyOperatorBindingChanged(twitterId);
     return { boundTwitterId: twitterId };
+}
+
+/**
+ * The user already holds this key outside the browser: they pasted it, or wrote
+ * down its words. A sub-account is not such a key; its words were never shown.
+ */
+async function markHeldElsewhere(acct: Account): Promise<void> {
+    if (!acct.privkey) return;
+    if (acct.type === 'nsec' || (acct.type === 'generated' && !acct.derivationIndex)) {
+        await markKeysSaved([acct.pubkey]);
+    }
 }
 
 async function persistLocalAccountEntry(fullAccount: Account, _prevActiveId: string | null | undefined): Promise<void> {
@@ -639,6 +652,115 @@ export async function checkDuplicateAccount(pubkey: string): Promise<{ upgradeFr
     return { upgradeFromReadOnly: null };
 }
 
+export type OpenRecoveryFileResult =
+    | {
+        ok: true
+        restored: number
+        alreadyHere: number
+        /** The key to show when done. Never holds a secret. */
+        account: { id: string; name: string; type: Account['type']; pubkey: string } | null
+    }
+    | { ok: false; reason: RecoveryFileProblem | 'vaultLocked' }
+
+/** Add the keys in a recovery file. Keys that are already here stay as they are. */
+export async function openRecoveryFile(
+    text: string,
+    password?: string,
+): Promise<OpenRecoveryFileResult> {
+    const hadKeys = await vault.hasUsableAccounts();
+    if (hadKeys && vault.isLocked()) return { ok: false, reason: 'vaultLocked' };
+    const file = await readRecoveryFile(text, password);
+    if (!file.ok) return file;
+
+    const previousIds = new Set(
+        hadKeys
+            ? vault.listAccounts().filter((a) => !a.readOnly).map((a) => a.pubkey.toLowerCase())
+            : [],
+    );
+    const added = file.accounts.filter(
+        (acct) => !previousIds.has(acct.pubkey.toLowerCase()),
+    );
+    // A watch-only entry of the same key gives way to the key itself.
+    const { accounts: local, activeAccountId } = await readLocalAccounts();
+    const replaced = new Set(
+        local
+            .filter((entry) => added.some((acct) => acct.pubkey.toLowerCase() === entry.pubkey.toLowerCase()))
+            .map((entry) => entry.id),
+    );
+    let shown: Account | undefined = added[0];
+    if (added.length > 0) {
+        const kept = hadKeys ? vault.listAccounts().filter((a) => !replaced.has(a.id)) : [];
+        const views = kept.map((a) => toBoundAccountView(a));
+        for (const acct of added) {
+            acct.name = await nameForNewKey(acct.name);
+            const wanted = boundTwitterIdsOf(acct);
+            const view = toBoundAccountView({ ...acct, boundTwitterIds: [], boundTwitterId: null });
+            views.push(view);
+            const ids: string[] = [];
+            for (const id of wanted) {
+                if (!canBindAccountToX(views, acct.id, id).ok) continue;
+                ids.push(id);
+                view.boundTwitterIds = [...ids];
+                view.boundTwitterId = ids[0];
+            }
+            acct.boundTwitterIds = ids;
+            acct.boundTwitterId = ids[0] ?? null;
+            acct.xBindingMeta = Object.fromEntries(
+                Object.entries(acct.xBindingMeta ?? {}).filter(([id]) => ids.includes(id)),
+            );
+        }
+
+        const twitterId = await readActiveXTwitterId();
+        const forThisX = twitterId ? added.find((acct) => accountIsBoundTo(acct, twitterId)) : undefined;
+        const next =
+            forThisX ??
+            (hadKeys
+                ? added.find((acct) =>
+                    local.some((entry) =>
+                        entry.id === activeAccountId &&
+                        entry.pubkey.toLowerCase() === acct.pubkey.toLowerCase()))
+                : (added.find((acct) => acct.pubkey.toLowerCase() === file.activePubkey) ?? added[0]));
+        shown = next ?? shown;
+        if (hadKeys) {
+            for (const id of replaced) {
+                if (vault.getAccountById(id)) await vault.removeAccount(id);
+            }
+            for (const acct of added) await vault.addAccount(acct);
+            if (next) await vault.setActiveAccount(next.id);
+        } else {
+            if (await vault.exists()) await vault.destroy();
+            await vault.create('', { accounts: added, activeAccountId: next!.id });
+            vault.setAutoLockTimeout(0);
+            await browser.storage.local.set({ autoLockMs: 0 });
+        }
+        await writeLocalAccounts({
+            accounts: [
+                ...local.filter((entry) => !replaced.has(entry.id)),
+                ...added.map((acct) => toLocalAccountEntry(acct)),
+            ],
+            activeAccountId: next?.id ?? activeAccountId ?? vault.getActiveAccountId(),
+            markPersisted: true,
+        });
+        await syncActivePubkey();
+        // A key that belongs to no X user yet follows the signed-in one.
+        if (next && boundTwitterIdsOf(next).length === 0) await maybeBindAndRoam(next);
+    }
+    await markKeysSaved(file.accounts.map((acct) => acct.pubkey));
+    // Only the signed-in X user: a refresh also activates that user's key.
+    const signedInX = await readActiveXTwitterId();
+    if (signedInX && added.some((acct) => accountIsBoundTo(acct, signedInX))) {
+        await notifyOperatorBindingChanged(signedInX);
+    }
+    return {
+        ok: true,
+        restored: added.length,
+        alreadyHere: file.accounts.length - added.length,
+        account: shown
+            ? { id: shown.id, name: shown.name, type: shown.type, pubkey: shown.pubkey }
+            : null,
+    };
+}
+
 // ── Handler Map ──
 
 export const handlers = new Map<string, HandlerFn>([
@@ -988,6 +1110,7 @@ export const handlers = new Map<string, HandlerFn>([
             });
         }
         await persistLocalAccountEntry(fullAccount, prevActiveCreate);
+        await markHeldElsewhere(fullAccount);
         const bind = await maybeBindAndRoam(fullAccount);
         await persistLocalAccountEntry(fullAccount, fullAccount.id);
         return {
@@ -1022,6 +1145,7 @@ export const handlers = new Map<string, HandlerFn>([
             });
         }
         await persistLocalAccountEntry(fullAccountAdd, prevActiveAdd);
+        await markHeldElsewhere(fullAccountAdd);
         const bind = await maybeBindAndRoam(fullAccountAdd);
         await persistLocalAccountEntry(fullAccountAdd, fullAccountAdd.id);
         return {
@@ -1249,6 +1373,8 @@ export const handlers = new Map<string, HandlerFn>([
             await persistLocalAccountEntry(acct, prevActive);
         }
 
+        // Email, password and PIN make the same key again on any computer.
+        await markKeysSaved([acct.pubkey]);
         await syncActivePubkey();
         const bind = await maybeBindAndRoam(acct);
         await persistLocalAccountEntry(acct, acct.id);
@@ -1334,6 +1460,8 @@ export const handlers = new Map<string, HandlerFn>([
             });
         }
 
+        // Email, password and PIN make the same key again on any computer.
+        await markKeysSaved([acct.pubkey]);
         await syncActivePubkey();
         const bind = await maybeBindAndRoam(acct);
         await persistLocalAccountEntry(acct, acct.id);
@@ -1349,4 +1477,10 @@ export const handlers = new Map<string, HandlerFn>([
     }],
 
     ['onboarding_justWorksProvision', async () => runJustWorksProvision()],
+
+    ['onboarding_openRecoveryFile', async (params) =>
+        openRecoveryFile(
+            typeof params.text === 'string' ? params.text : '',
+            typeof params.password === 'string' ? params.password : undefined,
+        )],
 ]);

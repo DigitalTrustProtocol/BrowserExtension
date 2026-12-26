@@ -48,6 +48,7 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | Overall design and runtime | [docs/architecture.md](docs/architecture.md) |
 | X.com page chrome (UserHero / Author / Row / Rail) | [docs/x-page-chrome.md](docs/x-page-chrome.md) — atoms shared, **mount slots per X name/handle layout** (Who to follow ≠ timeline) |
 | Product intent and phases | [docs/design.md](docs/design.md) |
+| Key backup: the recovery file; Google copy is off | [docs/recovery-file.md](docs/recovery-file.md) |
 | Context path (`verb:realm:object:part`) | [docs/context.md](docs/context.md) |
 | Kind 32009 Signer trust | [docs/NIP-32009.md](docs/NIP-32009.md) |
 | Kind 32010 avatar trust | [docs/NIP-32010.md](docs/NIP-32010.md) |

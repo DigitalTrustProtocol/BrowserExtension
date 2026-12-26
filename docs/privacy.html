@@ -62,8 +62,7 @@
   <ul>
     <li>An encrypted vault of your Nostr secret key, plus public account metadata such as an optional binding to an X account ID</li>
     <li>Relay URLs, the interface language, and small settings</li>
-    <li>A non-secret index of X account ID, Nostr public key, and timestamps</li>
-    <li>When “Roaming of Nostr keys” is on: a copy of the key for each X account, so another browser can restore it without asking for a password. The copy is in NIP-49 format with an empty password, and it includes the seed phrase in readable form when the key has one. Anyone who can read your Chrome Sync data can use that key. Turning roaming off clears those Sync copies and leaves the local vault in place.</li>
+    <li>A list of which public keys you have backed up</li>
     <li>Credential checksums used to recognize a login</li>
     <li>Signed Nostr events you create or sync, including trust statements (kinds 32009 and 32010), binds between an X account and a key (32011), ratings (32014), and identity links (10011), plus indexes, sync cursors, X identity records, and pending relay delivery state</li>
   </ul>
@@ -72,6 +71,11 @@
     the trust, rating, and bind statements, profile and relay-list changes,
     identity links, and picture uploads you ask for. It does not offer
     <code>window.nostr</code> to websites and does not implement payments.
+  </p>
+  <p>
+    You can save a recovery file with your private keys. Attention writes it only
+    when you ask, to a place on your computer. It is readable unless you set a
+    password, so anyone who has it can use your keys.
   </p>
 
   <h2>How data is stored</h2>
@@ -82,8 +86,9 @@
     </li>
     <li>
       <code>chrome.storage.sync</code> holds relay URLs, the interface language,
-      your active Nostr public key, the X-to-Nostr binding index, and, when
-      roaming is on, the key copies described above. Attention writes this area
+      and your active Nostr public key. Private keys are not copied there.
+      Versions before 26 December 2026 did copy them; such a copy stays until
+      you delete the key or log out. Attention writes this area
       whether or not Chrome is signed in. It does not read your Google account
       email. Chrome copies <code>chrome.storage.sync</code> to your other
       browsers only when Chrome Sync is on for that profile. Chrome Sync stores
@@ -127,10 +132,6 @@
       Nostr profile are loaded from the host that profile names.
     </li>
     <li>
-      <strong>Nostr Connect.</strong> If you connect a remote signer, the
-      extension uses <code>relay.nsec.app</code> and the default relays.
-    </li>
-    <li>
       <strong>X</strong> (<code>x.com</code> and <code>twitter.com</code>).
       Attention reads public posts and profiles that X already loaded in the
       page. It does not search X, fetch profile pages, or request post text
@@ -155,18 +156,16 @@
   <h2>Data retention and deletion</h2>
   <p>
     Local data stays in this browser profile until you remove it. Uninstalling
-    Attention removes the extension’s local storage and IndexedDB. Data already
-    copied by Chrome Sync remains in your Google account until you clear Chrome
-    Sync data. Events already accepted by a relay stay on that relay until the
+    Attention removes the extension’s local storage and IndexedDB, including your
+    keys. Chrome also clears the extension’s Chrome Sync data. Events already accepted by a relay stay on that relay until the
     relay deletes them; publishing a newer replacement or a delete event updates
     what Attention treats as current, and the relay decides what it keeps.
   </p>
   <p>
     You can remove a local X binding, change relays, and delete or replace
-    statements from inside Attention. Removing a key or deleting all local data
-    can leave its copy in Chrome Sync; turn “Roaming of Nostr keys” off first to
-    clear it. Export or back up a key you want to keep before you remove it or
-    uninstall Attention.
+    statements from inside Attention. Removing a key also removes any older copy
+    of it in Chrome Sync. Save a recovery file before you remove a key you want
+    to keep, or uninstall Attention.
   </p>
 
   <h2>Changes to this policy</h2>

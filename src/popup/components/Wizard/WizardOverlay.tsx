@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect } from 'react';
 import { isLanguageChosen } from '@lib/i18n.js';
 import { rpc } from '@shared/rpc.ts';
 import OverlayPanel from '@components/OverlayPanel/OverlayPanel';
 import TopoBg from '@components/TopoBg/TopoBg';
 import useWizardFlow from '@shared/hooks/useWizardFlow';
+import type { WizardStart } from '@shared/wizardMachine.ts';
 import { useAnimatedVisible } from '@shared/hooks/useAnimatedVisible.ts';
 import WizardSteps from './WizardSteps';
 import styles from './WizardOverlay.module.css';
@@ -12,15 +13,18 @@ interface WizardOverlayProps {
   visible: boolean;
   canClose: boolean;
   hasAccounts?: boolean;
+  /** Set when the start screen opened the wizard. */
+  start?: WizardStart | null;
   onClose?: () => void;
   onComplete?: (account: unknown) => void;
 }
 
-/** Manual Add account / firstRun fallback. JustWorks does not mount this. */
+/** Start screen, Add account, and firstRun fallback. JustWorks does not mount this. */
 export default function WizardOverlay({
   visible,
   canClose,
   hasAccounts = false,
+  start = null,
   onClose,
   onComplete,
 }: WizardOverlayProps) {
@@ -41,6 +45,12 @@ export default function WizardOverlay({
     hasGeneratedAccount,
     persist: true,
   });
+
+  const { loading, send } = flow;
+  // Before paint, so the step from an earlier visit never shows.
+  useLayoutEffect(() => {
+    if (visible && start && !loading) send('START', { start });
+  }, [visible, start, loading, send]);
 
   const { shouldRender, animating } = useAnimatedVisible(visible);
 

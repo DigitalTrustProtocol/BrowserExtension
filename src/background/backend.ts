@@ -39,7 +39,10 @@ import {
   patchXNostrBindingSetup,
   readXNostrBindings,
 } from '../vault/x-nostr-bindings-sync.ts'
+import { clearAllRoamingSyncData } from '../vault/browser-key-roaming.ts'
 import { readEasyBlobsMap } from '../vault/easy-roaming.ts'
+import { isRecoverableKey } from '../accounts/unsaved-key.ts'
+import { markKeysSaved, readSavedKeys } from '../accounts/saved-keys.ts'
 import {
   decideAlreadyProven,
   generateNip39ProofText,
@@ -239,6 +242,10 @@ import {
   type AppMode,
 } from '../shared/app-mode'
 import {
+  OPERATOR_LIFECYCLE_KEY,
+  operatorLifecycleFromUnknown,
+} from '../shared/operator-lifecycle.ts'
+import {
   SERVER_READ_ONLY_ERROR,
   addGraphServer,
   graphServerRows,
@@ -430,7 +437,7 @@ import {
 import { pickXVerifiedChrome } from '../shared/x-verified'
 import {
   liveSetupIssues,
-  MASTER_BACKUP_DONE_KEY,
+  SAVED_KEYS_KEY,
   resolveOperatorBindingCompleteness,
   UNBOUND_COMPLETENESS,
   type OperatorBindingCompleteness,
@@ -1353,7 +1360,18 @@ export class AttentionXBackend {
     await this.#rebuildNip39Winners()
     await this.reconcileMaintenanceAlarm()
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area !== 'local' || !changes.accounts) return
+      if (area !== 'local') return
+      // Signing out in Demo leads to the start screen, not back to Demo.
+      if (
+        this.#appMode() === 'demo' &&
+        operatorLifecycleFromUnknown(changes[OPERATOR_LIFECYCLE_KEY]?.newValue)
+          ?.restoreSuppressed
+      ) {
+        void this.#enterProduction('demo').catch((error: unknown) => {
+          console.info('Attention could not leave Demo', error)
+        })
+      }
+      if (!changes.accounts) return
       const next = changes.accounts.newValue
       if (!Array.isArray(next)) return
       const pubkeys: string[] = []
@@ -5451,7 +5469,7 @@ export class AttentionXBackend {
       twitterIds.length > 0
         ? await this.#ctx.repository.getAvatars(twitterIds)
         : new Map<string, AvatarRecord>()
-    const backupOk = await this.#masterBackupDone()
+    const savedKeys = await readSavedKeys().catch(() => new Set<string>())
     const live =
       signedIn && active
         ? xIdentityDisplayFromLiveChrome({
@@ -5485,7 +5503,7 @@ export class AttentionXBackend {
         twitterId,
         bound?.pubkey,
         identity,
-        backupOk,
+        savedKeys,
       )
       rows.push({
         twitterId,
@@ -5629,19 +5647,20 @@ export class AttentionXBackend {
     twitterId: string,
     pubkey: string | undefined,
     identity?: AvatarRecord,
-    backupOk?: boolean,
+    savedKeys?: ReadonlySet<string>,
   ): Promise<OperatorBindingCompleteness> {
     if (!pubkey) return UNBOUND_COMPLETENESS
     const boundNpub = npubFromPubkey(pubkey)
     const row = identity ?? (await this.#ctx.repository.getAvatar(twitterId))
-    const backup = backupOk ?? (await this.#masterBackupDone())
+    const saved =
+      savedKeys ?? (await readSavedKeys().catch(() => new Set<string>()))
     const selfBindOk = await this.#hasSelfBind(twitterId, pubkey)
     return resolveOperatorBindingCompleteness({
       bound: true,
       boundNpub,
       xNpub: npubFromPubkey(row?.identityLink),
       selfBindOk,
-      backupOk: backup,
+      backupOk: saved.has(pubkey.toLowerCase()),
     })
   }
 
@@ -5713,17 +5732,12 @@ export class AttentionXBackend {
     })
   }
 
-  async #masterBackupDone(): Promise<boolean> {
-    try {
-      const stored = await chrome.storage.local.get(MASTER_BACKUP_DONE_KEY)
-      return stored[MASTER_BACKUP_DONE_KEY] === true
-    } catch {
-      return false
-    }
-  }
-
+  /** The user says every key they can sign with is backed up. */
   async #markMasterBackupDone(): Promise<{ ok: true }> {
-    await chrome.storage.local.set({ [MASTER_BACKUP_DONE_KEY]: true })
+    const { accounts } = await readLocalAccounts()
+    await markKeysSaved(
+      accounts.filter(isRecoverableKey).map((account) => account.pubkey),
+    )
     await this.#applyModeActionChrome(this.#appMode())
     return { ok: true }
   }
@@ -8499,7 +8513,11 @@ export class AttentionXBackend {
     if (!(await this.#hasRealWritableAccount())) {
       throw new Error(VIEWER_NO_IDENTITY_ERROR)
     }
+    await this.#enterProduction(previous)
+    return { mode: 'production', seeded: false }
+  }
 
+  async #enterProduction(previous: AppMode): Promise<void> {
     // Enter production: wipe all demo data; production rows stay.
     await this.#clearDemoWot()
     await this.#dropDemoIdentityLinks()
@@ -8515,7 +8533,6 @@ export class AttentionXBackend {
     await this.#recomputeViewer()
     this.#publishStateChange('trustGraph')
     if (previous !== 'production') await this.#resumeRelays()
-    return { mode: 'production', seeded: false }
   }
 
   /** Back in Live: alarms, the statements that waited, and sync. */
@@ -9315,9 +9332,10 @@ export class AttentionXBackend {
     await vault.destroy()
     await clearLocalAccounts({
       reason: 'destroy',
-      extraRemove: ['autoLockMs', 'vaultUnlockGuard', MASTER_BACKUP_DONE_KEY],
+      extraRemove: ['autoLockMs', 'vaultUnlockGuard', SAVED_KEYS_KEY],
     })
     await chrome.storage.sync.remove('myPubkey')
+    await clearAllRoamingSyncData()
     config.myPubkey = ''
   }
 

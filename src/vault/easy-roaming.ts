@@ -4,6 +4,8 @@
  * Phase 1: single `easyAccountBlob` (v1).
  * Phase 1.5 / X-bound: per-X map `easyAccountBlobs` (v2), max 10 entries.
  * Local vault remains source of truth after unlock; sync is backup / restore.
+ * While `GOOGLE_KEY_COPY_ENABLED` is false, reads find nothing and writes do
+ * nothing; only deleting still reaches Sync.
  *
  * @module vault/easy-roaming
  */
@@ -16,6 +18,7 @@ import { hexToBytes, bytesToHex } from './crypto/utils.ts'
 import { npubEncode } from './crypto/bech32.ts'
 import * as accounts from '../accounts/accounts.ts'
 import { MAX_BOUND_X_ACCOUNTS, normalizeBoundTwitterId } from '../accounts/x-binding.ts'
+import { GOOGLE_KEY_COPY_ENABLED } from './google-key-copy.ts'
 import { MAX_ROAMING_ENTRY_BYTES } from './constants.ts'
 import {
   EASY_ACCOUNT_BLOB_KEY,
@@ -114,6 +117,7 @@ function isEasyAccountBlobsMap(value: unknown): value is EasyAccountBlobsMap {
 }
 
 export async function readEasyBlob(): Promise<EasyAccountBlob | null> {
+  if (!GOOGLE_KEY_COPY_ENABLED) return null
   const data = (await browser.storage.sync.get(EASY_ACCOUNT_BLOB_KEY)) as Record<
     string,
     unknown
@@ -124,6 +128,7 @@ export async function readEasyBlob(): Promise<EasyAccountBlob | null> {
 
 export async function writeEasyBlob(blob: EasyAccountBlob): Promise<void> {
   if (!isEasyAccountBlob(blob)) throw new Error('Invalid easy account blob')
+  if (!GOOGLE_KEY_COPY_ENABLED) return
   await browser.storage.sync.set({ [EASY_ACCOUNT_BLOB_KEY]: blob })
 }
 
@@ -132,6 +137,7 @@ export async function clearEasyBlob(): Promise<void> {
 }
 
 export async function readEasyBlobsMap(): Promise<EasyAccountBlobsMap> {
+  if (!GOOGLE_KEY_COPY_ENABLED) return { version: 2, byTwitterId: {} }
   const data = (await browser.storage.sync.get([
     EASY_ACCOUNT_BLOBS_KEY,
     EASY_ACCOUNT_BLOB_KEY,
@@ -168,6 +174,7 @@ export async function readEasyBlobsMap(): Promise<EasyAccountBlobsMap> {
 
 export async function writeEasyBlobsMap(map: EasyAccountBlobsMap): Promise<void> {
   if (!isEasyAccountBlobsMap(map)) throw new Error('Invalid easyAccountBlobs map')
+  if (!GOOGLE_KEY_COPY_ENABLED) return
   const liveKeys = Object.entries(map.byTwitterId).filter(([, e]) => !e.deleted)
   if (liveKeys.length > MAX_BOUND_X_ACCOUNTS) {
     throw new Error(
@@ -377,6 +384,28 @@ export async function removeEasyBlobForTwitterId(
   if (!(tid in map.byTwitterId)) return
   delete map.byTwitterId[tid]
   await writeEasyBlobsMap(map)
+}
+
+/** Delete every stored copy of one key. Works while the Google copy is off. */
+export async function deleteEasyCopiesOfKey(pubkey: string): Promise<void> {
+  const key = pubkey.toLowerCase()
+  const data = (await browser.storage.sync.get([
+    EASY_ACCOUNT_BLOBS_KEY,
+    EASY_ACCOUNT_BLOB_KEY,
+  ])) as Record<string, unknown>
+  const single = data[EASY_ACCOUNT_BLOB_KEY]
+  if (isEasyAccountBlob(single) && single.pubkeyHint.toLowerCase() === key) {
+    await clearEasyBlob()
+  }
+  const map = data[EASY_ACCOUNT_BLOBS_KEY]
+  if (!isEasyAccountBlobsMap(map)) return
+  const kept = Object.entries(map.byTwitterId).filter(
+    ([, entry]) => entry.pubkeyHint.toLowerCase() !== key,
+  )
+  if (kept.length === Object.keys(map.byTwitterId).length) return
+  await browser.storage.sync.set({
+    [EASY_ACCOUNT_BLOBS_KEY]: { version: 2, byTwitterId: Object.fromEntries(kept) },
+  })
 }
 
 /**

@@ -3,6 +3,7 @@ import { rpc } from '@shared/rpc.ts'
 import { t, isLanguageChosen } from '@lib/i18n.js'
 import { BACKGROUND_API_VERSION } from '../../../shared/contracts.ts'
 import { boundTwitterIdsOf, isWritableNostrAccount } from '../../../accounts/x-binding.ts'
+import type { WizardStart } from '../../../shared/wizardMachine.ts'
 import { useAccount } from '../../context/AccountContext'
 import AttentionXPanel from './AttentionXPanel'
 import Card from '@components/Card/Card'
@@ -36,16 +37,18 @@ export function PanelEmpty({
   )
 }
 
-export function DemoChoicePanel({
-  onOpenLive,
+/** First start, and after the last key is gone: one click makes a key. */
+export function StartPanel({
+  xHandle,
+  onStart,
 }: {
-  onOpenLive: () => void
+  xHandle?: string
+  onStart: (start: WizardStart) => void
 }) {
   const [langReady, setLangReady] = useState(isLanguageChosen())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const confirmDemo = () => {
-    if (busy) return
+  const openDemo = () => {
     setBusy(true)
     setError('')
     void chrome.runtime
@@ -69,77 +72,35 @@ export function DemoChoicePanel({
     return <LangStep onSelect={() => setLangReady(true)} />
   }
   return (
-    <PanelEmpty text={t('justWorks.readyTitle')} hint={t('justWorks.readyHint')}>
-      <div className={styles.demoQuestion}>
-        <p className={styles.demoQuestionTitle}>{t('justWorks.demoTitle')}</p>
-        <p className={styles.demoQuestionHint}>{t('justWorks.demoHint')}</p>
-      </div>
+    <PanelEmpty text={t('justWorks.readyTitle')} hint={t('start.hint')}>
       <div className={styles.gateActions}>
-        <Button small disabled={busy} onClick={confirmDemo}>
-          {busy ? t('justWorks.seeding') : t('justWorks.useDemo')}
+        <Button disabled={busy} onClick={() => onStart('easy')}>
+          {t('start.create')}
         </Button>
-        <p className={styles.gateNote}>{t('justWorks.demoLiveNote')}</p>
+        <p className={styles.gateNote}>
+          {xHandle ? `${t('start.linked', { x: `@${xHandle}` })} ` : ''}
+          {t('wizard.easySyncHint')}
+        </p>
         <Button
-          small
           variant="secondary"
           disabled={busy}
-          onClick={onOpenLive}
+          onClick={() => onStart('haveKey')}
         >
-          {t('justWorks.useLive')}
+          {t('start.haveKey')}
         </Button>
+        <div className={styles.startDemo}>
+          <button
+            type="button"
+            className={styles.startDemoLink}
+            disabled={busy}
+            onClick={openDemo}
+          >
+            {busy ? t('justWorks.seeding') : t('start.tryDemo')}
+          </button>
+          <p className={styles.gateNote}>{t('start.demoNote')}</p>
+        </div>
       </div>
-      {error ? <div>{error}</div> : null}
-    </PanelEmpty>
-  )
-}
-
-export function AfterKeyClearPanel({
-  onOpenWizard,
-}: {
-  onOpenWizard: () => void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const confirmDemo = () => {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    void chrome.runtime
-      .sendMessage({
-        type: 'SET_APP_MODE',
-        version: BACKGROUND_API_VERSION,
-        mode: 'demo',
-      })
-      .then((response: { ok?: boolean; error?: string } | undefined) => {
-        if (!response?.ok) {
-          setError(response?.error ?? t('common.error'))
-          setBusy(false)
-        }
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : t('common.error'))
-        setBusy(false)
-      })
-  }
-  return (
-    <PanelEmpty
-      text={t('topbar.addToStart')}
-      hint={t('wizard.chooseSetup')}
-    >
-      <div className={styles.gateActions}>
-        <Button small disabled={busy} onClick={confirmDemo}>
-          {busy ? t('justWorks.seeding') : t('justWorks.useDemo')}
-        </Button>
-        <Button
-          small
-          variant="secondary"
-          disabled={busy}
-          onClick={onOpenWizard}
-        >
-          {t('wizard.addAccount')}
-        </Button>
-      </div>
-      {error ? <div>{error}</div> : null}
+      {error ? <div role="alert">{error}</div> : null}
     </PanelEmpty>
   )
 }

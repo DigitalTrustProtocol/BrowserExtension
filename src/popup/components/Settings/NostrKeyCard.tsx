@@ -40,8 +40,6 @@ export type NostrKeyCardAccount = {
   readOnly?: boolean
 }
 
-type RoamingState = 'yes' | 'no' | 'unknown'
-
 function renameErrorMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : ''
   if (message === 'empty') return t('settings.keyRenameEmpty')
@@ -52,7 +50,8 @@ function renameErrorMessage(error: unknown): string {
 
 export default function NostrKeyCard(props: {
   account: NostrKeyCardAccount
-  roaming: RoamingState
+  /** Has a backup. Undefined while unknown. */
+  saved?: boolean
   boundNames: string[]
   vaultLocked: boolean
   showActiveOutline?: boolean
@@ -115,13 +114,9 @@ export default function NostrKeyCard(props: {
         <>
         <span className={styles.npub}>{truncateNpub(props.account.pubkey)}</span>
         <span className={styles.keyType}>{keyTypeLabel(kind)}</span>
-        {!props.vaultLocked ? (
+        {props.saved !== undefined && kind !== 'readonly' && kind !== 'nip46' ? (
           <span className={styles.keyType}>
-            {props.roaming === 'yes'
-              ? t('settings.keyRoamingYes')
-              : props.roaming === 'no'
-                ? t('settings.keyRoamingNo')
-                : t('settings.keyRoamingUnknown')}
+            {props.saved ? t('account.backupDone') : t('account.backupMissing')}
           </span>
         ) : null}
         <span className={styles.keyType}>

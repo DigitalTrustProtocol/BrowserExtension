@@ -1,5 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+// The Google copy is off (google-key-copy.ts). These tests keep its code working.
+vi.mock('./google-key-copy.ts', () => ({
+  GOOGLE_KEY_COPY_ENABLED: true,
+}))
+
 const syncStore: Record<string, unknown> = {}
 const localStore: Record<string, unknown> = {}
 

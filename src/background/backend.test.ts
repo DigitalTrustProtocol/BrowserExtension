@@ -9,6 +9,12 @@ import {
   type Event,
 } from 'nostr-tools'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { APP_MODE_STORAGE_KEY } from '../shared/app-mode'
+import {
+  OPERATOR_LIFECYCLE_KEY,
+  nextLifecycleOnClear,
+  nextLifecycleOnPersist,
+} from '../shared/operator-lifecycle.ts'
 import type {
   RelayQueryRequest,
 } from '../relay'
@@ -77,6 +83,7 @@ import * as accounts from '../accounts/accounts.ts'
 import { hexToBytes } from '../vault/crypto/utils.ts'
 import { peekProfileMetadata, forgetProfileMetadata } from '../lib/nostr/nip07/bg/profile-handlers.ts'
 import { handlers as vaultRpcHandlers } from '../vault/bg/vault-handlers.ts'
+import { openRecoveryFile } from '../accounts/bg/onboarding-handlers.ts'
 import {
   readXNostrBindings,
   upsertXNostrBinding,
@@ -424,6 +431,18 @@ afterEach(async () => {
     await deleteAttentionXDatabase(name)
   }
   await resetPanelSessionControllerForTests()
+})
+
+// The Google copy is off (google-key-copy.ts). Tests of its code turn it on.
+const googleCopy = vi.hoisted(() => ({ on: false }))
+vi.mock('../vault/google-key-copy.ts', () => ({
+  get GOOGLE_KEY_COPY_ENABLED() {
+    return googleCopy.on
+  },
+}))
+
+afterEach(() => {
+  googleCopy.on = false
 })
 
 describe('AttentionXBackend integration', () => {
@@ -6608,7 +6627,61 @@ describe('AttentionXBackend integration', () => {
     vi.mocked(chrome.runtime.sendMessage).mockRestore()
   })
 
+  it('keeps the active key when keys are saved to or opened from a recovery file', async () => {
+    const first = (await accounts.generateNewAccount('First')).account
+    const second = (await accounts.generateNewAccount('Second')).account
+    Object.assign(first, { boundTwitterIds: ['1'], boundTwitterId: '1' })
+    Object.assign(second, { boundTwitterIds: ['2'], boundTwitterId: '2' })
+    await vault.create('', {
+      accounts: [first, second],
+      activeAccountId: first.id,
+    })
+    await writeLocalAccounts({
+      accounts: [toLocalAccountEntry(first), toLocalAccountEntry(second)],
+      activeAccountId: first.id,
+    })
+    const backend = await AttentionXBackend.create({
+      repository: await repository('recovery-file-active-key'),
+      settingsStore: new MemorySettings({ relays: ['wss://relay.example'] }),
+      relay: new FakeRelay(),
+      now: () => 1_700_000_000,
+    })
+    const backupOk = async () =>
+      (
+        (await backend.handleRequest({
+          type: 'GET_OPERATOR_X_BINDINGS',
+          version: BACKGROUND_API_VERSION,
+        })) as { twitterId: string; completeness: { backupOk: boolean } }[]
+      ).map((row) => [row.twitterId, row.completeness.backupOk])
+    const activeKeys = async () => [
+      vault.getActiveAccountId(),
+      (await chrome.storage.local.get('activeAccountId')).activeAccountId,
+    ]
+    const file = (await vaultRpcHandlers.get('vault_buildRecoveryFile')!({})) as {
+      text: string
+    }
+    expect(await backupOk()).toEqual([
+      ['1', false],
+      ['2', false],
+    ])
+
+    await backend.handleRequest({
+      type: 'MARK_MASTER_BACKUP_DONE',
+      version: BACKGROUND_API_VERSION,
+    })
+    expect(await activeKeys()).toEqual([first.id, first.id])
+    expect(await backupOk()).toEqual([
+      ['1', true],
+      ['2', true],
+    ])
+
+    await vaultRpcHandlers.get('vault_removeAccount')!({ accountId: second.id })
+    expect(await openRecoveryFile(file.text)).toMatchObject({ restored: 1 })
+    expect(await activeKeys()).toEqual([first.id, first.id])
+  })
+
   it('drops old-key setup stamps and completeness when the X id is rebound', async () => {
+    googleCopy.on = true
     const first = await accounts.generateNewAccount('First')
     const second = await accounts.generateNewAccount('Second')
     await vault.create('', {
@@ -6700,6 +6773,7 @@ describe('AttentionXBackend integration', () => {
   })
 
   it('restamps Bio and 10011 when the new bound key already matches this X id', async () => {
+    googleCopy.on = true
     const { account } = await accounts.generateNewAccount('Match')
     await vault.create('', {
       accounts: [account],
@@ -7348,6 +7422,49 @@ describe('Demo-first onboarding gates', () => {
       }),
     ).rejects.toThrow(VIEWER_NO_IDENTITY_ERROR)
   })
+
+  it('leaves Demo when the last key goes, and lets the user pick Demo again', async () => {
+    const listeners: Array<
+      Parameters<typeof chrome.storage.onChanged.addListener>[0]
+    > = []
+    const added = vi
+      .spyOn(chrome.storage.onChanged, 'addListener')
+      .mockImplementation((listener) => {
+        listeners.push(listener)
+      })
+    try {
+      const settings = new MemorySettings({ relays: ['wss://relay.example'] })
+      const backend = await AttentionXBackend.create({
+        repository: await repository('demo-last-key-gone'),
+        settingsStore: settings,
+        relay: new FakeRelay(),
+        now: () => 500_000,
+      })
+      const demo = () =>
+        backend.handleRequest({ type: 'SET_APP_MODE', version: 1, mode: 'demo' })
+      const emit = (newValue: unknown) => {
+        for (const listener of listeners) {
+          listener({ [OPERATOR_LIFECYCLE_KEY]: { newValue } }, 'local')
+        }
+      }
+      await demo()
+      emit(nextLifecycleOnPersist(null, 1))
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(settings.value).toMatchObject({ mode: 'demo' })
+
+      emit(nextLifecycleOnClear(null, 2, 'logout'))
+      await vi.waitFor(async () => {
+        const stored = await chrome.storage.local.get(APP_MODE_STORAGE_KEY)
+        expect(stored[APP_MODE_STORAGE_KEY]).toBe('production')
+      })
+      expect(settings.value).toMatchObject({ mode: 'production' })
+
+      await demo()
+      expect(settings.value).toMatchObject({ mode: 'demo' })
+    } finally {
+      added.mockRestore()
+    }
+  })
 })
 
 describe('Outbox delivery', () => {
@@ -7951,6 +8068,7 @@ describe('Avatar rows and bindings', () => {
   })
 
   it('does not report an X user as bound when only Browser Sync knows the key', async () => {
+    googleCopy.on = true
     const { backend, pubkey } = await liveBackend('bound-sync-only')
     await signIn(backend, '42')
     await upsertXNostrBinding({

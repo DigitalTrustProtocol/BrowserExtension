@@ -16,10 +16,12 @@ import { graphServerHost } from '../../../shared/server-list'
 import { t } from '@lib/i18n.js'
 import { usePanelSession } from '../../context/PanelSessionContext'
 import { useAccount } from '../../context/AccountContext'
+import { useVault } from '../../context/VaultContext'
 import { liveSetupIssues } from '../../../shared/operator-binding-status.ts'
 import { isWritableNostrAccount } from '../../../accounts/x-binding.ts'
 import Button from '@components/Button/Button'
 import Card from '@components/Card/Card'
+import RecoveryFileSave, { useUnsavedKey } from '../Vault/RecoveryFileSave'
 import { SectionLabel } from '@components/SectionLabel/SectionLabel'
 import styles from './AttentionXPanel.module.css'
 
@@ -41,6 +43,8 @@ export default function AttentionXPanel(props: {
 }) {
   const { snapshot } = usePanelSession()
   const { operatorBindings, accounts } = useAccount()
+  const { exists: vaultExists, locked: vaultLocked } = useVault()
+  const unsavedKey = useUnsavedKey(accounts)
   const [state, setState] = useState<PublicExtensionState>()
   const [cockpit, setCockpit] = useState<CockpitState>()
   const [message, setMessage] = useState('')
@@ -187,7 +191,11 @@ export default function AttentionXPanel(props: {
   const liveSetupIncomplete =
     (snapshot?.appMode ?? appMode) === 'production' &&
     Boolean(
-      signedInBinding && liveSetupIssues(signedInBinding.completeness).length > 0,
+      // The recovery file has its own line below.
+      signedInBinding &&
+        liveSetupIssues(signedInBinding.completeness).some(
+          (issue) => issue !== 'backup',
+        ),
     )
 
   return (
@@ -206,6 +214,13 @@ export default function AttentionXPanel(props: {
             </span>
           </Button>
           <p className={styles.hint}>{t('account.completeSetupHint')}</p>
+        </div>
+      ) : null}
+
+      {unsavedKey && vaultExists && !vaultLocked ? (
+        <div className={styles.suggestStrip}>
+          <p className={styles.hint}>{t('recovery.reminder')}</p>
+          <RecoveryFileSave quiet />
         </div>
       ) : null}
 

@@ -13,6 +13,7 @@ import { useVault } from '../../context/VaultContext'
 import { useAccount } from '../../context/AccountContext'
 import UnlinkPanel from './UnlinkPanel'
 import BioUpdateWizard from '../Home/BioUpdateWizard'
+import RecoveryFileSave from '../Vault/RecoveryFileSave'
 import { isWritableNostrAccount } from '../../../accounts/x-binding.ts'
 import {
   buildXProfileIconUrl,
@@ -524,10 +525,17 @@ export default function BindingsSection(props: {
                     <p className={styles.stepHelp}>
                       {t('account.stepRecoveryHelp')}
                     </p>
+                    {row.completeness.backupOk || !vaultReady ? null : (
+                      <RecoveryFileSave
+                        quiet
+                        onSaved={() => void reloadOperatorBindings()}
+                      />
+                    )}
                     <div className={styles.stepActions}>
                       {row.completeness.backupOk ? null : (
                         <Button
                           small
+                          variant="secondary"
                           disabled={!vaultReady || backupBusy}
                           onClick={() => void markBackupDone()}
                         >

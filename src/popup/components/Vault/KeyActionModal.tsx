@@ -37,11 +37,6 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
   const [revealError, setRevealError] = useState<string>('');
   const [seedRevealed, setSeedRevealed] = useState<boolean>(false);
   const [seedBlurred, setSeedBlurred] = useState<boolean>(true);
-  const [seedEncMode, setSeedEncMode] = useState<boolean>(false);
-  const [seedEncPw, setSeedEncPw] = useState<string>('');
-  const [seedEncConfirm, setSeedEncConfirm] = useState<string>('');
-  const [seedEncError, setSeedEncError] = useState<string>('');
-  const [seedEncrypting, setSeedEncrypting] = useState<boolean>(false);
 
   // change password state
   const [cpCurrent, setCpCurrent] = useState<string>('');
@@ -91,10 +86,6 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
     setSeedWords([]);
     setSeedRevealed(false);
     setSeedBlurred(true);
-    setSeedEncMode(false);
-    setSeedEncPw('');
-    setSeedEncConfirm('');
-    setSeedEncError('');
     onClose();
   };
 
@@ -175,40 +166,6 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
 
   const downloadSeedPlain = () => {
     downloadFile(seedWords.join(' '), 'nostr-seed-phrase.txt');
-  };
-
-  const downloadSeedEncrypted = async () => {
-    setSeedEncError('');
-    if (seedEncPw.length < 8) { setSeedEncError(t('key.passwordMin8')); return; }
-    if (seedEncPw !== seedEncConfirm) { setSeedEncError(t('key.passwordsNoMatch')); return; }
-    setSeedEncrypting(true);
-    try {
-      const enc = new TextEncoder();
-      const keyMaterial = await crypto.subtle.importKey('raw', enc.encode(seedEncPw), 'PBKDF2', false, ['deriveKey']);
-      const salt = crypto.getRandomValues(new Uint8Array(16));
-      const key = await crypto.subtle.deriveKey(
-        { name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' },
-        keyMaterial,
-        { name: 'AES-GCM', length: 256 },
-        false,
-        ['encrypt']
-      );
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(seedWords.join(' ')));
-      const payload = JSON.stringify({
-        v: 1,
-        salt: btoa(String.fromCharCode(...salt)),
-        iv: btoa(String.fromCharCode(...iv)),
-        ct: btoa(String.fromCharCode(...new Uint8Array(ciphertext))),
-      });
-      downloadFile(payload, 'nostr-seed-phrase-encrypted.json');
-      setSeedEncMode(false);
-      setSeedEncPw('');
-      setSeedEncConfirm('');
-    } catch {
-      setSeedEncError(t('key.failedExport'));
-    }
-    setSeedEncrypting(false);
   };
 
   const handleOverlayClick = useCallback((e: MouseEvent<HTMLDivElement>) => {
@@ -355,38 +312,11 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
                   </div>
                 </div>
                 <div className={styles.hint}>{`${t(seedBlurred ? 'key.clickToReveal' : 'key.clickToBlur')} \u00b7 ${t('key.seedAutoHideHint')}`}</div>
-                {seedEncMode ? (
-                  <>
-                    <Input
-                      type="password"
-                      showToggle
-                      placeholder={t('key.seedDownloadPassword')}
-                      value={seedEncPw}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => setSeedEncPw(e.target.value)}
-                    />
-                    <Input
-                      type="password"
-                      placeholder={t('key.seedDownloadConfirm')}
-                      value={seedEncConfirm}
-                      onChange={(e: ChangeEvent<HTMLInputElement>) => setSeedEncConfirm(e.target.value)}
-                      onKeyDown={(e: KeyboardEvent<HTMLInputElement>) => e.key === 'Enter' && downloadSeedEncrypted()}
-                    />
-                    {seedEncError && <div className={styles.error}>{seedEncError}</div>}
-                    <div className={styles.actions}>
-                      <Button variant="secondary" small onClick={() => { setSeedEncMode(false); setSeedEncPw(''); setSeedEncConfirm(''); setSeedEncError(''); }}>{t('common.cancel')}</Button>
-                      <Button small onClick={downloadSeedEncrypted} disabled={seedEncrypting}>
-                        {seedEncrypting ? t('key.seedEncrypting') : t('common.download')}
-                      </Button>
-                    </div>
-                  </>
-                ) : (
-                  <div className={styles.seedActions}>
-                    <Button variant="secondary" small onClick={handleClose}>{t('common.close')}</Button>
-                    <Button variant="secondary" small onClick={copySeed}>{t('common.copy')}</Button>
-                    <Button variant="secondary" small onClick={downloadSeedPlain}>{t('key.downloadPlain')}</Button>
-                    <Button small onClick={() => setSeedEncMode(true)}>{t('key.downloadEncrypted')}</Button>
-                  </div>
-                )}
+                <div className={styles.seedActions}>
+                  <Button variant="secondary" small onClick={handleClose}>{t('common.close')}</Button>
+                  <Button variant="secondary" small onClick={copySeed}>{t('common.copy')}</Button>
+                  <Button variant="secondary" small onClick={downloadSeedPlain}>{t('key.downloadPlain')}</Button>
+                </div>
               </>
             )}
           </div>

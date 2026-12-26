@@ -20,21 +20,17 @@ phrase (Advanced) when possible.
 
 After create/login, if a signed-in X `twitterId` is known, the account is bound
 via `boundTwitterId` (see [architecture.md](architecture.md) § Operator binding).
-Unbound accounts stay on this browser and do **not** roam until bound.
 
-## Roaming of Nostr keys
+## On another computer
 
-Security toggle **“Roaming of Nostr keys”** (default ON) consents to Sync of:
+Checksums are kept in `chrome.storage.local`, so another browser does not know
+the login. There **Log in** answers that no account was found, and **Create
+account** with the same email, password, and PIN makes the same key again. For
+this reason the key counts as backed up; see
+[recovery-file.md](recovery-file.md).
 
-- X-bound sealed Easy blobs (`easyAccountBlobs`, max 10, ≤ 5 KB/entry)
-- `xNostrBindings` index
-- credential checksums
-
-Requires Chrome profile sign-in to push. OFF clears Sync copies; local accounts
-stay. Logout clears local vault **and** Sync roaming.
-
-Delete of an X-bound account writes a Sync delete marker (`deleted` + `npubDeleted`,
-no secrets). Other devices silently remove that local account on merge.
+Nothing about the login is copied to Google. Logout clears the vault and the
+checksums.
 
 ## Export
 

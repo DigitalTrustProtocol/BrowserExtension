@@ -37,6 +37,7 @@ import {
   selectedSubjectHistoryFlags,
   type SelectedSubject,
 } from '../shared/selected-subject.ts'
+import { GOOGLE_KEY_COPY_ENABLED } from '../vault/google-key-copy.ts'
 import { X_NOSTR_BINDINGS_KEY } from '../vault/x-nostr-bindings-sync.ts'
 import {
   EASY_ACCOUNT_BLOB_KEY,
@@ -343,6 +344,9 @@ async function readSyncBindings(): Promise<{
   bindingsRaw: unknown
   easyRestoreAvailable: boolean
 }> {
+  if (!GOOGLE_KEY_COPY_ENABLED) {
+    return { bindingsRaw: null, easyRestoreAvailable: false }
+  }
   try {
     const sync = (await chrome.storage.sync.get([
       X_NOSTR_BINDINGS_KEY,

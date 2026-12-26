@@ -12,16 +12,19 @@ import CreateStep from './CreateStep';
 import EasyStep from './EasyStep';
 import EasyRestoreStep from './EasyRestoreStep';
 import CredentialLoginStep from './CredentialLoginStep';
+import RecoveryFileStep from './RecoveryFileStep';
 import SubAccountStep from './SubAccountStep';
 import VerifyStep from './VerifyStep';
 import PasswordStep from './PasswordStep';
 import BackupStep from './BackupStep';
 import PermissionCopyStep from './PermissionCopyStep';
 import DoneStep from './DoneStep';
+import type { WizardContext } from '@shared/wizardMachine.ts';
 import styles from './WizardSteps.module.css';
 
 interface WizardFlow {
   step: string;
+  context: WizardContext;
   account: unknown;
   mnemonic: string | null;
   upgradeId: string | null;
@@ -54,6 +57,7 @@ function buildSteps(
         <MethodStep
           onSelect={(m: string) => flow.send('SELECT', { method: m })}
           hasAccounts={hasAccounts}
+          haveKey={flow.context.haveKey}
         />
       ),
     },
@@ -85,6 +89,14 @@ function buildSteps(
         <EasyRestoreStep
           pubkeyHint={(flow.account as { pubkey?: string } | null)?.pubkey || ''}
           accountName={(flow.account as { name?: string } | null)?.name}
+          onRestored={(acct) => flow.send('RESTORED', { account: acct })}
+        />
+      ),
+    },
+    recoveryFile: {
+      title: t('recovery.title'),
+      content: (
+        <RecoveryFileStep
           onRestored={(acct) => flow.send('RESTORED', { account: acct })}
         />
       ),

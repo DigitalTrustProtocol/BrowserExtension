@@ -30,7 +30,8 @@ numeric IDs; edges are portable on Nostr, not locked to a central authority.
   Manifest V3 `MAIN`-world script. Only validated numeric user IDs, handles,
   post IDs, timestamps, and operation names cross into the extension.
 - Manages Nostr identity through an encrypted key vault (BIP-39 generate,
-  import nsec/mnemonic, watch-only, multi-account, unlock/auto-lock).
+  import nsec/mnemonic, watch-only, multi-account, unlock/auto-lock), with a
+  [recovery file](docs/recovery-file.md) as the backup.
   The secret key remains in the background service worker and is never sent to
   content or page code.
 - Publishes trust, Neutral, and distrust as addressable statements: kind

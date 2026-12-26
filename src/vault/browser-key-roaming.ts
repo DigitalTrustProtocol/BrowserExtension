@@ -1,6 +1,6 @@
 /**
  * “Roaming of Nostr keys” preference + Sync clear helpers.
- * Default ON. When OFF, Sync roaming data is cleared; local vault stays.
+ * Always off while `GOOGLE_KEY_COPY_ENABLED` is false.
  *
  * @module vault/browser-key-roaming
  */
@@ -12,6 +12,7 @@ import {
   EASY_ACCOUNT_BLOB_KEY,
   EASY_ACCOUNT_BLOBS_KEY,
 } from './easy-roaming.ts'
+import { GOOGLE_KEY_COPY_ENABLED } from './google-key-copy.ts'
 import { clearCredentialChecksums } from './credential-checksums.ts'
 import { X_NOSTR_BINDINGS_KEY } from './x-nostr-bindings-sync.ts'
 import { MAX_ROAMING_ENTRY_BYTES } from './constants.ts'
@@ -20,6 +21,7 @@ export const BROWSER_KEY_ROAMING_KEY = 'browserKeyRoaming'
 export { MAX_ROAMING_ENTRY_BYTES }
 
 export async function getBrowserKeyRoaming(): Promise<boolean> {
+  if (!GOOGLE_KEY_COPY_ENABLED) return false
   const data = (await browser.storage.local.get(BROWSER_KEY_ROAMING_KEY)) as Record<
     string,
     unknown

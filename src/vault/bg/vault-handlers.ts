@@ -10,10 +10,12 @@ import * as accounts from '../../accounts/accounts.ts';
 import { nsecEncode } from '../crypto/bech32.ts';
 import { bytesToHex } from '../crypto/utils.ts';
 import { ncryptsecEncode, ncryptsecDecode } from '../crypto/nip49.ts';
+import { buildRecoveryFile } from '../recovery-file.ts';
 // wallet stripped
 import { config, type HandlerFn, type LocalAccountEntry } from '../../lib/nostr/nip07/bg/state.ts';
 import type { Account, VaultPayload } from '../types.ts';
 import {
+  deleteEasyCopiesOfKey,
   markEasyBlobDeletedForTwitterId,
   readEasyBlob,
   remirrorAccountNameIfBlobExists,
@@ -46,7 +48,7 @@ import {
   setBrowserKeyRoaming,
 } from '../browser-key-roaming.ts';
 import { npubEncode } from '../crypto/bech32.ts';
-import { MASTER_BACKUP_DONE_KEY } from '../../shared/operator-binding-status.ts';
+import { SAVED_KEYS_KEY } from '../../shared/operator-binding-status.ts';
 import {
   ACTIVE_X_ACCOUNT_SESSION_KEY,
   ACTIVE_X_TAB_REGISTRY_KEY,
@@ -458,6 +460,10 @@ export const handlers = new Map<string, HandlerFn>([
                 await removeEasyBlobForTwitterId(previousTid);
             }
         }
+        // Deleting a key also deletes copies made while the Google copy was on.
+        if (pubkeyHint && !(await getBrowserKeyRoaming())) {
+            await deleteEasyCopiesOfKey(pubkeyHint);
+        }
         for (const previousTid of previousTids) {
             await notifyOperatorBindingChanged(previousTid);
         }
@@ -467,7 +473,7 @@ export const handlers = new Map<string, HandlerFn>([
             await vault.destroy();
             await clearLocalAccounts({
                 reason: 'lastKeyDelete',
-                extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, MASTER_BACKUP_DONE_KEY],
+                extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, SAVED_KEYS_KEY],
             });
             await browser.storage.sync.remove('myPubkey');
             config.myPubkey = '';
@@ -565,6 +571,20 @@ export const handlers = new Map<string, HandlerFn>([
         }
     }],
 
+    /** Every key the user can sign with, as one file. Password is optional. */
+    ['vault_buildRecoveryFile', async (params) => {
+        if (vault.isLocked()) throw new Error('Vault is locked');
+        const payload = vault.getDecryptedPayload();
+        const { filename, text } = await buildRecoveryFile({
+            accounts: payload.accounts,
+            activeAccountId: payload.activeAccountId,
+            ...(typeof params.password === 'string' && params.password
+                ? { password: params.password }
+                : {}),
+        });
+        return { filename, text };
+    }],
+
     ['vault_exportSeed', async (params) => {
         if (vault.isLocked()) throw new Error('Vault is locked');
         const payload = vault.getDecryptedPayload();
@@ -610,7 +630,7 @@ export const handlers = new Map<string, HandlerFn>([
         await vault.destroy();
         await clearLocalAccounts({
             reason: 'destroy',
-            extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, MASTER_BACKUP_DONE_KEY],
+            extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, SAVED_KEYS_KEY],
         });
         await browser.storage.sync.remove('myPubkey');
         await clearAllRoamingSyncData();
@@ -626,7 +646,7 @@ export const handlers = new Map<string, HandlerFn>([
         await vault.destroy();
         await clearLocalAccounts({
             reason: 'logout',
-            extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, MASTER_BACKUP_DONE_KEY],
+            extraRemove: ['autoLockMs', UNLOCK_GUARD_KEY, SAVED_KEYS_KEY],
         });
         await browser.storage.sync.remove('myPubkey');
         await clearAllRoamingSyncData();

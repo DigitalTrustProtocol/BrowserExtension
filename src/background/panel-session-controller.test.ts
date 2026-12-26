@@ -30,7 +30,16 @@ import {
 } from '../shared/selected-subject.ts'
 import { saveActiveXTabRegistry } from './active-x-tab-store.ts'
 
+// The Google copy is off (google-key-copy.ts). Tests of its code turn it on.
+const googleCopy = vi.hoisted(() => ({ on: false }))
+vi.mock('../vault/google-key-copy.ts', () => ({
+  get GOOGLE_KEY_COPY_ENABLED() {
+    return googleCopy.on
+  },
+}))
+
 afterEach(async () => {
+  googleCopy.on = false
   await resetPanelSessionControllerForTests()
   resetChromeStorage()
 })
@@ -175,6 +184,7 @@ describe('PanelSessionController', () => {
   })
 
   it('does not treat Sync-only pubkey evidence as a local Home binding', async () => {
+    googleCopy.on = true
     setChromeQueriedTabs([
       { id: 2, windowId: 1, url: 'https://x.com/home' },
     ])
@@ -601,7 +611,7 @@ describe('PanelSessionController', () => {
     expect(next.route).toBe('xUnknown')
   })
 
-  it('does not kick JustWorks on the Demo / Live intro', async () => {
+  it('does not kick JustWorks on the start screen', async () => {
     let calls = 0
     setJustWorksProvisionListener(async () => {
       calls += 1
@@ -693,6 +703,7 @@ describe('PanelSessionController', () => {
   })
 
   it('does not kick JustWorks for remoteOnly recovery', async () => {
+    googleCopy.on = true
     let calls = 0
     setJustWorksProvisionListener(async () => {
       calls += 1
@@ -912,6 +923,21 @@ describe('PanelSessionController', () => {
     expect(calls).toBe(0)
   })
 
+  it('offers the start screen, not a restore, while the Google copy is off', async () => {
+    let calls = 0
+    setJustWorksProvisionListener(async () => {
+      calls += 1
+      return { ok: true }
+    })
+    await seedIdentifiedXSession()
+    await seedEasyRestoreAvailable()
+    googleCopy.on = false
+    const snapshot = await getPanelSessionSnapshot()
+    expect(snapshot.route).toBe('demoChoice')
+    await Promise.resolve()
+    expect(calls).toBe(0)
+  })
+
   it('does not kick JustWorks while X is unknown', async () => {
     let justWorksCalls = 0
     setJustWorksProvisionListener(async () => {
@@ -930,6 +956,7 @@ describe('PanelSessionController', () => {
 })
 
 async function seedEasyRestoreAvailable(): Promise<void> {
+  googleCopy.on = true
   await chrome.storage.sync.set({
     [EASY_ACCOUNT_BLOB_KEY]: {
       version: 1,

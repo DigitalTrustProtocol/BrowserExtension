@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { t } from '@lib/i18n.js'
 import { rpc } from '@shared/rpc.ts'
 import browser from '@shared/browser.ts'
@@ -18,57 +18,13 @@ import {
 } from '../../../shared/x-profile-display.ts'
 import { useAccount } from '../../context/AccountContext'
 import { useVault } from '../../context/VaultContext'
+import { isRecoverableKey, isUnsavedKey } from '../../../accounts/unsaved-key.ts'
+import { GOOGLE_KEY_COPY_ENABLED } from '../../../vault/google-key-copy.ts'
+import RecoveryFileSave, { useSavedKeys } from '../Vault/RecoveryFileSave'
 import NostrKeyCard from './NostrKeyCard'
 import { boundHandlesForAccount } from './binding-key-label.ts'
 import styles from './UsersSection.module.css'
 import securityStyles from './SecuritySection.module.css'
-
-type RoamingState = 'yes' | 'no' | 'unknown'
-
-function useRoamingByPubkey(vaultLocked: boolean): Record<string, RoamingState> {
-  const [map, setMap] = useState<Record<string, RoamingState>>({})
-
-  useEffect(() => {
-    if (vaultLocked) {
-      setMap({})
-      return
-    }
-    let cancelled = false
-    void rpc<{ roamingEnabled?: boolean; pubkeys?: string[] }>(
-      'onboarding_easyRoamingHints',
-    )
-      .then((result) => {
-        if (cancelled) return
-        const enabled = result?.roamingEnabled === true
-        const hints = new Set(
-          (result?.pubkeys ?? []).map((p) => p.trim().toLowerCase()),
-        )
-        const next: Record<string, RoamingState> = { __enabled: enabled ? 'yes' : 'no' }
-        for (const pubkey of hints) next[pubkey] = enabled ? 'yes' : 'no'
-        setMap(next)
-      })
-      .catch(() => {
-        if (!cancelled) setMap({})
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [vaultLocked])
-
-  return map
-}
-
-function roamingFor(
-  pubkey: string,
-  map: Record<string, RoamingState>,
-  vaultLocked: boolean,
-): RoamingState {
-  if (vaultLocked) return 'unknown'
-  const enabled = map.__enabled
-  if (!enabled) return 'unknown'
-  if (enabled === 'no') return 'no'
-  return map[pubkey.trim().toLowerCase()] === 'yes' ? 'yes' : 'no'
-}
 
 export default function UsersSection(props: {
   onOpenAccount: (accountId: string) => void
@@ -82,7 +38,7 @@ export default function UsersSection(props: {
   const [logoutConfirm, setLogoutConfirm] = useState(false)
   const [logoutError, setLogoutError] = useState('')
   const vaultLocked = Boolean(vault.exists && vault.locked)
-  const roamingMap = useRoamingByPubkey(vaultLocked)
+  const savedKeys = useSavedKeys()
 
   const activateIfAllowed = async (accountId: string) => {
     if (xTabLocked) return
@@ -113,7 +69,7 @@ export default function UsersSection(props: {
               <NostrKeyCard
                 key={account.id}
                 account={account}
-                roaming={roamingFor(account.pubkey, roamingMap, vaultLocked)}
+                saved={savedKeys ? !isUnsavedKey(account, savedKeys) : undefined}
                 boundNames={boundHandlesForAccount(account, operatorBindings)}
                 vaultLocked={vaultLocked}
                 showActiveOutline={!xTabLocked && isActive}
@@ -145,6 +101,14 @@ export default function UsersSection(props: {
       <Button small variant="secondary" onClick={props.onAddAccount}>
         <IconPlus size={14} /> {t('settings.usersAdd')}
       </Button>
+
+      {vault.exists && !vault.locked && (accounts ?? []).some(isRecoverableKey) ? (
+        <Card>
+          <SectionLabel>{t('recovery.title')}</SectionLabel>
+          <SectionHint>{t('recovery.saveDesc')}</SectionHint>
+          <RecoveryFileSave />
+        </Card>
+      ) : null}
 
       {vault.exists && !vault.locked ? (
         <Card>
@@ -214,7 +178,7 @@ export function UserKeyHub(props: {
   const [removing, setRemoving] = useState(false)
   const [removeError, setRemoveError] = useState('')
   const vaultLocked = Boolean(vault.exists && vault.locked)
-  const roamingMap = useRoamingByPubkey(vaultLocked)
+  const savedKeys = useSavedKeys()
 
   if (!account) {
     return <SectionHint>{t('settings.usersEmpty')}</SectionHint>
@@ -282,7 +246,7 @@ export function UserKeyHub(props: {
     <div className={styles.section}>
       <NostrKeyCard
         account={account}
-        roaming={roamingFor(account.pubkey, roamingMap, vaultLocked)}
+        saved={savedKeys ? !isUnsavedKey(account, savedKeys) : undefined}
         boundNames={boundHandlesForAccount(account, operatorBindings)}
         vaultLocked={vaultLocked}
         showChevron={false}
@@ -339,12 +303,14 @@ export function UserKeyHub(props: {
         desc={t('settings.userSecurityDesc')}
         onClick={props.onOpenSecurity}
       />
-      <NavItem
-        icon={<IconCloud />}
-        label={t('settings.browserAccountRoaming')}
-        desc={t('settings.userRoamingDesc')}
-        onClick={props.onOpenRoaming}
-      />
+      {GOOGLE_KEY_COPY_ENABLED ? (
+        <NavItem
+          icon={<IconCloud />}
+          label={t('settings.browserAccountRoaming')}
+          desc={t('settings.userRoamingDesc')}
+          onClick={props.onOpenRoaming}
+        />
+      ) : null}
       {confirmRemove ? (
         <Card>
           <SectionLabel>

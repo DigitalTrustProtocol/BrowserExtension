@@ -1,13 +1,11 @@
 import React from 'react';
 import { t } from '@lib/i18n.js';
-import { IconPlus, IconKey, IconEye, IconLink } from '@assets';
+import { IconPlus, IconEye } from '@assets';
 import styles from './WizardOverlay.module.css';
 
 const METHOD_ICONS: Record<string, React.ReactNode> = {
   create: <IconPlus />,
-  import: <IconKey />,
   npub: <IconEye />,
-  nip46: <IconLink />,
 };
 
 interface Method {
@@ -22,7 +20,8 @@ interface AdvancedMethodStepProps {
   hasGeneratedAccount?: boolean;
 }
 
-/** Separate pane listing Advanced Nostr setup methods (create / import / watch / bunker). */
+/** Separate pane listing Advanced Nostr setup methods (create / watch).
+ * The remote signer step stays out until it can sign trust statements. */
 export default function AdvancedMethodStep({
   onSelect,
   hasGeneratedAccount,
@@ -35,22 +34,10 @@ export default function AdvancedMethodStep({
       icon: METHOD_ICONS.create,
     },
     {
-      id: 'import',
-      label: t('wizard.importKeyBackup'),
-      desc: t('wizard.importKeyBackupDesc'),
-      icon: METHOD_ICONS.import,
-    },
-    {
       id: 'npub',
       label: t('wizard.watchOnly'),
       desc: t('wizard.watchOnlyDesc'),
       icon: METHOD_ICONS.npub,
-    },
-    {
-      id: 'nip46',
-      label: t('wizard.nostrConnect'),
-      desc: t('wizard.nostrConnectDesc'),
-      icon: METHOD_ICONS.nip46,
     },
   ];
 

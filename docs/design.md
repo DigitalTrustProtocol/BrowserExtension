@@ -116,6 +116,29 @@ Easy onboarding (“Use this browser account”) hides key handling for casual
 users. The key exists only in that browser, so the user is asked to save a
 [recovery file](recovery-file.md). Advanced wizard methods stay available.
 
+Onboarding is as short as it can be, and has no summary page:
+
+1. **Key.** Make one with a click, or bring one back.
+2. **Live or Demo.** Demo has made-up data and publishes nothing.
+3. **People to start with**, only in Live.
+
+A new user trusts nobody, so Attention would have nothing to show. Step 3
+therefore offers one to three people, ticked from the start. The
+user may remove any of them, or skip the step. *Trust and finish* publishes ordinary trust in the keys that
+are still ticked, so the choice is the user's own statement, and it can be changed
+like any other. The step says that this is public. Restored keys skip it,
+because they come with the trust they already have. Whoever starts in Demo, or
+closes the panel first, gets step 3 the next time they are Live. The same people
+are under Settings → Graph, where a tick is the user's present trust.
+
+The list is `src/shared/starter-accounts.ts`. It is Attention's choice, not a part
+of the protocol. Each entry is an X account, with the person's key when they have
+one. Give the key: trust in a key is what makes sync fetch that person's
+statements. The list holds placeholders now (Elon Musk, NASA, SpaceX) and must be
+replaced before release. Choose people for what they do
+here, such as spotting scams and bots, and not for their opinions. They must rate
+often, or the new user still sees nothing. With an empty list the step is skipped.
+
 ### 3.2 X accounts
 
 An X handle is mutable and is never the canonical identity of an account.
@@ -312,8 +335,10 @@ graph scoring.
   and injection shapes via `sanitizeTrustContent` before the event is built
   and signed. Display as escaped text.
 
-After local store, relay publish waits about 5 minutes (`OUTBOX_HOLD_MS`) so
-the user can replace or remove the event from the Outbox. The local graph
+After local store, relay publish waits 3 seconds, or the time set under Data
+Synchronization (1 to 300 seconds). A new statement in the same slot replaces
+the waiting one and starts the wait again, so only the last click is published.
+Taking back a statement that no relay was offered publishes nothing. The local graph
 updates immediately. A replaced addressable winner drops the prior outbox row.
 
 ## 4. Product surfaces
@@ -808,12 +833,13 @@ Publishing is local-first with a relay regret hold:
 1. validate, fill columns, sanitize optional `content`, and sign in the
    service worker;
 2. atomically store the event and the per-relay outbox entry with
-   `nextAttemptAt = now + OUTBOX_HOLD_MS` (about 5 minutes);
+   `nextAttemptAt = now +` the publish delay (3 seconds by default);
 3. update the address winner and the local heap immediately;
 4. after the hold, or when Outbox “Publish now” is used, publish independently
    to the configured relays;
-5. retain per-relay success and retry status. Schedule `chrome.alarms` for
-   hold release so delivery is not stuck on the 15-minute maintenance cadence.
+5. retain per-relay success and retry status. A worker timer releases a short
+   hold, because Chrome alarms cannot be shorter than 30 seconds. One
+   `chrome.alarms` entry covers longer waits and a worker that stopped.
 
 Local success does not imply relay delivery. Replacing an addressable slot
 deletes the superseded event and its outbox row so the replaced event is not

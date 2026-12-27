@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import browser from '@shared/browser.ts'
 import { rpcNotify } from '@shared/rpc.ts'
 import { BACKGROUND_API_VERSION } from '@shared/contracts.ts'
@@ -14,9 +14,12 @@ import {
   type PanelSessionSnapshot,
 } from '../shared/panel-session.ts'
 import { t } from '@lib/i18n.js'
+import { STARTER_ACCOUNTS } from '../shared/starter-accounts.ts'
 import type { WizardStart } from '../shared/wizardMachine.ts'
 import { isWritableNostrAccount } from '../accounts/x-binding.ts'
 import '@shared/theme.css'
+import { setAppMode } from './app-mode'
+import { shouldAskStarters } from './starter-pending'
 import styles from './PopupApp.module.css'
 import { AccountProvider, useAccount } from './context/AccountContext'
 import { VaultProvider } from './context/VaultContext'
@@ -195,21 +198,48 @@ function PopupInner() {
     isWritableNostrAccount(row),
   )
 
+  // The first key changes the route. The wizard still has a question to ask.
+  useEffect(() => {
+    if (wizardFromRoute) setActiveOverlay('wizard')
+  }, [wizardFromRoute])
+
+  // Whoever tried Demo first, or closed the panel, is asked once they are Live.
+  const mayAskStarters =
+    STARTER_ACCOUNTS.length > 0 &&
+    activeOverlay === null &&
+    hasRealAccounts &&
+    snapshot?.route === 'xHome' &&
+    snapshot.appMode === 'production'
+  useEffect(() => {
+    if (!mayAskStarters) return
+    let cancelled = false
+    void shouldAskStarters()
+      .then((ask) => {
+        if (cancelled || !ask) return
+        setWizardStart('starter')
+        setWizardLiveIntent(false)
+        setActiveOverlay('wizard')
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [mayAskStarters])
+
+  // Trust given in Demo would stay in Demo.
+  const goLiveBeforeTrust = async (): Promise<void> => {
+    if (wizardLiveIntent && snapshot?.appMode === 'demo') {
+      await setAppMode('production')
+    }
+  }
+
   const handleWizardComplete = () => {
-    const goLive = wizardLiveIntent
+    const live = wizardLiveIntent
     setWizardLiveIntent(false)
     setActiveOverlay(null)
     account.reload()
     rpcNotify('configUpdated')
-    if (goLive) {
-      void chrome.runtime
-        .sendMessage({
-          type: 'SET_APP_MODE',
-          version: BACKGROUND_API_VERSION,
-          mode: 'production',
-        })
-        .catch(() => undefined)
-    }
+    if (live) void setAppMode('production').catch(() => undefined)
   }
 
   const openGraphPage = (mode: GraphPageMode): void => {
@@ -229,14 +259,14 @@ function PopupInner() {
     })
   }
 
-  const openWizard = () => {
-    setWizardStart(null)
+  const openWizard = (start: WizardStart | null = null) => {
+    setWizardStart(start)
     setWizardLiveIntent(false)
     setActiveOverlay('wizard')
   }
 
-  const openLiveWizard = (start: WizardStart | null = null) => {
-    setWizardStart(start)
+  const openLiveWizard = () => {
+    setWizardStart(null)
     setWizardLiveIntent(true)
     setActiveOverlay('wizard')
   }
@@ -281,9 +311,9 @@ function PopupInner() {
           ) : snapshot ? (
             <PanelRouteBody
               snapshot={snapshot}
-              onOpenWizard={openWizard}
-              onOpenLiveWizard={() => openLiveWizard()}
-              onStart={openLiveWizard}
+              onOpenWizard={() => openWizard()}
+              onOpenLiveWizard={openLiveWizard}
+              onStart={openWizard}
               onOpenBindings={(twitterId) =>
                 openMenu(twitterId ? `bindings/${twitterId}` : 'bindings')
               }
@@ -296,7 +326,7 @@ function PopupInner() {
         visible={activeOverlay === 'menu'}
         onClose={closeMenu}
         initialSection={menuInitialSection}
-        onOpenWizard={openWizard}
+        onOpenWizard={() => openWizard()}
       />
 
       <WizardOverlay
@@ -304,6 +334,9 @@ function PopupInner() {
         canClose={!wizardFromRoute}
         hasAccounts={hasRealAccounts}
         start={wizardStart}
+        askMode={!wizardLiveIntent}
+        offerStarters={STARTER_ACCOUNTS.length > 0}
+        onBeforeTrust={goLiveBeforeTrust}
         onClose={() => {
           setWizardLiveIntent(false)
           setActiveOverlay(null)

@@ -14,6 +14,8 @@ interface UseWizardFlowOptions {
   skipLang?: boolean;
   hasAccounts?: boolean;
   hasGeneratedAccount?: boolean;
+  askMode?: boolean;
+  offerStarters?: boolean;
   persist?: boolean;
 }
 
@@ -30,6 +32,9 @@ interface UseWizardFlowResult {
   loading: boolean;
 }
 
+/** The key exists, so there is no way back and nothing to restore. */
+const AFTER_KEY_STEPS = ['mode', 'starter', 'finished', 'done'];
+
 /**
  * Shared wizard state + navigation for the popup WizardOverlay.
  * Thin wrapper around the pure wizardMachine reducer.
@@ -42,10 +47,12 @@ export default function useWizardFlow({
   skipLang = false,
   hasAccounts = false,
   hasGeneratedAccount = false,
+  askMode = false,
+  offerStarters = false,
   persist = false,
 }: UseWizardFlowOptions = {}): UseWizardFlowResult {
-  const optionsRef = useRef<WizardOptions>({ initialStep, skipLang, hasAccounts, hasGeneratedAccount });
-  optionsRef.current = { initialStep, skipLang, hasAccounts, hasGeneratedAccount };
+  const optionsRef = useRef<WizardOptions>({ initialStep, skipLang, hasAccounts, hasGeneratedAccount, askMode, offerStarters });
+  optionsRef.current = { initialStep, skipLang, hasAccounts, hasGeneratedAccount, askMode, offerStarters };
 
   const wrappedReducer = useCallback(
     (state: WizardState, action: WizardAction): WizardState =>
@@ -81,8 +88,8 @@ export default function useWizardFlow({
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Persist state changes (persist mode only, after initial restore).
-  // Only save mid-flow steps — entry points and terminal steps clear storage.
-  const NON_PERSIST_STEPS = ['lang', 'method', 'done'];
+  // Only save mid-flow steps — entry points and everything after the key clear storage.
+  const NON_PERSIST_STEPS = ['lang', 'method', ...AFTER_KEY_STEPS];
   useEffect(() => {
     if (!persist || loading) return;
     if (NON_PERSIST_STEPS.includes(state.step)) {
@@ -109,7 +116,7 @@ export default function useWizardFlow({
 
   const { step, ctx } = state;
   const showBack = step !== (skipLang ? 'method' : initialStep)
-    && step !== 'done'
+    && !AFTER_KEY_STEPS.includes(step)
     && !(step === 'method' && !ctx.visitedPreMethod);
 
   return {

@@ -17,6 +17,14 @@ export function parseAppMode(value: unknown): AppMode {
   return isAppMode(value) ? value : DEFAULT_APP_MODE
 }
 
+/** Built, but not offered yet. Set to true to show it everywhere again. */
+const SERVER_MODE_OFFERED: boolean = false
+
+/** Whoever is in Server mode still sees it, to know where they are and to leave. */
+export function showsServerMode(mode: AppMode | undefined): boolean {
+  return SERVER_MODE_OFFERED || mode === 'server'
+}
+
 export function isServerMode(mode: AppMode): boolean {
   return mode === 'server'
 }

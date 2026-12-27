@@ -25,35 +25,6 @@
   text-wrap: pretty;
 }
 
-.startDemo {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin-top: 4px;
-  padding-top: 12px;
-  border-top: 1px solid rgba(13, 148, 136, 0.12);
-}
-
-.startDemoLink {
-  padding: 4px;
-  border: none;
-  background: none;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--brand);
-  cursor: pointer;
-}
-
-.startDemoLink:hover:not(:disabled) {
-  text-decoration: underline;
-}
-
-.startDemoLink:disabled {
-  color: var(--text-muted);
-  cursor: default;
-}
-
 /* Site controls */
 .siteControls {
   padding: 0;

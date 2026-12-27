@@ -5,7 +5,6 @@ import Toggle from '@components/Toggle/Toggle'
 import { SectionLabel } from '@components/SectionLabel/SectionLabel'
 import {
   BACKGROUND_API_VERSION,
-  DEFAULT_APP_MODE,
   type AppMode,
   type ExtensionRequest,
   type ExtensionResponse,
@@ -22,6 +21,7 @@ import {
   normalizeBindingFollow,
   type BindingFollow,
 } from '../../../shared/wot-binding-follow'
+import StarterSettings from './StarterSettings'
 import WotMaxDegreeControl from './WotMaxDegreeControl'
 import WotFollowTrustThresholdControl from './WotFollowTrustThresholdControl'
 import styles from './Settings.module.css'
@@ -45,7 +45,7 @@ export default function GraphSettingsSection() {
   const [resolveHint, setResolveHint] =
     useState<PublicExtensionState['resolveTimingHint']>()
   const [autoLower, setAutoLower] = useState(true)
-  const [appMode, setAppMode] = useState<AppMode>(DEFAULT_APP_MODE)
+  const [appMode, setAppMode] = useState<AppMode>()
   const [message, setMessage] = useState('')
 
   useEffect(() => {
@@ -151,6 +151,8 @@ export default function GraphSettingsSection() {
 
   return (
     <div className={styles.section}>
+      {appMode ? <StarterSettings demo={demo} /> : null}
+
       <SectionLabel>{t('settings.graph.degree')}</SectionLabel>
       <WotMaxDegreeControl
         degree={degree}

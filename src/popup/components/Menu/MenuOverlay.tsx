@@ -35,6 +35,8 @@ import NavItem from '@components/NavItem/NavItem';
 import { useAnimatedVisible } from '@shared/hooks/useAnimatedVisible.js';
 import { menuPathEquals, parseMenuPath } from './menu-path.ts';
 import { useAccount } from '../../context/AccountContext';
+import { usePanelSession } from '../../context/PanelSessionContext';
+import { showsServerMode } from '../../../shared/app-mode.ts';
 import styles from './MenuOverlay.module.css';
 
 interface MenuOverlayProps {
@@ -70,6 +72,7 @@ export default function MenuOverlay({ visible, onClose, initialSection, onOpenWi
   const { shouldRender, animating } = useAnimatedVisible(visible);
   const languages: Language[] = getSupportedLanguages();
   const { accounts } = useAccount();
+  const { snapshot } = usePanelSession();
 
   useEffect(() => {
     if (visible && initialSection) {
@@ -98,12 +101,16 @@ export default function MenuOverlay({ visible, onClose, initialSection, onOpenWi
       desc: t('settings.bindingsDesc'),
       icon: <IconLink />,
     },
-    {
-      id: 'server',
-      label: t('settings.server'),
-      desc: t('settings.serverDesc'),
-      icon: <IconCloud />,
-    },
+    ...(showsServerMode(snapshot?.appMode)
+      ? [
+          {
+            id: 'server',
+            label: t('settings.server'),
+            desc: t('settings.serverDesc'),
+            icon: <IconCloud />,
+          },
+        ]
+      : []),
     {
       id: 'network',
       label: t('settings.network'),

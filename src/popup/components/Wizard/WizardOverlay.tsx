@@ -4,8 +4,9 @@ import { rpc } from '@shared/rpc.ts';
 import OverlayPanel from '@components/OverlayPanel/OverlayPanel';
 import TopoBg from '@components/TopoBg/TopoBg';
 import useWizardFlow from '@shared/hooks/useWizardFlow';
-import type { WizardStart } from '@shared/wizardMachine.ts';
+import { canOfferStarters, type WizardStart } from '@shared/wizardMachine.ts';
 import { useAnimatedVisible } from '@shared/hooks/useAnimatedVisible.ts';
+import { setStarterPending } from '../../starter-pending';
 import WizardSteps from './WizardSteps';
 import styles from './WizardOverlay.module.css';
 
@@ -13,8 +14,14 @@ interface WizardOverlayProps {
   visible: boolean;
   canClose: boolean;
   hasAccounts?: boolean;
-  /** Set when the start screen opened the wizard. */
+  /** Set when the panel opened the wizard on a certain step. */
   start?: WizardStart | null;
+  /** Ask for Live or Demo after a first key. */
+  askMode?: boolean;
+  /** Ask a new user whom to trust first. */
+  offerStarters?: boolean;
+  /** Runs before the first trust is published. */
+  onBeforeTrust?: () => Promise<void>;
   onClose?: () => void;
   onComplete?: (account: unknown) => void;
 }
@@ -25,10 +32,16 @@ export default function WizardOverlay({
   canClose,
   hasAccounts = false,
   start = null,
+  askMode = false,
+  offerStarters = false,
+  onBeforeTrust,
   onClose,
   onComplete,
 }: WizardOverlayProps) {
   const [hasGeneratedAccount, setHasGeneratedAccount] = useState(false);
+  // As it was when the wizard opened. The key it makes must not count.
+  const [hadAccounts, setHadAccounts] = useState(hasAccounts);
+  if (!visible && hadAccounts !== hasAccounts) setHadAccounts(hasAccounts);
 
   useEffect(() => {
     if (visible) {
@@ -41,8 +54,10 @@ export default function WizardOverlay({
   const flow = useWizardFlow({
     initialStep: 'lang',
     skipLang: isLanguageChosen(),
-    hasAccounts,
+    hasAccounts: hadAccounts,
     hasGeneratedAccount,
+    askMode,
+    offerStarters,
     persist: true,
   });
 
@@ -54,7 +69,35 @@ export default function WizardOverlay({
 
   const { shouldRender, animating } = useAnimatedVisible(visible);
 
-  const handleClose = () => { flow.reset(); onClose?.(); };
+  const { step, context, account, reset } = flow;
+  // Closing the panel here is not an answer, so the panel asks again later.
+  const askLater = visible && offerStarters && step === 'mode' && canOfferStarters(context);
+  const asking = visible && step === 'starter';
+  useEffect(() => {
+    if (askLater || asking) void setStarterPending(true).catch(() => undefined);
+  }, [askLater, asking]);
+
+  const finished = visible && step === 'finished';
+  useEffect(() => {
+    if (finished) onComplete?.(account);
+  }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Not before the overlay is gone, or the first step would flash past.
+  useEffect(() => {
+    if (!shouldRender && step === 'finished') reset();
+  }, [shouldRender, step, reset]);
+
+  const answerStarters = async (): Promise<void> => {
+    await setStarterPending(false).catch(() => undefined);
+    flow.send('DONE');
+  };
+  const handleClose = async (): Promise<void> => {
+    if (step === 'mode' || step === 'starter') {
+      await setStarterPending(false).catch(() => undefined);
+    }
+    flow.reset();
+    onClose?.();
+  };
   const handleDone = () => { const acct = flow.account; flow.reset(); onComplete?.(acct); };
 
   if (!shouldRender) return null;
@@ -65,11 +108,13 @@ export default function WizardOverlay({
         {flow.loading ? null : (
           <WizardSteps
             flow={flow}
-            onClose={canClose ? handleClose : null}
+            onClose={canClose ? () => void handleClose() : null}
             onDone={handleDone}
             onLangSelect={() => flow.send('NEXT')}
-            hasAccounts={hasAccounts}
+            onStartersDone={() => void answerStarters()}
+            hasAccounts={hadAccounts}
             hasGeneratedAccount={hasGeneratedAccount}
+            onBeforeTrust={onBeforeTrust}
           />
         )}
       </TopoBg>

@@ -53,6 +53,83 @@
   z-index: 1;
 }
 
+/* People to start with */
+.starterList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.starterRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  cursor: pointer;
+}
+
+.starterRow:has(input:focus-visible) {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.starterRow input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--brand);
+}
+
+.starterName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.starterName strong {
+  font-size: 14px;
+  color: var(--text-heading);
+}
+
+.starterSkip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.starterSkip button {
+  padding: 8px 12px;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.starterSkip button:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.starterSkip button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
 /* Method grid */
 .methodStep {
   justify-content: flex-start;
@@ -121,8 +198,9 @@
 }
 
 .methodInfo span {
-  font-size: 11px;
-  color: rgba(13, 148, 136, 0.55);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
 .methodDivider {

@@ -20,8 +20,8 @@ export interface WizardContext {
   haveKey?: boolean;
 }
 
-/** Where the start screen opens the wizard. */
-export type WizardStart = 'easy' | 'haveKey';
+/** Where the panel opens the wizard. `starter` is for a key that is here already. */
+export type WizardStart = 'easy' | 'haveKey' | 'starter';
 
 export interface WizardState {
   step: string;
@@ -38,6 +38,10 @@ export interface WizardOptions {
   skipLang?: boolean;
   hasAccounts?: boolean;
   hasGeneratedAccount?: boolean;
+  /** Ask for Live or Demo after a first key. Off when the user chose Live already. */
+  askMode?: boolean;
+  /** Ask a new user whom to trust first. Off when there is nobody to offer. */
+  offerStarters?: boolean;
 }
 
 interface TransitionResult {
@@ -50,6 +54,30 @@ type TransitionHandler = (
   payload: Record<string, unknown>,
   options: WizardOptions
 ) => TransitionResult | null;
+
+/** A recovery file brings its own trust back, and a watch-only key cannot give any. */
+const STARTER_METHODS = ['easy', 'create', 'import'];
+
+export function canOfferStarters(ctx: WizardContext): boolean {
+  return STARTER_METHODS.includes(ctx.method ?? '');
+}
+
+function afterLive(ctx: WizardContext, { offerStarters }: WizardOptions): string {
+  return offerStarters && canOfferStarters(ctx) ? 'starter' : 'finished';
+}
+
+/** A first key leads to Live or Demo and ends there: no summary, no more pages. */
+function afterFirstKey(ctx: WizardContext, options: WizardOptions): string {
+  return options.askMode ? 'mode' : afterLive(ctx, options);
+}
+
+function afterKey(ctx: WizardContext, options: WizardOptions): string {
+  return options.hasAccounts ? 'permCopy' : afterFirstKey(ctx, options);
+}
+
+function afterRestore(ctx: WizardContext, options: WizardOptions): string {
+  return options.hasAccounts ? 'done' : afterFirstKey(ctx, options);
+}
 
 const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
   lang: {
@@ -83,8 +111,8 @@ const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
   },
 
   easy: {
-    CREATED: (_ctx, { account }, { hasAccounts }) => ({
-      step: hasAccounts ? 'permCopy' : 'done',
+    CREATED: (ctx, { account }, options) => ({
+      step: afterKey(ctx, options),
       ctx: { account: account as unknown },
     }),
     NEED_RESTORE: (_ctx, { account }) => ({
@@ -95,32 +123,32 @@ const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
   },
 
   easyRestore: {
-    RESTORED: (_ctx, { account }) => ({
-      step: 'done',
-      ctx: { account: account as unknown },
+    RESTORED: (ctx, { account }, options) => ({
+      step: afterRestore({ ...ctx, method: 'easyRestore' }, options),
+      ctx: { account: account as unknown, method: 'easyRestore' },
     }),
     BACK: () => ({ step: 'method' }),
   },
 
   recoveryFile: {
-    RESTORED: (_ctx, { account }) => ({
-      step: 'done',
+    RESTORED: (ctx, { account }, options) => ({
+      step: afterRestore(ctx, options),
       ctx: { account: account as unknown },
     }),
     BACK: () => ({ step: 'method' }),
   },
 
   credential: {
-    CREATED: (_ctx, { account }, { hasAccounts }) => ({
-      step: hasAccounts ? 'permCopy' : 'done',
+    CREATED: (ctx, { account }, options) => ({
+      step: afterKey({ ...ctx, method: 'credential' }, options),
       ctx: { account: account as unknown, method: 'credential' },
     }),
     BACK: () => ({ step: 'method' }),
   },
 
   subaccount: {
-    CREATED: (_ctx, { account }, { hasAccounts }) => ({
-      step: hasAccounts ? 'permCopy' : 'done',
+    CREATED: (ctx, { account }, options) => ({
+      step: afterKey(ctx, options),
       ctx: { account: account as unknown },
     }),
     BACK: () => ({ step: 'advanced' }),
@@ -135,8 +163,8 @@ const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
   },
 
   npub: {
-    DONE: (_ctx, { account }, { hasAccounts }) => ({
-      step: hasAccounts ? 'permCopy' : 'done',
+    DONE: (ctx, { account }, options) => ({
+      step: afterKey(ctx, options),
       ctx: { account: account as unknown },
     }),
     BACK: () => ({ step: 'advanced' }),
@@ -158,9 +186,9 @@ const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
   },
 
   password: {
-    SET: (_ctx, { upgraded }, { hasAccounts }) => {
-      if (upgraded) return { step: 'done' };
-      return { step: hasAccounts ? 'permCopy' : 'done' };
+    SET: (ctx, { upgraded }, options) => {
+      if (upgraded) return { step: afterRestore(ctx, options) };
+      return { step: afterKey(ctx, options) };
     },
     BACK: (ctx) => {
       if (ctx.method === 'create') return { step: 'verify' };
@@ -177,6 +205,20 @@ const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
       if (ctx.method === 'create' && hasGeneratedAccount) return { step: 'subaccount' };
       return { step: 'password' };
     },
+  },
+
+  // No BACK from here on: the key exists already.
+  mode: {
+    LIVE: (ctx, _payload, options) => ({ step: afterLive(ctx, options) }),
+    DEMO: () => ({ step: 'finished' }),
+  },
+
+  starter: {
+    DONE: () => ({ step: 'finished' }),
+  },
+
+  finished: {
+    // terminal, and has no page: the overlay closes
   },
 
   done: {
@@ -206,6 +248,7 @@ export function reducer(state: WizardState, action: WizardAction, options: Wizar
   // The start screen already asked for the language, so skip that step.
   if (action.type === 'START') {
     const { ctx } = createInitialState();
+    if (action.payload?.start === 'starter') return { step: 'starter', ctx };
     return action.payload?.start === 'haveKey'
       ? { step: 'method', ctx: { ...ctx, haveKey: true } }
       : { step: 'easy', ctx: { ...ctx, method: 'easy' } };

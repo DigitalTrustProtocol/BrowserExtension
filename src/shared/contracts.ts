@@ -1128,6 +1128,11 @@ export type ExtensionRequest =
       type: 'SET_TIMELINE_REFRESH'
       seconds: number
     })
+  | (VersionedRequest & { type: 'GET_PUBLISH_DELAY' })
+  | (VersionedRequest & {
+      type: 'SET_PUBLISH_DELAY'
+      seconds: number
+    })
   | (VersionedRequest & { type: 'GET_SYNC_STRATEGY' })
   | (VersionedRequest & {
       type: 'SET_SYNC_STRATEGY'

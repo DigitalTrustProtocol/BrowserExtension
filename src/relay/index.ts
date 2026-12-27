@@ -46,9 +46,10 @@ export {
 export {
   OUTBOX_CLAIM_TTL_MS,
   OUTBOX_HOLD_ALARM,
+  OUTBOX_ALARM_MIN_MS,
+  OUTBOX_HOLD_MAX_MS,
   OUTBOX_HOLD_MS,
   isOutboxClaimActive,
-  outboxHoldUntil,
 } from './outbox-hold'
 export {
   assertRetryPolicy,

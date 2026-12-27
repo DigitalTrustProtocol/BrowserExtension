@@ -197,6 +197,8 @@ export interface OutboxRecord {
    * Removing the row restores it. Only a statement that relays may have.
    */
   replaced?: EventRecord
+  /** An earlier statement in this slot was offered to a relay. */
+  offered?: boolean
   createdAt: number
   updatedAt: number
 }
@@ -235,6 +237,8 @@ export interface OutboxAttemptResult {
 
 export interface StoreEventAndEnqueueOptions {
   now?: number
+  /** How long the statement waits before relays get it. */
+  holdMs?: number
   /** Local system state to persist on the event row. */
   state?: EventState | string
 }

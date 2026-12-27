@@ -170,12 +170,12 @@ describe('recovery file', () => {
 
     expect(await open(text)).toMatchObject({ ok: true, restored: 1, alreadyHere: 1 })
 
+    // Keys are listed by the second they were made in, so compare by name.
     const now = vault.listAccounts()
-    expect(now.map((row) => [row.name, boundTwitterIdsOf(row)])).toEqual([
-      ['Current', ['1']],
-      ['Renamed', ['5']],
-      ['Old', ['2']],
-    ])
+    expect(
+      Object.fromEntries(now.map((row) => [row.name, boundTwitterIdsOf(row)])),
+    ).toEqual({ Current: ['1'], Renamed: ['5'], Old: ['2'] })
+    expect(now).toHaveLength(3)
     expect(vault.getActiveAccount()?.pubkey).toBe(current.pubkey)
   })
 

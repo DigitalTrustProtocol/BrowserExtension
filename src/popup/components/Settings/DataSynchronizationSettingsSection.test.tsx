@@ -104,6 +104,12 @@ describe('DataSynchronizationSettingsSection', () => {
             version: BACKGROUND_API_VERSION,
             data: { enabled: state.enabled },
           }
+        case 'GET_PUBLISH_DELAY':
+          return {
+            ok: true,
+            version: BACKGROUND_API_VERSION,
+            data: { seconds: 3 },
+          }
         case 'GET_TIMELINE_REFRESH':
           return {
             ok: true,
@@ -193,6 +199,11 @@ describe('DataSynchronizationSettingsSection', () => {
     expect(host.textContent).toContain('settings.dataSync.syncDemo')
     expect(host.textContent).toContain('settings.dataSync.strategy')
     expect(host.textContent).toContain('settings.dataSync.timelineRefresh')
+    expect(
+      host.querySelector<HTMLInputElement>(
+        '[aria-label="settings.dataSync.publishDelay"]',
+      )?.value,
+    ).toBe('3')
     expect(host.textContent).toContain('settings.dataSync.externalProfiles')
     expect(host.textContent).toContain('settings.storage.title')
     const syncNow = [...host.querySelectorAll('button')].find((button) =>
@@ -222,6 +233,20 @@ describe('DataSynchronizationSettingsSection', () => {
       syncNow?.click()
     })
     expect(state.status.state).toBe('running')
+  })
+
+  it.each([
+    ['frontier-interval', false],
+    ['frontier-continuous', true],
+  ])('while connected in %s, a sync at work is %s', async (strategy, busy) => {
+    state.mode = 'production'
+    state.strategy = strategy
+    state.status = { state: 'live' }
+    await renderSection()
+    expect(host.textContent).toContain('settings.dataSync.live')
+    const labels = [...host.querySelectorAll('button')].map((row) => row.textContent)
+    expect(labels.includes('settings.dataSync.stop')).toBe(busy)
+    expect(labels.includes('settings.dataSync.syncNow')).toBe(!busy)
   })
 
   it('shows the refresh interval only for interval strategy', async () => {

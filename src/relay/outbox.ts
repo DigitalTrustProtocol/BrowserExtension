@@ -4,7 +4,6 @@ import {
   DEFAULT_RETRY_POLICY,
   retryDelayMs,
 } from './retry'
-import { OUTBOX_HOLD_MS } from './outbox-hold'
 import {
   RelayUnreachableError,
   systemClock,
@@ -87,13 +86,14 @@ export interface OutboxPublishResult {
   relays: Record<string, RelayDeliveryState>
 }
 
+const UNREACHABLE_RETRY_MIN_MS = 5 * 60 * 1000
 const UNREACHABLE_RETRY_MAX_MS = 60 * 60 * 1000
 
 /** Wait as long as the statement already waited, between 5 and 60 minutes. */
 function unreachableRetryDelayMs(waitedMs: number): number {
   return Math.min(
     UNREACHABLE_RETRY_MAX_MS,
-    Math.max(OUTBOX_HOLD_MS, waitedMs),
+    Math.max(UNREACHABLE_RETRY_MIN_MS, waitedMs),
   )
 }
 

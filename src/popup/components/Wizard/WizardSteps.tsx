@@ -18,6 +18,8 @@ import VerifyStep from './VerifyStep';
 import PasswordStep from './PasswordStep';
 import BackupStep from './BackupStep';
 import PermissionCopyStep from './PermissionCopyStep';
+import ModeStep from './ModeStep';
+import StarterStep from './StarterStep';
 import DoneStep from './DoneStep';
 import type { WizardContext } from '@shared/wizardMachine.ts';
 import styles from './WizardSteps.module.css';
@@ -44,7 +46,7 @@ function buildSteps(
   flow: WizardFlow,
   onLangSelect: ((code: string) => void) | null,
   onDone: () => void,
-  { hasAccounts, hasGeneratedAccount }: { hasAccounts?: boolean; hasGeneratedAccount?: boolean } = {},
+  { hasAccounts, hasGeneratedAccount, onBeforeTrust, onStartersDone }: Pick<WizardStepsProps, 'hasAccounts' | 'hasGeneratedAccount' | 'onBeforeTrust' | 'onStartersDone'>,
 ): Record<string, StepConfig> {
   return {
     lang: {
@@ -151,6 +153,14 @@ function buildSteps(
       title: t('wizard.copyPermissions'),
       content: <PermissionCopyStep account={flow.account as any} onNext={() => flow.send('DONE')} />,
     },
+    mode: {
+      title: t('wizard.getStarted'),
+      content: <ModeStep onNext={(choice) => flow.send(choice)} />,
+    },
+    starter: {
+      title: t('wizard.getStarted'),
+      content: <StarterStep onBeforeTrust={onBeforeTrust} onNext={onStartersDone} />,
+    },
     done: {
       title: t('wizard.allSet'),
       content: <DoneStep account={flow.account as any} onDone={onDone} />,
@@ -165,10 +175,12 @@ interface WizardStepsProps {
   onLangSelect: (code: string) => void;
   hasAccounts?: boolean;
   hasGeneratedAccount?: boolean;
+  onBeforeTrust?: () => Promise<void>;
+  onStartersDone: () => void;
 }
 
-export default function WizardSteps({ flow, onClose, onDone, onLangSelect, hasAccounts, hasGeneratedAccount }: WizardStepsProps) {
-  const STEPS = buildSteps(flow, onLangSelect, onDone, { hasAccounts, hasGeneratedAccount });
+export default function WizardSteps({ flow, onClose, onDone, onLangSelect, hasAccounts, hasGeneratedAccount, onBeforeTrust, onStartersDone }: WizardStepsProps) {
+  const STEPS = buildSteps(flow, onLangSelect, onDone, { hasAccounts, hasGeneratedAccount, onBeforeTrust, onStartersDone });
   const active = STEPS[flow.step];
   const bodyRef = useRef<HTMLDivElement>(null);
   const overflows = useScrollOverflow(bodyRef, flow.step);

@@ -11,8 +11,14 @@ export const SYNC_STRATEGIES = [
 
 export type SyncStrategy = (typeof SYNC_STRATEGIES)[number]
 
-/** Preserve current REQ/EOSE alarm behavior for existing installs. */
+/**
+ * Pulls on an interval, and stays connected while X is on screen. The stored
+ * name is from before the second half.
+ */
 export const DEFAULT_SYNC_STRATEGY: SyncStrategy = 'frontier-interval'
+
+/** How long the connection outlives the last look at X. */
+export const LIVE_AFTER_X_MS = 5 * 60_000
 
 export const EXTERNAL_PROFILES_DEFAULT = true
 

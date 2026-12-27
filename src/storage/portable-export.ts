@@ -48,6 +48,7 @@ export interface ExportedSettings {
   followTrustThreshold?: number
   syncIntervalMinutes?: number
   timelineRefreshSeconds?: number
+  publishDelaySeconds?: number
   wotAutoLower?: boolean
   syncStrategy?: SyncStrategy
   externalProfilesEnabled?: boolean
@@ -97,6 +98,7 @@ interface SettingsSource {
   followTrustThreshold?: number
   syncIntervalMinutes?: number
   timelineRefreshSeconds?: number
+  publishDelaySeconds?: number
   wotAutoLower?: boolean
   syncStrategy?: SyncStrategy
   externalProfilesEnabled?: boolean
@@ -184,6 +186,9 @@ export function exportedSettings(
       : {}),
     ...(settings.timelineRefreshSeconds !== undefined
       ? { timelineRefreshSeconds: settings.timelineRefreshSeconds }
+      : {}),
+    ...(settings.publishDelaySeconds !== undefined
+      ? { publishDelaySeconds: settings.publishDelaySeconds }
       : {}),
     ...(settings.wotAutoLower !== undefined
       ? { wotAutoLower: settings.wotAutoLower }

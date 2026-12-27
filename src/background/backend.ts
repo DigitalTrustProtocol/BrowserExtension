@@ -84,8 +84,8 @@ import {
   DurableOutboxPublisher,
   LiveSyncSupervisor,
   OUTBOX_HOLD_ALARM,
-  OUTBOX_HOLD_MS,
-  outboxHoldUntil,
+  OUTBOX_ALARM_MIN_MS,
+  OUTBOX_HOLD_MAX_MS,
   RelaySynchronizer,
   systemClock,
   type EventIngestResult,
@@ -241,6 +241,8 @@ import {
   parseAppMode,
   type AppMode,
 } from '../shared/app-mode'
+import { isXShowing } from './x-showing.ts'
+import { normalizePublishDelaySeconds } from '../shared/publish-delay.ts'
 import {
   OPERATOR_LIFECYCLE_KEY,
   operatorLifecycleFromUnknown,
@@ -343,6 +345,7 @@ import {
   EXTERNAL_PROFILES_DEFAULT,
   isContinuousSyncStrategy,
   isSyncStrategy,
+  LIVE_AFTER_X_MS,
   LIVE_SYNC_KEEPALIVE_ALARM,
   LIVE_SYNC_KEEPALIVE_PERIOD_MIN,
   normalizeExternalProfilesEnabled,
@@ -488,14 +491,19 @@ import {
 const WOT_SCOPE = 'attentionx-wot-v1'
 const ACTIVE_ACCOUNT_TTL_MS = 24 * 60 * 60_000
 /**
- * A statement leaves its author's browser at least one hold after its date.
+ * A statement leaves its author's browser at least one hold after its date,
+ * and the author sets how long that is.
  * Sync asks again for that window, plus time for retries.
  */
-const WOT_OVERLAP_SECONDS = OUTBOX_HOLD_MS / 1_000 + 10 * 60
+const WOT_OVERLAP_SECONDS = OUTBOX_HOLD_MAX_MS / 1_000 + 10 * 60
 const MAX_NIP39_EVENTS = 100
 /** Fail fast on silent relays so CHECK can finish from local data. */
 const DEFAULT_NIP39_RELAY_REFRESH_MS = 1_500
 const MAX_RELAYS = 20
+/** A pull that no relay answered is not repeated sooner while connected. */
+const PULL_RETRY_MS = 5 * 60_000
+/** Wait for more clicks before asking for the history of new authors. */
+const BACKFILL_DEBOUNCE_MS = 1_000
 /** Start time and root of the last interval sync that reached a relay. */
 const LAST_SYNC_KEY = 'attentionxLastSync'
 /** The maintenance alarm may ring a little early. */
@@ -529,6 +537,8 @@ export interface StoredBackgroundSettings {
   syncIntervalMinutes?: number
   /** How often x.com trust labels refresh while events arrive. Seconds. */
   timelineRefreshSeconds?: number
+  /** Seconds a new statement waits before relays get it. */
+  publishDelaySeconds?: number
   /** Auto-lower max degree when a cold resolve is slow. Default true. */
   wotAutoLower?: boolean
   /** Relay sync strategy. Missing values migrate to interval frontier. */
@@ -686,6 +696,9 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
     ),
     timelineRefreshSeconds: normalizeTimelineRefreshSeconds(
       stored.timelineRefreshSeconds,
+    ),
+    publishDelaySeconds: normalizePublishDelaySeconds(
+      stored.publishDelaySeconds,
     ),
     wotAutoLower: stored.wotAutoLower !== false,
     graphServerUrl: graphServers.selected,
@@ -1125,6 +1138,17 @@ export class AttentionXBackend {
   #syncController?: AbortController
   #authorSourcesRunning = false
   #authorSourcesAt = Number.NEGATIVE_INFINITY
+  #outboxTimer?: ReturnType<typeof setTimeout>
+  /** When X was last seen on screen. */
+  #xShownAt = Number.NEGATIVE_INFINITY
+  /** The user pressed Stop: do not connect again by ourselves. */
+  #liveHeld = false
+  #lastPull?: { root: string; at: number }
+  #lastPullStatus?: WotSyncStatus
+  /** Authors whose earlier statements were asked for. */
+  #pulledAuthors?: Set<string>
+  #backfillTimer?: ReturnType<typeof setTimeout>
+  #backfillRunning = false
   #maintenance?: Promise<WotSyncStatus>
   #activeXAccount?: ActiveXAccountReport
   /** Impersonation overlay; pubkey is a SET_VIEWER snapshot. */
@@ -1321,6 +1345,9 @@ export class AttentionXBackend {
       timelineRefreshSeconds: normalizeTimelineRefreshSeconds(
         legacy.timelineRefreshSeconds,
       ),
+      publishDelaySeconds: normalizePublishDelaySeconds(
+        legacy.publishDelaySeconds,
+      ),
       wotAutoLower: legacy.wotAutoLower !== false,
       graphServerUrl: legacy.graphServerUrl,
       graphServerCustom: legacy.graphServerCustom,
@@ -1350,7 +1377,11 @@ export class AttentionXBackend {
     if (syncArea.relays !== syncCsv) {
       await chrome.storage.sync.set({ relays: syncCsv })
     }
-    await this.#ctx.repository.retargetOutbox(this.#settings.relays, this.#now())
+    await this.#ctx.repository.retargetOutbox(
+      this.#settings.relays,
+      this.#now(),
+      this.#outboxHoldMs(),
+    )
     await this.#ctx.repository.ensureDemoAddressKeysNamespaced()
     await this.#resolveTiming.load()
     await this.#restoreViewerOverlay()
@@ -2116,12 +2147,15 @@ export class AttentionXBackend {
         return this.#moveSelectedSubjectHistory(request.direction)
       case 'START_WOT_SYNC':
         assertVersion(request)
+        this.#liveHeld = false
+        if (this.#isAutoLive()) this.#endAutoLive()
         return this.#startSync(request.overlapSeconds, request.limits)
       case 'GET_WOT_SYNC_STATUS':
         assertVersion(request)
         return structuredClone(this.#syncStatus)
       case 'STOP_WOT_SYNC': {
         assertVersion(request)
+        this.#liveHeld = true
         const status = this.#stopSync()
         await this.reconcileMaintenanceAlarm()
         return status
@@ -2195,6 +2229,14 @@ export class AttentionXBackend {
       case 'SET_TIMELINE_REFRESH':
         assertVersion(request)
         return this.#setTimelineRefreshSeconds(request.seconds).then(
+          (seconds) => ({ seconds }),
+        )
+      case 'GET_PUBLISH_DELAY':
+        assertVersion(request)
+        return { seconds: this.#publishDelaySeconds() }
+      case 'SET_PUBLISH_DELAY':
+        assertVersion(request)
+        return this.#setPublishDelaySeconds(request.seconds).then(
           (seconds) => ({ seconds }),
         )
       case 'GET_SYNC_STRATEGY':
@@ -2615,15 +2657,42 @@ export class AttentionXBackend {
     return this.#openGraphPage('?page=outbox', openerTabId)
   }
 
-  /** One alarm, for the earliest statement that still waits to be sent. */
+  /**
+   * One wake-up, for the earliest statement that still waits to be sent. A
+   * short wait runs on a timer: Chrome alarms cannot be that short.
+   */
   async #armOutboxAlarm(): Promise<void> {
-    if (typeof chrome === 'undefined' || !chrome.alarms?.create) return
     const when = await this.#nextOutboxReleaseAt()
+    clearTimeout(this.#outboxTimer)
+    this.#outboxTimer = undefined
+    const wait = when === undefined ? undefined : when - this.#now()
+    if (wait !== undefined && wait <= OUTBOX_ALARM_MIN_MS) {
+      this.#outboxTimer = setTimeout(() => {
+        void this.#releaseHeld().catch(() => undefined)
+      }, Math.max(0, wait))
+    }
+    if (typeof chrome === 'undefined' || !chrome.alarms?.create) return
     try {
       if (when === undefined) await chrome.alarms.clear(OUTBOX_HOLD_ALARM)
-      else await chrome.alarms.create(OUTBOX_HOLD_ALARM, { when })
+      else {
+        await chrome.alarms.create(OUTBOX_HOLD_ALARM, {
+          when: Math.max(when, this.#now() + OUTBOX_ALARM_MIN_MS),
+        })
+      }
     } catch {
       // Alarms unavailable in some test environments.
+    }
+  }
+
+  async #releaseHeld(): Promise<void> {
+    switch (this.#appMode()) {
+      case 'demo':
+        return
+      case 'server':
+        await this.#releaseServerHolds()
+        return this.#armOutboxAlarm()
+      case 'production':
+        return this.#sendDueOutbox()
     }
   }
 
@@ -3453,8 +3522,7 @@ export class AttentionXBackend {
     if (this.#maintenance) return this.#maintenance
     this.#maintenance = (async () => {
       if (this.#appMode() === 'server') {
-        await this.#releaseServerHolds()
-        await this.#armOutboxAlarm()
+        await this.#releaseHeld()
         return structuredClone(this.#syncStatus)
       }
       // Demo mode neither sends statements nor pulls them from relays.
@@ -3468,11 +3536,12 @@ export class AttentionXBackend {
         void this.requestOperatorMetadataSync()
         if (
           this.#isPeriodicSyncOn() &&
-          !this.#isSyncBusy() &&
           !(await this.#isIntervalSyncFresh(root))
         ) {
-          return this.#startSync()
+          if (this.#isAutoLive()) this.#endAutoLive()
+          if (!this.#isSyncBusy()) return this.#startSync()
         }
+        await this.followX()
       }
       return structuredClone(this.#syncStatus)
     })()
@@ -3512,6 +3581,9 @@ export class AttentionXBackend {
   }
 
   async #forgetLastSync(): Promise<void> {
+    this.#lastPull = undefined
+    this.#lastPullStatus = undefined
+    this.#pulledAuthors = undefined
     await chrome.storage.local.remove(LAST_SYNC_KEY)
   }
 
@@ -3528,7 +3600,11 @@ export class AttentionXBackend {
     if (syncArea.relays !== syncCsv) {
       await chrome.storage.sync.set({ relays: syncCsv })
     }
-    await this.#ctx.repository.retargetOutbox(this.#settings.relays, this.#now())
+    await this.#ctx.repository.retargetOutbox(
+      this.#settings.relays,
+      this.#now(),
+      this.#outboxHoldMs(),
+    )
     await this.#armOutboxAlarm()
     await this.#applyActiveRelaysToLiveSync()
     return this.getPublicState()
@@ -3541,7 +3617,12 @@ export class AttentionXBackend {
    */
   async #applyActiveRelaysToLiveSync(): Promise<void> {
     if (this.#appMode() !== 'production') return
-    if (!isContinuousSyncStrategy(this.#syncStrategy())) return
+    if (
+      !isContinuousSyncStrategy(this.#syncStrategy()) &&
+      !this.#isAutoLive()
+    ) {
+      return
+    }
     if (this.#syncStatus.state === 'stopped') return
     const supervisor = this.#liveSupervisor
     if (!supervisor?.running) return
@@ -3558,6 +3639,7 @@ export class AttentionXBackend {
       bindingFollow: this.#bindingFollow(),
       syncIntervalMinutes: this.#syncIntervalMinutes(),
       timelineRefreshSeconds: this.#timelineRefreshSeconds(),
+      publishDelaySeconds: this.#publishDelaySeconds(),
       wotAutoLower: this.#wotAutoLowerEnabled(),
       autoSelfBind: this.#settings.autoSelfBind !== false,
       graphServerUrl: this.#graphServers().selected,
@@ -3822,7 +3904,7 @@ export class AttentionXBackend {
     const allowed = await this.#resolver.writesAllowed(url)
     if (!allowed) throw new Error(SERVER_READ_ONLY_ERROR)
     await this.#ctx.repository.ingestEvent({ event })
-    const heldUntil = outboxHoldUntil(this.#now())
+    const heldUntil = this.#now() + this.#outboxHoldMs()
     await this.#rememberServerHold(event.id, heldUntil)
     await this.#armOutboxAlarm()
     return {
@@ -3834,9 +3916,24 @@ export class AttentionXBackend {
     }
   }
 
+  /** A misclick taken back in time leaves no trace, here or on a relay. */
+  async #dropUnsentStatement(withdrawal: Event): Promise<boolean> {
+    const dropped = await this.#ctx.repository.dropUnsentStatement(
+      addressKeyForEvent(withdrawal),
+    )
+    if (!dropped) return false
+    this.#ctx.graphManager.removeRecord(dropped)
+    this.#trustMemo.clear()
+    this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
+    this.#publishStateChange('activity')
+    await this.#armOutboxAlarm()
+    return true
+  }
+
   async #commitAddressableEvent(
     event: Event,
     publish: PublishDestination,
+    withdraws = false,
   ): Promise<PublishResult> {
     switch (publish) {
       case 'forbidden':
@@ -3859,12 +3956,20 @@ export class AttentionXBackend {
       }
       case 'relay': {
         this.#assertActiveNostrBoundToX()
+        if (withdraws && (await this.#dropUnsentStatement(event))) {
+          return {
+            eventId: event.id,
+            deliveredTo: 0,
+            attemptedRelays: 0,
+            deliveryStatus: 'complete',
+          }
+        }
         const now = this.#now()
-        const heldUntil = outboxHoldUntil(now)
+        const heldUntil = now + this.#outboxHoldMs()
         await this.#ctx.repository.storeEventAndEnqueue(
           event,
           this.#settings.relays,
-          { now },
+          { now, holdMs: this.#outboxHoldMs() },
         )
         const stored = await this.#ctx.repository.getEvent(event.id)
         if (stored) this.#applyGraphRecord(stored)
@@ -3928,7 +4033,11 @@ export class AttentionXBackend {
         local,
         after,
       )
-      result = await this.#commitAddressableEvent(event, viewer.publish)
+      result = await this.#commitAddressableEvent(
+        event,
+        viewer.publish,
+        input.value === '',
+      )
     }
     await this.#syncXPostRowAfterTrustPublish(input.subject, input.value)
     this.#publishStateChange('trustGraph')
@@ -4955,7 +5064,11 @@ export class AttentionXBackend {
     })
     if (!validation.valid) throw new Error(validation.errors.join('; '))
 
-    const result = await this.#commitAddressableEvent(event, viewer.publish)
+    const result = await this.#commitAddressableEvent(
+      event,
+      viewer.publish,
+      score === '',
+    )
     await this.#syncXPostRowAfterRatingPublish(input.subject, score)
     this.#publishStateChange('trustGraph', {
       scope: 'ratings',
@@ -7136,6 +7249,7 @@ export class AttentionXBackend {
 
     await this.#ctx.repository.storeEventAndEnqueue(event, this.#settings.relays, {
       now: this.#now(),
+      holdMs: this.#outboxHoldMs(),
     })
     await this.#markXBindingSetup({
       twitterId: destination.twitterId,
@@ -7143,7 +7257,7 @@ export class AttentionXBackend {
       clearPublishedBinding: true,
     })
 
-    const heldUntil = outboxHoldUntil(this.#now())
+    const heldUntil = this.#now() + this.#outboxHoldMs()
     const delivery: PublishResult = {
       eventId: event.id,
       deliveredTo: 0,
@@ -7585,6 +7699,7 @@ export class AttentionXBackend {
   #startSync(
     overlapSeconds = WOT_OVERLAP_SECONDS,
     bounds?: Partial<GraphBounds>,
+    live = false,
   ): WotSyncStatus {
     // Demo evidence is local. Server mode scores from the resolver, not relays.
     if (this.#appMode() !== 'production') {
@@ -7605,11 +7720,19 @@ export class AttentionXBackend {
     const startedAt = this.#now()
     this.#syncController = controller
     this.#syncStatus = {
-      state: strategy === 'frontier-interval' ? 'running' : 'connecting',
+      state:
+        strategy === 'frontier-interval' && !live ? 'running' : 'connecting',
       startedAt,
       strategy,
     }
-    void this.#runSync(controller, startedAt, overlapSeconds, limits, strategy)
+    void this.#runSync(
+      controller,
+      startedAt,
+      overlapSeconds,
+      limits,
+      strategy,
+      live,
+    )
     void this.reconcileMaintenanceAlarm()
     return structuredClone(this.#syncStatus)
   }
@@ -7620,10 +7743,11 @@ export class AttentionXBackend {
     overlapSeconds: number,
     limits: GraphSyncLimits,
     strategy: SyncStrategy,
+    live: boolean,
   ): Promise<void> {
     try {
       const rootPubkey = await this.#syncRootPubkey()
-      if (strategy === 'frontier-interval') {
+      if (strategy === 'frontier-interval' && !live) {
         await this.#runIntervalSync(
           controller,
           startedAt,
@@ -7632,6 +7756,7 @@ export class AttentionXBackend {
           rootPubkey,
           strategy,
         )
+        if (!controller.signal.aborted) await this.followX()
         return
       }
       await this.#runLiveSync(
@@ -7642,6 +7767,8 @@ export class AttentionXBackend {
         rootPubkey,
         strategy,
       )
+      // Only now is it known that this is a live connection.
+      if (live) await this.reconcileMaintenanceAlarm()
     } catch (error: unknown) {
       if (this.#syncController !== controller) return
       this.#liveSupervisor?.stop()
@@ -7666,6 +7793,7 @@ export class AttentionXBackend {
     rootPubkey: string,
     strategy: SyncStrategy,
   ): Promise<void> {
+    const known = this.#frontierAuthors(rootPubkey)
     try {
       const xUserIds = await this.#xDiscoveryTargets()
       const result = await this.#synchronizer.synchronize({
@@ -7697,6 +7825,8 @@ export class AttentionXBackend {
           result,
           strategy,
         }
+        this.#lastPullStatus = this.#syncStatus
+        this.#pulledAuthors = new Set([...known, ...result.authors])
         if (result.queries.some((query) => query.completed)) {
           await chrome.storage.local.set({
             [LAST_SYNC_KEY]: { root: rootPubkey, startedAt },
@@ -7714,6 +7844,10 @@ export class AttentionXBackend {
             error: errorMessage(error),
           }
     } finally {
+      // Counted from the end: a slow pull without an answer must not repeat.
+      if (!controller.signal.aborted) {
+        this.#lastPull = { root: rootPubkey, at: this.#now() }
+      }
       if (this.#syncController === controller) this.#syncController = undefined
     }
   }
@@ -7788,7 +7922,12 @@ export class AttentionXBackend {
       return
     }
     if (!this.#isSyncBusy()) return
-    void this.#pullAuthorSources()
+    if (strategy !== 'global-continuous') {
+      this.#pulledAuthors ??= new Set(authors)
+      this.#notifyLiveFrontier()
+    }
+    // The pull before an automatic connection did this already.
+    if (strategy !== 'frontier-interval') void this.#pullAuthorSources()
   }
 
   /**
@@ -7842,6 +7981,64 @@ export class AttentionXBackend {
       return ok ? 'stored' : 'rejected'
     }
     return 'rejected'
+  }
+
+  /** Connected although the user chose the interval: X is on screen. */
+  #isAutoLive(): boolean {
+    return (
+      this.#liveSupervisor !== undefined &&
+      !isContinuousSyncStrategy(this.#syncStrategy())
+    )
+  }
+
+  #endAutoLive(): void {
+    const controller = this.#syncController
+    this.#syncController = undefined
+    this.#liveSupervisor?.stop()
+    this.#liveSupervisor = undefined
+    controller?.abort()
+    this.#syncStatus = this.#lastPullStatus ?? { state: 'idle' }
+  }
+
+  async #isPullDue(root: string): Promise<boolean> {
+    if (await this.#isIntervalSyncFresh(root)) return false
+    const last = this.#lastPull
+    return last?.root !== root || this.#now() - last.at >= PULL_RETRY_MS
+  }
+
+  /**
+   * Interval mode: stay connected while X is on screen and a little longer.
+   * Runs when tabs or windows change, after a pull, and every 30 seconds while
+   * connected.
+   */
+  async followX(): Promise<void> {
+    if (
+      this.#appMode() !== 'production' ||
+      isContinuousSyncStrategy(this.#syncStrategy()) ||
+      !this.#isPeriodicSyncOn() ||
+      this.#liveHeld
+    ) {
+      return
+    }
+    const showing = await isXShowing()
+    if (showing) this.#xShownAt = this.#now()
+    const wanted = this.#now() - this.#xShownAt <= LIVE_AFTER_X_MS
+    const root = wanted ? await this.#readSyncRootPubkey() : undefined
+    if (!root) {
+      if (this.#isAutoLive()) {
+        this.#endAutoLive()
+        for (const url of this.#settings.relays) this.#relay.releaseRelay?.(url)
+        await this.reconcileMaintenanceAlarm()
+      }
+      return
+    }
+    const pull = await this.#isPullDue(root)
+    if (this.#isAutoLive()) {
+      if (!pull) return
+      this.#endAutoLive()
+    }
+    // Nothing happens here while a pull runs: it ends with this same check.
+    this.#startSync(WOT_OVERLAP_SECONDS, undefined, !pull)
   }
 
   #stopSync(): WotSyncStatus {
@@ -7913,6 +8110,7 @@ export class AttentionXBackend {
     const previous = this.#syncStrategy()
     if (value !== previous) {
       this.#stopSync()
+      this.#liveHeld = false
       this.#settings.syncStrategy = value
       await this.#persistSettings()
     }
@@ -7924,6 +8122,7 @@ export class AttentionXBackend {
       this.#startSync()
     }
     await this.reconcileMaintenanceAlarm()
+    await this.followX()
     return value
   }
 
@@ -8212,25 +8411,62 @@ export class AttentionXBackend {
     return results
   }
 
+  /** The trusted network may have grown: follow the new people too. */
   #notifyLiveFrontier(): void {
     if (
       !this.#liveSupervisor?.running ||
-      this.#syncStrategy() !== 'frontier-continuous'
+      this.#syncStrategy() === 'global-continuous' ||
+      this.#backfillTimer !== undefined
     ) {
       return
     }
-    void this.#readSyncRootPubkey().then((root) => {
-      if (!root || !this.#liveSupervisor?.running) return
-      const frontier = this.#ctx.graphManager.positiveAuthorFrontier(
-        [root],
-        {
-          maxDepth: this.#wotMaxDegree(),
-          maxAuthorsPerLevel: DEFAULT_GRAPH_SYNC_LIMITS.maxAuthorsPerLevel,
-          maxTotalAuthors: DEFAULT_GRAPH_SYNC_LIMITS.maxTotalAuthors,
-        },
-      )
-      this.#liveSupervisor.replaceAuthors(frontier.authors)
-    })
+    this.#backfillTimer = setTimeout(() => {
+      this.#backfillTimer = undefined
+      void this.#followNewAuthors().catch(() => undefined)
+    }, BACKFILL_DEBOUNCE_MS)
+  }
+
+  #frontierAuthors(root: string): string[] {
+    return this.#ctx.graphManager.positiveAuthorFrontier([root], {
+      maxDepth: this.#wotMaxDegree(),
+      maxAuthorsPerLevel: DEFAULT_GRAPH_SYNC_LIMITS.maxAuthorsPerLevel,
+      maxTotalAuthors: DEFAULT_GRAPH_SYNC_LIMITS.maxTotalAuthors,
+    }).authors
+  }
+
+  /**
+   * A live subscription starts at now. So ask once for what a new author said
+   * before, and what the people that author trusts said, and then listen.
+   */
+  async #followNewAuthors(): Promise<void> {
+    const root = await this.#readSyncRootPubkey()
+    const controller = this.#syncController
+    if (!root || !controller || !this.#liveSupervisor?.running) return
+    if (this.#backfillRunning) return this.#notifyLiveFrontier()
+    this.#liveSupervisor.replaceAuthors(this.#frontierAuthors(root))
+    const pulled = (this.#pulledAuthors ??= new Set())
+    const added = this.#frontierAuthors(root).filter((row) => !pulled.has(row))
+    if (added.length === 0) return
+    this.#backfillRunning = true
+    let answered = false
+    try {
+      const result = await this.#synchronizer.synchronize({
+        relayUrls: this.#settings.relays,
+        rootPubkeys: added,
+        scope: WOT_SCOPE,
+        overlapSeconds: WOT_OVERLAP_SECONDS,
+        limits: syncLimits({ maxDepth: Math.max(1, this.#wotMaxDegree() - 1) }),
+        signal: controller.signal,
+      })
+      answered = result.queries.some((query) => query.completed)
+      if (controller.signal.aborted || !answered) return
+      for (const author of result.authors) pulled.add(author)
+      if (result.eventsStored > 0) this.#publishStateChange('trustGraph')
+    } finally {
+      this.#backfillRunning = false
+      // People found on the way, and clicks made meanwhile.
+      if (answered) this.#notifyLiveFrontier()
+    }
   }
 
   async #getDemoWotStatus(): Promise<DemoWotStatus> {
@@ -8264,9 +8500,10 @@ export class AttentionXBackend {
     try {
       const continuous = isContinuousSyncStrategy(this.#syncStrategy())
       const wantKeepAlive =
-        continuous &&
-        this.#appMode() === 'production' &&
-        this.#syncStatus.state !== 'stopped'
+        this.#isAutoLive() ||
+        (continuous &&
+          this.#appMode() === 'production' &&
+          this.#syncStatus.state !== 'stopped')
       if (wantKeepAlive) {
         await chrome.alarms.create(LIVE_SYNC_KEEPALIVE_ALARM, {
           periodInMinutes: LIVE_SYNC_KEEPALIVE_PERIOD_MIN,
@@ -8302,6 +8539,7 @@ export class AttentionXBackend {
       !isContinuousSyncStrategy(this.#syncStrategy()) ||
       this.#appMode() !== 'production'
     ) {
+      await this.followX()
       await this.reconcileMaintenanceAlarm()
       return
     }
@@ -8334,13 +8572,33 @@ export class AttentionXBackend {
     return next
   }
 
+  #publishDelaySeconds(): number {
+    return normalizePublishDelaySeconds(this.#settings.publishDelaySeconds)
+  }
+
+  #outboxHoldMs(): number {
+    return this.#publishDelaySeconds() * 1_000
+  }
+
+  /** Statements that already wait keep the time they were given. */
+  async #setPublishDelaySeconds(value: unknown): Promise<number> {
+    const next = normalizePublishDelaySeconds(value)
+    if (next !== this.#publishDelaySeconds()) {
+      this.#settings.publishDelaySeconds = next
+      await this.#persistSettings()
+    }
+    return next
+  }
+
   async #setSyncIntervalMinutes(value: unknown): Promise<number> {
     const next = normalizeSyncIntervalMinutes(value)
     if (next !== this.#syncIntervalMinutes()) {
       this.#settings.syncIntervalMinutes = next
       await this.#persistSettings()
     }
+    if (!this.#isPeriodicSyncOn() && this.#isAutoLive()) this.#endAutoLive()
     await this.reconcileMaintenanceAlarm()
+    await this.followX()
     return next
   }
 
@@ -9306,6 +9564,7 @@ export class AttentionXBackend {
     ) {
       this.#startSync()
     }
+    await this.followX()
     return counts
   }
 

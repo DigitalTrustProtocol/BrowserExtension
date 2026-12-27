@@ -229,9 +229,12 @@ and does not live on the Graph heap.
 - **Start screen.** An empty vault (`demoChoice`) and a cleared one
   (`afterKeyClear`: logout, last key deleted) show the same screen,
   `StartPanel`. *Create my key* is one click: it opens the wizard on its
-  `easy` step, which makes the key, links it to the signed-in X user, and ends
-  on the offer to save a recovery file. *I already have a key* opens the list
-  of ways to bring one back. *Try the demo first* needs no key. The wizard does
+  `easy` step, which makes the key and links it to the signed-in X user.
+  *I already have a key* opens the list of ways to bring one back. After a first
+  key the wizard asks Live or Demo (`mode`), then in Live whom to trust first
+  (`starter`, only when `src/shared/starter-accounts.ts` lists somebody), and
+  closes. `attentionxStarterPending` in `chrome.storage.local` marks an
+  unanswered `starter`; the panel opens it at the next Live home. Apart from that the wizard does
   not open by itself. Signing out in Demo also leaves Demo, so the user meets
   this screen and not the Demo home.
 - **Supported-site and signed-in gates** sit immediately after integrity.
@@ -262,8 +265,7 @@ and does not live on the Graph heap.
   real vault binding. Empty vault
   routes to the start screen (`demoChoice`); restore-only `justWorks`
   is dormant with the Google copy. Demo
-  home is selected before lifecycle, so a keys-cleared user can still
-  choose Demo from the start screen. The popup mounts only
+  home is selected before lifecycle, so Demo works without a key. The popup mounts only
   `PanelSessionProvider` plus a message on `unsupportedSite`, `xLoggedOut`,
   and `xUnknown` (legacy `noSite` / `offXHome` snapshots render the same
   message). TopBar, vault, wizard, and approvals stay unmounted until the
@@ -849,18 +851,25 @@ key's own statements are not requested (see
 [binding-design.md § Known gaps](binding-design.md#known-gaps)). Depth, fan-out,
 total authors, and event counts are bounded. Each relay/scope cursor advances after EOSE
 and an unsaturated final page; failures persist retry/backoff and remain
-partial. The next query uses a 15-minute overlap window (the 5-minute outbox
-hold plus 10 minutes for retries); event IDs deduplicate overlap
+partial. The next query uses a 15-minute overlap window (the longest
+publish delay a user can set, 5 minutes, plus 10 minutes for retries); event IDs deduplicate overlap
 and multi-relay results.
 
 Three mutually exclusive strategies live under Data Synchronization settings
 (relay URLs stay in Network):
 
-- **Interval frontier** (`frontier-interval`) — correctness-first REQ/EOSE
+- **Automatic** (`frontier-interval`, the default) — a pull on the interval,
+  and a live connection while X is on screen: the active tab of a window that is
+  not minimized. `followX` decides. It runs when a tab or window changes, after a
+  pull, and every 30 seconds while connected. The connection closes 5 minutes
+  after X was last on screen, and then only the interval is left. Pausing the
+  interval turns the connection off too. Stop ends a pull and holds the
+  connection back only until the worker restarts or the next Sync now. The pull
+  is a correctness-first REQ/EOSE
   BFS of kind `32009` (by author, no `#s`), then frozen-author kind `32010`
   and kind `32011` with `#s: ["x.com"]` (these do not expand the frontier),
   then frozen-author kind `32014` with `#s: ["x.com"]`, then capped per-batch
-  X-subject discovery. This is the default for existing installs.
+  X-subject discovery.
 - **Continuous frontier** (`frontier-continuous`) — live subscriptions for
   the current heap-resolved pubkey frontier, kept open after EOSE. While this
   mode is selected, a 30-second `chrome.alarms` keep-warm (`attentionx-live-sync`)
@@ -875,6 +884,10 @@ Three mutually exclusive strategies live under Data Synchronization settings
   plus a small
   overlap, not full relay history. Uses the same keep-warm alarm as continuous
   frontier. The interval refresh dropdown applies only to interval frontier.
+
+**New people.** A live subscription starts at about now. When the trusted
+network grows, both frontier modes ask once for what the new authors, and the
+people those authors trust, said earlier (`#followNewAuthors`), and then listen.
 
 **Other people's relays.** Every strategy also runs
 `RelaySynchronizer.syncAuthorSources` for the frontier authors: at the end of an
@@ -907,7 +920,8 @@ subjects remain terminal evidence.
 
 ## Server mode
 
-Server mode is a third app mode beside Live and Demo. Scores, ratings,
+Server mode is a third app mode beside Live and Demo. The main page and
+Settings do not offer it yet (`SERVER_MODE_OFFERED` in `src/shared/app-mode.ts`). Scores, ratings,
 lookups, and graph neighborhood come from one [resolver protocol v1](https://github.com/DigitalTrustProtocol/TrustGraph/blob/main/specs/resolver-api.md)
 WebSocket. The default is `https://graph.trust.dance`. `http://localhost:32009`
 is the personal-server preset. Custom servers are `https` only, except
@@ -961,8 +975,9 @@ guarantee of immortal RAM.
   or subscribe-all) and not Stopped, `attentionx-live-sync` fires every 30s
   (Chrome’s minimum period) and does a cheap `chrome.storage.local` read — the
   same pattern as `vault-keepalive`, scoped to open relay subscriptions. This
-  is work in flight, not a dummy alarm. Interval mode still uses the user-chosen
-  5/15/30/60-minute maintenance alarm and may sleep between pulls.
+  is work in flight, not a dummy alarm. Automatic mode has this alarm only while
+  it is connected. Otherwise it uses the user-chosen 5/15/30/60-minute
+  maintenance alarm and may sleep between pulls.
 
 ### Fast rehydrate after worker restart
 

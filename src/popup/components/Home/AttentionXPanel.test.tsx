@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import {
+  APP_MODE_STORAGE_KEY,
   BACKGROUND_API_VERSION,
   type AppMode,
   type OperatorXBindingRow,
@@ -208,7 +209,7 @@ describe('AttentionXPanel', () => {
   it('shows Live/Demo controls and sparse Live stats without degree or identity tools', async () => {
     await renderPanel()
 
-    expect(host.textContent).toContain('panel.modeServer')
+    expect(host.textContent).not.toContain('panel.modeServer')
     expect(host.textContent).toContain('panel.modeLive')
     expect(host.textContent).toContain('panel.modeDemo')
     expect(host.textContent).toContain('panel.modeHintLive')
@@ -303,5 +304,45 @@ describe('AttentionXPanel', () => {
     expect(
       host.querySelector('[title="panel.modeTitleDemo"]'),
     ).not.toBeNull()
+  })
+  it('shows Server only to somebody who is in that mode', async () => {
+    rpc.mode = 'server'
+    sessionState.snapshot = { appMode: 'server' }
+    await renderPanel()
+    expect(host.textContent).toContain('panel.modeServer')
+    expect(host.textContent).toContain('panel.modeLive')
+  })
+
+  it('counts the demo data again when Demo starts elsewhere, and as it grows', async () => {
+    const stored = storageListeners()
+    const heard: Array<(message: unknown) => void> = []
+    vi.spyOn(chrome.runtime.onMessage, 'addListener').mockImplementation(
+      (listener) => void heard.push(listener as (message: unknown) => void),
+    )
+    const events = () =>
+      [...host.querySelectorAll('dl > div')]
+        .find((row) => row.textContent?.includes('panel.demoEvents'))
+        ?.querySelector('dd')?.textContent
+    rpc.demoEvents = 0
+    await renderPanel()
+    expect(events()).toBeUndefined()
+
+    // Onboarding switches to Demo while this page is already open behind it.
+    rpc.mode = 'demo'
+    rpc.demoEvents = 321
+    await act(async () => {
+      for (const listener of stored) {
+        listener({ [APP_MODE_STORAGE_KEY]: { newValue: 'demo' } }, 'local')
+      }
+    })
+    await flush()
+    expect(events()).toBe('321')
+
+    rpc.demoEvents = 400
+    await act(async () => {
+      for (const listener of heard) listener({ type: 'TRUST_GRAPH_UPDATED' })
+    })
+    await flush()
+    expect(events()).toBe('400')
   })
 })

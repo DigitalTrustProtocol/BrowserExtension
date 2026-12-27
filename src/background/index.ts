@@ -140,6 +140,21 @@ function isAttentionXEnvelope(value: unknown): value is ExtensionRequest {
   )
 }
 
+/** Relays stay connected while X is on screen, so watch what is on screen. */
+function followX(): void {
+  void backendPromise
+    .then((backend) => backend.followX())
+    .catch((error: unknown) => {
+      console.info('Attention live connection deferred', error)
+    })
+}
+
+chrome.tabs.onActivated.addListener(followX)
+chrome.windows.onFocusChanged.addListener(followX)
+chrome.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+  if (tab.active && changeInfo.status === 'complete') followX()
+})
+
 chrome.runtime.onInstalled.addListener(() => {
   startAlarmSetup()
   startMaintenance()

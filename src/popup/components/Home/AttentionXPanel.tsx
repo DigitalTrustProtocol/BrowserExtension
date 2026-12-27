@@ -23,6 +23,9 @@ import Button from '@components/Button/Button'
 import Card from '@components/Card/Card'
 import RecoveryFileSave, { useUnsavedKey } from '../Vault/RecoveryFileSave'
 import { SectionLabel } from '@components/SectionLabel/SectionLabel'
+import { showsServerMode } from '../../../shared/app-mode'
+import { subscribeStateTopic } from '../../../shared/state-topics'
+import DemoSeeding from './DemoSeeding'
 import styles from './AttentionXPanel.module.css'
 
 async function axRequest<T>(request: ExtensionRequest): Promise<T> {
@@ -31,6 +34,14 @@ async function axRequest<T>(request: ExtensionRequest): Promise<T> {
   )) as ExtensionResponse<T>
   if (!response.ok) throw new Error(response.error)
   return response.data
+}
+
+async function loadDemoCount(): Promise<number> {
+  const status = await axRequest<DemoWotStatus>({
+    type: 'GET_DEMO_WOT_STATUS',
+    version: BACKGROUND_API_VERSION,
+  })
+  return status.eventCount
 }
 
 function InlineSpinner() {
@@ -50,10 +61,14 @@ export default function AttentionXPanel(props: {
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
   const [demoWotCount, setDemoWotCount] = useState(0)
-  const [appMode, setAppMode] = useState<AppMode>(DEFAULT_APP_MODE)
+  const [appMode, setAppMode] = useState<AppMode>(
+    snapshot?.appMode ?? DEFAULT_APP_MODE,
+  )
   const [serverHost, setServerHost] = useState('graph.trust.dance')
   const [seedingDemo, setSeedingDemo] = useState(false)
-  const [extensionStateReady, setExtensionStateReady] = useState(false)
+  // The mode the numbers on screen belong to.
+  const [loadedMode, setLoadedMode] = useState<AppMode>()
+  const extensionStateReady = loadedMode === appMode
 
   useEffect(() => {
     void axRequest<{ mode: AppMode }>({
@@ -69,12 +84,6 @@ export default function AttentionXPanel(props: {
       .then((result) => {
         if (result.selected) setServerHost(graphServerHost(result.selected))
       })
-      .catch(() => undefined)
-    void axRequest<DemoWotStatus>({
-      type: 'GET_DEMO_WOT_STATUS',
-      version: BACKGROUND_API_VERSION,
-    })
-      .then((status) => setDemoWotCount(status.eventCount))
       .catch(() => undefined)
   }, [])
 
@@ -105,26 +114,46 @@ export default function AttentionXPanel(props: {
     let cancelled = false
     const run = async () => {
       try {
-        const [next, nextCockpit] = await Promise.all([
+        const [next, nextCockpit, demoCount] = await Promise.all([
           axRequest<PublicExtensionState>({ type: 'GET_STATE' }),
           axRequest<CockpitState>({ type: 'GET_COCKPIT_STATE' }).catch(
             () => undefined,
           ),
+          loadDemoCount().catch(() => undefined),
         ])
         if (cancelled) return
         setState(next)
         if (nextCockpit) setCockpit(nextCockpit)
-        setExtensionStateReady(true)
+        if (demoCount !== undefined) setDemoWotCount(demoCount)
+        setLoadedMode(appMode)
       } catch {
         if (cancelled) return
-        setExtensionStateReady(true)
+        setLoadedMode(appMode)
       }
     }
     void run()
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [appMode])
+
+  // Demo data grows with the accounts the user sees on X.
+  useEffect(() => {
+    if (appMode !== 'demo') return
+    let cancelled = false
+    const stop = subscribeStateTopic('trustGraph', (message) => {
+      if (message.scope === 'ratings') return
+      void loadDemoCount()
+        .then((count) => {
+          if (!cancelled) setDemoWotCount(count)
+        })
+        .catch(() => undefined)
+    })
+    return () => {
+      cancelled = true
+      stop()
+    }
+  }, [appMode])
 
   const setAppModeAndRefresh = (mode: AppMode) => {
     setBusy(true)
@@ -142,25 +171,14 @@ export default function AttentionXPanel(props: {
       mode,
     })
       .then(async (result) => {
+        // The numbers follow the mode.
         setAppMode(result.mode)
-        const [status, next, nextCockpit] = await Promise.all([
-          axRequest<DemoWotStatus>({
-            type: 'GET_DEMO_WOT_STATUS',
-            version: BACKGROUND_API_VERSION,
-          }),
-          axRequest<PublicExtensionState>({ type: 'GET_STATE' }),
-          axRequest<CockpitState>({ type: 'GET_COCKPIT_STATE' }).catch(
-            () => undefined,
-          ),
-        ])
-        setDemoWotCount(status.eventCount)
-        setState(next)
-        if (nextCockpit) setCockpit(nextCockpit)
         if (result.mode === 'demo') {
+          const count = await loadDemoCount()
           setMessage(
             result.seeded
-              ? t('panel.demoOnSeeded', { count: status.eventCount })
-              : t('panel.demoOn', { count: status.eventCount }),
+              ? t('panel.demoOnSeeded', { count })
+              : t('panel.demoOn', { count }),
           )
         } else if (result.mode === 'server') {
           setMessage(t('panel.serverOn', { host: serverHost }))
@@ -248,17 +266,19 @@ export default function AttentionXPanel(props: {
             : t('panel.modeHintLive')}
       </p>
       <div className={styles.modeToggle} role="group" aria-label={t('panel.modeAria')}>
-        <span className={styles.modeOptionWrap} title={t('panel.modeTitleServer')}>
-          <button
-            type="button"
-            className={`${styles.modeOption}${appMode === 'server' ? ` ${styles.modeOptionActive}` : ''}`}
-            disabled={busy || appMode === 'server'}
-            aria-label={`${t('panel.modeServer')}. ${t('panel.modeTitleServer')}`}
-            onClick={() => setAppModeAndRefresh('server')}
-          >
-            {t('panel.modeServer')}
-          </button>
-        </span>
+        {showsServerMode(appMode) ? (
+          <span className={styles.modeOptionWrap} title={t('panel.modeTitleServer')}>
+            <button
+              type="button"
+              className={`${styles.modeOption}${appMode === 'server' ? ` ${styles.modeOptionActive}` : ''}`}
+              disabled={busy || appMode === 'server'}
+              aria-label={`${t('panel.modeServer')}. ${t('panel.modeTitleServer')}`}
+              onClick={() => setAppModeAndRefresh('server')}
+            >
+              {t('panel.modeServer')}
+            </button>
+          </span>
+        ) : null}
         <span className={styles.modeOptionWrap} title={t('panel.modeTitleLive')}>
           <button
             type="button"
@@ -307,11 +327,7 @@ export default function AttentionXPanel(props: {
         <>
           <SectionLabel>{t('panel.demoTrustData')}</SectionLabel>
           {seedingDemo ? (
-            <div className={styles.seedingStatus} role="status" aria-live="polite">
-              <div className={styles.spinner} aria-hidden="true" />
-              <p className={styles.seedingText}>{t('justWorks.seeding')}</p>
-              <p className={styles.hint}>{t('panel.seedingHint')}</p>
-            </div>
+            <DemoSeeding />
           ) : extensionStateReady ? (
             <dl className={styles.stats}>
               <div>

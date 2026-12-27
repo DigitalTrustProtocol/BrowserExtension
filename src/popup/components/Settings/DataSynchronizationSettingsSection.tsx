@@ -25,6 +25,11 @@ import {
   type SyncStrategy,
 } from '../../../shared/sync-strategy'
 import {
+  PUBLISH_DELAY_DEFAULT_SECONDS,
+  PUBLISH_DELAY_MAX_SECONDS,
+  PUBLISH_DELAY_MIN_SECONDS,
+} from '../../../shared/publish-delay'
+import {
   TIMELINE_REFRESH_DEFAULT_SECONDS,
   TIMELINE_REFRESH_MAX_SECONDS,
   TIMELINE_REFRESH_MIN_SECONDS,
@@ -75,6 +80,9 @@ export default function DataSynchronizationSettingsSection() {
   const [timelineRefreshSeconds, setTimelineRefreshSeconds] = useState(
     TIMELINE_REFRESH_DEFAULT_SECONDS,
   )
+  const [publishDelaySeconds, setPublishDelaySeconds] = useState(
+    PUBLISH_DELAY_DEFAULT_SECONDS,
+  )
   const [externalProfiles, setExternalProfiles] = useState(
     EXTERNAL_PROFILES_DEFAULT,
   )
@@ -113,8 +121,15 @@ export default function DataSynchronizationSettingsSection() {
     let cancelled = false
     void (async () => {
       try {
-        const [interval, mode, nextStrategy, profiles, selfBind, timelineRefresh] =
-          await Promise.all([
+        const [
+          interval,
+          mode,
+          nextStrategy,
+          profiles,
+          selfBind,
+          timelineRefresh,
+          publishDelay,
+        ] = await Promise.all([
           axRequest<{ intervalMinutes: number }>({
             type: 'GET_WOT_SYNC_INTERVAL',
             version: BACKGROUND_API_VERSION,
@@ -139,10 +154,15 @@ export default function DataSynchronizationSettingsSection() {
             type: 'GET_TIMELINE_REFRESH',
             version: BACKGROUND_API_VERSION,
           }),
+          axRequest<{ seconds: number }>({
+            type: 'GET_PUBLISH_DELAY',
+            version: BACKGROUND_API_VERSION,
+          }),
         ])
         if (cancelled) return
         setIntervalMinutes(interval.intervalMinutes)
         setTimelineRefreshSeconds(timelineRefresh.seconds)
+        setPublishDelaySeconds(publishDelay.seconds)
         setAppMode(mode.mode)
         setStrategy(nextStrategy.strategy)
         setExternalProfiles(profiles.enabled)
@@ -225,7 +245,13 @@ export default function DataSynchronizationSettingsSection() {
   const demo = appMode === 'demo'
   const server = appMode === 'server'
   const relaysOff = demo || server
-  const busy = isLiveState(syncStatus)
+  const active = isLiveState(syncStatus)
+  // Automatic mode is connected most of the time. That is not a sync at work.
+  const busy =
+    active &&
+    (strategy !== 'frontier-interval' ||
+      syncStatus.state === 'running' ||
+      syncStatus.state === 'connecting')
 
   const syncNow = () => {
     if (relaysOff) return
@@ -298,7 +324,7 @@ export default function DataSynchronizationSettingsSection() {
   }
 
   const storedCount =
-    !demo && !busy && 'result' in syncStatus
+    !demo && !active && 'result' in syncStatus
       ? syncStatus.result.eventsStored
       : undefined
 
@@ -344,6 +370,31 @@ export default function DataSynchronizationSettingsSection() {
             ))}
           </ul>
         ) : null}
+      </div>
+
+      <div className={styles.group}>
+        <SectionLabel>{t('settings.dataSync.publishDelay')}</SectionLabel>
+        <p className={styles.hint}>{t('settings.dataSync.publishDelayDesc')}</p>
+        <Input
+          type="number"
+          small
+          min={PUBLISH_DELAY_MIN_SECONDS}
+          max={PUBLISH_DELAY_MAX_SECONDS}
+          aria-label={t('settings.dataSync.publishDelay')}
+          value={publishDelaySeconds}
+          onChange={(event) => {
+            const next = Number(event.target.value)
+            if (!Number.isFinite(next)) return
+            setPublishDelaySeconds(next)
+          }}
+          onBlur={() => {
+            void axRequest<{ seconds: number }>({
+              type: 'SET_PUBLISH_DELAY',
+              version: BACKGROUND_API_VERSION,
+              seconds: publishDelaySeconds,
+            }).then((result) => setPublishDelaySeconds(result.seconds))
+          }}
+        />
       </div>
 
       <div className={styles.group}>

@@ -46,61 +46,23 @@ export function StartPanel({
   onStart: (start: WizardStart) => void
 }) {
   const [langReady, setLangReady] = useState(isLanguageChosen())
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const openDemo = () => {
-    setBusy(true)
-    setError('')
-    void chrome.runtime
-      .sendMessage({
-        type: 'SET_APP_MODE',
-        version: BACKGROUND_API_VERSION,
-        mode: 'demo',
-      })
-      .then((response: { ok?: boolean; error?: string } | undefined) => {
-        if (!response?.ok) {
-          setError(response?.error ?? t('common.error'))
-          setBusy(false)
-        }
-      })
-      .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : t('common.error'))
-        setBusy(false)
-      })
-  }
   if (!langReady) {
     return <LangStep onSelect={() => setLangReady(true)} />
   }
   return (
     <PanelEmpty text={t('justWorks.readyTitle')} hint={t('start.hint')}>
       <div className={styles.gateActions}>
-        <Button disabled={busy} onClick={() => onStart('easy')}>
+        <Button onClick={() => onStart('easy')}>
           {t('start.create')}
         </Button>
         <p className={styles.gateNote}>
           {xHandle ? `${t('start.linked', { x: `@${xHandle}` })} ` : ''}
           {t('wizard.easySyncHint')}
         </p>
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={() => onStart('haveKey')}
-        >
+        <Button variant="secondary" onClick={() => onStart('haveKey')}>
           {t('start.haveKey')}
         </Button>
-        <div className={styles.startDemo}>
-          <button
-            type="button"
-            className={styles.startDemoLink}
-            disabled={busy}
-            onClick={openDemo}
-          >
-            {busy ? t('justWorks.seeding') : t('start.tryDemo')}
-          </button>
-          <p className={styles.gateNote}>{t('start.demoNote')}</p>
-        </div>
       </div>
-      {error ? <div role="alert">{error}</div> : null}
     </PanelEmpty>
   )
 }

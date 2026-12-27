@@ -18,7 +18,11 @@ import {
 import type {
   RelayQueryRequest,
 } from '../relay'
-import { OUTBOX_HOLD_ALARM, OUTBOX_HOLD_MS } from '../relay'
+import {
+  OUTBOX_HOLD_ALARM,
+  OUTBOX_HOLD_MAX_MS,
+  OUTBOX_HOLD_MS,
+} from '../relay'
 import {
   AttentionXRepository,
   deleteAttentionXDatabase,
@@ -490,6 +494,7 @@ describe('AttentionXBackend integration', () => {
     expect(settings.value).toEqual({
       relays: ['wss://relay.example'],
       mode: 'production',
+      publishDelaySeconds: 3,
       wotMaxDegree: 4,
       followTrustRed: 25,
       followTrustGreen: 75,
@@ -803,6 +808,9 @@ describe('AttentionXBackend integration', () => {
     expect(signerEndpoint?.kind).toBe(32009)
     expect(signerEndpoint?.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
 
+    // A relay has it, so taking it back must be published too.
+    await backend.handleRequest({ type: 'PUBLISH_OUTBOX_ALL_NOW', version: 1 })
+
     await backend.handleRequest({
       type: 'CANCEL_TRUST_STATEMENT',
       version: 1,
@@ -1016,6 +1024,7 @@ describe('AttentionXBackend integration', () => {
       })
       t.tick(1000)
       await t.click('1')
+      await t.backend.handleRequest({ type: 'PUBLISH_OUTBOX_ALL_NOW', version: 1 })
       t.tick(1000)
       await t.remove()
       expect((await t.mine()).map(({ kind, value }) => ({ kind, value }))).toEqual([
@@ -7471,10 +7480,17 @@ describe('Outbox delivery', () => {
   const ONE = 'wss://one.example'
   const TWO = 'wss://two.example'
   const TARGET = 'b'.repeat(64)
+  /** Longer than any retry delay, so a run only sees what the hold decides. */
+  const HOLD_MS = 300_000
 
   async function liveOutbox(
     label: string,
-    options: { relays?: string[]; mode?: 'server'; resolver?: StubResolver } = {},
+    options: {
+      relays?: string[]
+      mode?: 'server'
+      resolver?: StubResolver
+      publishDelaySeconds?: number
+    } = {},
   ) {
     const storage = await repository(label)
     const relay = new FakeRelay()
@@ -7483,6 +7499,7 @@ describe('Outbox delivery', () => {
       secretKeyHex: hex(generateSecretKey()),
       relays: options.relays ?? [ONE],
       syncIntervalMinutes: 0,
+      publishDelaySeconds: options.publishDelaySeconds ?? HOLD_MS / 1_000,
       ...(options.mode ? { mode: options.mode } : {}),
     })
     const backend = await AttentionXBackend.create({
@@ -7492,7 +7509,7 @@ describe('Outbox delivery', () => {
       now: () => clock.now,
       ...(options.resolver ? { resolver: options.resolver } : {}),
     })
-    const trust = async (value: '1' | '-1' | '', target = TARGET) =>
+    const trust = async (value: '1' | '0' | '-1' | '', target = TARGET) =>
       (
         (await backend.handleRequest({
           version: 1,
@@ -7515,6 +7532,69 @@ describe('Outbox delivery', () => {
     return { backend, storage, relay, clock, settings, trust, setMode, resolution }
   }
 
+  it('sends only the last of several clicks, on its own, when the wait is over', async () => {
+    const { relay, clock, trust } = await liveOutbox('outbox-last-click', {
+      publishDelaySeconds: 1,
+    })
+    Object.defineProperty(clock, 'now', { get: () => Date.now() })
+    await trust('1')
+    await trust('-1')
+    const last = await trust('0')
+    expect(relay.published).toEqual([])
+    await vi.waitFor(() => expect(relay.published).toHaveLength(1), {
+      timeout: 4_000,
+    })
+    expect(relay.published[0]?.id).toBe(last)
+  })
+
+  it('publishes nothing when a click is taken back before it was sent', async () => {
+    const { storage, relay, clock, trust, resolution } =
+      await liveOutbox('outbox-take-back')
+    await trust('1')
+    await trust('-1')
+    await trust('')
+    expect(await resolution()).toBe('none')
+    expect(await storage.getEventsByKind(32009)).toEqual([])
+    expect(await storage.listOutbox()).toEqual([])
+    clock.now += HOLD_MS + 1
+    expect(relay.published).toEqual([])
+  })
+
+  it('publishes the Delete when a relay may have the statement', async () => {
+    const { backend, relay, clock, trust } = await liveOutbox('outbox-offered')
+    const accept = relay.publish
+    relay.publish = async () => {
+      throw new Error('blocked: try later')
+    }
+    await trust('1')
+    clock.now += HOLD_MS + 1
+    await backend.runMaintenance()
+    // The relay did not confirm the first; the second never left.
+    await trust('-1')
+    const withdrawal = await trust('')
+    relay.publish = accept
+    clock.now += HOLD_MS + 1
+    await backend.runMaintenance()
+    expect(relay.published.map((event) => event.id)).toEqual([withdrawal])
+  })
+
+  it('waits 3 seconds unless the user sets another time', async () => {
+    const { backend, settings, clock, trust, storage } = await liveOutbox(
+      'outbox-delay-setting',
+      { publishDelaySeconds: Number.NaN },
+    )
+    const wait = async (id: string) =>
+      (await storage.getOutbox(id))!.relays[ONE]!.nextAttemptAt! - clock.now
+    const set = (seconds: number) =>
+      backend.handleRequest({ type: 'SET_PUBLISH_DELAY', version: 1, seconds })
+    expect(await wait(await trust('1'))).toBe(3_000)
+    expect(await set(60)).toEqual({ seconds: 60 })
+    expect(settings.value).toMatchObject({ publishDelaySeconds: 60 })
+    expect(await wait(await trust('-1'))).toBe(60_000)
+    expect(await set(0)).toEqual({ seconds: 1 })
+    expect(await set(9_999)).toEqual({ seconds: 300 })
+  })
+
   it('revives a refused relay on Publish now and Publish all, and counts only what a relay took', async () => {
     const { backend, storage, relay, clock, trust } = await liveOutbox('outbox-revive')
     const accept = relay.publish
@@ -7526,7 +7606,7 @@ describe('Outbox delivery', () => {
     const first = await trust('1')
     const second = await trust('1', 'c'.repeat(64))
     for (let run = 0; run < 4; run += 1) {
-      clock.now += OUTBOX_HOLD_MS + 1
+      clock.now += HOLD_MS + 1
       await backend.runMaintenance()
     }
     expect(calls).toBe(6)
@@ -7564,14 +7644,14 @@ describe('Outbox delivery', () => {
     await backend.runMaintenance()
     expect(urls).toEqual([])
 
-    clock.now += OUTBOX_HOLD_MS
+    clock.now += HOLD_MS
     await backend.runMaintenance()
     expect(urls).toEqual([TWO])
     expect(Object.keys((await storage.getOutbox(id))!.relays)).toEqual([TWO])
 
     // Delivered: a relay added later does not get old statements.
     await backend.handleRequest({ type: 'SAVE_RELAYS', relays: [TWO, ONE] })
-    clock.now += OUTBOX_HOLD_MS + 1
+    clock.now += HOLD_MS + 1
     await backend.runMaintenance()
     expect(urls).toEqual([TWO])
   })
@@ -7593,19 +7673,19 @@ describe('Outbox delivery', () => {
       await trust('1')
       clock.now += 120_000
       await trust('1', 'c'.repeat(64))
-      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + OUTBOX_HOLD_MS)
+      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + HOLD_MS)
 
-      clock.now = start + OUTBOX_HOLD_MS
+      clock.now = start + HOLD_MS
       await backend.runMaintenance()
       expect(relay.published).toHaveLength(1)
-      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + 120_000 + OUTBOX_HOLD_MS)
+      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + 120_000 + HOLD_MS)
 
       await setMode('demo')
       expect(alarms.has(OUTBOX_HOLD_ALARM)).toBe(false)
       await setMode('production')
-      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + 120_000 + OUTBOX_HOLD_MS)
+      expect(alarms.get(OUTBOX_HOLD_ALARM)).toBe(start + 120_000 + HOLD_MS)
 
-      clock.now = start + 120_000 + OUTBOX_HOLD_MS
+      clock.now = start + 120_000 + HOLD_MS
       await backend.runMaintenance()
       expect(relay.published).toHaveLength(2)
       expect(alarms.has(OUTBOX_HOLD_ALARM)).toBe(false)
@@ -7619,7 +7699,7 @@ describe('Outbox delivery', () => {
     const { backend, storage, relay, clock, trust, setMode } = await liveOutbox('outbox-demo')
     const id = await trust('1')
     await setMode('demo')
-    clock.now += OUTBOX_HOLD_MS + 1
+    clock.now += HOLD_MS + 1
     await backend.runMaintenance()
     await expect(publishOutboxNow(backend, id)).rejects.toThrow(OUTBOX_LIVE_ONLY_ERROR)
     await expect(
@@ -7670,7 +7750,7 @@ describe('Outbox delivery', () => {
       resolver,
     })
     await trust('1')
-    clock.now += OUTBOX_HOLD_MS + 1
+    clock.now += HOLD_MS + 1
     const ingest = resolver.ingestEvent.bind(resolver)
     let during: Promise<string> | undefined
     resolver.ingestEvent = async () => {
@@ -7684,7 +7764,7 @@ describe('Outbox delivery', () => {
     await chrome.storage.session.remove(
       Object.keys(await chrome.storage.session.get(null)),
     )
-    clock.now += OUTBOX_HOLD_MS + 1
+    clock.now += HOLD_MS + 1
     await backend.runMaintenance()
     expect(resolver.ingestCalls).toBe(2)
   })
@@ -7821,11 +7901,183 @@ describe('Relay sync schedule', () => {
     }
   })
 
+  describe('while X is on screen', () => {
+    const windows = chrome.windows as unknown as {
+      getAll?: () => Promise<Array<{ id: number; state: string }>>
+    }
+    const showX = (state: 'normal' | 'minimized') => {
+      windows.getAll = async () => [{ id: 1, state }]
+    }
+    afterEach(() => {
+      delete windows.getAll
+    })
+
+    it('connects after the pull and lets go when X has been away for a while', async () => {
+      const { relay, clock, start } = await syncBackend('auto-live')
+      showX('normal')
+      const backend = await start()
+      await backend.runMaintenance()
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      expect(relay.released).toEqual([])
+
+      // A short look at something else keeps the connection.
+      showX('minimized')
+      clock.now += 60_000
+      await backend.keepLiveSyncWarm()
+      expect(await syncState(backend)).toBe('live')
+
+      clock.now += 5 * 60_000
+      await backend.keepLiveSyncWarm()
+      expect(await syncState(backend)).toBe('complete')
+      expect(relay.released).toEqual([RELAY])
+
+      // Back on X: connected at once, and no new pull before its time.
+      const calls = relay.subscribeCalls
+      showX('normal')
+      await backend.followX()
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      expect(relay.subscribeCalls).toBeGreaterThan(calls)
+      await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
+    })
+
+    it('still pulls on the interval, and connects again after it', async () => {
+      const { relay, clock, start } = await syncBackend('auto-live-pull')
+      const query = vi.spyOn(relay, 'query')
+      showX('normal')
+      const backend = await start()
+      await backend.runMaintenance()
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      const pulled = query.mock.calls.length
+      await backend.keepLiveSyncWarm()
+      expect(query.mock.calls.length).toBe(pulled)
+
+      clock.now += 15 * 60_000
+      await backend.keepLiveSyncWarm()
+      await vi.waitFor(async () => {
+        expect(query.mock.calls.length).toBeGreaterThan(pulled)
+        expect(await syncState(backend)).toBe('live')
+      })
+      await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
+    })
+
+    it('connects and does not repeat a pull that nobody answered', async () => {
+      const { relay, clock, start } = await syncBackend('auto-live-offline')
+      relay.query = vi.fn(async () => {
+        throw new Error('offline')
+      })
+      showX('normal')
+      const backend = await start()
+      await backend.runMaintenance()
+      await vi.waitFor(
+        async () => expect(await syncState(backend)).toBe('live'),
+        { timeout: 20_000 },
+      )
+      const pulled = vi.mocked(relay.query).mock.calls.length
+      clock.now += 30_000
+      await backend.keepLiveSyncWarm()
+      expect(await syncState(backend)).toBe('live')
+      expect(relay.query).toHaveBeenCalledTimes(pulled)
+
+      clock.now += 5 * 60_000
+      await backend.keepLiveSyncWarm()
+      await vi.waitFor(() =>
+        expect(vi.mocked(relay.query).mock.calls.length).toBeGreaterThan(pulled),
+      )
+      await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
+    }, 30_000)
+
+    it('pulls at once on Sync now while connected', async () => {
+      const { relay, start } = await syncBackend('auto-live-now')
+      const query = vi.spyOn(relay, 'query')
+      showX('normal')
+      const backend = await start()
+      await backend.runMaintenance()
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      const pulled = query.mock.calls.length
+      expect(
+        await backend.handleRequest({ type: 'START_WOT_SYNC', version: 1 }),
+      ).toMatchObject({ state: 'running' })
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      expect(query.mock.calls.length).toBeGreaterThan(pulled)
+      await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
+    })
+
+    it('stays off after Stop, and when the interval is paused', async () => {
+      const { start } = await syncBackend('auto-live-stop')
+      showX('normal')
+      const backend = await start()
+      await backend.runMaintenance()
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
+      await backend.followX()
+      await backend.keepLiveSyncWarm()
+      expect(await syncState(backend)).toBe('stopped')
+
+      const paused = await syncBackend('auto-live-paused', {
+        syncIntervalMinutes: 0,
+      })
+      const quiet = await paused.start()
+      await quiet.runMaintenance()
+      await quiet.followX()
+      expect(await syncState(quiet)).toBe('idle')
+      expect(paused.relay.subscribeCalls).toBe(0)
+    })
+
+    it('fetches what a newly trusted person said before', async () => {
+      const { relay, clock, start } = await syncBackend('auto-live-new-author')
+      clock.now = 1_800_000_000_000
+      const seconds = Math.floor(clock.now / 1_000)
+      const friend = generateSecretKey()
+      const target = getPublicKey(generateSecretKey())
+      const earlier = finalizeEvent(
+        await buildKind32009Event({
+          pubkey: target,
+          value: '1',
+          context: 'rate:information',
+          delegate: true,
+          createdAt: seconds - 40 * 86_400,
+        }),
+        friend,
+      )
+      const query = relay.query.bind(relay)
+      relay.query = async (request) => {
+        await query(request)
+        const { authors, kinds } = request.filter
+        if (kinds?.includes(32009) && authors?.includes(getPublicKey(friend))) {
+          await request.onEvent(earlier)
+        }
+      }
+      showX('normal')
+      const backend = await start()
+      await backend.runMaintenance()
+      await vi.waitFor(async () => expect(await syncState(backend)).toBe('live'))
+      const seen = async () =>
+        ((await backend.handleRequest({
+          type: 'QUERY_TRUST',
+          version: 1,
+          subject: { type: 'p', value: target },
+        })) as TrustQueryResult).resolution
+      expect(await seen()).toBe('none')
+
+      await backend.handleRequest({
+        type: 'PUBLISH_TRUST_STATEMENT',
+        version: 1,
+        subject: { type: 'p', value: getPublicKey(friend) },
+        value: '1',
+      })
+      await vi.waitFor(async () => expect(await seen()).toBe('trusted'), {
+        timeout: 4_000,
+      })
+      expect(await syncState(backend)).toBe('live')
+      await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
+    })
+  })
+
   it('asks again for the time a statement is held before it is sent', async () => {
     const { relay, clock, storage, start } = await syncBackend('sync-overlap', {
       syncStrategy: 'global-continuous',
     })
-    const seconds = clock.now / 1_000
+    const seconds = Math.floor(clock.now / 1_000)
     await storage.putSyncCursor({
       relayUrl: RELAY,
       scopeHash: 'attentionx-wot-v1:kind:32009:global',
@@ -7839,7 +8091,7 @@ describe('Relay sync schedule', () => {
     const trustFilter = () =>
       relay.filters.find((row) => row.kinds?.[0] === 32009)
     await vi.waitFor(() => expect(trustFilter()).toBeDefined())
-    expect(seconds - trustFilter()!.since!).toBeGreaterThan(OUTBOX_HOLD_MS / 1_000)
+    expect(seconds - trustFilter()!.since!).toBeGreaterThan(OUTBOX_HOLD_MAX_MS / 1_000)
     await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
   })
 })

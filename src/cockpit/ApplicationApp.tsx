@@ -56,7 +56,7 @@ const PAGES: Array<{ id: AppPage; label: string; blurb: string }> = [
   {
     id: 'outbox',
     label: 'Outbox',
-    blurb: 'Queued publishes with a 5-minute regret hold before relays.',
+    blurb: 'Statements that wait a few seconds before they go to relays.',
   },
   {
     id: 'cockpit',

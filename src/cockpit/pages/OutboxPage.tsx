@@ -204,9 +204,9 @@ export default function OutboxPage({ refreshToken }: OutboxPageProps) {
         </div>
         <Card className={styles.panel}>
           <p className={styles.muted}>
-            Signed events and their relay delivery. New publishes are held
-            about 5 minutes so you can replace or remove them first. A relay
-            that does not answer is tried again later. Remove deletes the local
+            Signed events and their relay delivery. New publishes
+            wait a few seconds so you can replace or remove them first; the
+            time is set under Data Synchronization. A relay that does not answer is tried again later. Remove deletes the local
             event and brings back the delivered one it replaced, if any; it
             does not recall already-delivered relay copies.
           </p>

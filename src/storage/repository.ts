@@ -210,11 +210,14 @@ async function deleteSignerForEvent(
   if (signer?.eventId === record.id) await db.signers.delete(pubkey)
 }
 
-function pendingRelayState(now = Date.now()): OutboxRelayState {
+function pendingRelayState(
+  now = Date.now(),
+  holdMs = OUTBOX_HOLD_MS,
+): OutboxRelayState {
   return {
     status: 'pending',
     attempts: 0,
-    nextAttemptAt: now + OUTBOX_HOLD_MS,
+    nextAttemptAt: now + holdMs,
   }
 }
 
@@ -225,6 +228,17 @@ function isWaitingRelay(state: OutboxRelayState): boolean {
 function hasPublishedRelay(record: OutboxRecord): boolean {
   return Object.values(record.relays).some(
     (state) => state.status === 'published',
+  )
+}
+
+/** A relay may have a statement of this slot, even when it did not confirm. */
+function wasOffered(record: OutboxRecord): boolean {
+  return (
+    record.offered === true ||
+    Object.values(record.relays).some(
+      (state) =>
+        state.lastAttemptAt !== undefined || state.publishedAt !== undefined,
+    )
   )
 }
 
@@ -1056,6 +1070,31 @@ export class AttentionXRepository {
     )
   }
 
+  /**
+   * Drop the statement in this slot when no relay was ever offered one. Then
+   * there is nothing to take back, and a Delete need not be published.
+   */
+  async dropUnsentStatement(
+    addressKey: string,
+  ): Promise<EventRecord | undefined> {
+    return this.db.transaction(
+      'rw',
+      [
+        this.db.nEvents,
+        this.db.signers,
+        this.db.relayObservations,
+        this.db.outbox,
+      ],
+      async () => {
+        const winner = await this.getEventByAddressKey(addressKey)
+        if (!winner) return undefined
+        const row = await this.db.outbox.get(winner.id)
+        if (!row || row.replaced || wasOffered(row)) return undefined
+        return (await this.deleteEvent(winner.id)) ? winner : undefined
+      },
+    )
+  }
+
   async storeEventAndEnqueue(
     event: SignedNostrEvent,
     relayUrls: readonly string[],
@@ -1080,6 +1119,7 @@ export class AttentionXRepository {
           .equals(addressKey)
           .first()
         let replaced: EventRecord | undefined
+        let offered = false
         if (slotWinner !== undefined && slotWinner.id !== event.id) {
           if (!isNewerSignedEvent(event, slotWinner)) {
             throw new Error(
@@ -1091,6 +1131,7 @@ export class AttentionXRepository {
             previous === undefined || hasPublishedRelay(previous)
               ? slotWinner
               : previous.replaced
+          offered = previous !== undefined && wasOffered(previous)
           await this.db.nEvents.delete(slotWinner.id)
           await this.db.outbox.delete(slotWinner.id)
         }
@@ -1107,13 +1148,14 @@ export class AttentionXRepository {
         const existingOutbox = await this.db.outbox.get(event.id)
         const relays = { ...existingOutbox?.relays }
         for (const relayUrl of relayUrls) {
-          relays[relayUrl] ??= pendingRelayState(now)
+          relays[relayUrl] ??= pendingRelayState(now, normalizedOptions.holdMs)
         }
         await this.db.outbox.put({
           ...existingOutbox,
           eventId: event.id,
           relays,
           ...(replaced ? { replaced } : {}),
+          ...(offered ? { offered } : {}),
           createdAt: existingOutbox?.createdAt ?? now,
           updatedAt: now,
         })
@@ -1360,6 +1402,7 @@ export class AttentionXRepository {
   async retargetOutbox(
     relayUrls: readonly string[],
     now = Date.now(),
+    holdMs = OUTBOX_HOLD_MS,
   ): Promise<number> {
     const trimmed = (url: string): string => url.replace(/\/$/, '')
     const active = new Set(relayUrls.map(trimmed))
@@ -1374,7 +1417,7 @@ export class AttentionXRepository {
         const known = new Set(kept.map(([url]) => trimmed(url)))
         const added = relayUrls.filter((url) => !known.has(trimmed(url)))
         if (kept.length === entries.length && added.length === 0) continue
-        const nextAttemptAt = Math.max(now, record.createdAt + OUTBOX_HOLD_MS)
+        const nextAttemptAt = Math.max(now, record.createdAt + holdMs)
         await this.db.outbox.put({
           ...record,
           relays: Object.fromEntries([

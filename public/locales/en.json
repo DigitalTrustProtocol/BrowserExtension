@@ -833,6 +833,7 @@
   "account.resolvingXId": "Looking up your signed-in X account…",
   "panel.subjectHeader.unknownUser": "Unknown",
   "panel.subjectHeader.notIdentifiedYet": "Trusted, but this X profile is not identified yet.",
+  "panel.subjectHeader.profileNotIdentified": "This X profile is not identified yet.",
   "panel.subjectHeader.externalTrusted": "An external trusted user, X profile not identified.",
   "panel.notes.outgoingUnavailable": "Outgoing trust is unavailable until this account is linked to a Nostr key.",
   "chrome.verified.blue": "Verified account",

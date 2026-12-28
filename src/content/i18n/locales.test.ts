@@ -65,6 +65,7 @@ describe('X-id data-layer copy', () => {
   const keys = [
     'panel.subjectHeader.unknownUser',
     'panel.subjectHeader.notIdentifiedYet',
+    'panel.subjectHeader.profileNotIdentified',
     'panel.subjectHeader.externalTrusted',
     'panel.notes.outgoingUnavailable',
     'graph.filterFinalStatements',

@@ -1141,6 +1141,8 @@ export class AttentionXBackend {
   #authorSourcesRunning = false
   #authorSourcesAt = Number.NEGATIVE_INFINITY
   #outboxTimer?: ReturnType<typeof setTimeout>
+  /** Relay lists this worker wrote to `storage.sync`, until their change event. */
+  readonly #ownRelayWrites = new Set<string>()
   /** When X was last seen on screen. */
   #xShownAt = Number.NEGATIVE_INFINITY
   /** The user pressed Stop: do not connect again by ourselves. */
@@ -1376,9 +1378,7 @@ export class AttentionXBackend {
     await this.#applyModeActionChrome(this.#settings.mode ?? DEFAULT_APP_MODE)
     // Keep Network UI / NIP-07 in sync with the active backend list.
     const syncCsv = this.#settings.relays.join(',')
-    if (syncArea.relays !== syncCsv) {
-      await chrome.storage.sync.set({ relays: syncCsv })
-    }
+    if (syncArea.relays !== syncCsv) await this.#writeStoredRelays(syncCsv)
     await this.#ctx.repository.retargetOutbox(
       this.#settings.relays,
       this.#now(),
@@ -3590,6 +3590,28 @@ export class AttentionXBackend {
     await chrome.storage.local.remove(LAST_SYNC_KEY)
   }
 
+  async #writeStoredRelays(syncCsv: string): Promise<void> {
+    this.#ownRelayWrites.add(syncCsv)
+    try {
+      await chrome.storage.sync.set({ relays: syncCsv })
+    } catch (error) {
+      this.#ownRelayWrites.delete(syncCsv)
+      throw error
+    }
+  }
+
+  /**
+   * Network settings, or another browser of this user, changed the stored list.
+   * The change event of our own write is not a choice. It can arrive after the
+   * user picked other relays, and would put the old list back.
+   */
+  async applyStoredRelayChange(value: unknown): Promise<void> {
+    if (typeof value === 'string' && this.#ownRelayWrites.delete(value)) return
+    const relays = parseSyncRelayList(value)
+    if (!relays || relays.length === 0) return
+    await this.#saveRelays(relays)
+  }
+
   async #saveRelays(relays: string[]): Promise<PublicExtensionState> {
     const next = normalizeRelays(relays)
     if (sameRelayList(next, this.#settings.relays)) {
@@ -3600,9 +3622,7 @@ export class AttentionXBackend {
     // Keep NIP-07 getRelays() / Network settings in sync with Attention.
     const syncCsv = this.#settings.relays.join(',')
     const syncArea = await chrome.storage.sync.get('relays')
-    if (syncArea.relays !== syncCsv) {
-      await chrome.storage.sync.set({ relays: syncCsv })
-    }
+    if (syncArea.relays !== syncCsv) await this.#writeStoredRelays(syncCsv)
     await this.#ctx.repository.retargetOutbox(
       this.#settings.relays,
       this.#now(),

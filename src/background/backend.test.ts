@@ -3006,6 +3006,34 @@ describe('AttentionXBackend integration', () => {
     )
   })
 
+  it('keeps the relays the user picked when the event of its own first write comes late', async () => {
+    await chrome.storage.sync.remove('relays')
+    const backend = await AttentionXBackend.create({
+      repository: await repository('sync-relay-own-event'),
+      settingsStore: new MemorySettings({ relays: ['wss://default.example'] }),
+      relay: new FakeRelay(),
+      now: () => 400_000,
+    })
+    const firstWrite = (await chrome.storage.sync.get('relays')).relays
+    expect(firstWrite).toBe('wss://default.example')
+
+    // As in the browser: the event arrives while the choice is being saved.
+    const saving = backend.handleRequest({
+      type: 'SAVE_RELAYS',
+      relays: ['wss://mine.example'],
+    })
+    await Promise.all([backend.applyStoredRelayChange(firstWrite), saving])
+
+    expect((await backend.getPublicState()).relays).toEqual(['wss://mine.example'])
+    expect((await chrome.storage.sync.get('relays')).relays).toBe('wss://mine.example')
+
+    // Our own second write is not a choice either. The same list later, from
+    // Network settings or another browser, is one.
+    await backend.applyStoredRelayChange('wss://mine.example')
+    await backend.applyStoredRelayChange('wss://default.example')
+    expect((await backend.getPublicState()).relays).toEqual(['wss://default.example'])
+  })
+
   it('leaves interval sync idle when the active relay list changes', async () => {
     const relay = new FakeRelay()
     const backend = await AttentionXBackend.create({

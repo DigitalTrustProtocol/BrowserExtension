@@ -186,7 +186,12 @@ export function formatSignerSubjectHeader(input: {
 
 export function unidentifiedAccountHeader(
   twitterId: string,
-  copy: { unknownUser: string; notIdentifiedYet: string },
+  copy: {
+    unknownUser: string
+    notIdentifiedYet: string
+    profileNotIdentified: string
+  },
+  trusted: boolean,
 ): {
   title: string
   subtitle: string
@@ -196,7 +201,7 @@ export function unidentifiedAccountHeader(
   return {
     title: copy.unknownUser,
     subtitle: twitterId,
-    hint: copy.notIdentifiedYet,
+    hint: trusted ? copy.notIdentifiedYet : copy.profileNotIdentified,
     profileHref: canonicalTwitterProfileUrl({ twitterId }),
   }
 }

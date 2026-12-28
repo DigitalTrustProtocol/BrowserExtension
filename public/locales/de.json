@@ -750,6 +750,7 @@
   "graph.neutral": "Neutral",
   "panel.subjectHeader.unknownUser": "Unbekannt",
   "panel.subjectHeader.notIdentifiedYet": "Vertraut, aber dieses X-Profil ist noch nicht identifiziert.",
+  "panel.subjectHeader.profileNotIdentified": "Dieses X-Profil ist noch nicht identifiziert.",
   "panel.subjectHeader.externalTrusted": "Ein externer vertrauenswürdiger Nutzer, X-Profil nicht identifiziert.",
   "panel.notes.outgoingUnavailable": "Ausgehendes Vertrauen ist nicht verfügbar, bis dieses Konto mit einem Nostr-Schlüssel verknüpft ist.",
   "settings.bindings": "Bindungen",

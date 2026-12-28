@@ -750,6 +750,7 @@
   "graph.neutral": "Neutrale",
   "panel.subjectHeader.unknownUser": "Sconosciuto",
   "panel.subjectHeader.notIdentifiedYet": "Attendibile, ma questo profilo X non è ancora identificato.",
+  "panel.subjectHeader.profileNotIdentified": "Questo profilo X non è ancora identificato.",
   "panel.subjectHeader.externalTrusted": "Un utente attendibile esterno, profilo X non identificato.",
   "panel.notes.outgoingUnavailable": "La fiducia in uscita non è disponibile finché questo account non è collegato a una chiave Nostr.",
   "settings.bindings": "Collegamenti",

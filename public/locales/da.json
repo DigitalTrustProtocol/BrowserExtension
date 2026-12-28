@@ -833,6 +833,7 @@
   "account.resolvingXId": "Finder den X-konto, du er logget ind med…",
   "panel.subjectHeader.unknownUser": "Ukendt",
   "panel.subjectHeader.notIdentifiedYet": "Betroet, men denne X-profil er endnu ikke identificeret.",
+  "panel.subjectHeader.profileNotIdentified": "Denne X-profil er endnu ikke identificeret.",
   "panel.subjectHeader.externalTrusted": "En ekstern betroet bruger, X-profil ikke identificeret.",
   "panel.notes.outgoingUnavailable": "Udgående tillid er utilgængelig, indtil denne konto er knyttet til en Nostr-nøgle.",
   "chrome.verified.blue": "Verificeret konto",

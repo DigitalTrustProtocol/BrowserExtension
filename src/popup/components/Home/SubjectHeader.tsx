@@ -557,10 +557,15 @@ export default function SubjectHeader(props: {
         renderedDisplay.displayName || renderedDisplay.handle,
       )
       if (!hasChrome) {
-        const unidentified = unidentifiedAccountHeader(parsed.twitterId, {
-          unknownUser: t('panel.subjectHeader.unknownUser'),
-          notIdentifiedYet: t('panel.subjectHeader.notIdentifiedYet'),
-        })
+        const unidentified = unidentifiedAccountHeader(
+          parsed.twitterId,
+          {
+            unknownUser: t('panel.subjectHeader.unknownUser'),
+            notIdentifiedYet: t('panel.subjectHeader.notIdentifiedYet'),
+            profileNotIdentified: t('panel.subjectHeader.profileNotIdentified'),
+          },
+          trust?.resolution === 'trusted',
+        )
         title = unidentified.title
         subtitle = unidentified.subtitle
         hint = unidentified.hint

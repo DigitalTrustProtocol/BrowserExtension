@@ -297,17 +297,21 @@ describe('formatPostSubjectHeader', () => {
 
 describe('unidentified subject headers', () => {
   it('uses Unknown copy and an i/user profile link when an X id has no chrome', () => {
-    expect(
-      unidentifiedAccountHeader('11348282', {
-        unknownUser: 'Unknown',
-        notIdentifiedYet: 'Trusted, but this X profile is not identified yet.',
-      }),
-    ).toEqual({
+    const copy = {
+      unknownUser: 'Unknown',
+      notIdentifiedYet: 'Trusted, but this X profile is not identified yet.',
+      profileNotIdentified: 'This X profile is not identified yet.',
+    }
+    expect(unidentifiedAccountHeader('11348282', copy, true)).toEqual({
       title: 'Unknown',
       subtitle: '11348282',
       hint: 'Trusted, but this X profile is not identified yet.',
       profileHref: 'https://x.com/i/user/11348282',
     })
+    // Nobody trusts this account, or somebody distrusts it.
+    expect(unidentifiedAccountHeader('11348282', copy, false).hint).toBe(
+      'This X profile is not identified yet.',
+    )
   })
 
   it('uses external-trusted copy and no X profile link for an unbound pubkey', () => {

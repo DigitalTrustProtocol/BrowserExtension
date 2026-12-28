@@ -160,8 +160,8 @@ Query is unchanged. The canvas and panel **draw** two unidentified cases
 fill chrome.
 
 1. **Has X id, no `avatars` chrome** — Unknown stub on the Avatar panel.
-   User-initiated `https://x.com/i/user/<twitterId>`. Copy: trusted, and the
-   X profile is not identified yet.
+   User-initiated `https://x.com/i/user/<twitterId>`. Copy: the X profile is
+   not identified yet, with "trusted" only when the graph trusts it.
 2. **Pubkey with no resolved avatar** — Signer panel. Kind 0 name and picture
    when the `signers` row exists. Otherwise the npub. No x.com link. Kind 0
    chrome is never drawn as that avatar's X chrome.

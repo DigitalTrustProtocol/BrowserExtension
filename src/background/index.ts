@@ -12,7 +12,6 @@ import { AttentionXRepository } from '../storage'
 import { SimplePoolAdapter } from './adapters'
 import {
   AttentionXBackend,
-  parseSyncRelayList,
   type BackgroundSettingsStore,
 } from './backend'
 import { installRpcListeners, startVaultRuntime } from './rpc-router'
@@ -50,10 +49,8 @@ const backendPromise = AttentionXRepository.open().then((repository) =>
 async function applyNetworkRelaysToBackend(
   rawRelays: unknown,
 ): Promise<void> {
-  const relays = parseSyncRelayList(rawRelays)
-  if (!relays || relays.length === 0) return
   const backend = await backendPromise
-  await backend.handleRequest({ type: 'SAVE_RELAYS', relays })
+  await backend.applyStoredRelayChange(rawRelays)
 }
 
 chrome.storage.onChanged.addListener((changes, area) => {

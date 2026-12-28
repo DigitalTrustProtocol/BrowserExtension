@@ -750,6 +750,7 @@
   "graph.neutral": "Neutral",
   "panel.subjectHeader.unknownUser": "Desconocido",
   "panel.subjectHeader.notIdentifiedYet": "De confianza, pero este perfil de X aún no está identificado.",
+  "panel.subjectHeader.profileNotIdentified": "Este perfil de X aún no está identificado.",
   "panel.subjectHeader.externalTrusted": "Un usuario de confianza externo, perfil de X no identificado.",
   "panel.notes.outgoingUnavailable": "La confianza saliente no está disponible hasta que esta cuenta se vincule a una clave Nostr.",
   "settings.bindings": "Vinculaciones",

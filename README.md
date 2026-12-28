@@ -88,7 +88,10 @@ and refresh X.
 
 - `npm run ax` — agent CLI for x.com + the extension on debug Chrome (`--help` per command).
 - `npm run go` — start debug Chrome on port 9222, reload Attention from `dist/`, focus X.
-- `npm run build` — type-check and create the unpacked extension in `dist`.
+- `npm run build` — type-check and create the unpacked extension in `dist`. For development:
+  its only default relay is the project's own, on the home network.
+- `npm run build:live` — the version for users, in `dist-live`. It also has the public relays
+  (`src/shared/default-relays.ts`).
 - `npm run lint` — run Oxlint.
 - `npm run test` — run unit tests.
 - `npm run check` — run lint, tests, and the production build.

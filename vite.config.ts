@@ -10,12 +10,12 @@ const alias = {
   '@lib': resolve(__dirname, 'src/lib'),
 }
 
-/** Keep the unpacked extension loadable while emptyOutDir wipes dist/. */
-function restoreExtensionShell() {
+/** Keep the unpacked extension loadable while emptyOutDir wipes its folder. */
+function restoreExtensionShell(outDir: string) {
   return {
     name: 'restore-extension-shell',
     buildStart() {
-      const dist = resolve(__dirname, 'dist')
+      const dist = resolve(__dirname, outDir)
       const assets = resolve(dist, 'assets')
       mkdirSync(assets, { recursive: true })
       const manifestDest = resolve(dist, 'manifest.json')
@@ -30,25 +30,30 @@ function restoreExtensionShell() {
   }
 }
 
-export default defineConfig({
-  plugins: [react(), restoreExtensionShell()],
-  resolve: { alias },
-  publicDir: 'public',
-  build: {
-    emptyOutDir: true,
-    // Chrome MV3 treats <link rel="modulepreload"> as unused cross-world
-    // resources and surfaces Errors on the extension card.
-    modulePreload: false,
-    rollupOptions: {
-      input: {
-        popup: resolve(__dirname, 'index.html'),
-        cockpit: resolve(__dirname, 'src/cockpit/index.html'),
-      },
-      output: {
-        entryFileNames: 'assets/[name].js',
-        chunkFileNames: 'assets/[name]-[hash].js',
-        assetFileNames: 'assets/[name]-[hash][extname]',
+// The live build has a folder of its own, so it never replaces the one in use for development.
+export default defineConfig(({ mode }) => {
+  const outDir = mode === 'live' ? 'dist-live' : 'dist'
+  return {
+    plugins: [react(), restoreExtensionShell(outDir)],
+    resolve: { alias },
+    publicDir: 'public',
+    build: {
+      outDir,
+      emptyOutDir: true,
+      // Chrome MV3 treats <link rel="modulepreload"> as unused cross-world
+      // resources and surfaces Errors on the extension card.
+      modulePreload: false,
+      rollupOptions: {
+        input: {
+          popup: resolve(__dirname, 'index.html'),
+          cockpit: resolve(__dirname, 'src/cockpit/index.html'),
+        },
+        output: {
+          entryFileNames: 'assets/[name].js',
+          chunkFileNames: 'assets/[name]-[hash].js',
+          assetFileNames: 'assets/[name]-[hash][extname]',
+        },
       },
     },
-  },
+  }
 })

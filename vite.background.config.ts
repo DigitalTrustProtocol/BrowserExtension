@@ -7,7 +7,7 @@ import { resolve } from 'node:path'
  * single self-contained classic worker (IIFE, no `"type": "module"`),
  * same idea as the content-script IIFE.
  */
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   publicDir: false,
   resolve: {
     alias: {
@@ -18,7 +18,7 @@ export default defineConfig({
     },
   },
   build: {
-    outDir: 'dist/assets',
+    outDir: mode === 'live' ? 'dist-live/assets' : 'dist/assets',
     emptyOutDir: false,
     lib: {
       entry: resolve(__dirname, 'src/background/index.ts'),
@@ -32,4 +32,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))

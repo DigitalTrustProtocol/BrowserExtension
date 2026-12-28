@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_RELAYS, RELAY_CATALOG } from './contracts'
+import { LIVE_RELAYS } from './default-relays'
 import {
   activateRelay,
   deactivateRelay,
@@ -65,7 +66,7 @@ describe('deactivateRelay', () => {
 
 describe('RELAY_CATALOG', () => {
   it('includes the default relays so turning one off does not park it as inactive', () => {
-    for (const url of DEFAULT_RELAYS) {
+    for (const url of [...DEFAULT_RELAYS, ...LIVE_RELAYS]) {
       expect(RELAY_CATALOG).toContain(url)
       expect(listInactiveRelays([], [url])).not.toContain(url)
     }

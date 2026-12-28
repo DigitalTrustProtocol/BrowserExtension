@@ -5,11 +5,12 @@
  */
 
 import { npubDecode } from '../../../../vault/crypto/bech32.ts';
+import { DEFAULT_RELAYS as defaultRelays } from '../../../../shared/default-relays.ts';
 import { PROFILE_CACHE_TTL_MS } from '../../../../vault/constants.ts';
 
 // ── Constants ──
 
-export const DEFAULT_RELAYS = ['ws://relay.trust.dance:7777'];
+export const DEFAULT_RELAYS: string[] = [...defaultRelays];
 
 // ── Config ──
 

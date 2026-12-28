@@ -24,26 +24,23 @@ import type {
 } from './resolve-timing'
 import type { OperatorBindingCompleteness } from './operator-binding-status.ts'
 import type { XVerifiedType } from './x-verified'
+import { DEFAULT_RELAYS } from './default-relays'
 
 export type { ViewerState } from './session-actor.ts'
 export const BACKGROUND_API_VERSION = 1 as const
 export const NIP39_EVENT_KIND = 10011
 export const STORAGE_KEY = 'attentionx-state-v1'
 
-/**
- * The private DTP test relay. The name points to a local address, so it only
- * works on the home network. Keep `shared/constants.ts` and
- * `lib/nostr/nip07/bg/state.ts` the same.
- */
-export const DEFAULT_RELAYS = ['ws://relay.trust.dance:7777'] as const
+export { DEFAULT_RELAYS }
 
 /**
  * Built-in relays. While one is in use it stays on the active list.
  * Turning it off drops it. The inactive list is only relays the user
  * added that are not in this set.
  */
-export const RELAY_CATALOG = [
+export const RELAY_CATALOG: readonly string[] = [
   'ws://relay.trust.dance:7777',
+  'wss://relay.trust.dance',
   'wss://relay.primal.net',
   'wss://nos.lol',
   'wss://relay.damus.io',
@@ -60,7 +57,7 @@ export const RELAY_CATALOG = [
   'wss://nostr.land',
   'wss://offchain.pub',
   'wss://nostr-01.yakihonne.com',
-] as const
+]
 
 export interface PublicExtensionState {
   hasIdentity: boolean

@@ -1,5 +1,3 @@
-export const DEFAULT_RELAYS = 'ws://relay.trust.dance:7777' as const;
-
 export interface AutoLockOption {
   ms: number;
   labelKey: string;

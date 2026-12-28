@@ -1,10 +1,10 @@
 import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   publicDir: false,
   build: {
-    outDir: 'dist/assets',
+    outDir: mode === 'live' ? 'dist-live/assets' : 'dist/assets',
     emptyOutDir: false,
     lib: {
       entry: resolve(__dirname, 'src/content/index.ts'),
@@ -13,4 +13,4 @@ export default defineConfig({
       fileName: () => 'content.js',
     },
   },
-})
+}))

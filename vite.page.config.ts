@@ -1,10 +1,10 @@
 import { resolve } from 'node:path'
 import { defineConfig } from 'vite'
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   publicDir: false,
   build: {
-    outDir: 'dist/assets',
+    outDir: mode === 'live' ? 'dist-live/assets' : 'dist/assets',
     emptyOutDir: false,
     lib: {
       entry: resolve(__dirname, 'src/page-world/index.ts'),
@@ -13,4 +13,4 @@ export default defineConfig({
       fileName: () => 'page-observer.js',
     },
   },
-})
+}))

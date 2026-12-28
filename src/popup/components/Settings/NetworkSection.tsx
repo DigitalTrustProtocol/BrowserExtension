@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef, ChangeEvent } from 'react';
 import browser from '@shared/browser.ts';
 import { rpc, rpcNotify } from '@shared/rpc.ts';
 import { t } from '@lib/i18n.js';
-import { DEFAULT_RELAYS } from '@shared/constants.ts';
+import { DEFAULT_RELAYS } from '@shared/default-relays.ts';
 import {
   APP_MODE_STORAGE_KEY,
   DEFAULT_APP_MODE,
@@ -109,11 +109,11 @@ export default function NetworkSection() {
         'inactiveRelays',
       ]);
 
-      const relayStr: string = syncData.relays || DEFAULT_RELAYS;
+      const relayStr: string = syncData.relays || DEFAULT_RELAYS.join(',');
       const relayList = normalizeRelayList(relayStr.split(','));
       const activeList = relayList.length > 0
         ? relayList
-        : normalizeRelayList(DEFAULT_RELAYS.split(','));
+        : normalizeRelayList([...DEFAULT_RELAYS]);
       const inactiveStored = storedInactiveUrls(localData.inactiveRelays)
         .filter((url) => !activeList.includes(url) && !isCatalogRelay(url));
       setRelays(activeList);

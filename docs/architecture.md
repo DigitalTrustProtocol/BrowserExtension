@@ -936,9 +936,10 @@ allows writes; a read-only server refuses the publish. Withdrawing a statement
 already accepted by the server sends NIP-09 kind `5`.
 
 The service worker needs host access for those fetches and sockets:
-`https://graph.trust.dance/*`, `http://localhost/*`, and `http://127.0.0.1/*`
-are required. `optional_host_permissions` includes `https://*/*` so a custom
-server origin is granted only when the user adds it.
+`https://graph.trust.dance/*`, `http://localhost/*`, and `http://127.0.0.1/*`,
+and `https://*/*` as `optional_host_permissions`, so a custom server origin is
+granted only when the user adds it. The manifest does not ask for them while the
+mode is not offered. They are in `SERVER_MODE_HOSTS`, and a test compares the two.
 
 ## Hot trust graph and scroll performance
 

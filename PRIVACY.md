@@ -34,10 +34,10 @@ the configured relays, up to eight relays named by people in the user's network
 are asked. Statements deliberately published by the user are public, signed by
 the configured Nostr key, and may be retained by relays indefinitely.
 
-In Server mode, a graph server chosen by the user (default
-`https://graph.trust.dance`) receives the user's public key, the X accounts,
-posts, and keys that are looked up, and the statements the user publishes or
-takes back. Live and Demo mode do not use it.
+The default relay, `relay.trust.dance`, is run by the Digital Trust Protocol
+project. It accepts only the kinds above. A program on the project's own computer
+checks the text of each statement and profile sent to it, and refuses some, such as
+threats. Users can replace this relay in Settings.
 
 Other outside contacts happen only for the feature that needs them: a picture
 the user uploads for a Nostr profile goes to `blossom.primal.net`, and pictures
@@ -62,8 +62,7 @@ user sets a password. Anyone who has a readable file can use the keys.
 
 The vault key is used only in the service worker. Attention signs trust, rating,
 and bind statements, profile and relay-list changes, X identity links, and
-picture uploads the user asks for. In Server mode it also signs the withdrawal
-of a statement. It does not offer `window.nostr` to websites.
+picture uploads the user asks for. It does not offer `window.nostr` to websites.
 Lightning / WebLN payments are not implemented.
 
 The background does not fetch public X profile HTML and does not request
@@ -74,6 +73,6 @@ fetch. Linking an X account is done by putting the Nostr public key in the
 X bio. Attention does not open X's compose window to publish a proof post.
 
 Attention does not collect browsing history outside its declared X hosts and
-has no analytics. Apart from the graph server in Server mode, it uses no remote
-server of its own. This document describes
+has no analytics. Apart from the default relay above, it uses no remote server of
+its own. This document describes
 the current source code and is not a production privacy policy.

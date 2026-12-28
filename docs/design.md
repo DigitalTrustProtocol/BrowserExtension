@@ -120,7 +120,11 @@ Onboarding is as short as it can be, and has no summary page:
 
 1. **Key.** Make one with a click, or bring one back.
 2. **Live or Demo.** Demo has made-up data and publishes nothing.
-3. **People to start with**, only in Live.
+3. **People to start with**, only in Live. Built, but switched off for now.
+
+Step 3 is off because its list is empty. Whom everybody can trust is not known
+before the app has been tested and used for a while. Until then the wizard ends
+after step 2. The rest of this section says how the step works when it is on.
 
 A new user trusts nobody, so Attention would have nothing to show. Step 3
 therefore offers one to three people, ticked from the start. The
@@ -134,10 +138,10 @@ are under Settings → Graph, where a tick is the user's present trust.
 The list is `src/shared/starter-accounts.ts`. It is Attention's choice, not a part
 of the protocol. Each entry is an X account, with the person's key when they have
 one. Give the key: trust in a key is what makes sync fetch that person's
-statements. The list holds placeholders now (Elon Musk, NASA, SpaceX) and must be
-replaced before release. Choose people for what they do
+statements. An empty list hides the step and the part in Settings, and adding
+somebody shows both again. Choose people for what they do
 here, such as spotting scams and bots, and not for their opinions. They must rate
-often, or the new user still sees nothing. With an empty list the step is skipped.
+often, or the new user still sees nothing.
 
 ### 3.2 X accounts
 

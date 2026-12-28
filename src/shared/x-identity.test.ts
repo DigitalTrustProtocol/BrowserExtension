@@ -121,7 +121,7 @@ describe('x-identity', () => {
     expect(
       statementScopeForSubject({
         type: 'i',
-        value: 'web:https://example.com/a',
+        value: 'https://example.com/a',
       }),
     ).toBe('web')
     expect(statementScopeForSubject({ type: 'i', value: 'isbn:123' })).toBe('*')

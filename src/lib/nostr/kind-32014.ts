@@ -10,6 +10,7 @@ import {
   ADDRESSABLE_CONTEXT_BYTE_LIMIT,
   assertSingleCanonicalScope,
   canonicalizeNpubHint,
+  assertCanonicalWebSubject,
   deriveIdentifierClass,
   formatUnixSeconds,
   getStructuredTrustHintValidationError,
@@ -32,8 +33,6 @@ export const RATING_LABEL_BYTE_LIMIT = ADDRESSABLE_CONTEXT_BYTE_LIMIT
 export const RATING_SCORE_MAX_FRACTION_DIGITS = 6
 
 const HEX_64 = /^[0-9a-f]{64}$/
-const IDENTIFIER_CLASS_GRAMMAR =
-  /^[a-z0-9][a-z0-9._-]*(?::[a-z0-9][a-z0-9._-]*)*$/
 const UNIX_SECONDS = /^\d+$/
 const LABEL_GRAMMAR =
   /^[a-z0-9][a-z0-9._-]*(?::[a-z0-9][a-z0-9._-]*)*$/
@@ -71,6 +70,8 @@ export interface BuildKind32014Input {
   content?: string
   createdAt: number
   subjectHints?: SubjectHint[]
+  /** Account that made the subject, in the same scope. Information only: not in `d`. */
+  author?: string
   extraTags?: string[][]
 }
 
@@ -216,17 +217,8 @@ function validateBuildInput(input: BuildKind32014Input): void {
     }
   }
   validateSubjectHints(input.subjectHints ?? [])
-  if (input.k !== undefined && !IDENTIFIER_CLASS_GRAMMAR.test(input.k)) {
-    throw new Error('Identifier class is not canonical')
-  }
-  if (
-    input.k !== undefined &&
-    input.subject.type === 'i' &&
-    (!input.subject.value.startsWith(`${input.k}:`) ||
-      input.subject.value.length <= input.k.length + 1)
-  ) {
-    throw new Error('Identifier class does not match the i subject')
-  }
+  if (input.k === '') throw new Error('Identifier class must not be empty')
+  if (input.subject.type === 'i') assertCanonicalWebSubject(input.subject.value)
   if (
     unicodeCharacterLength(input.content ?? '') >
     RATING_STATEMENT_CONTENT_LIMIT
@@ -297,6 +289,7 @@ export async function buildKind32014Event(
   for (const label of labels) {
     tags.push(['l', label])
   }
+  if (input.author) tags.push(['i', input.author]) // After the subject, which is the first
   if (input.activationTime !== undefined) {
     tags.push(['x', formatUnixSeconds(input.activationTime, 'activationTime')])
   }
@@ -325,7 +318,7 @@ function parseUnixSeconds(
   if (!tag) {
     return undefined
   }
-  if (tag.length !== 2 || !UNIX_SECONDS.test(tag[1])) {
+  if (!UNIX_SECONDS.test(tag[1] ?? '')) {
     errors.push(`${name} tag must contain one base-10 Unix-second integer`)
     return undefined
   }
@@ -359,26 +352,17 @@ function parseScopes(
 
 function parseLabels(
   labelTags: string[][],
-  errors: string[],
 ): { labels: string[]; labelHints?: Record<string, string> } {
-  return parseHumanLabelTags(labelTags, errors, isCanonicalRatingLabel)
+  return parseHumanLabelTags(labelTags, isCanonicalRatingLabel)
 }
 
-function parseSubjectHints(
-  subjectTag: string[] | undefined,
-  errors: string[],
-): SubjectHint[] {
+/** Hints this client can read. Other extra values on the subject tag are ignored. */
+function parseSubjectHints(subjectTag: string[] | undefined): SubjectHint[] {
   if (!subjectTag || subjectTag.length <= 2) return []
   const hints: SubjectHint[] = []
   for (const rawHint of subjectTag.slice(2)) {
     const hint = parseSubjectHint(rawHint)
-    if (!hint) {
-      errors.push(
-        'Additional subject values must be a bare npub1… or class:property:value',
-      )
-      continue
-    }
-    hints.push(hint)
+    if (hint) hints.push(hint)
   }
   return hints
 }
@@ -421,47 +405,32 @@ async function inspectKind32014(
     ['p', 'e', 'i'].includes(tag[0]),
   )
   const scoreTags = tagsNamed(event, 'score')
-  const kTags = tagsNamed(event, 'k')
   const scopeTags = tagsNamed(event, 's')
   const contextTags = tagsNamed(event, 'c')
   const labelTags = tagsNamed(event, 'l')
   const activationTags = tagsNamed(event, 'x')
   const expirationTags = tagsNamed(event, 'y')
 
-  if (dTags.length !== 1 || dTags[0]?.length !== 2) {
-    errors.push('Event must contain exactly one two-element d tag')
-  } else if (!HEX_64.test(dTags[0][1])) {
+  if (dTags.length !== 1) {
+    errors.push('Event must contain exactly one d tag')
+  } else if (!HEX_64.test(dTags[0][1] ?? '')) {
     errors.push('d tag must be 64 lowercase hexadecimal characters')
   }
-  if (subjectTags.length !== 1 || (subjectTags[0]?.length ?? 0) < 2) {
-    errors.push('Event must contain exactly one subject tag with a primary value')
+  // The first p, e, or i is the subject, and d proves it. Others are extra information.
+  if ((subjectTags[0]?.length ?? 0) < 2) {
+    errors.push('Event must contain a subject tag with a primary value')
   }
-  if (scoreTags.length !== 1 || scoreTags[0]?.length !== 2) {
-    errors.push('Event must contain exactly one two-element score tag')
+  if (scoreTags.length > 1) {
+    errors.push('Event must contain exactly one score tag')
   }
-  if (
-    kTags.length > 1 ||
-    (kTags.length === 1 && kTags[0].length !== 2)
-  ) {
-    errors.push('Event may contain at most one two-element k tag')
+  if (contextTags.length > 1) {
+    errors.push('Event may contain at most one c tag')
   }
-  if (
-    contextTags.length > 1 ||
-    (contextTags.length === 1 && contextTags[0].length !== 2)
-  ) {
-    errors.push('Event may contain at most one two-element c tag')
+  if (activationTags.length > 1) {
+    errors.push('Event may contain at most one x tag')
   }
-  if (
-    activationTags.length > 1 ||
-    (activationTags.length === 1 && activationTags[0].length !== 2)
-  ) {
-    errors.push('Event may contain at most one two-element x tag')
-  }
-  if (
-    expirationTags.length > 1 ||
-    (expirationTags.length === 1 && expirationTags[0].length !== 2)
-  ) {
-    errors.push('Event may contain at most one two-element y tag')
+  if (expirationTags.length > 1) {
+    errors.push('Event may contain at most one y tag')
   }
 
   const context = contextTags[0]?.[1] ?? ''
@@ -470,8 +439,8 @@ async function inspectKind32014(
   }
 
   const scopes = parseScopes(scopeTags, errors)
-  const { labels, labelHints } = parseLabels(labelTags, errors)
-  const k = kTags[0]?.[1]
+  const { labels, labelHints } = parseLabels(labelTags)
+  const k = tagsNamed(event, 'k')[0]?.[1] || undefined // Only a hint for filters
 
   const subjectTag = subjectTags[0]
   const subject =
@@ -481,7 +450,7 @@ async function inspectKind32014(
           value: subjectTag[1],
         } as RatingSubject)
       : undefined
-  const subjectHints = parseSubjectHints(subjectTag, errors)
+  const subjectHints = parseSubjectHints(subjectTag)
   if (subject) {
     const subjectError = getTrustSubjectValidationError(subject)
     if (subjectError) {
@@ -489,25 +458,10 @@ async function inspectKind32014(
     }
   }
 
-  if (k !== undefined) {
-    if (!IDENTIFIER_CLASS_GRAMMAR.test(k)) {
-      errors.push('Identifier class is not canonical')
-    } else if (subject?.type !== 'i') {
-      errors.push('k tag is only valid with an i subject')
-    } else if (
-      !subject.value.startsWith(`${k}:`) ||
-      subject.value.length <= k.length + 1
-    ) {
-      errors.push('i subject must equal k plus a non-empty value')
-    }
-  } else if (subject?.type === 'i' && kTags.length > 0) {
-    errors.push('k tag must contain exactly one identifier class value')
-  }
-
   const rawScore = scoreTags[0]?.[1]
   let score: string | undefined
   if (rawScore === undefined) {
-    errors.push('Event must contain exactly one two-element score tag')
+    errors.push('Event must contain exactly one score tag')
   } else {
     const canonical = canonicalizeRatingScore(rawScore)
     if (canonical === undefined || canonical !== rawScore) {
@@ -531,7 +485,6 @@ async function inspectKind32014(
 
   if (
     dTags.length === 1 &&
-    dTags[0].length === 2 &&
     subject &&
     !getTrustSubjectValidationError(subject) &&
     isCanonicalTrustContext(context) &&

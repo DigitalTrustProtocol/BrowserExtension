@@ -16,7 +16,6 @@ import {
   getTrustSubjectValidationError,
   isCanonicalTrustContext,
   isCanonicalTrustLabel,
-  isIdentifierClass,
   isPlatformScope,
   parseHumanLabelTags,
   parsePlatformScopeTag,
@@ -121,16 +120,7 @@ function validateBuildInput(input: BuildKind32010Input): void {
   for (const label of input.labels ?? []) {
     if (!isCanonicalTrustLabel(label)) throw new Error('Label is not canonical')
   }
-  const k = input.k
-  if (k !== undefined && !isIdentifierClass(k)) {
-    throw new Error('Identifier class is not canonical')
-  }
-  if (
-    k !== undefined &&
-    (!input.subject.startsWith(`${k}:`) || input.subject.length <= k.length + 1)
-  ) {
-    throw new Error('Identifier class does not match the i subject')
-  }
+  if (input.k === '') throw new Error('Identifier class must not be empty')
   const contentError = contentLimitError(input.content ?? '')
   if (contentError) throw new Error(contentError)
   formatUnixSeconds(input.createdAt, 'createdAt')
@@ -196,14 +186,10 @@ async function inspectKind32010(
   const errors = [...shapeErrors]
   const d = requireDTag(tagsNamed(event.tags, 'd'), errors)
   const iTags = tagsNamed(event.tags, 'i')
-  if (iTags.length !== 1 || (iTags[0]?.length ?? 0) < 2) {
-    errors.push('Event must contain exactly one i tag')
-  }
+  // The first i is the subject, and d proves it. Another one is extra information.
   const subject = iTags[0]?.[1] ?? ''
-  if (iTags.length === 1 && subject !== '') {
-    const subjectError = getTrustSubjectValidationError({ type: 'i', value: subject })
-    if (subjectError) errors.push(subjectError)
-  }
+  const subjectError = getTrustSubjectValidationError({ type: 'i', value: subject })
+  if (subjectError) errors.push(subjectError)
   const scope = parsePlatformScopeTag(tagsNamed(event.tags, 's'), errors)
   const value = singleTagValue(tagsNamed(event.tags, 'v'), 'v', errors, 'required')
   if (value !== undefined && !isTrustValue(value)) {
@@ -215,19 +201,9 @@ async function inspectKind32010(
   if (contextTags.length <= 1 && !isCanonicalTrustContext(context)) {
     errors.push('Context is not canonical')
   }
-  const kTags = tagsNamed(event.tags, 'k')
-  const k = singleTagValue(kTags, 'k', errors, 'optional')
-  if (k !== undefined && !isIdentifierClass(k)) {
-    errors.push('Identifier class is not canonical')
-  } else if (
-    k !== undefined &&
-    (!subject.startsWith(`${k}:`) || subject.length <= k.length + 1)
-  ) {
-    errors.push('i subject must equal k plus a non-empty value')
-  }
+  const k = tagsNamed(event.tags, 'k')[0]?.[1] || undefined // Only a hint for filters
   const { labels, labelHints } = parseHumanLabelTags(
     tagsNamed(event.tags, 'l'),
-    errors,
     isCanonicalTrustLabel,
   )
   const activationTime = parseUnixSecondsTag(tagsNamed(event.tags, 'x')[0], 'x', errors)
@@ -243,7 +219,6 @@ async function inspectKind32010(
     d &&
     scope &&
     subject &&
-    !getTrustSubjectValidationError({ type: 'i', value: subject }) &&
     isCanonicalTrustContext(context)
   ) {
     const expected = await buildKind32010D(subject, scope, context)

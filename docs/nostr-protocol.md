@@ -13,9 +13,11 @@ Wire format stays in the NIP drafts. The walk stays in
   On X, `user:id:<digits>` and `s=x.com`. A hop only when `delegate` is `"1"`,
   through the pubkey the avatar resolves to for the asker. The avatar and that
   pubkey are one person: of one author's statements about them, the
-  [newest](NIP-32010.md#the-current-statement) is used.
+  [most specific, and then the newest](NIP-32010.md#the-current-statement), is
+  used.
 - **Binding** — addressable kind [`32011`](NIP-32011.md). Joins an avatar to
-  a Signer. No `c` and no `v`. Not a hop and not a degree. See
+  a Signer. No `c`. `v` is only used as `-1`, for "no binding". Not a hop and
+  not a degree. See
   [wot-bindings.md](wot-bindings.md) and
   [binding-resolution.md](binding-resolution.md).
 - **Post** — addressable kind [`32014`](NIP-32014.md). A rating of an
@@ -31,6 +33,9 @@ Optional `l` tags on kind `32009`, kind `32010`, and kind `32014` augment
 the statement with further human clarification. They are not hops and are
 not part of `d`. The three questions are in
 [wot-questions.md](wot-questions.md).
+
+A statement is open: the required tags make it valid, and a reader ignores the
+rest. See [NIP-32009 § Open statement](NIP-32009.md#open-statement).
 
 A mutable handle is never a durable subject. Avatar publishing waits until
 a numeric account id is resolved. Signer trust names a pubkey. It does not

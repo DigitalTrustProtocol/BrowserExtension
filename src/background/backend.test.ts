@@ -935,6 +935,24 @@ describe('AttentionXBackend integration', () => {
       expect(await t.seen()).toBe('distrusted')
     })
 
+    it('names the account the user looked at on a statement about its key', async () => {
+      const t = await setup('one-seen-account', { key: 'confirmed' })
+      const tags = async () => {
+        const [event] = await t.storage.getEventsByKind(32009)
+        return event!.tags.filter((tag) => ['p', 'i', 's'].includes(tag[0]!))
+      }
+      await t.click('1')
+      expect(await tags()).toEqual([['p', t.key], ['i', account.value], ['s', 'x.com']])
+      t.tick(1000)
+      await t.backend.handleRequest({
+        type: 'PUBLISH_TRUST_STATEMENT',
+        version: 1,
+        subject: { type: 'p', value: t.key },
+        value: '1',
+      })
+      expect(await tags()).toEqual([['p', t.key]]) // From the key itself no account was seen
+    })
+
     it('does not follow a bio that nobody confirms', async () => {
       const t = await setup('one-bio', { key: 'bio' })
       await t.click('1')
@@ -1311,6 +1329,44 @@ describe('AttentionXBackend integration', () => {
     expect(incoming.statements.filter((row) => row.author === witnessPubkey)).toHaveLength(
       1,
     )
+  })
+
+  it('names the author of a rated post after the post itself', async () => {
+    const storage = await repository('rating-author')
+    const backend = await AttentionXBackend.create({
+      repository: storage,
+      settingsStore: new MemorySettings({
+        secretKeyHex: hex(generateSecretKey()),
+        relays: ['wss://relay.example'],
+      }),
+      relay: new FakeRelay(),
+      now: () => 200_000,
+    })
+    const rated = async (post: string, authorTwitterId?: string) => {
+      await backend.handleRequest({
+        type: 'PUBLISH_RATING_STATEMENT',
+        version: 1,
+        subject: { type: 'i', value: `post:id:${post}` },
+        score: '80',
+        ...(authorTwitterId ? { authorTwitterId } : {}),
+      })
+      const events = await storage.getEventsByKind(32014)
+      return events
+        .map((event) => event.tags.filter((tag) => tag[0] === 'i').map((tag) => tag[1]))
+        .find(([subject]) => subject === `post:id:${post}`)
+    }
+    expect(await rated('1', '44196397')).toEqual(['post:id:1', 'user:id:44196397'])
+    await storage.upsertPostChrome({ postId: '2', authorTwitterId: '7' })
+    expect(await rated('2')).toEqual(['post:id:2', 'user:id:7']) // From the stored post
+    expect(await rated('3', 'nasa')).toEqual(['post:id:3']) // Not an X id
+    expect(await rated('4')).toEqual(['post:id:4'])
+    expect(
+      await backend.handleRequest({
+        type: 'QUERY_RATING',
+        version: 1,
+        subject: { type: 'i', value: 'post:id:1' },
+      }),
+    ).toMatchObject({ claimCount: 1, averageScore: 80 })
   })
 
   it('publishes and queries kind 32014 ratings without treating them as trust hops', async () => {

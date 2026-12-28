@@ -1,0 +1,2431 @@
+{
+  "about": "Example claims of the Digital Trust Protocol, with the right answer for each. See docs/dtp-examples.md. The keys are public. Never use them.",
+  "people": {
+    "anna": {
+      "secret": "5a0e4d42f86a818cc39cc10c8179f0cc1119aa1d03f11e4f6ce215c761a16f1c",
+      "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232"
+    },
+    "ben": {
+      "secret": "b92f29dcd8ed9d64f5dc48eaa6605068555233c1f129283235479721fb7080d4",
+      "pubkey": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+    },
+    "carl": {
+      "secret": "b76ca3632ed2c3eec8d349a8d942413896b3aa45e65da799d371ea547a07303b",
+      "pubkey": "433a21af34b73c667935e478524876e9865f4bef483d2b792f72770a6ee16d83"
+    },
+    "nasa": {
+      "secret": "6fb7a759af61ef31964804f09d4c070d849f12a3617cb925105c6eda5592e6d5",
+      "pubkey": "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+    }
+  },
+  "claims": [
+    {
+      "name": "Trust in a key, and in whom that person trusts. The last two tags name the X account the author was looking at.",
+      "event": {
+        "id": "b7507739c4105287c75d27691ee32ac2618ae8e5b3eaebb7f1574a6b0dd24677",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32009,
+        "tags": [
+          [
+            "d",
+            "697c2af3515443221766a040d8d6d336f54cc5c9ddb8154729945c1c757438bf"
+          ],
+          [
+            "p",
+            "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ],
+          [
+            "delegate",
+            "1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ]
+        ],
+        "content": "",
+        "sig": "25131fc09d5c72b6b985ebb45ffcf5e31b462497350f9f82d28e33ab847ec990fa1e2cbec85e63d409c21206fbe0f7e616755a4477eac4e5e0c0a89c97c5adfa"
+      },
+      "valid": true,
+      "reads": {
+        "key": "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e",
+        "value": "1",
+        "context": "rate:information",
+        "delegate": true
+      }
+    },
+    {
+      "name": "Trust in a key, in every area. It does not spread.",
+      "event": {
+        "id": "76c255488f6c3785d681fb346e61d38b333f8fbfdbf10800c8a549fc42c2bd07",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32009,
+        "tags": [
+          [
+            "d",
+            "ecf1b8d827ee0a4ea985d861ce79a1aa63f083cfc64adf5f6f0c72edc6534d5c"
+          ],
+          [
+            "p",
+            "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+          ],
+          [
+            "v",
+            "1"
+          ]
+        ],
+        "content": "",
+        "sig": "bb2a55755077f0199a4daa92e9afeaba2739e01fddbe5aec0b2ad00199bf957243c483fa57d82887dcbe233f299448608f318959121761fe20c696091eea61e6"
+      },
+      "valid": true,
+      "reads": {
+        "key": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+        "value": "1",
+        "context": "",
+        "delegate": false
+      }
+    },
+    {
+      "name": "An empty context tag means the same as no context tag.",
+      "event": {
+        "id": "dd564bfe88c71a2f8c604910eeadd639315cd952b76318a62aa31253a6105578",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32009,
+        "tags": [
+          [
+            "d",
+            "ecf1b8d827ee0a4ea985d861ce79a1aa63f083cfc64adf5f6f0c72edc6534d5c"
+          ],
+          [
+            "p",
+            "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            ""
+          ]
+        ],
+        "content": "",
+        "sig": "ddc7aace44047d0c9d1aa070d00ad32ef4c7c4f96bf061eab3fa3cb260f6eceaba3bf870dab6058b4db48fd5001cc81e3ad41206945a2d9835bf19f986707028"
+      },
+      "valid": true,
+      "reads": {
+        "key": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+        "value": "1",
+        "context": "",
+        "delegate": false
+      }
+    },
+    {
+      "name": "Distrust of an X account.",
+      "event": {
+        "id": "f86a174cc01819d56fc11d02f1e512d3eab4cf7842da619da8bfa03a8653c1d9",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "-1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ]
+        ],
+        "content": "",
+        "sig": "51314212777e2891cfbba700ebc8605c0fe4c3f68aa93c0ee5ed757efac5574f60974150db66910f5d93a2f57492f9eecf43d7b78125dcee4ea7b109a6829dc6"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "value": "-1",
+        "context": "rate:information",
+        "delegate": false
+      }
+    },
+    {
+      "name": "Neutral on an X account.",
+      "event": {
+        "id": "b8327b0649b8bf9bffef3f578b6fa3bb68e9ac967c3a22c477e3c833bb379907",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "0"
+          ],
+          [
+            "c",
+            "rate:information"
+          ]
+        ],
+        "content": "",
+        "sig": "03adba92e2db425a6389e32a0b4663947c4d133004f1e81af0cc6b1741b6379785e413b7f27d9289b376610d3027f0c142bcde386888fa434d6d9c23cd74a7f1"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "value": "0",
+        "context": "rate:information",
+        "delegate": false
+      }
+    },
+    {
+      "name": "Taking back a statement about an X account.",
+      "event": {
+        "id": "a718a1701347f6f77915b42256d6f0664d9aeff0c361e9259be7fb843b9a3ba4",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            ""
+          ],
+          [
+            "c",
+            "rate:information"
+          ]
+        ],
+        "content": "",
+        "sig": "c883b49dbfc619f6bf78e49a96acddf2892eeeff32fbc60b94f9dd090d4d03a94beb969089a7278dffe1a30d11286ae550c5054d47933191ade37f0783af06d4"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "value": "",
+        "context": "rate:information",
+        "delegate": false
+      }
+    },
+    {
+      "name": "An account on another platform. The id has letters, and capitals matter.",
+      "event": {
+        "id": "613e30a445ce6a9b97bbeea148af20de293aef38a69b2642dd3674a4ad4297f3",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "31bebc5f23584998ba38e6d801f4edc30d96aab86d8f1acd2c128275ec086b01"
+          ],
+          [
+            "i",
+            "user:id:UC_x5XG1OV2P6uZZ5FSM9Ttw"
+          ],
+          [
+            "s",
+            "youtube.com"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ]
+        ],
+        "content": "",
+        "sig": "c82dda6f5d258109816925cd58d779f3839b44385d4ee50f3d380a9d8fa40f293c7bb8220a63692b904157db48a7d6c71b3e474dee8dd524d58b0a87f90d8362"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:UC_x5XG1OV2P6uZZ5FSM9Ttw",
+        "scope": "youtube.com",
+        "value": "1",
+        "context": "rate:information",
+        "delegate": false
+      }
+    },
+    {
+      "name": "Delegate is ignored unless the value is 1.",
+      "event": {
+        "id": "0691914d4d4cd626dc64d60c29e2b918ba7b2342802faedad7c465d9a79fc60c",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "-1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ],
+          [
+            "delegate",
+            "1"
+          ]
+        ],
+        "content": "",
+        "sig": "fe575615052fd0b4e3435b4a141c00e0f40f768ec5bd1bf901e4c22a339dfa599105f390e3af0e6316716d196cdc654bf981f85d311065b06cdb7e5778d441bb"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "value": "-1",
+        "context": "rate:information",
+        "delegate": false
+      }
+    },
+    {
+      "name": "Trust that counts from one date until another.",
+      "event": {
+        "id": "21c6d9d0a87ca313f5af0600db01c5e4e7e084bcd806b80ad7727ff674806624",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ],
+          [
+            "x",
+            "1760000000"
+          ],
+          [
+            "y",
+            "1760086400"
+          ]
+        ],
+        "content": "",
+        "sig": "eec843460131d96465d05e5be958a8109859c794eb628ddd593438565d265098ac844851f71bb8f884c8b4083c81735f5e76126866b186887417a8ac4c3d804a"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "value": "1",
+        "context": "rate:information",
+        "delegate": false,
+        "from": 1760000000,
+        "until": 1760086400
+      }
+    },
+    {
+      "name": "An X account and its key, said by the owner of the key.",
+      "event": {
+        "id": "6304ab7c4217571a019c09f361b33432d9c3e91902e70f6c86c086756b30d2c1",
+        "pubkey": "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e",
+        "created_at": 1760000000,
+        "kind": 32011,
+        "tags": [
+          [
+            "d",
+            "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "p",
+            "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+          ]
+        ],
+        "content": "",
+        "sig": "2fe81e91ca3ffd9384366e63d1e0da67f6624251f3b90b7bfadd295e919eeeb03131351bf796033bf7a363d20394c0af55bb2d34ade5d1b37f11a91009a5cbf4"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "key": "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e",
+        "byOwner": true,
+        "saysNoKey": false
+      }
+    },
+    {
+      "name": "An X account and its key, said by somebody else.",
+      "event": {
+        "id": "33642a9f9950574bfbb7435590abc2b843b107ae5e9cc304e67d74ae081837f7",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32011,
+        "tags": [
+          [
+            "d",
+            "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "p",
+            "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+          ]
+        ],
+        "content": "",
+        "sig": "3de3dd3568f2b7d0e075bd9df2a13595b5bb8fa555c9fdcf45602cf57d0fcf6d622efe1749b3754d003630a6963ef8d876902f21a6e66f9be37dde14007fd4b8"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "key": "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e",
+        "byOwner": false,
+        "saysNoKey": false
+      }
+    },
+    {
+      "name": "Taking back what you said about the key of an account.",
+      "event": {
+        "id": "eff6abfdd1ce9d8d1f86336de8c80b8a984b7715d84e8ed43b0542a69f6d9692",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32011,
+        "tags": [
+          [
+            "d",
+            "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "p",
+            ""
+          ]
+        ],
+        "content": "",
+        "sig": "bd5d8eb6c1bab44baea6b9e25e4f54d216d98ff792116b3af64c116ebecec7489510aecb69a6d3e3659aa1d7e4def168f06687de7017c9ebf7bed03449d79f22"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "key": "",
+        "byOwner": false,
+        "saysNoKey": false
+      }
+    },
+    {
+      "name": "Saying that an account has no key.",
+      "event": {
+        "id": "05acbbe78e9ba86c220e22e255bb5beab34c11e29d157f610cbef54fd76829dc",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32011,
+        "tags": [
+          [
+            "d",
+            "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "p",
+            ""
+          ],
+          [
+            "v",
+            "-1"
+          ]
+        ],
+        "content": "",
+        "sig": "fecf3ee52135cc82d02f9ef36b32d5eae6494d45d0670fde54811c433686148a8548550fa2d876b5ef3ef095a5f4299f9631b61594655d2e16b6a6c0c5b860fc"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "key": "",
+        "byOwner": false,
+        "saysNoKey": true
+      }
+    },
+    {
+      "name": "A rating of an X post with a label. The second i names the account that wrote the post.",
+      "event": {
+        "id": "37b221dbc8ca0a0b143fa55991c6363c6bd8f027616ea8d2dc110f7010e10277",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+          ],
+          [
+            "i",
+            "post:id:2080659774136291424"
+          ],
+          [
+            "score",
+            "80"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "k",
+            "post:id"
+          ],
+          [
+            "l",
+            "insightful"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ]
+        ],
+        "content": "",
+        "sig": "abc41e5fc7e868a821fafd1b5d9d5441b6cc5eb93cac79b1dbdfe4bc957f6b2a39df378805d180f4966b103e5778ef4c0a453412854071186a8e8c9fc71c3a54"
+      },
+      "valid": true,
+      "reads": {
+        "id": "post:id:2080659774136291424",
+        "scope": "x.com",
+        "score": "80",
+        "context": "",
+        "labels": [
+          "insightful"
+        ]
+      }
+    },
+    {
+      "name": "Zero is a rating.",
+      "event": {
+        "id": "517075908c446d751831ab870fb5a67dfea38a003f0c5cf794816ee2db81d87f",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+          ],
+          [
+            "i",
+            "post:id:2080659774136291424"
+          ],
+          [
+            "score",
+            "0"
+          ],
+          [
+            "s",
+            "x.com"
+          ]
+        ],
+        "content": "",
+        "sig": "c3f32e87ba0ff3f4d4c407d2e97eaf3f88c2d9a0792600310792045e8da63962762898607c15f5b242d93352c05d8a3ab7afa49a661066d86bc6a420e730f0ac"
+      },
+      "valid": true,
+      "reads": {
+        "id": "post:id:2080659774136291424",
+        "scope": "x.com",
+        "score": "0",
+        "context": "",
+        "labels": []
+      }
+    },
+    {
+      "name": "A rating with decimals.",
+      "event": {
+        "id": "0b0794322e4654180e87662311b380e49de0523abe97e115263da98ce587a811",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+          ],
+          [
+            "i",
+            "post:id:2080659774136291424"
+          ],
+          [
+            "score",
+            "50.598334"
+          ],
+          [
+            "s",
+            "x.com"
+          ]
+        ],
+        "content": "",
+        "sig": "d1cb9b135cb886ceb43ecfcf6e1eb43d5906d263b8c103c70cddc9b038a8bd89ae88c7f78e00c65be2a7bebcc29a92c60ec8753d7376293e416e53433683fe50"
+      },
+      "valid": true,
+      "reads": {
+        "id": "post:id:2080659774136291424",
+        "scope": "x.com",
+        "score": "50.598334",
+        "context": "",
+        "labels": []
+      }
+    },
+    {
+      "name": "Taking back a rating.",
+      "event": {
+        "id": "b6b92d38e5b1856e3ddd31bb5466d2275ae5738a92500f731c158b35ab961b45",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+          ],
+          [
+            "i",
+            "post:id:2080659774136291424"
+          ],
+          [
+            "score",
+            ""
+          ],
+          [
+            "s",
+            "x.com"
+          ]
+        ],
+        "content": "",
+        "sig": "35ca125881663a1e57ff377a787dd53c89832f08fddf9902514101319f11386c13fbc641cc08607c72518c198dee9484f64bdb30041b80272805b9395544ff5c"
+      },
+      "valid": true,
+      "reads": {
+        "id": "post:id:2080659774136291424",
+        "scope": "x.com",
+        "score": "",
+        "context": "",
+        "labels": []
+      }
+    },
+    {
+      "name": "A rating of a web page, with the standard Nostr name.",
+      "event": {
+        "id": "abe9ca9ac4cb135e2fb948915e51b158e93b69ee82c6d91fb78130a1a2151b10",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "3678f507a8fbee921766c06cec728674038f2addf83180f81ebcfa2d6c099860"
+          ],
+          [
+            "i",
+            "https://example.com/a"
+          ],
+          [
+            "score",
+            "90"
+          ],
+          [
+            "s",
+            "web"
+          ],
+          [
+            "k",
+            "web"
+          ]
+        ],
+        "content": "",
+        "sig": "a7ffbfb2c8118e8f8fac7947bce034f5995f75d19e9183289b25d087d0f043f5cad747339623cfa594888e1d31bcddb56999ff8a622be6356c60a15de49d928c"
+      },
+      "valid": true,
+      "reads": {
+        "id": "https://example.com/a",
+        "scope": "web",
+        "score": "90",
+        "context": "",
+        "labels": []
+      }
+    },
+    {
+      "name": "A rating of a book, with the standard Nostr name.",
+      "event": {
+        "id": "65636ac2c2f2d081532436ccdc5659770d42ce99a225a1383570d9ffa5821998",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "6243124fa99b9e0ad9074937edeec6682d8b5b5f72ce83375a1149ec1cce0545"
+          ],
+          [
+            "i",
+            "isbn:9780765382030"
+          ],
+          [
+            "score",
+            "100"
+          ],
+          [
+            "s",
+            "*"
+          ],
+          [
+            "k",
+            "isbn"
+          ]
+        ],
+        "content": "",
+        "sig": "aa1bb53ffe6a9be4886ef883de7ffbc87483f1df891471be4dc069dcff9071a1c04cfee7130000a72ba18f9e636db1450d64c78f7637d00e2cda90754ef0264c"
+      },
+      "valid": true,
+      "reads": {
+        "id": "isbn:9780765382030",
+        "scope": "*",
+        "score": "100",
+        "context": "",
+        "labels": []
+      }
+    },
+    {
+      "name": "Unknown tags, extra values, and a label that cannot be read are ignored.",
+      "event": {
+        "id": "00671dec22c02126178d5e1381b010fe1ba775bc64dcf04df64056c56afd97f9",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "b1a4da4011db02632bcdec3f662e553c03c6888d27868d755e64fe57bbf07775"
+          ],
+          [
+            "i",
+            "user:id:11348282",
+            "extra"
+          ],
+          [
+            "s",
+            "x.com",
+            "extra"
+          ],
+          [
+            "v",
+            "1",
+            "extra"
+          ],
+          [
+            "delegate",
+            "1",
+            "extra"
+          ],
+          [
+            "l",
+            "NOT A LABEL"
+          ],
+          [
+            "l"
+          ],
+          [
+            "future",
+            "something new"
+          ]
+        ],
+        "content": "",
+        "sig": "1d500de7dd1d555614975935bde3684092aae1c78683f31a6f0aba3cbace2e3f6f6854fb1c2d4e55ca75daa82408fda0c15f8e94bbc3c06dd9088998ad360ef2"
+      },
+      "valid": true,
+      "reads": {
+        "id": "user:id:11348282",
+        "scope": "x.com",
+        "value": "1",
+        "context": "",
+        "delegate": true
+      }
+    },
+    {
+      "name": "The d tag does not match.",
+      "event": {
+        "id": "64f4f8e763d8fe25de8ab11864c7bc60466b5d474b479946ba428e2ef9199a64",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "f41f3fa625ff120ddca7ef456bf66371ecea23c129f4e4c32367101edb516cf8"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "1"
+          ]
+        ],
+        "content": "",
+        "sig": "aa891b6b053f86e05083c8c86828c24f36b671e1d0a3d996fa72bc6de174f45d02e77f09a8aa921e445a6533a56027a4c168f8fc74b63664dbeec88153d849f1"
+      },
+      "valid": false,
+      "why": "d is not the hash of the subject, scope, and context"
+    },
+    {
+      "name": "The signature is wrong.",
+      "event": {
+        "id": "297bb9f061692bf287d23b6b9c8b3d83b7565bae06793f0eb63b033538360c0d",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ]
+        ],
+        "content": "",
+        "sig": "51314212777e2891cfbba700ebc8605c0fe4c3f68aa93c0ee5ed757efac5574f60974150db66910f5d93a2f57492f9eecf43d7b78125dcee4ea7b109a6829dc6"
+      },
+      "valid": false,
+      "why": "the signature belongs to another claim"
+    },
+    {
+      "name": "No value.",
+      "event": {
+        "id": "4cc8a27067de2eab4c3f62fc8d5e3212209baa6146f91b7af5a7b84d0b28da2c",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "b1a4da4011db02632bcdec3f662e553c03c6888d27868d755e64fe57bbf07775"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ]
+        ],
+        "content": "",
+        "sig": "e450daf83fb6c0ddd0ee50e04ed29a3e333b639562a6c4dc919f8d396643242c7c1b90d4695e885871756e62c0a17ca244c73a348a1e76465cb97a7385d75994"
+      },
+      "valid": false,
+      "why": "v is required"
+    },
+    {
+      "name": "Both trust and distrust.",
+      "event": {
+        "id": "6415633403de0cfe3bd711fa91761cb527f8aeba5f44a8f5c74e8495411acf4c",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ],
+          [
+            "v",
+            "-1"
+          ]
+        ],
+        "content": "",
+        "sig": "1b82f3242eef0685eb3ba5daf40bf9a4959ed3cf92037fa50eebf6f20c88c60546f92a43f2998c5edbf2b040d91ab3509251aceffcb41451ea1fc2d39acc6201"
+      },
+      "valid": false,
+      "why": "two v tags leave open which one counts"
+    },
+    {
+      "name": "An unknown value.",
+      "event": {
+        "id": "33463126a40f3f2ef0b545adf7c5e9f5fd2c01c0600b262e37b58b6da4cfbdaa",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "2"
+          ],
+          [
+            "c",
+            "rate:information"
+          ]
+        ],
+        "content": "",
+        "sig": "eaafee7a47903e3bc27d77e890f34ce7b8df21f7b1945d071005d62699fc6ec787559a0e41ee0489770052081b9f02062537f51c407418b03835692445862e00"
+      },
+      "valid": false,
+      "why": "v is 1, 0, -1, or empty"
+    },
+    {
+      "name": "An account without a platform.",
+      "event": {
+        "id": "4c28c9424578792309befd7ca6715e286f3839311e6ade3971f3b6794ac539a0",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "d015e579c4ec6c94716340a08cfd19239e9ec152ce0af61eb22d10470c32b664"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "v",
+            "1"
+          ]
+        ],
+        "content": "",
+        "sig": "009f6884a05a71dd042a7efd90b04eeddc0f56daadc7d9476a3fd364a7056077a4a765e1f4cb617353b15c342d52aded69ebf3b380391de4b38a16cfb2035ae9"
+      },
+      "valid": false,
+      "why": "s is required, or the id means nothing"
+    },
+    {
+      "name": "An account on every platform.",
+      "event": {
+        "id": "7eb4ce8e2ed7d996c54bd927b121c1d8b73af42f83ca9eb9c1e07afe8337d599",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "d5940661af40335d28d805dbbe7fb4fa32409edcb8b560d75bb97ee4cf10eb84"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "*"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ]
+        ],
+        "content": "",
+        "sig": "c0106e0ed93dd5ef94c340a6efab7015f51e609939202f35cfccad875295ac5cb3a827ad40e768c12a79563b15fe6bed3d81b8f33102f502b4f71497ed413e75"
+      },
+      "valid": false,
+      "why": "* is not a platform"
+    },
+    {
+      "name": "A context with capitals.",
+      "event": {
+        "id": "4644d8a2ad30ac3ce3d1d9a0fdae5bab7e07c620ac7aed9e8edb31ecd45a1c8f",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "353b9efca95e50d5f1c40353c696a4b71c85978364c0689895027cf418490138"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "Rate:Information"
+          ]
+        ],
+        "content": "",
+        "sig": "64143ea2cd8c2e278238d9c72b312e313c5fe597be3255c0af9e69101baffeda7e03540cf7ab2f3dc970fbc37b83b1f2c06e23bdc3d1ff1feaf228d19175f7d1"
+      },
+      "valid": false,
+      "why": "a context is lowercase"
+    },
+    {
+      "name": "It ends before it starts.",
+      "event": {
+        "id": "9afb27fff987c6980b5ed915927024de6d72c4273e55374d3b1b064725d0b7eb",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ],
+          [
+            "x",
+            "1760086400"
+          ],
+          [
+            "y",
+            "1760000000"
+          ]
+        ],
+        "content": "",
+        "sig": "8af767bd8cc00de2614686c4f90066eeaba51c59d4dddcbd27734a2d4018086b667cada976e30f4a8f32cb1bdca5108d1308e1b81cac2707ccbbc7ce4b4d655f"
+      },
+      "valid": false,
+      "why": "x is later than y"
+    },
+    {
+      "name": "Two keys for one account.",
+      "event": {
+        "id": "054443406652b4664b6d10122fa22a793d1d3b91978e95578761e72dee3054be",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32011,
+        "tags": [
+          [
+            "d",
+            "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "p",
+            "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+          ],
+          [
+            "p",
+            "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+          ]
+        ],
+        "content": "",
+        "sig": "74ceaffe4c4aa46be9236ae2d4962813254048fbe3aaaf54614b776021a6f4fce73b0d0ecd104f7a70ba07efb496b0d3f6d5c303bd72e4d10f7aabdb15402ede"
+      },
+      "valid": false,
+      "why": "d does not cover p, so two leave open which one is meant"
+    },
+    {
+      "name": "A rating above 100.",
+      "event": {
+        "id": "6a4c6dbc2949fac924edb2c4d78d86afea111aaab37a76807611ce21e6a64f71",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+          ],
+          [
+            "i",
+            "post:id:2080659774136291424"
+          ],
+          [
+            "score",
+            "101"
+          ],
+          [
+            "s",
+            "x.com"
+          ]
+        ],
+        "content": "",
+        "sig": "091c050ca76433ff67928b07526510a74aa77de2266d494b316be908f73b916774979b29483abebf4e5fdfe14dce17dcc33a7eb30d0ca68b164352e9592bfa75"
+      },
+      "valid": false,
+      "why": "a score is 0 to 100"
+    },
+    {
+      "name": "A rating written with a leading zero.",
+      "event": {
+        "id": "163c371bf76ed13a1da6223d047830a575754934c8c5c34c7f750f3872511be4",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+          ],
+          [
+            "i",
+            "post:id:2080659774136291424"
+          ],
+          [
+            "score",
+            "080"
+          ],
+          [
+            "s",
+            "x.com"
+          ]
+        ],
+        "content": "",
+        "sig": "b0dbd1634dcc25613f2dbf27ee27da9746d691202964667049164d71b705cc2bb00bd74dae91b8e52ad9c592380a5a3b2971f8c8b5a4c44a89c27274f2be3e78"
+      },
+      "valid": false,
+      "why": "a score has one way to be written"
+    },
+    {
+      "name": "The author of the post before the post.",
+      "event": {
+        "id": "79d5fd2790771410a67a1e925175d35dbd98a2744475c40bc3d1b7e61c6daae3",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000000,
+        "kind": 32014,
+        "tags": [
+          [
+            "d",
+            "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "i",
+            "post:id:2080659774136291424"
+          ],
+          [
+            "score",
+            "80"
+          ],
+          [
+            "s",
+            "x.com"
+          ]
+        ],
+        "content": "",
+        "sig": "7e208f936bb91fa97adbf63a22aec07972b6fce376a4dbb092f35d2502d8c99fcdf529337813a59e5b1f36583e37920d0be702af272f6b97f42b91ddda715152"
+      },
+      "valid": false,
+      "why": "the first i is the subject, and d does not match it"
+    },
+    {
+      "name": "Dated too far ahead.",
+      "event": {
+        "id": "9fd2558b8fd9af44a26bc502215081bef2ba5401bd20eab2054f7d52a577a06b",
+        "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+        "created_at": 1760000601,
+        "kind": 32010,
+        "tags": [
+          [
+            "d",
+            "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+          ],
+          [
+            "i",
+            "user:id:11348282"
+          ],
+          [
+            "s",
+            "x.com"
+          ],
+          [
+            "v",
+            "1"
+          ],
+          [
+            "c",
+            "rate:information"
+          ]
+        ],
+        "content": "",
+        "sig": "e1b81069f4febae0a1c3c6e8ae702895e7dff3502109a161f52a5a9df1f91f8c825d73cf049a3bb87e193635e4e763276229a992666c0775614bfafa413b48ff"
+      },
+      "valid": false,
+      "why": "created_at is more than 600 seconds after the time it is received",
+      "receivedAt": 1760000000
+    }
+  ],
+  "answers": [
+    {
+      "name": "The newest claim counts.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "distrust",
+      "claims": [
+        {
+          "id": "297bb9f061692bf287d23b6b9c8b3d83b7565bae06793f0eb63b033538360c0d",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "8c9303d7ef96b7066104a03ae9da2c4868b83eae23c813e3b327ab93464d15c756e593f888e434f8bf46007a3b1186b314b6a27ea72431e946cb721eacb72c25"
+        },
+        {
+          "id": "6376d88e18e47177ecab5cfd4ddbaca38dbff848bcfc796ec15de04f5d7a137f",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000001,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "-1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "effb1b4b7a49349a6c1bd9a99d8416ba2fe7f6a73872ff8b746c1fafb20a3dfe5ae351c3c984774a18a0a3228937a33c84101364ce5eca005902a19a063109d5"
+        }
+      ]
+    },
+    {
+      "name": "Taking back leaves nothing. The older claim does not return.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "nothing",
+      "claims": [
+        {
+          "id": "297bb9f061692bf287d23b6b9c8b3d83b7565bae06793f0eb63b033538360c0d",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "8c9303d7ef96b7066104a03ae9da2c4868b83eae23c813e3b327ab93464d15c756e593f888e434f8bf46007a3b1186b314b6a27ea72431e946cb721eacb72c25"
+        },
+        {
+          "id": "5d0025e9826a6be7f61ae7ea2a7d6d396a6efca294719b9737be7facae3f89b0",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000001,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              ""
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "188091704712aa563c2cc27f691603d8d7ad6d4796b08ff9049b196a892de740daa9dd3fd3659ee321e25144e733740621651fe4cc7272577b8374226d17cb93"
+        }
+      ]
+    },
+    {
+      "name": "A claim that has ended does not count.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "nothing",
+      "claims": [
+        {
+          "id": "816bb12b977c5ea8b6c67088daaea4fd1658c496934debdeecae5c4e7d7b699c",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ],
+            [
+              "y",
+              "1760086400"
+            ]
+          ],
+          "content": "",
+          "sig": "74bea4404fd1046e51b8eb9145eb8b64e4e6b72b795a565d03cffcbcba8a95ab4075509d4de6aa078a04181c8da2ef0b94794f5a2792f6f2b165a1ded72ab597"
+        }
+      ]
+    },
+    {
+      "name": "An account and its key are one person, so trust in the key is trust in the account.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "trust",
+      "claims": [
+        {
+          "id": "33642a9f9950574bfbb7435590abc2b843b107ae5e9cc304e67d74ae081837f7",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32011,
+          "tags": [
+            [
+              "d",
+              "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "p",
+              "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+            ]
+          ],
+          "content": "",
+          "sig": "3de3dd3568f2b7d0e075bd9df2a13595b5bb8fa555c9fdcf45602cf57d0fcf6d622efe1749b3754d003630a6963ef8d876902f21a6e66f9be37dde14007fd4b8"
+        },
+        {
+          "id": "f176fadc8404f293653bb0ab5c4db51411c4fcdd089728df4ee42263ba1a9989",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "697c2af3515443221766a040d8d6d336f54cc5c9ddb8154729945c1c757438bf"
+            ],
+            [
+              "p",
+              "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "271ba993fca0d5fbaffe490c5bfbfa70fcda3de5572c5bc68ead2123443674d4bc1a7738dce9e7a808d5d3c3d729d30c4cc0cc52ca6d75675d92db142ee22167"
+        }
+      ]
+    },
+    {
+      "name": "Of a claim about the key and one about the account, the newest counts.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "distrust",
+      "claims": [
+        {
+          "id": "33642a9f9950574bfbb7435590abc2b843b107ae5e9cc304e67d74ae081837f7",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32011,
+          "tags": [
+            [
+              "d",
+              "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "p",
+              "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+            ]
+          ],
+          "content": "",
+          "sig": "3de3dd3568f2b7d0e075bd9df2a13595b5bb8fa555c9fdcf45602cf57d0fcf6d622efe1749b3754d003630a6963ef8d876902f21a6e66f9be37dde14007fd4b8"
+        },
+        {
+          "id": "f176fadc8404f293653bb0ab5c4db51411c4fcdd089728df4ee42263ba1a9989",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "697c2af3515443221766a040d8d6d336f54cc5c9ddb8154729945c1c757438bf"
+            ],
+            [
+              "p",
+              "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "271ba993fca0d5fbaffe490c5bfbfa70fcda3de5572c5bc68ead2123443674d4bc1a7738dce9e7a808d5d3c3d729d30c4cc0cc52ca6d75675d92db142ee22167"
+        },
+        {
+          "id": "6376d88e18e47177ecab5cfd4ddbaca38dbff848bcfc796ec15de04f5d7a137f",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000001,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "-1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "effb1b4b7a49349a6c1bd9a99d8416ba2fe7f6a73872ff8b746c1fafb20a3dfe5ae351c3c984774a18a0a3228937a33c84101364ce5eca005902a19a063109d5"
+        }
+      ]
+    },
+    {
+      "name": "With the same date, the claim about the key counts.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "trust",
+      "claims": [
+        {
+          "id": "33642a9f9950574bfbb7435590abc2b843b107ae5e9cc304e67d74ae081837f7",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32011,
+          "tags": [
+            [
+              "d",
+              "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "p",
+              "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+            ]
+          ],
+          "content": "",
+          "sig": "3de3dd3568f2b7d0e075bd9df2a13595b5bb8fa555c9fdcf45602cf57d0fcf6d622efe1749b3754d003630a6963ef8d876902f21a6e66f9be37dde14007fd4b8"
+        },
+        {
+          "id": "f86a174cc01819d56fc11d02f1e512d3eab4cf7842da619da8bfa03a8653c1d9",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "-1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "51314212777e2891cfbba700ebc8605c0fe4c3f68aa93c0ee5ed757efac5574f60974150db66910f5d93a2f57492f9eecf43d7b78125dcee4ea7b109a6829dc6"
+        },
+        {
+          "id": "f176fadc8404f293653bb0ab5c4db51411c4fcdd089728df4ee42263ba1a9989",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "697c2af3515443221766a040d8d6d336f54cc5c9ddb8154729945c1c757438bf"
+            ],
+            [
+              "p",
+              "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "271ba993fca0d5fbaffe490c5bfbfa70fcda3de5572c5bc68ead2123443674d4bc1a7738dce9e7a808d5d3c3d729d30c4cc0cc52ca6d75675d92db142ee22167"
+        }
+      ]
+    },
+    {
+      "name": "The most specific context counts, also against a newer general claim.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "distrust",
+      "claims": [
+        {
+          "id": "33642a9f9950574bfbb7435590abc2b843b107ae5e9cc304e67d74ae081837f7",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32011,
+          "tags": [
+            [
+              "d",
+              "dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "p",
+              "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+            ]
+          ],
+          "content": "",
+          "sig": "3de3dd3568f2b7d0e075bd9df2a13595b5bb8fa555c9fdcf45602cf57d0fcf6d622efe1749b3754d003630a6963ef8d876902f21a6e66f9be37dde14007fd4b8"
+        },
+        {
+          "id": "f86a174cc01819d56fc11d02f1e512d3eab4cf7842da619da8bfa03a8653c1d9",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "-1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "51314212777e2891cfbba700ebc8605c0fe4c3f68aa93c0ee5ed757efac5574f60974150db66910f5d93a2f57492f9eecf43d7b78125dcee4ea7b109a6829dc6"
+        },
+        {
+          "id": "a485b8b8e3422e175979c37ad7e3018f0ae048ca3795baf12f71172706a55e20",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000001,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "eadb62c4b6a2394732dbd98d8c36d72c3ed604e0d82d7def4c0a6dc101e721c6"
+            ],
+            [
+              "p",
+              "2cf5b44ee7f845521ab89398bee668731dcec72b0c3b4bc45eccfb837114d00e"
+            ],
+            [
+              "v",
+              "1"
+            ]
+          ],
+          "content": "",
+          "sig": "29e9f3d1082e8791354c1b6bbfe217bab02c39a8b5db1bf96c0fa2cda4a6a3e71a4064ad71b05f544c01fec4ce01d18a4355ccf6ff94f16eb74e80c97ed27339"
+        }
+      ]
+    },
+    {
+      "name": "Without a specific claim, the general one counts.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "trust",
+      "claims": [
+        {
+          "id": "ff68ecceb0b4cb7c8ef3a4527963c2d9a873cfbc356bc9a37e60599a8cf2de3e",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "b1a4da4011db02632bcdec3f662e553c03c6888d27868d755e64fe57bbf07775"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "1"
+            ]
+          ],
+          "content": "",
+          "sig": "8d9e108b69157b82c333ff3652f9297e3386e3ba5613573ef20656f36c72516a49425ca990b8fa988f39ba7e3fdc797b31d0580678a0de3f08dd02f677f31bd9"
+        }
+      ]
+    },
+    {
+      "name": "Trust with delegate = 1 brings what that person says.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "distrust",
+      "claims": [
+        {
+          "id": "ebf9587fd1dd99e00ba4e13261993d732eb79567e081e586aff5950fb2497aa6",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "e2257ceac8ac39d6b898313e02913a3eb1f88729003b813e60c7e3ac08b61b2c"
+            ],
+            [
+              "p",
+              "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ],
+            [
+              "delegate",
+              "1"
+            ]
+          ],
+          "content": "",
+          "sig": "594b95d3e218e917f44e488fbddb6fac1cbb958a4f69e420e5eeaa5eeb364f495927e4fae0c1670040106cfd3816e2e3586b440bcb37271ef91bb84d9d891895"
+        },
+        {
+          "id": "beab898652f4e3526960bbc9ec8a1c0a12eb28356d610f0f5711a7ce71454440",
+          "pubkey": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "-1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "337eadb87a02723bc5a33e4a6608d29fed316b26c21ddb3cf9f5ba9a79865827defff511f1e26df835fd451b7e9bf33207795180e996ff1f2e4ec49588e4277f"
+        }
+      ]
+    },
+    {
+      "name": "Trust without delegate stops at that person.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "nothing",
+      "claims": [
+        {
+          "id": "a12d72e936121708d223f920fc75832d4e3795819e5288804e68b92e0edd766f",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "e2257ceac8ac39d6b898313e02913a3eb1f88729003b813e60c7e3ac08b61b2c"
+            ],
+            [
+              "p",
+              "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "f08f33fd1d1a3a2d012e0cd42d2d7e2e8392f3a11547b02a6846bc97b046dec2df1df8d2ca9a57384360c40b3c5adb045f105c5380496e4916a04b0f03ec3c3f"
+        },
+        {
+          "id": "beab898652f4e3526960bbc9ec8a1c0a12eb28356d610f0f5711a7ce71454440",
+          "pubkey": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "-1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "337eadb87a02723bc5a33e4a6608d29fed316b26c21ddb3cf9f5ba9a79865827defff511f1e26df835fd451b7e9bf33207795180e996ff1f2e4ec49588e4277f"
+        }
+      ]
+    },
+    {
+      "name": "A stranger does not count.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "nothing",
+      "claims": [
+        {
+          "id": "f0d7aa9cd3e524e1531c03d42c5a7688a33456274fdaf45af47f74ce25c51da8",
+          "pubkey": "433a21af34b73c667935e478524876e9865f4bef483d2b792f72770a6ee16d83",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "-1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "18a29332fb355b68fb35225aed14866aff442c09f72bf464759a9e58c28da85dbc09f14638e0d1a873115fb2cafabc25b177f6b572c4725203c6073c423fbe94"
+        }
+      ]
+    },
+    {
+      "name": "Your own claim counts before what others say.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "account": {
+          "id": "user:id:11348282",
+          "scope": "x.com"
+        },
+        "context": "rate:information"
+      },
+      "answer": "trust",
+      "claims": [
+        {
+          "id": "ebf9587fd1dd99e00ba4e13261993d732eb79567e081e586aff5950fb2497aa6",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "e2257ceac8ac39d6b898313e02913a3eb1f88729003b813e60c7e3ac08b61b2c"
+            ],
+            [
+              "p",
+              "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ],
+            [
+              "delegate",
+              "1"
+            ]
+          ],
+          "content": "",
+          "sig": "594b95d3e218e917f44e488fbddb6fac1cbb958a4f69e420e5eeaa5eeb364f495927e4fae0c1670040106cfd3816e2e3586b440bcb37271ef91bb84d9d891895"
+        },
+        {
+          "id": "e8518e8d968348a6e342487d69be07cd5d072a578517aa25477315ceaca37919",
+          "pubkey": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+          "created_at": 1760000001,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "-1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "80055e5eae9e73db23d0ca8bf499967ddff8c8b63221c61a174380a5819098cef23362d3da795f630b044fcda176e8bdbe8e31d0da03605f3eb4db98bb6881c2"
+        },
+        {
+          "id": "297bb9f061692bf287d23b6b9c8b3d83b7565bae06793f0eb63b033538360c0d",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32010,
+          "tags": [
+            [
+              "d",
+              "27bb85cdf1f2194cf9fa87d15fa1e3ca11e3621443ab33d69cc209f6f7a61ac1"
+            ],
+            [
+              "i",
+              "user:id:11348282"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "8c9303d7ef96b7066104a03ae9da2c4868b83eae23c813e3b327ab93464d15c756e593f888e434f8bf46007a3b1186b314b6a27ea72431e946cb721eacb72c25"
+        }
+      ]
+    },
+    {
+      "name": "Only ratings by people you trust count.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "rating": {
+          "id": "post:id:2080659774136291424",
+          "scope": "x.com"
+        },
+        "context": ""
+      },
+      "answer": 80,
+      "claims": [
+        {
+          "id": "ebf9587fd1dd99e00ba4e13261993d732eb79567e081e586aff5950fb2497aa6",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "e2257ceac8ac39d6b898313e02913a3eb1f88729003b813e60c7e3ac08b61b2c"
+            ],
+            [
+              "p",
+              "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ],
+            [
+              "delegate",
+              "1"
+            ]
+          ],
+          "content": "",
+          "sig": "594b95d3e218e917f44e488fbddb6fac1cbb958a4f69e420e5eeaa5eeb364f495927e4fae0c1670040106cfd3816e2e3586b440bcb37271ef91bb84d9d891895"
+        },
+        {
+          "id": "a47a6dac6552f5b16c7b10ffcd32beb1a05c55e8d38e9266daa91d4e084758d5",
+          "pubkey": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+          "created_at": 1760000000,
+          "kind": 32014,
+          "tags": [
+            [
+              "d",
+              "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+            ],
+            [
+              "i",
+              "post:id:2080659774136291424"
+            ],
+            [
+              "score",
+              "80"
+            ],
+            [
+              "s",
+              "x.com"
+            ]
+          ],
+          "content": "",
+          "sig": "8481d2790de7520ce3f13ebf4e3232ad9fd5077bbab52e2114e09ddebfc2fed3b0846359c2fcd39748e25455313e34fa9fcdc24d419db4881dc0a258f22becbc"
+        },
+        {
+          "id": "bc8aad4f78571558379b32bf6a40691d8ddb3ffdce9bd28b56de8b0019d82358",
+          "pubkey": "433a21af34b73c667935e478524876e9865f4bef483d2b792f72770a6ee16d83",
+          "created_at": 1760000000,
+          "kind": 32014,
+          "tags": [
+            [
+              "d",
+              "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+            ],
+            [
+              "i",
+              "post:id:2080659774136291424"
+            ],
+            [
+              "score",
+              "0"
+            ],
+            [
+              "s",
+              "x.com"
+            ]
+          ],
+          "content": "",
+          "sig": "6aae8b026e9519ad9e498e07564940c626df935c156a7db821d45cb79fd2021f5a5cbdd723143f27af3fde45609c67e43b476631504a6a8abd61e300ed52ff1f"
+        }
+      ]
+    },
+    {
+      "name": "A rating never makes its author trusted.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "rating": {
+          "id": "post:id:2080659774136291424",
+          "scope": "x.com"
+        },
+        "context": ""
+      },
+      "answer": null,
+      "claims": [
+        {
+          "id": "cefbd7cf575f2dcb9c5275c7214520fdf1038998b0dee72c5151469ecd14d177",
+          "pubkey": "433a21af34b73c667935e478524876e9865f4bef483d2b792f72770a6ee16d83",
+          "created_at": 1760000000,
+          "kind": 32014,
+          "tags": [
+            [
+              "d",
+              "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+            ],
+            [
+              "i",
+              "post:id:2080659774136291424"
+            ],
+            [
+              "score",
+              "80"
+            ],
+            [
+              "s",
+              "x.com"
+            ]
+          ],
+          "content": "",
+          "sig": "cead38837cd4ec6cb8b403f2575297a2598f82169d27017626903d5f34f74a7b88bfb1ede09479ed6a74019740fef37f8efe51922f984ee2e8e3e01eea0ad600"
+        }
+      ]
+    },
+    {
+      "name": "A rating for one purpose does not answer for another.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "rating": {
+          "id": "post:id:2080659774136291424",
+          "scope": "x.com"
+        },
+        "context": ""
+      },
+      "answer": null,
+      "claims": [
+        {
+          "id": "ebf9587fd1dd99e00ba4e13261993d732eb79567e081e586aff5950fb2497aa6",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "e2257ceac8ac39d6b898313e02913a3eb1f88729003b813e60c7e3ac08b61b2c"
+            ],
+            [
+              "p",
+              "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ],
+            [
+              "delegate",
+              "1"
+            ]
+          ],
+          "content": "",
+          "sig": "594b95d3e218e917f44e488fbddb6fac1cbb958a4f69e420e5eeaa5eeb364f495927e4fae0c1670040106cfd3816e2e3586b440bcb37271ef91bb84d9d891895"
+        },
+        {
+          "id": "73c20781dd268ac4412bf22ab40871785adf7f686734dce10a22919360267042",
+          "pubkey": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+          "created_at": 1760000000,
+          "kind": 32014,
+          "tags": [
+            [
+              "d",
+              "011e684775ad922a4fa48ac4f1682fb1abc48faea0e3a441fe5c393e0062ec85"
+            ],
+            [
+              "i",
+              "post:id:2080659774136291424"
+            ],
+            [
+              "score",
+              "80"
+            ],
+            [
+              "s",
+              "x.com"
+            ],
+            [
+              "c",
+              "product"
+            ]
+          ],
+          "content": "",
+          "sig": "f8b9ff972def186e30a60706278f6ed27e96191f4fe98a57e1f976254854cf8cf5640ae7225060b9ecfa30859ce5b19cfabdbd19008924340ee402b52790cef9"
+        }
+      ]
+    }
+  ]
+}

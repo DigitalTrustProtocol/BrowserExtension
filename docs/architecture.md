@@ -232,7 +232,7 @@ and does not live on the Graph heap.
   `easy` step, which makes the key and links it to the signed-in X user.
   *I already have a key* opens the list of ways to bring one back. After a first
   key the wizard asks Live or Demo (`mode`), then in Live whom to trust first
-  (`starter`, only when `src/shared/starter-accounts.ts` lists somebody), and
+  (`starter`, only when `src/shared/starter-accounts.ts` lists somebody, and nobody is listed yet), and
   closes. `attentionxStarterPending` in `chrome.storage.local` marks an
   unanswered `starter`; the panel opens it at the next Live home. Apart from that the wizard does
   not open by itself. Signing out in Demo also leaves Demo, so the user meets
@@ -306,8 +306,8 @@ the subjects Attention asks about.
 - **Avatar** — kind [`32010`](NIP-32010.md). One `i` and one `s`. On X that is
   `user:id:<digits>` and `s=x.com`. A hop only when `delegate` is `"1"`,
   through the pubkey the avatar resolves to for the asker. The avatar and that
-  pubkey are one person: each author counts once, with the newest of their
-  statements ([ResolverRules § One person](ResolverRules.md#one-person)). The UI
+  pubkey are one person: each author counts once, with the most specific and
+  then the newest of their statements ([ResolverRules § One person](ResolverRules.md#one-person)). The UI
   shows one trust, and publishes about the pubkey when there is one.
 - **Post** — kind [`32014`](NIP-32014.md). A rating of an artifact. On X that
   is `post:id:<digits>` and `s=x.com`. Never a hop. `"0"` is a rating; empty

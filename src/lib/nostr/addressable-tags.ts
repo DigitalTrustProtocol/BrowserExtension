@@ -4,7 +4,6 @@
  */
 
 import { getEventHash, nip19, validateEvent, verifyEvent, type Event } from 'nostr-tools'
-import { parseCanonicalTwitterSubject } from '../../shared/x-identity'
 import { sanitizeTrustContent } from '../../shared/trust-content'
 
 export const ADDRESSABLE_CONTENT_LIMIT = 1024
@@ -15,8 +14,6 @@ export const ADDRESSABLE_LABEL_BYTE_LIMIT = ADDRESSABLE_CONTEXT_BYTE_LIMIT
 export const HEX_64 = /^[0-9a-f]{64}$/
 
 const CONTEXT_GRAMMAR =
-  /^[a-z0-9][a-z0-9._-]*(?::[a-z0-9][a-z0-9._-]*)*$/
-const IDENTIFIER_CLASS_GRAMMAR =
   /^[a-z0-9][a-z0-9._-]*(?::[a-z0-9][a-z0-9._-]*)*$/
 const HINT_NAME_GRAMMAR = /^[a-z0-9][a-z0-9._-]*$/
 const PLATFORM_SCOPE_GRAMMAR = /^[a-z0-9][a-z0-9._-]*$/
@@ -99,10 +96,6 @@ export function isCanonicalTrustLabel(label: string): boolean {
   )
 }
 
-export function isIdentifierClass(value: string): boolean {
-  return IDENTIFIER_CLASS_GRAMMAR.test(value)
-}
-
 export function canonicalTrustLabels(labels: readonly string[]): string[] {
   const seen = new Set<string>()
   const result: string[] = []
@@ -125,23 +118,16 @@ export function cloneLabelHints(
   return Object.keys(next).length === 0 ? undefined : next
 }
 
+/** Labels only augment a statement, so a label that cannot be read is skipped. */
 export function parseHumanLabelTags(
   labelTags: string[][],
-  errors: string[],
   isCanonicalLabel: (label: string) => boolean,
 ): { labels: string[]; labelHints?: Record<string, string> } {
   const labels: string[] = []
   const labelHints: Record<string, string> = {}
   for (const tag of labelTags) {
-    if (tag.length < 2 || tag[1] === '') {
-      errors.push('Each l tag must contain a non-empty label')
-      continue
-    }
-    if (!isCanonicalLabel(tag[1])) {
-      errors.push('Label is not canonical')
-      continue
-    }
-    const value = tag[1]
+    const value = tag[1] ?? ''
+    if (!isCanonicalLabel(value)) continue
     if (!labels.includes(value)) labels.push(value)
     const rawHint = tag[2]
     if (
@@ -183,8 +169,8 @@ export function parseSingleScopeTags(
     return []
   }
   const tag = scopeTags[0] ?? []
-  if (tag.length !== 2) {
-    errors.push('Each s tag must contain exactly one scope value')
+  if (tag.length < 2) {
+    errors.push('The s tag must contain a scope value')
     return []
   }
   if (!isCanonicalTrustScope(tag[1] ?? '')) {
@@ -198,7 +184,7 @@ export function parsePlatformScopeTag(
   scopeTags: readonly string[][],
   errors: string[],
 ): string | undefined {
-  if (scopeTags.length !== 1 || scopeTags[0]?.length !== 2) {
+  if (scopeTags.length !== 1) {
     errors.push('Event must contain exactly one s tag')
     return undefined
   }
@@ -331,53 +317,28 @@ export function canonicalizeWebUrl(value: string): string {
   return url.toString()
 }
 
+const WEB_PAGE = /^https?:\/\//
+
+/** The `k` a writer adds: a hint for relay filters. A web page is `web`, as in NIP-73. */
 export function deriveIdentifierClass(iValue: string): string | undefined {
-  if (/^user:id:\d+$/.test(iValue)) return 'user:id'
-  if (/^post:id:\d+$/.test(iValue)) return 'post:id'
-  if (/^hash:[0-9a-f]{64}$/.test(iValue)) return 'hash'
-  if (iValue.startsWith('web:')) return 'web'
-  if (/^nostr:profile:[0-9a-f]{64}$/.test(iValue)) return 'nostr:profile'
-  if (/^nostr:pubkey:[0-9a-f]{64}$/.test(iValue)) return 'nostr:pubkey'
-  if (iValue.startsWith('nostr:addr:')) return 'nostr:addr'
-  return undefined
+  if (WEB_PAGE.test(iValue)) return 'web'
+  if (iValue.startsWith('nostr:')) {
+    return /^nostr:(?:profile|pubkey|addr)(?=:)/.exec(iValue)?.[0]
+  }
+  return /^(?:user:id|post:id|hash)(?=:.)/.exec(iValue)?.[0]
 }
 
-function validateIdentifierSubject(value: string): string | undefined {
-  if (parseCanonicalTwitterSubject(value)) return undefined
-  if (/^ext:(?:twitter|x)[._:]/.test(value) || /^ext:twitter_/.test(value)) {
-    return 'Identifier subjects must not use ext:twitter_* or ext:x:* forms'
+/** A page has one name, so a writer uses its normal form. A reader accepts what is signed. */
+export function assertCanonicalWebSubject(value: string): void {
+  if (WEB_PAGE.test(value) && canonicalizeWebUrl(value) !== value) {
+    throw new Error('Web subject URL is not canonical')
   }
-  if (value.startsWith('user:id:') && !/^user:id:\d+$/.test(value)) {
-    return 'user:id subject must end in decimal digits'
-  }
-  if (value.startsWith('post:id:') && !/^post:id:\d+$/.test(value)) {
-    return 'post:id subject must end in decimal digits'
-  }
-  if (/^hash:[0-9a-f]{64}$/.test(value)) return undefined
-  if (value.startsWith('hash:')) {
-    return 'Hash subject must contain 64 lowercase hexadecimal characters'
-  }
-  if (value.startsWith('web:')) {
-    const rawUrl = value.slice(4)
-    try {
-      return canonicalizeWebUrl(rawUrl) === rawUrl
-        ? undefined
-        : 'Web subject URL is not canonical'
-    } catch (error) {
-      return error instanceof Error ? error.message : 'Invalid web subject'
-    }
-  }
-  if (/^nostr:(?:profile|pubkey):[0-9a-f]{64}$/.test(value)) return undefined
-  if (value.startsWith('nostr:addr:')) {
-    const address = /^(0|[1-9]\d*):([0-9a-f]{64}):(.*)$/.exec(
-      value.slice('nostr:addr:'.length),
-    )
-    if (address && Number.isSafeInteger(Number(address[1]))) return undefined
-    return 'Nostr address subject must contain a canonical kind:pubkey:identifier coordinate'
-  }
-  return 'Identifier subject must be a normalized typed identifier'
 }
 
+/**
+ * What the protocol asks of a subject. An `i` value is any text: the scope says
+ * how to read it, and each domain checks its own ids (for X, `x-domain.ts`).
+ */
 export function getTrustSubjectValidationError(
   subject: StatementSubject,
 ): string | undefined {
@@ -386,7 +347,9 @@ export function getTrustSubjectValidationError(
       ? undefined
       : `${subject.type} subject must contain 64 lowercase hexadecimal characters`
   }
-  if (subject.type === 'i') return validateIdentifierSubject(subject.value)
+  if (subject.type === 'i') {
+    return subject.value === '' ? 'Identifier subject must not be empty' : undefined
+  }
   return 'Unsupported subject tag'
 }
 
@@ -407,7 +370,7 @@ export function parseUnixSecondsTag(
   errors: string[],
 ): number | undefined {
   if (!tag) return undefined
-  if (tag.length !== 2 || !UNIX_SECONDS.test(tag[1] ?? '')) {
+  if (!UNIX_SECONDS.test(tag[1] ?? '')) {
     errors.push(`${name} tag must contain one base-10 Unix-second integer`)
     return undefined
   }
@@ -553,16 +516,16 @@ export function singleTagValue(
     return undefined
   }
   const tag = tags[0] ?? []
-  if (tag.length !== 2) {
-    errors.push(`Event must contain exactly one two-element ${name} tag`)
+  if (tag.length < 2) {
+    errors.push(`The ${name} tag must contain a value`)
     return undefined
   }
   return tag[1] ?? ''
 }
 
 export function requireDTag(tags: readonly string[][], errors: string[]): string | undefined {
-  if (tags.length !== 1 || tags[0]?.length !== 2) {
-    errors.push('Event must contain exactly one two-element d tag')
+  if (tags.length !== 1) {
+    errors.push('Event must contain exactly one d tag')
     return undefined
   }
   const value = tags[0]?.[1] ?? ''

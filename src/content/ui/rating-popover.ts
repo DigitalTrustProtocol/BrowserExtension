@@ -590,6 +590,9 @@ export function openRatingPopover(options: {
         labels: labels ?? currentOwn()?.labels ?? [],
         context: ratingContext,
         content,
+        ...(options.target.twitterId
+          ? { authorTwitterId: options.target.twitterId }
+          : {}),
       })
     }
 

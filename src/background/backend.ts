@@ -397,7 +397,6 @@ import {
 import {
   buildKind32009D,
   buildKind32009Event,
-  getTrustSubjectValidationError,
   isCanonicalTrustContext,
   validateKind32009Event,
   type TrustValue,
@@ -409,6 +408,7 @@ import {
 } from '../lib/nostr/kind-32010'
 import { eventRecordSubject } from '../lib/nostr/nip32009'
 import { ratingD } from '../lib/nostr/addressable-tags'
+import { getXSubjectValidationError } from '../lib/nostr/x-domain'
 import {
   BINDING_STATEMENT_KIND,
   buildKind32011D,
@@ -447,7 +447,9 @@ import {
 } from '../shared/operator-binding-status.ts'
 import {
   canonicalTwitterAccountClass,
+  canonicalTwitterAccountSubject,
   canonicalTwitterPostClass,
+  xAccountTrustSubject,
   isEligibleXRatingScope,
   isTwitterNumericId,
   parseCanonicalTwitterSubject,
@@ -2084,6 +2086,7 @@ export class AttentionXBackend {
               : sanitizeTrustContent(request.content),
           activationTime: request.activationTime,
           expirationTime: request.expirationTime,
+          authorTwitterId: request.authorTwitterId,
         })
       case 'CANCEL_RATING_STATEMENT':
         assertVersion(request)
@@ -4017,6 +4020,8 @@ export class AttentionXBackend {
     if (isPostTrustSubject(input.subject) || input.subject.type === 'e') {
       throw new Error('Posts are rated with kind 32014')
     }
+    const subjectError = getXSubjectValidationError(input.subject)
+    if (subjectError) throw new Error(subjectError)
     const context = trustPublishContextForSubject(input.subject)
     const { targets, after } = await this.#trustTargets(
       input.subject,
@@ -4028,7 +4033,7 @@ export class AttentionXBackend {
     let result: PublishResult | undefined
     for (const subject of targets) {
       const event = await this.#trustStatementEvent(
-        { ...input, subject, context },
+        { ...input, subject, context, seen: input.subject },
         viewer,
         local,
         after,
@@ -4103,6 +4108,8 @@ export class AttentionXBackend {
       activationTime?: number
       expirationTime?: number
       delegate?: boolean
+      /** What the user was looking at. Written on a statement about its key. */
+      seen: TrustSubject
     },
     viewer: ViewerIdentity,
     local: boolean,
@@ -4130,6 +4137,9 @@ export class AttentionXBackend {
         activationTime: input.activationTime,
         expirationTime: input.expirationTime,
         createdAt,
+        ...(input.seen.type === 'i' && input.value !== ''
+          ? { account: { id: input.seen.value, scope: X_TRUST_SCOPE } }
+          : {}),
         ...extra,
       })
     } else {
@@ -4291,7 +4301,7 @@ export class AttentionXBackend {
     bounds?: Partial<ResolveBounds>,
     format?: 'default' | 'path',
   ): Promise<TrustQueryResult> {
-    const subjectError = getTrustSubjectValidationError(subject)
+    const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
     const context = trustQueryContextForSubject(subject)
     if (!isCanonicalTrustContext(context)) throw new Error('Context is not canonical')
@@ -4332,7 +4342,7 @@ export class AttentionXBackend {
       if (seen.has(key)) throw new Error(`Duplicate trust batch key: ${key}`)
       seen.add(key)
       try {
-        const subjectError = getTrustSubjectValidationError(item.subject)
+        const subjectError = getXSubjectValidationError(item.subject)
         if (subjectError) throw new Error(subjectError)
         const context = trustQueryContextForSubject(item.subject)
         if (!isCanonicalTrustContext(context)) {
@@ -4384,7 +4394,7 @@ export class AttentionXBackend {
     bounds?: Partial<ResolveBounds>,
     format?: 'default' | 'path',
   ): Promise<RatingQueryResult> {
-    const subjectError = getTrustSubjectValidationError(subject)
+    const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
     const context = ratingQueryContextForSubject(subject)
     if (!isCanonicalTrustContext(context)) throw new Error('Context is not canonical')
@@ -4438,7 +4448,7 @@ export class AttentionXBackend {
       if (seen.has(key)) throw new Error(`Duplicate rating batch key: ${key}`)
       seen.add(key)
       try {
-        const subjectError = getTrustSubjectValidationError(item.subject)
+        const subjectError = getXSubjectValidationError(item.subject)
         if (subjectError) throw new Error(subjectError)
         const context = ratingQueryContextForSubject(item.subject)
         if (!isCanonicalTrustContext(context)) {
@@ -4502,7 +4512,7 @@ export class AttentionXBackend {
   async #incomingFromServer(
     subject: TrustSubject,
   ): Promise<QueryIncomingTrustResult> {
-    const subjectError = getTrustSubjectValidationError(subject)
+    const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
     const empty = {
       subject: { ...subject },
@@ -4534,7 +4544,7 @@ export class AttentionXBackend {
   async #outgoingFromServer(
     subject: TrustSubject,
   ): Promise<QueryOutgoingTrustResult> {
-    const subjectError = getTrustSubjectValidationError(subject)
+    const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
     const parsed =
       subject.type === 'i'
@@ -4652,7 +4662,7 @@ export class AttentionXBackend {
     return this.#ensureGraphReady().then(() => {
       const root = rootPubkey ?? this.#viewer().pubkey
       if (!/^[0-9a-f]{64}$/.test(root)) throw new Error('Invalid root pubkey')
-      const subjectError = getTrustSubjectValidationError(subject)
+      const subjectError = getXSubjectValidationError(subject)
       if (subjectError) throw new Error(subjectError)
       const operator = this.#viewer().pubkey
       return this.#ctx.graphManager.queryBinding(
@@ -4682,7 +4692,7 @@ export class AttentionXBackend {
     if (subject.type !== 'p') {
       throw new Error('Signer bindings subject must be a pubkey')
     }
-    const subjectError = getTrustSubjectValidationError(subject)
+    const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
     if (this.#appMode() === 'server') {
       return Promise.resolve({ subject: { ...subject }, avatars: [] })
@@ -4766,7 +4776,7 @@ export class AttentionXBackend {
       const root = rootPubkey ?? this.#viewer().pubkey
       const resolvedContext = trustQueryContextForSubject(subject)
       if (!/^[0-9a-f]{64}$/.test(root)) throw new Error('Invalid root pubkey')
-      const subjectError = getTrustSubjectValidationError(subject)
+      const subjectError = getXSubjectValidationError(subject)
       if (subjectError) throw new Error(subjectError)
       if (!isCanonicalTrustContext(resolvedContext)) {
         throw new Error('Context is not canonical')
@@ -4826,7 +4836,7 @@ export class AttentionXBackend {
         seen.add(key)
 
         try {
-          const subjectError = getTrustSubjectValidationError(item.subject)
+          const subjectError = getXSubjectValidationError(item.subject)
           if (subjectError) throw new Error(subjectError)
           const resolvedContext = trustQueryContextForSubject(item.subject)
           if (!isCanonicalTrustContext(resolvedContext)) {
@@ -4926,7 +4936,7 @@ export class AttentionXBackend {
     subject: TrustSubject,
   ): Promise<QueryIncomingTrustResult> {
     if (this.#appMode() === 'server') return this.#incomingFromServer(subject)
-    const subjectError = getTrustSubjectValidationError(subject)
+    const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
     await this.#ctx.graphManager.ensureLoaded()
     const keys = await this.#incomingUserLookupKeys(subject)
@@ -4947,7 +4957,7 @@ export class AttentionXBackend {
     subject: TrustSubject,
   ): Promise<QueryOutgoingTrustResult> {
     if (this.#appMode() === 'server') return this.#outgoingFromServer(subject)
-    const subjectError = getTrustSubjectValidationError(subject)
+    const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
     const parsed =
       subject.type === 'i'
@@ -4992,6 +5002,7 @@ export class AttentionXBackend {
     content?: string
     activationTime?: number
     expirationTime?: number
+    authorTwitterId?: string
   }): Promise<PublishResult> {
     const viewer = this.#viewer()
     if (viewer.publish === 'forbidden') {
@@ -5002,7 +5013,7 @@ export class AttentionXBackend {
       this.#assertActiveNostrBoundToX()
     }
 
-    const subjectError = getTrustSubjectValidationError(input.subject)
+    const subjectError = getXSubjectValidationError(input.subject)
     if (subjectError) throw new Error(subjectError)
 
     const context = ratingPublishContextForSubject(input.subject)
@@ -5043,8 +5054,13 @@ export class AttentionXBackend {
       Math.floor(this.#now() / 1_000),
       (current?.created_at ?? -1) + 1,
     )
+    const author =
+      score === ''
+        ? undefined
+        : await this.#postAuthorSubject(input.subject, input.authorTwitterId)
     const template = await buildKind32014Event({
       subject: input.subject,
+      ...(author ? { author } : {}),
       score,
       context,
       scopes: publishTags.scopes,
@@ -5077,6 +5093,22 @@ export class AttentionXBackend {
     return result
   }
 
+  /** The X account that wrote this post: what the sender sees, else the stored post. */
+  async #postAuthorSubject(
+    subject: TrustSubject,
+    seenTwitterId: string | undefined,
+  ): Promise<string | undefined> {
+    const parsed =
+      subject.type === 'i' ? parseCanonicalTwitterSubject(subject.value) : undefined
+    if (parsed?.type !== 'post') return undefined
+    return (
+      xAccountTrustSubject(seenTwitterId) ??
+      xAccountTrustSubject(
+        (await this.#ctx.repository.getPost(parsed.postId))?.authorTwitterId,
+      )
+    )?.value
+  }
+
   #queryRating(
     subject: TrustSubject,
     labels?: string[],
@@ -5099,7 +5131,7 @@ export class AttentionXBackend {
       const root = rootPubkey ?? this.#viewer().pubkey
       const resolvedContext = ratingQueryContextForSubject(subject)
       if (!/^[0-9a-f]{64}$/.test(root)) throw new Error('Invalid root pubkey')
-      const subjectError = getTrustSubjectValidationError(subject)
+      const subjectError = getXSubjectValidationError(subject)
       if (subjectError) throw new Error(subjectError)
       if (!isCanonicalTrustContext(resolvedContext)) {
         throw new Error('Context is not canonical')
@@ -5180,7 +5212,7 @@ export class AttentionXBackend {
         seen.add(key)
 
         try {
-          const subjectError = getTrustSubjectValidationError(item.subject)
+          const subjectError = getXSubjectValidationError(item.subject)
           if (subjectError) throw new Error(subjectError)
           const resolvedContext = ratingQueryContextForSubject(item.subject)
           if (!isCanonicalTrustContext(resolvedContext)) {
@@ -5715,7 +5747,7 @@ export class AttentionXBackend {
   ): Promise<void> {
     const viewer = this.#viewer()
     if (viewer.publish === 'forbidden') return
-    const subject = `user:id:${twitterId}`
+    const subject = canonicalTwitterAccountSubject(twitterId)
     const d = await buildKind32011D(subject, X_TRUST_SCOPE)
     const addressKey = addressKeyForEvent(
       {
@@ -7288,7 +7320,7 @@ export class AttentionXBackend {
   }): Promise<Extract<XIdentityPublishResult, { status: 'published' }>> {
     const proofKey = this.#operatorSecretKey()
     const selfPubkey = getPublicKey(proofKey)
-    const subject = `user:id:${input.twitterId}`
+    const subject = canonicalTwitterAccountSubject(input.twitterId)
     const template = await buildKind32011Event({
       subject,
       scope: X_TRUST_SCOPE,
@@ -9914,7 +9946,7 @@ export class AttentionXBackend {
     subject: TrustSubject,
     context: string | undefined,
   ): SelectedSubject {
-    const subjectError = getTrustSubjectValidationError(subject)
+    const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
     const resolvedContext = context ?? ''
     if (!isCanonicalTrustContext(resolvedContext)) {

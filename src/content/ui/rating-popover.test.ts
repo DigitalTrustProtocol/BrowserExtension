@@ -280,6 +280,7 @@ describe('openRatingPopover claims', () => {
         type: 'PUBLISH_RATING_STATEMENT',
         score: '80',
         content: 'Updated reason',
+        authorTwitterId: '11348282',
       }),
     )
   })

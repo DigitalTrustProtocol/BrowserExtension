@@ -158,18 +158,15 @@ async function inspectKind32011(
   const errors = [...shapeErrors]
   const d = requireDTag(tagsNamed(event.tags, 'd'), errors)
   const iTags = tagsNamed(event.tags, 'i')
-  if (iTags.length !== 1 || (iTags[0]?.length ?? 0) < 2) {
-    errors.push('Event must contain exactly one i tag')
-  }
+  // The first i is the subject, and d proves it. Another one is extra information.
   const subject = iTags[0]?.[1] ?? ''
-  if (iTags.length === 1 && subject !== '') {
-    const subjectError = getTrustSubjectValidationError({ type: 'i', value: subject })
-    if (subjectError) errors.push(subjectError)
-  }
+  const subjectError = getTrustSubjectValidationError({ type: 'i', value: subject })
+  if (subjectError) errors.push(subjectError)
   const scope = parsePlatformScopeTag(tagsNamed(event.tags, 's'), errors)
   const pTags = tagsNamed(event.tags, 'p')
-  if (pTags.length !== 1 || pTags[0]?.length !== 2) {
-    errors.push('Event must contain exactly one two-element p tag')
+  // d does not cover p, so a second one would make the binding unclear.
+  if (pTags.length !== 1 || (pTags[0]?.length ?? 0) < 2) {
+    errors.push('Event must contain exactly one p tag')
   }
   const pubkey = pTags[0]?.[1] ?? ''
   if (pTags.length === 1 && !isBindingPubkey(pubkey)) {
@@ -178,8 +175,7 @@ async function inspectKind32011(
   if (
     d &&
     scope &&
-    subject &&
-    !getTrustSubjectValidationError({ type: 'i', value: subject })
+    subject
   ) {
     const expected = await buildKind32011D(subject, scope)
     if (d !== expected) errors.push('d tag does not match the avatar and scope')

@@ -12,7 +12,9 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | See which code still implements the previous schema and user panel | [panel-rewrite.md](panel-rewrite.md) |
 | Back up and restore keys (the recovery file) | [recovery-file.md](recovery-file.md) |
 | Read the dormant Chrome Sync design, later lockers and passkeys | [easy-account-roaming.md](easy-account-roaming.md) |
+| Decide what is still open in the event format before the first community | [protocol-open-questions.md](protocol-open-questions.md) |
 | Name a trust duty (`verb:realm:object:part`) | [context.md](context.md) |
+| Build a compatible app, or check one against example claims | [dtp-examples.md](dtp-examples.md) |
 | Implement or review kind `32009` Signer trust | [NIP-32009.md](NIP-32009.md) |
 | Implement or review kind `32010` avatar trust | [NIP-32010.md](NIP-32010.md) |
 | Implement or review kind `32011` avatar bind | [NIP-32011.md](NIP-32011.md) |
@@ -51,6 +53,8 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [panel-rewrite.md](panel-rewrite.md) | Code that still implements the previous schema and the single user panel, in change order |
 | [recovery-file.md](recovery-file.md) | The key backup: file format, opening rules, the reminder, and why the Google copy is off |
 | [easy-account-roaming.md](easy-account-roaming.md) | Dormant: key copy through Chrome Sync; later lockers + passkeys |
+| [protocol-open-questions.md](protocol-open-questions.md) | Open questions about the event format, with a recommendation for each |
+| [dtp-examples.md](dtp-examples.md) | How to use the example claims in `examples/dtp-examples.json` |
 | [context.md](context.md) | Context path: `verb:realm:object:part`, walk, delegation, examples |
 | [NIP-32009.md](NIP-32009.md) | Kind `32009` Signer trust, and why avatar trust is a separate kind |
 | [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust, the current-statement rule, and why it stays separate from kind `32009` |

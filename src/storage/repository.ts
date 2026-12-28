@@ -14,8 +14,8 @@ import { STATEMENT_KINDS } from '../lib/nostr/statement-kinds'
 import { RELAY_LIST_KIND } from '../lib/nostr/kind-10002'
 import { isFutureDated } from '../lib/nostr/addressable-tags'
 import {
-  isEligibleXRatingScope,
-  scopesFromEventTags,
+  isXAccountStatement,
+  isXRatingStatement,
 } from '../shared/x-identity'
 import { isDemoWotEvent } from '../shared/demo-wot'
 import {
@@ -308,10 +308,16 @@ async function isValidSupportedRawEvent(
         .valid
     }
     if (event.kind === 32010) {
-      return (await validateKind32010Event(event, { verifyEvent: verify })).valid
+      return (
+        isXAccountStatement(event.tags) &&
+        (await validateKind32010Event(event, { verifyEvent: verify })).valid
+      )
     }
     if (event.kind === 32011) {
-      return (await validateKind32011Event(event, { verifyEvent: verify })).valid
+      return (
+        isXAccountStatement(event.tags) &&
+        (await validateKind32011Event(event, { verifyEvent: verify })).valid
+      )
     }
     if (event.kind === 32014) {
       if (
@@ -319,7 +325,7 @@ async function isValidSupportedRawEvent(
       ) {
         return false
       }
-      return isEligibleXRatingScope(scopesFromEventTags(event.tags))
+      return isXRatingStatement(event.tags)
     }
     return false
   } catch {

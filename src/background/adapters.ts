@@ -52,9 +52,8 @@ import {
   validateKind32014Event,
 } from '../lib/nostr/kind-32014'
 import {
-  isEligibleXRatingScope,
-  scopesFromEventTags,
-  X_TRUST_SCOPE,
+  isXAccountStatement,
+  isXRatingStatement,
 } from '../shared/x-identity'
 
 const QUERY_TIMEOUT_MS = 5_000
@@ -271,16 +270,13 @@ async function validStatement(
           ? await validateKind32010Event(event)
           : await validateKind32011Event(event)
       if (!result.valid) return undefined
-      const { d, scope, subject } = result.statement
-      if (scope !== X_TRUST_SCOPE || !subject.startsWith('user:id:')) {
-        return undefined
-      }
+      if (!isXAccountStatement(event.tags)) return undefined
+      const { d, subject } = result.statement
       return { d, subject: { type: 'i', value: subject } }
     }
     case RATING_STATEMENT_KIND: {
       const result = await validateKind32014Event(event)
-      return result.valid &&
-        isEligibleXRatingScope(scopesFromEventTags(event.tags))
+      return result.valid && isXRatingStatement(event.tags)
         ? result.statement
         : undefined
     }

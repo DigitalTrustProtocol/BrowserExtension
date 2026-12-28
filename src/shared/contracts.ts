@@ -1020,6 +1020,8 @@ export type ExtensionRequest =
       content?: string
       activationTime?: number
       expirationTime?: number
+      /** X account that wrote the post, when the sender sees it. */
+      authorTwitterId?: string
     })
   | (VersionedRequest & {
       type: 'CANCEL_RATING_STATEMENT'

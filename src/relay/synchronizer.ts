@@ -1,7 +1,7 @@
 import type { Event, Filter } from 'nostr-tools'
 import {
-  isEligibleXRatingScope,
-  scopesFromEventTags,
+  isXAccountStatement,
+  isXRatingStatement,
 } from '../shared/x-identity'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
@@ -204,15 +204,7 @@ function unique<T>(values: readonly T[]): T[] {
 
 /** Post ratings are `s=x.com`. Kind 32009 is not a post statement. */
 function isEligibleXPostStatement(event: Event): boolean {
-  if (event.kind !== RATING_STATEMENT_KIND) return false
-  return isEligibleXRatingScope(scopesFromEventTags(event.tags))
-}
-
-function isXAvatarStatement(event: Event): boolean {
-  const scopes = scopesFromEventTags(event.tags)
-  if (scopes.length !== 1 || scopes[0] !== 'x.com') return false
-  const subject = event.tags.find((tag) => tag[0] === 'i')?.[1]
-  return typeof subject === 'string' && subject.startsWith('user:id:')
+  return event.kind === RATING_STATEMENT_KIND && isXRatingStatement(event.tags)
 }
 
 function buildAuthorKindFilter(
@@ -782,10 +774,10 @@ export class RelaySynchronizer {
         if (event.kind !== expectedKind) return false
         if (!authorSet.has(event.pubkey)) return false
         if (input.kind === 'rating') {
-          return isEligibleXRatingScope(scopesFromEventTags(event.tags))
+          return isXRatingStatement(event.tags)
         }
         if (input.kind === 'avatar' || input.kind === 'binding') {
-          return isXAvatarStatement(event)
+          return isXAccountStatement(event.tags)
         }
         return true
       },
@@ -838,7 +830,7 @@ export class RelaySynchronizer {
       accept: (event) =>
         (event.kind === AVATAR_TRUST_KIND ||
           event.kind === BINDING_STATEMENT_KIND) &&
-        isXAvatarStatement(event),
+        isXAccountStatement(event.tags),
       limitError: () =>
         new DiscoveryEventLimitReachedError(),
       onStored: input.onStored,

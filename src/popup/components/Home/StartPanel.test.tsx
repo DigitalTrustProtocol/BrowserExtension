@@ -168,6 +168,15 @@ describe('WizardOverlay from the start screen', () => {
     expect(host.textContent).not.toContain('wizard.yourAllSet')
   })
 
+  it('is done after Live while there is nobody to offer', async () => {
+    await show({ start: 'easy', offerStarters: false })
+    await reads('wizard.modeQuestion')
+    await click('panel.modeLive')
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce())
+    expect(host.textContent).not.toContain('wizard.starterQuestion')
+    expect(await shouldAskStarters()).toBe(false) // Nor later
+  })
+
   it('ends in Demo, and asks for people once the user is Live', async () => {
     await open('easy')
     await reads('wizard.modeQuestion')

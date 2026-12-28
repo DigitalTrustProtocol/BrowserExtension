@@ -10,7 +10,7 @@ export type StatementScopeSubject = {
 /**
  * One scope for a published statement.
  * `p`, `e`, and `nostr:` subjects are global (`*`).
- * `user:id` and `post:id` are `x.com`. `hash:` and `web:` use that scheme.
+ * `user:id` and `post:id` are `x.com`. `hash:` is `hash`, and a web page is `web`.
  * Any other subject is global (`*`).
  */
 export function statementScopeForSubject(subject: StatementScopeSubject): string {
@@ -22,7 +22,7 @@ export function statementScopeForSubject(subject: StatementScopeSubject): string
     return X_TRUST_SCOPE
   }
   if (subject.value.startsWith('hash:')) return 'hash'
-  if (subject.value.startsWith('web:')) return 'web'
+  if (/^https?:\/\//.test(subject.value)) return 'web'
   return GLOBAL_TRUST_SCOPE
 }
 
@@ -192,6 +192,32 @@ export function parseCanonicalTwitterSubject(
   }
 
   return undefined
+}
+
+/** A statement about an X account: the one scope is `x.com` and the id is an X account id. */
+export function isXAccountStatement(tags: readonly (readonly string[])[]): boolean {
+  const scopes = scopesFromEventTags(tags)
+  const subject = tags.find((tag) => tag[0] === 'i')?.[1] ?? ''
+  return (
+    scopes.length === 1 &&
+    scopes[0] === X_TRUST_SCOPE &&
+    parseCanonicalTwitterSubject(subject)?.type === 'account'
+  )
+}
+
+/** A rating Attention reads: the one scope is `x.com` and the id is an X account or post id. */
+export function isXRatingStatement(tags: readonly (readonly string[])[]): boolean {
+  const subject = tags.find((tag) => tag[0] === 'p' || tag[0] === 'e' || tag[0] === 'i')
+  return (
+    isEligibleXRatingScope(scopesFromEventTags(tags)) &&
+    subject?.[0] === 'i' &&
+    isXIdentitySubject(subject[1] ?? '')
+  )
+}
+
+/** True for an X account or post id. */
+export function isXIdentitySubject(subject: string): boolean {
+  return parseCanonicalTwitterSubject(subject) !== undefined
 }
 
 export function buildNip39TwitterLinkTags(

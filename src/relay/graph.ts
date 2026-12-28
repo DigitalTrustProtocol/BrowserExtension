@@ -71,7 +71,6 @@ export function activePositivePubkeyEdges(
       !isValidTrustD(d) ||
       value === undefined ||
       !['1', '0', '-1', ''].includes(value) ||
-      pTags.length !== 1 ||
       !HEX_64.test(pTags[0]?.[1] ?? '') ||
       !hasAtMostOneTag(event, 'c') ||
       !hasAtMostOneTag(event, 'x') ||
@@ -90,7 +89,7 @@ export function activePositivePubkeyEdges(
   const edges = new Set<string>()
   for (const event of newestByAddress.values()) {
     const value = singleTag(event, 'v')
-    const pubkey = singleTag(event, 'p')
+    const pubkey = event.tags.find(([name]) => name === 'p')?.[1] // The first p is the subject
     const startsAt = parseTimeTag(event, 'x')
     const expiresAt = parseTimeTag(event, 'y')
     if (

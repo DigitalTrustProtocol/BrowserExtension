@@ -75,8 +75,8 @@ Subjects remember edge indexes. The same edge added again does not increase the 
 
 An avatar and the key it is bound to are one person. An author can have a kind `32009` about the key and a kind `32010` about the avatar. Only the current one of the two is used, for its value and for its `delegate`:
 
-1. In each kind, the most specific context wins.
-2. Of the two, the newest `created_at` wins, whatever its value. A later Neutral on the key overrides an older trust of the avatar.
+1. The most specific context wins, within a kind and between the two.
+2. With the same context, the newest `created_at` wins, whatever its value. A later Neutral on the key overrides an older trust of the avatar.
 3. In the same second, the key wins, so every reader gets the same answer.
 
 | Older | Newer | The avatar reads as | A hop? |
@@ -147,7 +147,7 @@ These describe the same walk, or a piece of it. They are not copies of this file
 | [architecture.md § Local WoT](architecture.md#local-wot-and-synchronization) | Bounded breadth-first walk. `p` subjects are traversable. An avatar is traversable only as the pubkey it resolves to for the asker, when the kind `32010` delegates. Post `i` subjects stay terminal. Ratings never expand traversal. |
 | [context.md § Walk](context.md#walk) and [§ Delegation](context.md#delegation) | Context lookup walks left: exact path, then parents, then omitted `c`. Neutral occupies a slot. Kind `32010` `delegate="1"` enters the pubkey the avatar resolves to for the asker. Without one the statement is an endpoint. `delegate` is read only when `v` is `"1"`. The sentence “the walk never moves sideways” is about context segments, not avatar bind passes. |
 | [NIP-32009.md](NIP-32009.md) | Wire format of Signer trust. `v` is `1`, `0`, `-1`, or empty. |
-| [NIP-32010.md § The current statement](NIP-32010.md#the-current-statement) and [§ Delegation](NIP-32010.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey the avatar resolves to for the asker. No accepted pubkey, or `delegate` omitted or `"0"`, is an endpoint. Of one author’s statements about an avatar and its key, the newest is used. |
+| [NIP-32010.md § The current statement](NIP-32010.md#the-current-statement) and [§ Delegation](NIP-32010.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey the avatar resolves to for the asker. No accepted pubkey, or `delegate` omitted or `"0"`, is an endpoint. Of one author’s statements about an avatar and its key, the most specific is used, and then the newest. |
 | [NIP-32011.md](NIP-32011.md) | Wire format of the avatar bind. No `c`. `v` only as `"-1"` with an empty `p`, for "no binding". Not a hop. |
 | [wot-bindings.md](wot-bindings.md) | How the asker records avatar ↔ npub pairs by degree. Kind `32011` is read from visited nodes and does not add hops. Identifying a pair merges that avatar and that npub into one score at the current degree. |
 | [binding-resolution.md § What the resolver does](binding-resolution.md#what-the-resolver-does-with-a-result) | A resolved avatar and its npub are one subject for the score at this degree. A slot whose degree is above the current degree is invisible. |

@@ -85,6 +85,8 @@ export interface BuildKind32009Input {
   expirationTime?: number
   content?: string
   createdAt: number
+  /** The platform account the author was looking at. Information only: not in `d`. */
+  account?: { id: string; scope: string }
   extraTags?: string[][]
 }
 
@@ -195,6 +197,7 @@ export async function buildKind32009Event(
       tags.push(['l', label])
     }
   }
+  if (input.account) tags.push(['i', input.account.id], ['s', input.account.scope])
   if (input.activationTime !== undefined) {
     tags.push(['x', formatUnixSeconds(input.activationTime, 'activationTime')])
   }
@@ -221,12 +224,7 @@ export function readDelegate(
     return false
   }
   if (value !== '1' || delegateTags.length === 0) return false
-  const tag = delegateTags[0] ?? []
-  if (tag.length !== 2) {
-    errors.push('delegate tag must contain one value')
-    return false
-  }
-  return tag[1] === '1'
+  return delegateTags[0]?.[1] === '1'
 }
 
 async function inspectKind32009(
@@ -239,12 +237,11 @@ async function inspectKind32009(
   }
   const errors = [...shapeErrors]
   const d = requireDTag(tagsNamed(event.tags, 'd'), errors)
+  // The first p is the subject, and d proves it. Another one is extra information.
   const pTags = tagsNamed(event.tags, 'p')
-  if (pTags.length !== 1 || (pTags[0]?.length ?? 0) < 2) {
-    errors.push('Event must contain exactly one p tag')
-  }
+  if (pTags.length === 0) errors.push('Event must contain a p tag')
   const pubkey = (pTags[0]?.[1] ?? '').toLowerCase()
-  if (pTags.length === 1 && !HEX_64.test(pubkey)) {
+  if (pTags.length > 0 && !HEX_64.test(pubkey)) {
     errors.push('p subject must contain 64 lowercase hexadecimal characters')
   }
   const value = singleTagValue(tagsNamed(event.tags, 'v'), 'v', errors, 'required')
@@ -259,7 +256,6 @@ async function inspectKind32009(
   const delegate = readDelegate(event.tags, value, errors)
   const { labels, labelHints } = parseHumanLabelTags(
     tagsNamed(event.tags, 'l'),
-    errors,
     isCanonicalTrustLabel,
   )
   const activationTime = parseUnixSecondsTag(tagsNamed(event.tags, 'x')[0], 'x', errors)
@@ -274,8 +270,7 @@ async function inspectKind32009(
   if (
     d &&
     HEX_64.test(pubkey) &&
-    isCanonicalTrustContext(context) &&
-    pTags.length === 1
+    isCanonicalTrustContext(context)
   ) {
     const expected = await buildKind32009D(pubkey, context)
     if (d !== expected) {

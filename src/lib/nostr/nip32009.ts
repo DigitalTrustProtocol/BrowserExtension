@@ -44,12 +44,12 @@ function tagsNamed(tags: readonly string[][], name: string): string[][] {
 /** Value of the one tag with this name, or empty when missing or repeated. */
 function singleTagValue(tags: readonly string[][], name: string): string {
   const found = tagsNamed(tags, name)
-  if (found.length !== 1 || found[0]?.length !== 2) return ''
+  if (found.length !== 1) return ''
   return found[0][1] ?? ''
 }
 
 function parseUnixSeconds(tag: string[] | undefined): number | undefined {
-  if (!tag || tag.length !== 2 || !UNIX_SECONDS.test(tag[1] ?? '')) {
+  if (!tag || !UNIX_SECONDS.test(tag[1] ?? '')) {
     return undefined
   }
   const parsed = Number(tag[1])
@@ -96,7 +96,6 @@ function labelColumns(
 ): Pick<KindColumns, 'l' | 'labelHints'> {
   const { labels, labelHints } = parseHumanLabelTags(
     tagsNamed(tags, 'l'),
-    [],
     isCanonicalLabel,
   )
   const hints = cloneLabelHints(labelHints)
@@ -118,7 +117,7 @@ function trustValueColumns(
   tags: readonly string[][],
 ): Pick<KindColumns, 'v' | 'delegated' | 'c'> | undefined {
   const valueTags = tagsNamed(tags, 'v')
-  if (valueTags.length !== 1 || valueTags[0]?.length !== 2) return undefined
+  if (valueTags.length !== 1 || (valueTags[0]?.length ?? 0) < 2) return undefined
   const v = valueTags[0]![1] ?? ''
   if (v !== '1' && v !== '0' && v !== '-1' && v !== '') return undefined
   const c = contextColumn(tags)
@@ -131,7 +130,6 @@ function trustValueColumns(
 
 function fillKind32009Columns(event: SignedNostrEvent): KindColumns | undefined {
   const pTags = tagsNamed(event.tags, 'p')
-  if (pTags.length !== 1 || (pTags[0]?.length ?? 0) < 2) return undefined
   const p = (pTags[0]?.[1] ?? '').toLowerCase()
   if (!HEX_64.test(p)) return undefined
   const trust = trustValueColumns(event.tags)
@@ -149,8 +147,7 @@ function avatarSubjectColumns(
   event: SignedNostrEvent,
 ): Pick<KindColumns, 'i' | 's'> | undefined {
   const iTags = tagsNamed(event.tags, 'i')
-  if (iTags.length !== 1 || (iTags[0]?.length ?? 0) < 2) return undefined
-  const i = iTags[0]![1] ?? ''
+  const i = iTags[0]?.[1] ?? '' // The first i is the subject
   if (getTrustSubjectValidationError({ type: 'i', value: i })) return undefined
   const s = scopeColumn(event.tags)
   if (!isPlatformScope(s)) return undefined
@@ -174,7 +171,7 @@ function fillKind32011Columns(event: SignedNostrEvent): KindColumns | undefined 
   const subject = avatarSubjectColumns(event)
   if (!subject) return undefined
   const pTags = tagsNamed(event.tags, 'p')
-  if (pTags.length !== 1 || pTags[0]?.length !== 2) return undefined
+  if (pTags.length !== 1 || (pTags[0]?.length ?? 0) < 2) return undefined
   const p = (pTags[0]?.[1] ?? '').toLowerCase()
   if (p !== '' && !HEX_64.test(p)) return undefined
   return {
@@ -185,16 +182,16 @@ function fillKind32011Columns(event: SignedNostrEvent): KindColumns | undefined 
 }
 
 function fillKind32014Columns(event: SignedNostrEvent): KindColumns | undefined {
-  const subjectTags = event.tags.filter((tag) =>
+  const subjectTag = event.tags.find((tag) =>
     tag[0] === 'p' || tag[0] === 'e' || tag[0] === 'i',
   )
-  if (subjectTags.length !== 1 || subjectTags[0]?.[0] !== 'i') return undefined
-  const subject: TrustSubject = { type: 'i', value: subjectTags[0][1] ?? '' }
+  if (subjectTag?.[0] !== 'i') return undefined
+  const subject: TrustSubject = { type: 'i', value: subjectTag[1] ?? '' }
   if (getTrustSubjectValidationError(subject)) return undefined
 
   const scoreTags = tagsNamed(event.tags, 'score')
-  if (scoreTags.length !== 1 || scoreTags[0]?.length !== 2) return undefined
-  const score = scoreTags[0][1] ?? ''
+  if (scoreTags.length !== 1 || (scoreTags[0]?.length ?? 0) < 2) return undefined
+  const score = scoreTags[0]?.[1] ?? ''
   if (score !== '' && parseRatingScoreValue(score) === undefined) return undefined
   const c = contextColumn(event.tags)
   if (c === undefined) return undefined

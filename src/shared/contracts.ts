@@ -67,7 +67,7 @@ export interface PublicExtensionState {
   relays: string[]
   /** Live, demo, or server. */
   mode?: AppMode
-  /** Trust statements: kinds 32009 and 32010. */
+  /** Trust statements: kinds 37909 and 37910. */
   cachedEventCount: number
   /** Sync and Resolve max degree (1–7). */
   wotMaxDegree: number
@@ -175,7 +175,7 @@ export interface StorageIdleCandidates {
   rows: number
   /** Rows seen on at most one day (missing `seenDays` counts as one). */
   seenOnce: number
-  /** Stored 32009/32014 winners targeting these subjects, excluding own. */
+  /** Stored 37909/37914 winners targeting these subjects, excluding own. */
   events: number
   estimatedBytes: number
 }
@@ -417,13 +417,13 @@ export interface EventListRow {
   addressKey: string
   /** Local system marker (e.g. `demo`); omitted when unset. */
   state?: string
-  /** Kind 32009 / 32010 `v` when parseable (`""` = cancel). */
+  /** Kind 37909 / 37910 `v` when parseable (`""` = cancel). */
   trustValue?: string
-  /** Kind 32011 key bound to the X user (`""` = no key). */
+  /** Kind 37911 key bound to the X user (`""` = no key). */
   bindPubkey?: string
-  /** Kind 32014 canonical score when parseable (`""` = cancel). */
+  /** Kind 37914 canonical score when parseable (`""` = cancel). */
   ratingScore?: string
-  /** Kind 32014 labels. */
+  /** Kind 37914 labels. */
   ratingLabels?: string[]
   /** Parsed subject wire id (e.g. `i:post:id:…`). */
   subjectId?: string
@@ -526,13 +526,13 @@ export interface OutboxListRow {
   sig?: string
   /** Subject (`type:value`) of a trust, bind, or rating row. */
   subjectSummary?: string
-  /** Kind 32009 / 32010 `v` when parseable (`""` = cancel). */
+  /** Kind 37909 / 37910 `v` when parseable (`""` = cancel). */
   trustValue?: string
-  /** Kind 32011 key bound to the X user (`""` = no key). */
+  /** Kind 37911 key bound to the X user (`""` = no key). */
   bindPubkey?: string
-  /** Kind 32014 canonical score when parseable (`""` = cancel). */
+  /** Kind 37914 canonical score when parseable (`""` = cancel). */
   ratingScore?: string
-  /** Kind 32014 labels. */
+  /** Kind 37914 labels. */
   ratingLabels?: string[]
   relays: OutboxRelayRow[]
   /** True when any relay already has status published. */
@@ -554,7 +554,7 @@ export interface XIdentityDisplay {
   verifiedType?: XVerifiedType
   affiliationBadgePath?: string
   affiliationLabel?: string
-  /** Bio identity link matches an active kind 32011 self-bind for this X id. */
+  /** Bio identity link matches an active kind 37911 self-bind for this X id. */
   nostrConfirmed?: boolean
   /** Bio signer pubkey (64 hex). Omitted when the bio has no npub. */
   identityLink?: string
@@ -906,7 +906,7 @@ export type ExtensionRequest =
       twitterId: string
       /** Persist that the X bio embeds the active npub (no further bio probes). */
       bioUpdated?: boolean
-      /** Persist that the kind 32011 self-bind is published for this pair. */
+      /** Persist that the kind 37911 self-bind is published for this pair. */
       publishedBinding?: boolean
     })
   | (VersionedRequest & { type: 'MARK_MASTER_BACKUP_DONE' })
@@ -927,7 +927,7 @@ export type ExtensionRequest =
       twitterId: string
       /** Clear `avatars.identityLink` / `identityLinkAt` locally. */
       bio?: boolean
-      /** Publish a kind 32011 unbind (`p=""`) for this X id. */
+      /** Publish a kind 37911 unbind (`p=""`) for this X id. */
       selfBind?: boolean
     })
   | (VersionedRequest & {
@@ -980,7 +980,7 @@ export type ExtensionRequest =
     })
   | (VersionedRequest & {
       /**
-       * Publish, replace, or clear the operator's kind 32011 for this X id.
+       * Publish, replace, or clear the operator's kind 37911 for this X id.
        * Empty `pubkey` clears the slot. With `none` it says that this X user
        * has no Nostr user. Repeating a statement renews its date, which is
        * how the operator overrules a pair both sides confirmed.

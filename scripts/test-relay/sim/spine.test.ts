@@ -40,13 +40,13 @@ describe('demo spine', () => {
 
     const first = events[0]!
     expect(first.pubkey).toBe(ROOT.pubkey)
-    expect(first.kind).toBe(32010)
+    expect(first.kind).toBe(37910)
     expect(tagValue(first, 'i')).toBe('user:id:44196397')
     expect(tagValue(first, 'v')).toBe('1')
     expect(tagValue(first, 's')).toBe('x.com')
 
     const rootSubjects = events
-      .filter((event) => event.pubkey === ROOT.pubkey && event.kind === 32010)
+      .filter((event) => event.pubkey === ROOT.pubkey && event.kind === 37910)
       .map((event) => tagValue(event, 'i') ?? tagValue(event, 'p'))
     expect(rootSubjects[0]).toBe('user:id:44196397')
     expect(rootSubjects).not.toContain('user:id:34743251')
@@ -60,7 +60,7 @@ describe('demo spine', () => {
       const target = chain[index + 1]!
       const hop = events.find(
         (event) =>
-          event.kind === 32010 &&
+          event.kind === 37910 &&
           event.content === `${source.handle} trusts ${target.handle}` &&
           tagValue(event, 'i') === `user:id:${target.twitterId}`,
       )

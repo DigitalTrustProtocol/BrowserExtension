@@ -1,0 +1,3123 @@
+{
+  "corpus": "dtp-resolver-equal/1",
+  "clock": "degree-starts",
+  "cases": [
+    {
+      "id": "missing-root",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@alice",
+          "to": "@bob",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@missing",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "missing-subject",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@missing",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "root-is-subject-no-incoming",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@root",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@root",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "root-is-subject-incoming-at-degree-2",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@alice-root",
+          "from": "@alice",
+          "to": "@root",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@root",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@root",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "@root",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "path",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@root",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [
+                  "@alice-root"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "direct-trust",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "path",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [
+                  "@e"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@root",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "direct-neutral",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 0
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 1,
+                "trustValue": 0
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "path",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [
+                  "@e"
+                ],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 1,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "direct-distrust",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": -1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 1,
+                "neutral": 0,
+                "trustValue": -1
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "path",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [
+                  "@e"
+                ],
+                "trust": 0,
+                "distrust": 1,
+                "neutral": 0,
+                "trustValue": -1
+              },
+              {
+                "id": "@root",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "degree-2-both-trust",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@root-carol",
+          "from": "@root",
+          "to": "@carol",
+          "value": 1
+        },
+        {
+          "id": "@alice-bob",
+          "from": "@alice",
+          "to": "@bob",
+          "value": 1
+        },
+        {
+          "id": "@carol-bob",
+          "from": "@carol",
+          "to": "@bob",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 2,
+                "count": 2,
+                "eventIds": [],
+                "trust": 2,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 2
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "path",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@alice",
+                "connected": false,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [
+                  "@root-alice"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 2,
+                "count": 2,
+                "eventIds": [
+                  "@alice-bob",
+                  "@carol-bob"
+                ],
+                "trust": 2,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 2
+              },
+              {
+                "id": "@carol",
+                "connected": false,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [
+                  "@root-carol"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@root",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "degree-2-trust-and-distrust",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@root-carol",
+          "from": "@root",
+          "to": "@carol",
+          "value": 1
+        },
+        {
+          "id": "@alice-bob",
+          "from": "@alice",
+          "to": "@bob",
+          "value": 1
+        },
+        {
+          "id": "@carol-bob",
+          "from": "@carol",
+          "to": "@bob",
+          "value": -1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 2,
+                "count": 2,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 1,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "degree-2-trust-and-neutral",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@root-carol",
+          "from": "@root",
+          "to": "@carol",
+          "value": 1
+        },
+        {
+          "id": "@alice-bob",
+          "from": "@alice",
+          "to": "@bob",
+          "value": 1
+        },
+        {
+          "id": "@carol-bob",
+          "from": "@carol",
+          "to": "@bob",
+          "value": 0
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 1,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "neutral-does-not-connect-farther-trust-does",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@alice-bob-neutral",
+          "from": "@alice",
+          "to": "@bob",
+          "value": 0
+        },
+        {
+          "id": "@alice-carol",
+          "from": "@alice",
+          "to": "@carol",
+          "value": 1
+        },
+        {
+          "id": "@carol-bob",
+          "from": "@carol",
+          "to": "@bob",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 3,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "threshold-75-three-trust-one-distrust-hops",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-a",
+          "from": "@root",
+          "to": "@a",
+          "value": 1
+        },
+        {
+          "id": "@root-b",
+          "from": "@root",
+          "to": "@b",
+          "value": 1
+        },
+        {
+          "id": "@root-c",
+          "from": "@root",
+          "to": "@c",
+          "value": 1
+        },
+        {
+          "id": "@root-d",
+          "from": "@root",
+          "to": "@d",
+          "value": 1
+        },
+        {
+          "id": "@a-alice",
+          "from": "@a",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@b-alice",
+          "from": "@b",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@c-alice",
+          "from": "@c",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@d-alice",
+          "from": "@d",
+          "to": "@alice",
+          "value": -1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:1",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:1",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:1",
+                "connected": true,
+                "degree": 3,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "threshold-100-three-trust-one-distrust-blocks",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-a",
+          "from": "@root",
+          "to": "@a",
+          "value": 1
+        },
+        {
+          "id": "@root-b",
+          "from": "@root",
+          "to": "@b",
+          "value": 1
+        },
+        {
+          "id": "@root-c",
+          "from": "@root",
+          "to": "@c",
+          "value": 1
+        },
+        {
+          "id": "@root-d",
+          "from": "@root",
+          "to": "@d",
+          "value": 1
+        },
+        {
+          "id": "@a-alice",
+          "from": "@a",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@b-alice",
+          "from": "@b",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@c-alice",
+          "from": "@c",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@d-alice",
+          "from": "@d",
+          "to": "@alice",
+          "value": -1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:1",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:1",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 100,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:1",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "threshold-75-two-trust-one-distrust-blocks",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-a",
+          "from": "@root",
+          "to": "@a",
+          "value": 1
+        },
+        {
+          "id": "@root-b",
+          "from": "@root",
+          "to": "@b",
+          "value": 1
+        },
+        {
+          "id": "@root-d",
+          "from": "@root",
+          "to": "@d",
+          "value": 1
+        },
+        {
+          "id": "@a-alice",
+          "from": "@a",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@b-alice",
+          "from": "@b",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@d-alice",
+          "from": "@d",
+          "to": "@alice",
+          "value": -1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:1",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:1",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:1",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "threshold-1-two-trust-one-distrust-hops",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-a",
+          "from": "@root",
+          "to": "@a",
+          "value": 1
+        },
+        {
+          "id": "@root-b",
+          "from": "@root",
+          "to": "@b",
+          "value": 1
+        },
+        {
+          "id": "@root-d",
+          "from": "@root",
+          "to": "@d",
+          "value": 1
+        },
+        {
+          "id": "@a-alice",
+          "from": "@a",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@b-alice",
+          "from": "@b",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@d-alice",
+          "from": "@d",
+          "to": "@alice",
+          "value": -1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:1",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:1",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 1,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:1",
+                "connected": true,
+                "degree": 3,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "distrust-does-not-extend",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": -1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:2",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:2",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:2",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "neutral-does-not-extend",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 0
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:3",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:3",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:3",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rating-does-not-extend",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 80,
+          "kind": 37914
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:4",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:4",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "unbound-user-id-is-terminal",
+      "mode": "strict",
+      "records": [
+        {
+          "id": "@root-x",
+          "from": "@root",
+          "to": "user:id:7",
+          "value": 1,
+          "toType": "i",
+          "hint": "@alice"
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:7",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "user:id:7",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "user:id:7",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "post:id:7",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:7",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chain-1-max-depth-7",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@c1-0",
+          "from": "@root",
+          "to": "@h1",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@h1",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 7,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h1",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chain-2-max-depth-7",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@c2-0",
+          "from": "@root",
+          "to": "@h1",
+          "value": 1
+        },
+        {
+          "id": "@c2-1",
+          "from": "@h1",
+          "to": "@h2",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@h2",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 7,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h2",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chain-3-max-depth-7",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@c3-0",
+          "from": "@root",
+          "to": "@h1",
+          "value": 1
+        },
+        {
+          "id": "@c3-1",
+          "from": "@h1",
+          "to": "@h2",
+          "value": 1
+        },
+        {
+          "id": "@c3-2",
+          "from": "@h2",
+          "to": "@h3",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@h3",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 7,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h3",
+                "connected": true,
+                "degree": 3,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "@h3",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 7,
+          "threshold": 75,
+          "now": 100,
+          "format": "path",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h1",
+                "connected": false,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [
+                  "@c3-0"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@h2",
+                "connected": false,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [
+                  "@c3-1"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@h3",
+                "connected": true,
+                "degree": 3,
+                "count": 1,
+                "eventIds": [
+                  "@c3-2"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@root",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chain-4-max-depth-7",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@c4-0",
+          "from": "@root",
+          "to": "@h1",
+          "value": 1
+        },
+        {
+          "id": "@c4-1",
+          "from": "@h1",
+          "to": "@h2",
+          "value": 1
+        },
+        {
+          "id": "@c4-2",
+          "from": "@h2",
+          "to": "@h3",
+          "value": 1
+        },
+        {
+          "id": "@c4-3",
+          "from": "@h3",
+          "to": "@h4",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@h4",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 7,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h4",
+                "connected": true,
+                "degree": 4,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chain-5-max-depth-7",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@c5-0",
+          "from": "@root",
+          "to": "@h1",
+          "value": 1
+        },
+        {
+          "id": "@c5-1",
+          "from": "@h1",
+          "to": "@h2",
+          "value": 1
+        },
+        {
+          "id": "@c5-2",
+          "from": "@h2",
+          "to": "@h3",
+          "value": 1
+        },
+        {
+          "id": "@c5-3",
+          "from": "@h3",
+          "to": "@h4",
+          "value": 1
+        },
+        {
+          "id": "@c5-4",
+          "from": "@h4",
+          "to": "@h5",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@h5",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 7,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h5",
+                "connected": true,
+                "degree": 5,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chain-7-max-depth-7",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@c7-0",
+          "from": "@root",
+          "to": "@h1",
+          "value": 1
+        },
+        {
+          "id": "@c7-1",
+          "from": "@h1",
+          "to": "@h2",
+          "value": 1
+        },
+        {
+          "id": "@c7-2",
+          "from": "@h2",
+          "to": "@h3",
+          "value": 1
+        },
+        {
+          "id": "@c7-3",
+          "from": "@h3",
+          "to": "@h4",
+          "value": 1
+        },
+        {
+          "id": "@c7-4",
+          "from": "@h4",
+          "to": "@h5",
+          "value": 1
+        },
+        {
+          "id": "@c7-5",
+          "from": "@h5",
+          "to": "@h6",
+          "value": 1
+        },
+        {
+          "id": "@c7-6",
+          "from": "@h6",
+          "to": "@h7",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@h7",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 7,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h7",
+                "connected": true,
+                "degree": 7,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chain-5-misses-at-max-depth-4",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@c5-0",
+          "from": "@root",
+          "to": "@h1",
+          "value": 1
+        },
+        {
+          "id": "@c5-1",
+          "from": "@h1",
+          "to": "@h2",
+          "value": 1
+        },
+        {
+          "id": "@c5-2",
+          "from": "@h2",
+          "to": "@h3",
+          "value": 1
+        },
+        {
+          "id": "@c5-3",
+          "from": "@h3",
+          "to": "@h4",
+          "value": 1
+        },
+        {
+          "id": "@c5-4",
+          "from": "@h4",
+          "to": "@h5",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@h5",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h5",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "chain-2-misses-at-max-depth-1",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@c2-0",
+          "from": "@root",
+          "to": "@h1",
+          "value": 1
+        },
+        {
+          "id": "@c2-1",
+          "from": "@h1",
+          "to": "@h2",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@h2",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 1,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@h2",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nearest-trust-hides-farther-distrust",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-bob",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1
+        },
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@alice-bob",
+          "from": "@alice",
+          "to": "@bob",
+          "value": -1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "nearest-distrust-hides-farther-trust",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-bob",
+          "from": "@root",
+          "to": "@bob",
+          "value": -1
+        },
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@alice-bob",
+          "from": "@alice",
+          "to": "@bob",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 1,
+                "neutral": 0,
+                "trustValue": -1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "context-exact",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "context": "security:audit"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "security:audit",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "context-parent",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "context": "security"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "security:audit",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "context-empty-bucket",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "context": ""
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "context-exact-neutral-and-parent-trust",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@exact",
+          "from": "@root",
+          "to": "@bob",
+          "value": 0,
+          "context": "security:audit"
+        },
+        {
+          "id": "@parent",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "context": ""
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "security:audit",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 1,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "first-inserted-slot-wins",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@neg",
+          "from": "@root",
+          "to": "@bob",
+          "value": -1,
+          "createdAt": 10,
+          "scopeRank": 1
+        },
+        {
+          "id": "@pos",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "createdAt": 5,
+          "scopeRank": 2
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 1,
+                "neutral": 0,
+                "trustValue": -1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-drops-older-slot-keeps-newer",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@old",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "createdAt": 10
+        },
+        {
+          "id": "@new",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "createdAt": 40
+        },
+        {
+          "id": "@old-delete",
+          "slot": "@old",
+          "from": "@root",
+          "to": "@bob",
+          "delete": true,
+          "createdAt": 30
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "inactive-before-activate",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "activate": 200
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "inactive-after-expire",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "expire": 50
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "active-on-inclusive-bounds",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1,
+          "activate": 100,
+          "expire": 100
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "self-loop",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@root",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@root",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@root",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rating-direct",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "post:id:9",
+          "value": 80,
+          "kind": 37914,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:9",
+          "context": "",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37914,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:9",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "ratingValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rating-through-trust-hop",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@alice-rate",
+          "from": "@alice",
+          "to": "post:id:9",
+          "value": 40,
+          "kind": 37914,
+          "toType": "i",
+          "context": ""
+        },
+        {
+          "id": "@foe-rate",
+          "from": "@foe",
+          "to": "post:id:9",
+          "value": 100,
+          "kind": 37914,
+          "toType": "i",
+          "context": ""
+        },
+        {
+          "id": "@root-foe",
+          "from": "@root",
+          "to": "@foe",
+          "value": -1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:9",
+          "context": "",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37914,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:9",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [],
+                "ratingValue": 40
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "post:id:9",
+          "context": "",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "path",
+          "subjectType": "i",
+          "kind": 37914,
+          "expect": {
+            "scores": [
+              {
+                "id": "@alice",
+                "connected": false,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [
+                  "@root-alice"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@root",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              },
+              {
+                "id": "post:id:9",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [
+                  "@alice-rate"
+                ],
+                "ratingValue": 40
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "rating-empty-context-visible-to-identity-query",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "post:id:9",
+          "value": 70,
+          "kind": 37914,
+          "toType": "i",
+          "context": ""
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:9",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37914,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:9",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "ratingValue": 70
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lenient-own-bio-binds",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@on-x",
+          "from": "@root",
+          "to": "user:id:42",
+          "value": 1,
+          "toType": "i"
+        },
+        {
+          "id": "@on-p",
+          "from": "@carol",
+          "to": "@alice",
+          "value": -1
+        }
+      ],
+      "ownEvidence": [
+        {
+          "i": "user:id:42",
+          "pubkey": "@alice",
+          "source": "bio"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "user:id:42",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "@alice",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lenient-witness-binds-without-claim",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@witness",
+          "from": "@bob",
+          "to": "user:id:42",
+          "value": 1,
+          "toType": "i",
+          "hint": "@alice"
+        },
+        {
+          "id": "@root-bob",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:42",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "user:id:42",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "@alice",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "post:id:42",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:42",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "lenient-two-x-ids-one-pubkey",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@on-1",
+          "from": "@root",
+          "to": "user:id:1",
+          "value": 1,
+          "toType": "i"
+        },
+        {
+          "id": "@on-2",
+          "from": "@carol",
+          "to": "user:id:2",
+          "value": -1,
+          "toType": "i"
+        }
+      ],
+      "ownEvidence": [
+        {
+          "i": "user:id:1",
+          "pubkey": "@alice",
+          "source": "bio"
+        },
+        {
+          "i": "user:id:2",
+          "pubkey": "@alice",
+          "source": "post"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@alice",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@alice",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "strict-witness-without-claim-does-not-bind",
+      "mode": "strict",
+      "records": [
+        {
+          "id": "@witness",
+          "from": "@bob",
+          "to": "user:id:42",
+          "value": 1,
+          "toType": "i",
+          "hint": "@alice"
+        },
+        {
+          "id": "@root-bob",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:42",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "user:id:42",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "user:id:42",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "post:id:42",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:42",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "strict-witness-plus-claim-binds",
+      "mode": "strict",
+      "records": [
+        {
+          "id": "@witness",
+          "from": "@bob",
+          "to": "user:id:42",
+          "value": 1,
+          "toType": "i",
+          "hint": "@alice"
+        },
+        {
+          "id": "@root-bob",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:42",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "claims": [
+        {
+          "pubkey": "@alice",
+          "twitterId": "42"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:42",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:42",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "time-expired-before-degree-1",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "deadline": 0,
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ],
+            "truncated": "time"
+          }
+        }
+      ]
+    },
+    {
+      "id": "time-allows-degree-1-hit",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@e",
+          "from": "@root",
+          "to": "@bob",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "deadline": 1,
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "time-stops-before-the-hitting-degree",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@alice-post",
+          "from": "@alice",
+          "to": "post:id:8",
+          "value": 1,
+          "toType": "i"
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "post:id:8",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "i",
+          "deadline": 1,
+          "kind": 37910,
+          "expect": {
+            "scores": [
+              {
+                "id": "post:id:8",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ],
+            "truncated": "time"
+          }
+        }
+      ]
+    },
+    {
+      "id": "path-omits-distrust-branch",
+      "mode": "lenient",
+      "records": [
+        {
+          "id": "@root-skip",
+          "from": "@root",
+          "to": "@skip",
+          "value": -1
+        },
+        {
+          "id": "@skip-bob",
+          "from": "@skip",
+          "to": "@bob",
+          "value": 1
+        },
+        {
+          "id": "@root-alice",
+          "from": "@root",
+          "to": "@alice",
+          "value": 1
+        },
+        {
+          "id": "@alice-bob",
+          "from": "@alice",
+          "to": "@bob",
+          "value": 1
+        }
+      ],
+      "queries": [
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "default",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              }
+            ]
+          }
+        },
+        {
+          "root": "@root",
+          "subject": "@bob",
+          "context": "identity",
+          "trustContext": "identity",
+          "maxDepth": 4,
+          "threshold": 75,
+          "now": 100,
+          "format": "path",
+          "subjectType": "p",
+          "kind": 37909,
+          "expect": {
+            "scores": [
+              {
+                "id": "@alice",
+                "connected": false,
+                "degree": 1,
+                "count": 1,
+                "eventIds": [
+                  "@root-alice"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@bob",
+                "connected": true,
+                "degree": 2,
+                "count": 1,
+                "eventIds": [
+                  "@alice-bob"
+                ],
+                "trust": 1,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 1
+              },
+              {
+                "id": "@root",
+                "connected": false,
+                "degree": 0,
+                "count": 0,
+                "eventIds": [],
+                "trust": 0,
+                "distrust": 0,
+                "neutral": 0,
+                "trustValue": 0
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

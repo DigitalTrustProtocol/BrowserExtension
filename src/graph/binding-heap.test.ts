@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { emptyNEventColumns } from '../lib/nostr/nip32009'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { emptyNEventColumns } from '../lib/nostr/nip37909'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import type { EventRecord } from '../storage/types'
 import { bindingRecord } from './heap-test-harness'
 import { Graph } from './trust/Graph'
@@ -28,7 +28,7 @@ function binding(pubkey: string, createdAt: number): EventRecord {
   }
 }
 
-describe('kind 32011 heap bindings', () => {
+describe('kind 37911 heap bindings', () => {
   it('indexes an active bind on the author and drops the index on unbind', () => {
     const graph = new Graph()
     expect(graph.applyBinding(binding(npub, 1))).toBe(true)
@@ -68,7 +68,7 @@ describe('kind 32011 heap bindings', () => {
   })
 })
 
-describe('kind 32011 to list on the bound npub', () => {
+describe('kind 37911 to list on the bound npub', () => {
   const carol = 'c'.repeat(64)
   const dave = 'd'.repeat(64)
   const avatar2 = 'user:id:22'

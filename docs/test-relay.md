@@ -82,7 +82,7 @@ Copy the cockpit downloads to `scripts/data/x-identities.json` and `scripts/data
 4. Put your active key's `nsec` on the Digital Trust Protocol row in `scripts/data/x-identities.json`. Other rows stay without one; those authors get generated keys.
 5. In the relay console, `play`. The first event is You trusting Elon. The spine You → Elon → SpaceX → Tesla → NASA follows before the random phases.
 
-Danger Zone → Delete cached data still clears identities and posts as well. Subscribe all listens for kind 32009 and 32014 only.
+Danger Zone → Delete cached data still clears identities and posts as well. Subscribe all listens for kind 37909 and 37914 only.
 
 `play` phases: trickle (1 event every 2s for 30s), steady (5/s for 20s), pause 5s, burst of 80, pause 3s, fast (40/s for 8s), flood of 400. The flood is larger than the extension live queue, so the socket closes, flushes, and reconnects.
 
@@ -94,7 +94,7 @@ Danger Zone → Delete cached data still clears identities and posts as well. Su
 4. Danger Zone → **Delete cached data**. That keeps the vault and the relay list.
 5. Data Synchronization → interval, then Sync now.
 
-Interval sync reloads your own kind 32009 history and the positive `p` frontier. Subscribe all starts at now and does not backfill this file. **Users** and **Posts** each have their own Download button (`x-identities.json`, `x-posts.json`). Those names and headlines return when the accounts and posts are seen on X again.
+Interval sync reloads your own kind 37909 history and the positive `p` frontier. Subscribe all starts at now and does not backfill this file. **Users** and **Posts** each have their own Download button (`x-identities.json`, `x-posts.json`). Those names and headlines return when the accounts and posts are seen on X again.
 
 Snapshots and the signed cache live under `.test-relay/` (gitignored).
 
@@ -104,4 +104,4 @@ Two browsers can both add `ws://127.0.0.1:7777` and remove their public relays. 
 
 NIP-01 `EVENT`, `REQ`, `CLOSE`, `EOSE`, `OK`, `NOTICE`, and `CLOSED`. Filters: `ids`, `authors`, `kinds`, `#` tags, `since`, `until`, `limit`. Results are newest first. Equal timestamps are ordered by ascending id.
 
-Replaceable kinds (0, 3, 10000–19999) and addressable kinds (30000–39999, including 32009 and 32014) keep one winner. Ephemeral kinds are broadcast and not stored. Kind 5 deletes the author's own older events. `created_at` more than 15 minutes in the future is rejected. Signatures are checked unless `--no-verify` is set.
+Replaceable kinds (0, 3, 10000–19999) and addressable kinds (30000–39999, including 37909 and 37914) keep one winner. Ephemeral kinds are broadcast and not stored. Kind 5 deletes the author's own older events. `created_at` more than 15 minutes in the future is rejected. Signatures are checked unless `--no-verify` is set.

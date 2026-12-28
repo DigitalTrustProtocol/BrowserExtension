@@ -10,19 +10,19 @@ The asking user is degree 0. A subject’s degree is the step that matched an au
 
 | Kind | Role in the walk |
 |------|------------------|
-| `32009` | Signer trust. Evidence when the score kind is `32009`. A hop when the signer is kept. |
-| `32010` | Avatar trust. A hop only through a linked signer. |
-| `32011` | Avatar bind. Recorded onto the avatar it names when its author is allowed to speak. Not a hop and not a degree. |
-| `32014` | Rating evidence when the score kind is `32014`, from people who pass the follow threshold. Never a hop. |
+| `37909` | Signer trust. Evidence when the score kind is `37909`. A hop when the signer is kept. |
+| `37910` | Avatar trust. A hop only through a linked signer. |
+| `37911` | Avatar bind. Recorded onto the avatar it names when its author is allowed to speak. Not a hop and not a degree. |
+| `37914` | Rating evidence when the score kind is `37914`, from people who pass the follow threshold. Never a hop. |
 
-The score kind defaults to `32009`. Hops still walk `32009` and `32010`.
+The score kind defaults to `37909`. Hops still walk `37909` and `37910`.
 
 ## One degree
 
 `next` does this, in order, for the layer already opened:
 
 1. Drop signers that are not allowed to speak. You are always allowed.
-2. Record the kind `32011` claims of the signers who are still allowed. Each claim is pushed onto the avatar it names.
+2. Record the kind `37911` claims of the signers who are still allowed. Each claim is pushed onto the avatar it names.
 3. Bind avatars in this layer, and avatars a claim woke, to signers. A newly linked signer's claims are recorded too, and may bind another avatar (see Sideways passes).
 4. Match those signers to subjects that are still waiting.
 5. Stop the walk when every waiting subject has trust or distrust evidence. An avatar whose key is not settled yet can keep the walk going (see [One person](#one-person)). With `stopWhenFound: false` the walk goes on to `maxDepth`.
@@ -75,7 +75,7 @@ Subjects remember edge indexes. The same edge added again does not increase the 
 
 ## One person
 
-An avatar and the key it is bound to are one person. An author can have a kind `32009` about the key and a kind `32010` about the avatar. Only the current one of the two is used, for its value and for its `delegate`:
+An avatar and the key it is bound to are one person. An author can have a kind `37909` about the key and a kind `37910` about the avatar. Only the current one of the two is used, for its value and for its `delegate`:
 
 1. The most specific context wins, within a kind and between the two.
 2. With the same context, the newest `created_at` wins, whatever its value. A later Neutral on the key overrides an older trust of the avatar.
@@ -94,8 +94,8 @@ An avatar and the key it is bound to are one person. An author can have a kind `
 - One author counts once. The two statements are never added together.
 - A deleted statement, or one outside its time window, does not take part. The other one is then used.
 - The last row is a rule of its own: a statement about an avatar never reopens a key that the same author distrusts. Only a new statement about the key does.
-- A question about the key reads kind `32009` only.
-- An avatar with no binding, or with a tie, reads kind `32010` only.
+- A question about the key reads kind `37909` only.
+- An avatar with no binding, or with a tie, reads kind `37910` only.
 - For the hop, authors who met the key at another degree than the avatar have no vote in it.
 
 **Which key.** The binding the walk itself resolves, under `bindings.follow`. There is no second, stricter rule. A binding can be wrong. The asker's network decides, and the asker can overrule it.
@@ -128,13 +128,13 @@ With `circle: true`, a subject the asker trusts or distrusts itself is asked abo
 
 ## Path
 
-`format: 'path'` backtracks each found subject through stored edge authors, as kind `32009`. When the walk reached a signer through its avatar, the trust edges point at the avatar, so the path goes signer, avatar, then the authors that trust the avatar. An avatar the walk did not go through (not trusted enough, met later than its signer, or reached only by trust in its key) is left out. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.
+`format: 'path'` backtracks each found subject through stored edge authors, as kind `37909`. When the walk reached a signer through its avatar, the trust edges point at the avatar, so the path goes signer, avatar, then the authors that trust the avatar. An avatar the walk did not go through (not trusted enough, met later than its signer, or reached only by trust in its key) is left out. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.
 
 ## Which bindings are hops
 
 `bindings.follow` is the weakest evidence that lets an avatar lead to its npub: `confirmed`, `own`, `network` (default), or `bio`. The caller passes the user's setting. See [binding-resolution.md](binding-resolution.md#how-one-avatar-resolves).
 
-The asker's own kind `32011` comes before a verified pair when it is newer than the claim of the key in the bio. With `v = "0"` it says that the avatar has no npub, and then the avatar leads nowhere. See [binding-resolution.md](binding-resolution.md#the-askers-own-statement).
+The asker's own kind `37911` comes before a verified pair when it is newer than the claim of the key in the bio. With `v = "0"` it says that the avatar has no npub, and then the avatar leads nowhere. See [binding-resolution.md](binding-resolution.md#the-askers-own-statement).
 
 ## Sideways passes
 
@@ -146,15 +146,15 @@ These describe the same walk, or a piece of it. They are not copies of this file
 
 | Document | What it says about the walk |
 |----------|------------------------------|
-| [architecture.md § Local WoT](architecture.md#local-wot-and-synchronization) | Bounded breadth-first walk. `p` subjects are traversable. An avatar is traversable only as the pubkey it resolves to for the asker, when the kind `32010` delegates. Post `i` subjects stay terminal. Ratings never expand traversal. |
-| [context.md § Walk](context.md#walk) and [§ Delegation](context.md#delegation) | Context lookup walks left: exact path, then parents, then omitted `c`. Neutral occupies a slot. Kind `32010` `delegate="1"` enters the pubkey the avatar resolves to for the asker. Without one the statement is an endpoint. `delegate` is read only when `v` is `"1"`. The sentence “the walk never moves sideways” is about context segments, not avatar bind passes. |
-| [NIP-32009.md](NIP-32009.md) | Wire format of Signer trust. `v` is `1`, `0`, `-1`, or empty. |
-| [NIP-32010.md § The current statement](NIP-32010.md#the-current-statement) and [§ Delegation](NIP-32010.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey the avatar resolves to for the asker. No accepted pubkey, or `delegate` omitted or `"0"`, is an endpoint. Of one author’s statements about an avatar and its key, the most specific is used, and then the newest. |
-| [NIP-32011.md](NIP-32011.md) | Wire format of the avatar bind. No `c`. `v` is `"1"` with a `p`, `"0"` for "no binding", or empty to withdraw. Not a hop. |
-| [wot-bindings.md](wot-bindings.md) | How the asker records avatar ↔ npub pairs by degree. Kind `32011` is read from visited nodes and does not add hops. Identifying a pair merges that avatar and that npub into one score at the current degree. |
+| [architecture.md § Local WoT](architecture.md#local-wot-and-synchronization) | Bounded breadth-first walk. `p` subjects are traversable. An avatar is traversable only as the pubkey it resolves to for the asker, when the kind `37910` delegates. Post `i` subjects stay terminal. Ratings never expand traversal. |
+| [context.md § Walk](context.md#walk) and [§ Delegation](context.md#delegation) | Context lookup walks left: exact path, then parents, then omitted `c`. Neutral occupies a slot. Kind `37910` `delegate="1"` enters the pubkey the avatar resolves to for the asker. Without one the statement is an endpoint. `delegate` is read only when `v` is `"1"`. The sentence “the walk never moves sideways” is about context segments, not avatar bind passes. |
+| [NIP-37909.md](NIP-37909.md) | Wire format of Signer trust. `v` is `1`, `0`, `-1`, or empty. |
+| [NIP-37910.md § The current statement](NIP-37910.md#the-current-statement) and [§ Delegation](NIP-37910.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey the avatar resolves to for the asker. No accepted pubkey, or `delegate` omitted or `"0"`, is an endpoint. Of one author’s statements about an avatar and its key, the most specific is used, and then the newest. |
+| [NIP-37911.md](NIP-37911.md) | Wire format of the avatar bind. No `c`. `v` is `"1"` with a `p`, `"0"` for "no binding", or empty to withdraw. Not a hop. |
+| [wot-bindings.md](wot-bindings.md) | How the asker records avatar ↔ npub pairs by degree. Kind `37911` is read from visited nodes and does not add hops. Identifying a pair merges that avatar and that npub into one score at the current degree. |
 | [binding-resolution.md § What the resolver does](binding-resolution.md#what-the-resolver-does-with-a-result) | A resolved avatar and its npub are one subject for the score at this degree. A slot whose degree is above the current degree is invisible. |
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post are three questions. Ratings are not hops. |
-| [NIP-32014.md](NIP-32014.md) | Rating wire format. The walk uses these events as evidence only. |
+| [NIP-37914.md](NIP-37914.md) | Rating wire format. The walk uses these events as evidence only. |
 | [data-layers.md](data-layers.md) | Which `s` and context the product asks the walk to use on X. |
 | [src/graph/trust/README.md](../src/graph/trust/README.md) | The trust package is the only walk. `BindingResolver` is that walk, including path backtrack. |
 | [architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol) | Names the four kinds and points here for the degree rules. |

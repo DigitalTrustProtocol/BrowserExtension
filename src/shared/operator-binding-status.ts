@@ -1,5 +1,5 @@
 /**
- * Operator binding completeness: bio and a kind 32011 self-bind.
+ * Operator binding completeness: bio and a kind 37911 self-bind.
  * The self-bind is the signed claim that this key is the X account.
  */
 
@@ -80,7 +80,7 @@ export function resolveOperatorBindingCompleteness(input: {
   bound: boolean
   boundNpub?: string | null
   xNpub?: string | null
-  /** Active kind 32011 self-bind for this X id whose `p` is the bound key. */
+  /** Active kind 37911 self-bind for this X id whose `p` is the bound key. */
   selfBindOk?: boolean
   backupOk?: boolean
 }): OperatorBindingCompleteness {

@@ -5,10 +5,10 @@
  * node indexes and map order change, and the answer must not.
  */
 import { describe, expect, it } from 'vitest'
-import { emptyNEventColumns } from '../lib/nostr/nip32009'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { emptyNEventColumns } from '../lib/nostr/nip37909'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import type { EventRecord } from '../storage/types'
 import { RESOLVERS, type ResolverUnderTest } from './resolver-suite'
 import { Graph } from './trust/Graph'
@@ -243,11 +243,11 @@ describe.each(RESOLVERS)('$name bindings', (entry) => {
   })
 
   describe('avatars with no binding', () => {
-    // root -32010-> avatar, and bob (never introduced) trusts target.
+    // root -37910-> avatar, and bob (never introduced) trusts target.
     const lone: Fixture = {
       edges: [avatarEdge('root-avatar', ROOT, AVATAR, 1), signerEdge('bob-target', 'bob', 'target', 1)],
     }
-    // root -32009-> alice -32010-> avatar. Still no 32011.
+    // root -37909-> alice -37910-> avatar. Still no 37911.
     const viaSigner: Fixture = {
       edges: [
         signerEdge('root-alice', ROOT, 'alice', 1),

@@ -12,8 +12,8 @@ import {
   clampFollowTrustRed,
   clampFollowTrustThreshold,
 } from '../shared/wot-follow-trust-threshold'
-import { cloneLabelHints, TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { cloneLabelHints, TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import { trustEdgeValue } from './trust/Edge'
 import {
   DEFAULT_RESOLVE_BOUNDS,
@@ -47,7 +47,7 @@ export {
 
 /**
  * How far one walk goes. `stopWhenFound: false` walks on to `maxDepth` after
- * the subject is found, so kind 32011 claims out to that depth are recorded.
+ * the subject is found, so kind 37911 claims out to that depth are recorded.
  * Single queries only. A batch always stops at its hits.
  */
 export type TrustWalkOptions = Pick<IResolveStrategyOptions, 'stopWhenFound'>
@@ -429,7 +429,7 @@ export function executeTrustQuery(
 /**
  * One walk from the asker on to `maxDepth` with these avatars as subjects.
  * Root, time, depth, and threshold come from `query`; its subject is not
- * walked. The resolver keeps the kind 32011 claims it recorded until its
+ * walked. The resolver keeps the kind 37911 claims it recorded until its
  * next walk.
  */
 export function walkAvatarSubjects(

@@ -1,6 +1,6 @@
 /**
- * Kind 32009 — global pubkey trust. Subject is one `p`. No scope.
- * Avatar trust is kind 32010. Avatar bind is kind 32011. Ratings are 32014.
+ * Kind 37909 — global pubkey trust. Subject is one `p`. No scope.
+ * Avatar trust is kind 37910. Avatar bind is kind 37911. Ratings are 37914.
  */
 
 import type { Event, EventTemplate } from 'nostr-tools'
@@ -57,7 +57,7 @@ export {
   type StructuredTrustHint,
 } from './addressable-tags'
 
-export const TRUST_STATEMENT_KIND = 32009
+export const TRUST_STATEMENT_KIND = 37909
 
 const RESERVED_TAGS = new Set([
   'd',
@@ -73,7 +73,7 @@ const RESERVED_TAGS = new Set([
 export type TrustValue = '1' | '0' | '-1' | ''
 export type TrustStatementActiveStatus = AddressableActiveStatus
 
-export interface BuildKind32009Input {
+export interface BuildKind37909Input {
   /** 64-character lowercase hex pubkey. */
   pubkey: string
   value: TrustValue
@@ -90,7 +90,7 @@ export interface BuildKind32009Input {
   extraTags?: string[][]
 }
 
-export interface ParsedKind32009 {
+export interface ParsedKind37909 {
   event: Event
   d: string
   /** Subject pubkey. */
@@ -108,25 +108,25 @@ export interface ParsedKind32009 {
   content: string
 }
 
-export interface Kind32009ValidationOptions {
+export interface Kind37909ValidationOptions {
   verifyEvent?: boolean
 }
 
-export type Kind32009ValidationResult =
-  | { valid: true; statement: ParsedKind32009 }
+export type Kind37909ValidationResult =
+  | { valid: true; statement: ParsedKind37909 }
   | { valid: false; errors: string[] }
 
-export interface ReducedKind32009 {
-  statements: ParsedKind32009[]
+export interface ReducedKind37909 {
+  statements: ParsedKind37909[]
   rejected: Array<{ event: Event; errors: string[] }>
 }
 
-export class Kind32009ValidationError extends Error {
+export class Kind37909ValidationError extends Error {
   readonly errors: string[]
 
   constructor(errors: string[]) {
     super(errors.join('; '))
-    this.name = 'Kind32009ValidationError'
+    this.name = 'Kind37909ValidationError'
     this.errors = errors
   }
 }
@@ -135,11 +135,11 @@ export function isTrustValue(value: string): value is TrustValue {
   return value === '1' || value === '0' || value === '-1' || value === ''
 }
 
-export function buildKind32009Material(pubkey: string, context = ''): string {
+export function buildKind37909Material(pubkey: string, context = ''): string {
   return `p:${pubkey}:${context}`
 }
 
-export async function buildKind32009D(
+export async function buildKind37909D(
   pubkey: string,
   context = '',
 ): Promise<string> {
@@ -149,10 +149,10 @@ export async function buildKind32009D(
   if (!isCanonicalTrustContext(context)) {
     throw new Error('Context is not canonical')
   }
-  return sha256Hex(buildKind32009Material(pubkey, context))
+  return sha256Hex(buildKind37909Material(pubkey, context))
 }
 
-function validateBuildInput(input: BuildKind32009Input): void {
+function validateBuildInput(input: BuildKind37909Input): void {
   if (!HEX_64.test(input.pubkey)) {
     throw new Error('p subject must contain 64 lowercase hexadecimal characters')
   }
@@ -178,13 +178,13 @@ function validateBuildInput(input: BuildKind32009Input): void {
   assertExtraTags(input.extraTags, RESERVED_TAGS)
 }
 
-export async function buildKind32009Event(
-  input: BuildKind32009Input,
+export async function buildKind37909Event(
+  input: BuildKind37909Input,
 ): Promise<EventTemplate> {
   validateBuildInput(input)
   const context = input.context ?? ''
   const tags: string[][] = [
-    ['d', await buildKind32009D(input.pubkey, context)],
+    ['d', await buildKind37909D(input.pubkey, context)],
     ['p', input.pubkey],
     ['v', input.value],
   ]
@@ -227,10 +227,10 @@ export function readDelegate(
   return delegateTags[0]?.[1] === '1'
 }
 
-async function inspectKind32009(
+async function inspectKind37909(
   event: Event,
-  options: Kind32009ValidationOptions,
-): Promise<{ errors: string[]; statement?: ParsedKind32009 }> {
+  options: Kind37909ValidationOptions,
+): Promise<{ errors: string[]; statement?: ParsedKind37909 }> {
   const shapeErrors = signedEventErrors(event, TRUST_STATEMENT_KIND, options)
   if (shapeErrors.length === 1 && shapeErrors[0] === 'Event does not have a valid Nostr event shape') {
     return { errors: shapeErrors }
@@ -272,7 +272,7 @@ async function inspectKind32009(
     HEX_64.test(pubkey) &&
     isCanonicalTrustContext(context)
   ) {
-    const expected = await buildKind32009D(pubkey, context)
+    const expected = await buildKind37909D(pubkey, context)
     if (d !== expected) {
       errors.push('d tag does not match the pubkey and context')
     }
@@ -299,10 +299,10 @@ async function inspectKind32009(
   return { errors }
 }
 
-export async function validateKind32009Event(
+export async function validateKind37909Event(
   event: unknown,
-  options: Kind32009ValidationOptions = {},
-): Promise<Kind32009ValidationResult> {
+  options: Kind37909ValidationOptions = {},
+): Promise<Kind37909ValidationResult> {
   if (
     typeof event !== 'object' ||
     event === null ||
@@ -311,24 +311,24 @@ export async function validateKind32009Event(
   ) {
     return { valid: false, errors: ['A complete signed Nostr event is required'] }
   }
-  const inspection = await inspectKind32009(event as Event, options)
+  const inspection = await inspectKind37909(event as Event, options)
   return inspection.statement
     ? { valid: true, statement: inspection.statement }
     : { valid: false, errors: inspection.errors }
 }
 
-export async function parseKind32009Event(
+export async function parseKind37909Event(
   event: Event,
-  options: Kind32009ValidationOptions = {},
-): Promise<ParsedKind32009> {
-  const result = await validateKind32009Event(event, options)
-  if (!result.valid) throw new Kind32009ValidationError(result.errors)
+  options: Kind37909ValidationOptions = {},
+): Promise<ParsedKind37909> {
+  const result = await validateKind37909Event(event, options)
+  if (!result.valid) throw new Kind37909ValidationError(result.errors)
   return result.statement
 }
 
-export function isNewerKind32009Replacement(
-  candidate: ParsedKind32009,
-  current: ParsedKind32009,
+export function isNewerKind37909Replacement(
+  candidate: ParsedKind37909,
+  current: ParsedKind37909,
 ): boolean {
   if (
     candidate.event.pubkey !== current.event.pubkey ||
@@ -339,21 +339,21 @@ export function isNewerKind32009Replacement(
   return isNewerAddressable(candidate.event, current.event)
 }
 
-export async function reduceKind32009Events(
+export async function reduceKind37909Events(
   events: readonly Event[],
-  options: Kind32009ValidationOptions = {},
-): Promise<ReducedKind32009> {
-  const byAddress = new Map<string, ParsedKind32009>()
-  const rejected: ReducedKind32009['rejected'] = []
+  options: Kind37909ValidationOptions = {},
+): Promise<ReducedKind37909> {
+  const byAddress = new Map<string, ParsedKind37909>()
+  const rejected: ReducedKind37909['rejected'] = []
   for (const event of events) {
-    const result = await validateKind32009Event(event, options)
+    const result = await validateKind37909Event(event, options)
     if (!result.valid) {
       rejected.push({ event, errors: result.errors })
       continue
     }
     const key = `${event.pubkey}:${result.statement.d}`
     const current = byAddress.get(key)
-    if (!current || isNewerKind32009Replacement(result.statement, current)) {
+    if (!current || isNewerKind37909Replacement(result.statement, current)) {
       byAddress.set(key, result.statement)
     }
   }
@@ -368,7 +368,7 @@ export async function reduceKind32009Events(
 }
 
 export function getTrustStatementActiveStatus(
-  statement: ParsedKind32009,
+  statement: ParsedKind37909,
   now: number,
 ): TrustStatementActiveStatus {
   return addressableActiveStatus(
@@ -380,9 +380,9 @@ export function getTrustStatementActiveStatus(
 }
 
 export function resolveTrustStatementContext(
-  statements: readonly ParsedKind32009[],
+  statements: readonly ParsedKind37909[],
   requestedContext: string,
-): ParsedKind32009 | undefined {
+): ParsedKind37909 | undefined {
   for (const context of contextFallbackChain(requestedContext)) {
     const statement = statements.find((candidate) => candidate.context === context)
     if (statement && statement.value !== '') return statement

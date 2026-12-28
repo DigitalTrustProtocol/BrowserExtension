@@ -10,13 +10,13 @@ step 2 is built too.
 1. **Trinary trust is the base.** `1`, `0`, and `-1` are resolved first. That
    finds the people whose word counts. Ratings, and any value type added later,
    are read only from those people and never influence trust.
-2. **Bindings are part of the base.** A kind `32011` can change where the walk
+2. **Bindings are part of the base.** A kind `37911` can change where the walk
    goes while it runs. A rating cannot.
 3. **The latest statement wins, per author.** When one author has a statement
-   about the key (`32009`) and one about an account bound to that key (`32010`),
+   about the key (`37909`) and one about an account bound to that key (`37910`),
    the newer one is used, whatever its value. A later Neutral on the key
    overrides an older trust of the account. This replaced the layer rule in
-   [NIP-32010](NIP-32010.md#the-current-statement), where the account always won.
+   [NIP-37910](NIP-37910.md#the-current-statement), where the account always won.
 4. **One binding answer.** The rule uses the binding the walk itself
    resolves, under the user's `bindingFollow` setting. There is no second,
    stricter rule. The app cannot know the correct answer, so the trusted network
@@ -89,8 +89,8 @@ worker chooses what to publish. The UI does not.
 
 | The account | Publish about |
 | --- | --- |
-| Has no key | The account (`32010`) |
-| Has a key | The key (`32009`). The account statement is left as it is |
+| Has no key | The account (`37910`) |
+| Has a key | The key (`37909`). The account statement is left as it is |
 
 - The button shows one value: the author's effective statement by [the rule](#the-rule).
 - Say that a statement about a key counts on all sites. Left out for now, because
@@ -113,7 +113,7 @@ These belong in one step because all of them decide who counts.
 | Change | Where | Before |
 | --- | --- | --- |
 | The latest of the two statements counts, per author | `AvatarScore` in `src/graph/trust/Score.ts`, `BindingResolver.ts` | The two scores are added. Trust in the key and distrust of the account reads as mixed |
-| Trust in the key answers a question about the account | `trustWalkKind` in `src/graph/query.ts`, and the subject's incoming edges in `BindingResolver.ts` | Only kind `32010` is read, so the account shows no evidence |
+| Trust in the key answers a question about the account | `trustWalkKind` in `src/graph/query.ts`, and the subject's incoming edges in `BindingResolver.ts` | Only kind `37910` is read, so the account shows no evidence |
 | A newer key trust with `delegate="0"` stops that author's hop through the account | `tryBind` and `AvatarScore.delegated` | An account statement with `delegate="1"` still hops |
 | Someone else's key trust without `delegate` does not block the hop | `filterSigners` marks a refused signer `visited`, and `expandAvatars` then skips the account | The hop is lost |
 | Distrust of the key counts once | `AvatarScore.meetsThreshold` | It counts twice |
@@ -166,10 +166,10 @@ Stop after step 1 and let the user test it.
 
 ## Step 2: relays
 
-- Accept a kind `32011` whose `p` tag has extra elements, as
-  [NIP-32011](NIP-32011.md) already says. The two checks are in
-  `src/lib/nostr/kind-32011.ts` and `fillKind32011Columns` in
-  `src/lib/nostr/nip32009.ts`.
+- Accept a kind `37911` whose `p` tag has extra elements, as
+  [NIP-37911](NIP-37911.md) already says. The two checks are in
+  `src/lib/nostr/kind-37911.ts` and `fillKind37911Columns` in
+  `src/lib/nostr/nip37909.ts`.
 - Add an optional column for suggested relays to `SignerRecord`
   (`src/storage/types.ts`, table `signers`).
   - Do not index it and do not raise `ATTENTIONX_DB_VERSION`. A new version
@@ -200,11 +200,11 @@ Proposed limits, not yet confirmed by the user:
 
 ## Documents to update
 
-Done for step 1. Step 2 changes NIP-32011, architecture.md, and design.md again:
+Done for step 1. Step 2 changes NIP-37911, architecture.md, and design.md again:
 
-- [NIP-32009](NIP-32009.md), [NIP-32010](NIP-32010.md), [NIP-32011](NIP-32011.md): the layer rule, replaced by the current statement
+- [NIP-37909](NIP-37909.md), [NIP-37910](NIP-37910.md), [NIP-37911](NIP-37911.md): the layer rule, replaced by the current statement
 - [ResolverRules.md](ResolverRules.md), [binding-resolution.md](binding-resolution.md), [wot-bindings.md](wot-bindings.md), [binding-design.md](binding-design.md)
 - [context.md](context.md), [design.md](design.md), [architecture.md](architecture.md), [data-layers.md](data-layers.md), [nostr-protocol.md](nostr-protocol.md)
-- [wot-questions.md](wot-questions.md), [NIP-32014](NIP-32014.md): the threshold for ratings, and that later value types use the same walk
+- [wot-questions.md](wot-questions.md), [NIP-37914](NIP-37914.md): the threshold for ratings, and that later value types use the same walk
 - [README.md](README.md) in this folder: its line about the layer rule
 - `.cursor/rules/attentionx-architecture.mdc` and `.cursor/rules/graph-wot.mdc`

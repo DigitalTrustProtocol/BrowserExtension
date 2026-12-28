@@ -8,14 +8,14 @@
  * score already recorded.
  *
  * Bindings (docs/binding-resolution.md): each visited signer pushes its kind
- * 32011 claims onto the avatar they name. Avatars in the layer bind with one
+ * 37911 claims onto the avatar they name. Avatars in the layer bind with one
  * lookup. A claim recorded later wakes the avatar it names, so a bound signer
  * can bind a sibling (sideways) and a later degree can bind an avatar the walk
  * left unbound. Nothing rescans the layer. `bindings.follow` is the weakest
  * evidence that may lead from an avatar to its npub.
  *
  * An avatar and its npub are one person. Each author has one vote about a
- * person: the current of their kind 32010 on the avatar and their kind 32009
+ * person: the current of their kind 37910 on the avatar and their kind 37909
  * on the npub (`currentStatement`). For a hop that is `AvatarScore.leadsTo`.
  * For an avatar that is asked about it is `PersonSubject`.
  */
@@ -34,8 +34,8 @@ import {
   type Score,
 } from './Score'
 
-import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
-import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
+import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-37909'
+import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-37914'
 import { FOLLOW_TRUST_GREEN_DEFAULT } from '../../shared/wot-follow-trust-threshold'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import { BINDING_FOLLOW_DEFAULT, type BindingFollow } from '../../shared/wot-binding-follow'
@@ -56,9 +56,9 @@ type LayerMap = Map<number, Map<number, ITrustScore>> // Kind, NodeIndex, Score
  */
 interface PersonSubject {
   score: AvatarScore
-  /** Kind 32010 on the avatar, by author. */
+  /** Kind 37910 on the avatar, by author. */
   account: Map<number, IEdge>
-  /** Kind 32009 on each key a claim names, by author. Keys nobody speaks about are left out. */
+  /** Kind 37909 on each key a claim names, by author. Keys nobody speaks about are left out. */
   keys: Map<number, Map<number, IEdge>>
   /** Answered, and no later claim can change the answer. */
   settled: boolean
@@ -96,7 +96,7 @@ export class BindingResolver implements IResolveStrategy {
   private degreeStarts = 0
   /** Undefined means no scope filter. An empty list matches no scoped edge. */
   private scopes: readonly string[] | undefined
-  /** Kind 32011 slots recorded by this walk. */
+  /** Kind 37911 slots recorded by this walk. */
   private bindings: Bindings | undefined
   /** Nearest Neutral-only pass. Restored when no later degree scores trust or distrust. */
   private neutralHold = new Map<IScore, { neutral: number; edges?: Set<number> }>()
@@ -543,7 +543,7 @@ export class BindingResolver implements IResolveStrategy {
     }
   }
 
-  /** Record the kind 32011 claims of every signer allowed to speak in this layer. */
+  /** Record the kind 37911 claims of every signer allowed to speak in this layer. */
   private loadSignerBindings(signers: Map<number, ISignerScore>): void {
     this.recordDepth = 0
     const degree = this.layerDegree()
@@ -669,7 +669,7 @@ export class BindingResolver implements IResolveStrategy {
       const node = this.graph!.nodesList[nodeIndex]
       if (!node) return // If the node is not found, return, should never happen
 
-      for (const { kind, indexes } of this.trustContexts) { // Only trust 32009 and avatar trust 32010 edges are considered
+      for (const { kind, indexes } of this.trustContexts) { // Only trust 37909 and avatar trust 37910 edges are considered
         const layer = result.get(kind)!
         const contexts = indexes.filter((index) => node.outbound.has(index))
         // The most specific valid statement about a peer counts, and only that one.

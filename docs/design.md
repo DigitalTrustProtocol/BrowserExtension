@@ -27,7 +27,7 @@ The backend is responsible for:
 - relay synchronization and publishing;
 - stable X account and post identification;
 - kind `10011` verification;
-- kind `32009`, `32010`, `32011`, and `32014` validation and replacement;
+- kind `37909`, `37910`, `37911`, and `37914` validation and replacement;
 - durable local event storage;
 - construction and bounded traversal of a local Web-of-Trust (WoT) graph;
 - fast query results for the content-page UI.
@@ -63,7 +63,7 @@ X is an untrusted and frequently changing host page.
 - The extension does not fetch public X profile pages or call the X API.
   A kind `10011` claim is taken from its tags. The npub is read from a bio
   already present in a loaded timeline.
-- Linking an X account uses the bio, kind `10011`, and kind `32011`. Attention
+- Linking an X account uses the bio, kind `10011`, and kind `37911`. Attention
   does not open X's compose window to publish a proof post.
 - The Nostr secret key never enters the content script or page context.
 - Signing, relay access, storage, identity verification, and graph computation
@@ -87,17 +87,17 @@ Attention uses these Nostr kinds:
 |------|------|
 | `0` | Signer display profile (name, picture, banner). Cached on `signers`. |
 | `10011` | NIP-39 X claim (`x_id` or `twitter_id`; handle is display). Not a hop. |
-| `32009` | Signer trust (`p`). Neutral, distrust, and Delete. A hop only when `delegate` is `"1"`. |
-| `32010` | Avatar trust (`i` + `s`). On X, `user:id` and `s=x.com`. |
-| `32011` | Avatar bind. Joins an avatar to a Signer. Not a hop. |
-| `32014` | Post and other artifact ratings. Never a hop. |
+| `37909` | Signer trust (`p`). Neutral, distrust, and Delete. A hop only when `delegate` is `"1"`. |
+| `37910` | Avatar trust (`i` + `s`). On X, `user:id` and `s=x.com`. |
+| `37911` | Avatar bind. Joins an avatar to a Signer. Not a hop. |
+| `37914` | Post and other artifact ratings. Never a hop. |
 
-Optional `l` tags on kind `32009`, kind `32010`, and kind `32014` augment the
+Optional `l` tags on kind `37909`, kind `37910`, and kind `37914` augment the
 statement with further human clarification. They are not hops and are not
 part of `d`.
 
-See [NIP-32009.md](NIP-32009.md), [NIP-32010.md](NIP-32010.md),
-[NIP-32011.md](NIP-32011.md), [NIP-32014.md](NIP-32014.md), and
+See [NIP-37909.md](NIP-37909.md), [NIP-37910.md](NIP-37910.md),
+[NIP-37911.md](NIP-37911.md), [NIP-37914.md](NIP-37914.md), and
 [NIP-39.md](NIP-39.md). The subjects are in
 [architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol).
 
@@ -153,9 +153,9 @@ i = user:id:11348282
 s = x.com
 ```
 
-That pair is the avatar subject for kind `32010` and kind `32011`. Publishers
-use `c=rate:information` on kind `32010`. Signer trust is kind `32009` on a
-pubkey and has no `s`. A post rating is kind `32014` with `s=x.com` and omits
+That pair is the avatar subject for kind `37910` and kind `37911`. Publishers
+use `c=rate:information` on kind `37910`. Signer trust is kind `37909` on a
+pubkey and has no `s`. A post rating is kind `37914` with `s=x.com` and omits
 `c`.
 
 Rules:
@@ -182,7 +182,7 @@ avatar row.
 ### 3.3 X posts
 
 The numeric status ID is stable across handle changes. The normalized post
-subject is kind `32014`:
+subject is kind `37914`:
 
 ```text
 i = post:id:2080659774136291424
@@ -215,7 +215,7 @@ create an avatar row by itself. The operator publishes it explicitly.
 
 `avatars.identityLink` is the signer pubkey read from that X account's bio.
 It is 64 lowercase hex, or empty when the bio has no npub.
-`avatars.identityLinkAt` is the time that value was observed. Kind `32011`
+`avatars.identityLinkAt` is the time that value was observed. Kind `37911`
 stays in `nEvents`. One avatar resolves to one signer. One signer can resolve
 to many avatars.
 
@@ -232,7 +232,7 @@ The walk applies the order below inside
 stored and streamed onto the heap as data. GraphManager does not tally these
 claims again, and it does not pick a second winner beside the walk.
 
-A binding event is a kind `32011` in memory that names a signer for this
+A binding event is a kind `37911` in memory that names a signer for this
 avatar. The strongest evidence is used:
 
 1. **Verified.** `identityLink` is set, and that signer has a binding event of
@@ -254,19 +254,19 @@ signer. Why: [binding-design.md](binding-design.md#how-strong-a-binding-is).
 
 Kind `10011` by that same key is an extra signed check on a verified binding.
 It does not choose the signer. The operator publishes, replaces, and clears
-their own kind `32011` from the Binding panel. On the operator's own avatar
+their own kind `37911` from the Binding panel. On the operator's own avatar
 the default pubkey is the vault key.
 
 ### 3.6 Trust statements
 
-Direct trust inputs are kind `32009` (Signer) and kind `32010` (Avatar),
-defined in [NIP-32009.md](NIP-32009.md) and [NIP-32010.md](NIP-32010.md).
-Kind `32011` joins an avatar to a Signer and carries no trust value. Kind
-`32014` rates a Post and is not a hop. Optional `l` labels augment a trust
+Direct trust inputs are kind `37909` (Signer) and kind `37910` (Avatar),
+defined in [NIP-37909.md](NIP-37909.md) and [NIP-37910.md](NIP-37910.md).
+Kind `37911` joins an avatar to a Signer and carries no trust value. Kind
+`37914` rates a Post and is not a hop. Optional `l` labels augment a trust
 or rating statement. They are not hops and they are not part of `d`.
 
 - `v = "1"` means trust. It is a hop only when `delegate` is `"1"`. On kind
-  `32010` the hop enters the pubkey the avatar resolves to for the asker
+  `37910` the hop enters the pubkey the avatar resolves to for the asker
   ([§ 3.5](#35-identity-link)).
 - `v = "0"` means Neutral (active; not a hop; may carry a reason).
 - `v = "-1"` means distrust.
@@ -275,19 +275,19 @@ or rating statement. They are not hops and they are not part of `d`.
 - One newest valid event is resolved per `(author pubkey, d)`.
 
 An X account and the key it is bound to are one person with one trust. A
-statement about an X user is published about the key (kind `32009`) when there is
-one, and about the account (kind `32010`) when there is none. The account
+statement about an X user is published about the key (kind `37909`) when there is
+one, and about the account (kind `37910`) when there is none. The account
 statement is then left as it is. When one author has both, the newest is used.
-Asking about the Signer reads kind `32009` only. The rule, with a table, is
+Asking about the Signer reads kind `37909` only. The rule, with a table, is
 [ResolverRules.md § One person](ResolverRules.md#one-person).
 
 Avatar trust on X:
 
 ```json
 {
-  "kind": 32010,
+  "kind": 37910,
   "tags": [
-    ["d", "<sha256 of the kind 32010 material>"],
+    ["d", "<sha256 of the kind 37910 material>"],
     ["i", "user:id:11348282"],
     ["s", "x.com"],
     ["v", "1"],
@@ -302,9 +302,9 @@ A post rating:
 
 ```json
 {
-  "kind": 32014,
+  "kind": 37914,
   "tags": [
-    ["d", "<sha256 of the kind 32014 material>"],
+    ["d", "<sha256 of the kind 37914 material>"],
     ["i", "post:id:2080659774136291424"],
     ["s", "x.com"],
     ["score", "20"]
@@ -320,7 +320,7 @@ traversable edge. An avatar creates a traversable edge only when `v` is
 
 #### Trust statement content (human reasons)
 
-Kind `32009` and kind `32010` `content` is an optional human-readable reason.
+Kind `37909` and kind `37910` `content` is an optional human-readable reason.
 The `v` tag remains the only machine-primary trust input. Prose is
 augmentation for humans, not structured protocol data, and it is not part of
 graph scoring.
@@ -428,9 +428,9 @@ shows the npub inside that Signer frame.
   the trust button. Each row opens that Avatar panel. Losing and contested claims are omitted. A row
   shows **Verified** when the identity link names this pubkey and the pubkey
   binds the avatar, and the claim count when it has claims.
-- **Trusted by** lists incoming kind `32009` statements.
+- **Trusted by** lists incoming kind `37909` statements.
 - **Trusts** lists the statements this key authored.
-- **Trust this Nostr user** publishes kind `32009` only.
+- **Trust this Nostr user** publishes kind `37909` only.
 
 ### 4.3 Binding panel
 
@@ -447,7 +447,7 @@ Back returns to the X user. It is not a third profile.
   only when nobody the walk visited has claimed this avatar. A verified pair has
   its own green box, **Confirmed by both sides**. For any other pair, two lines say
   whether the bio names the signer and whether the signer names the avatar.
-- **Confirm this pair** publishes the operator's kind `32011`. On a pair the
+- **Confirm this pair** publishes the operator's kind `37911`. On a pair the
   operator already confirmed it is **Withdraw my confirmation**. On the operator's own avatar the default pubkey is the vault key.
   When another pair is verified it is **Use this one instead**. Every claim gets
   a new date, later than the claim of the key in the bio, so it overrules that pair.
@@ -459,13 +459,13 @@ Back returns to the X user. It is not a third profile.
   npub that is not stored is looked up as kind `0` on the operator's relays, also
   when loading of external profiles is off. It can be chosen without a profile.
   Choosing only shows the pair. Nothing is published before it is confirmed.
-- Two tabs. **Confirmed by** lists the authors of the kind `32011` claims on this
+- Two tabs. **Confirmed by** lists the authors of the kind `37911` claims on this
   pair. **Other bindings** lists every other signer the walk recorded for this
   avatar. Each opens to the people who named it.
 
 ### 4.4 Post panel
 
-The post panel rates the artifact with kind `32014`. Stars, labels, and an
+The post panel rates the artifact with kind `37914`. Stars, labels, and an
 optional collapsed note stay as they are. The author control opens the Avatar
 panel of the post's author.
 
@@ -479,13 +479,13 @@ popup:
 - A **Delegate** checkbox appears only for Trust. The default is on. Checked
   writes `delegate="1"` (the walk may continue). Unchecked publishes Trust as
   an endpoint. Neutral, Distrust, and Delete omit the tag.
-- Trust on an X user writes kind `32009` about the key the walk goes to for that
-  X user, and kind `32010` when there is no key or the key is the user's own.
-  Trust on a Signer panel writes kind `32009`.
+- Trust on an X user writes kind `37909` about the key the walk goes to for that
+  X user, and kind `37910` when there is no key or the key is the user's own.
+  Trust on a Signer panel writes kind `37909`.
 - The user never sees two trusts for one person, and is not asked which of the
   two to write. Delete on an X user takes back both statements.
 - In Server mode the worker does not know the key, so an X user writes kind
-  `32010`.
+  `37910`.
 
 `PUBLISH_TRUST_STATEMENT` carries `delegate?: boolean`. When `value` is `"1"`
 and the field is omitted, the publish writes `delegate="1"`.
@@ -545,8 +545,8 @@ needs is its own column, filled before insert:
 
 | Column | Written at ingest |
 |--------|-------------------|
-| `d`, `p`, `i`, `k`, `s`, `c`, `v` | The tag values. `k` is the optional `k` tag (`class:property`), not the event kind. `p` is the signer subject on kind `32009` and the bound pubkey on kind `32011`. `i` is the avatar or post subject. `v` is `1`, `0`, `-1`, or empty for Delete. Kind `32011` has no `-1`. |
-| `score` | Kind `32014` score (`0`–`100`, or empty for Delete). That kind has no `v`. |
+| `d`, `p`, `i`, `k`, `s`, `c`, `v` | The tag values. `k` is the optional `k` tag (`class:property`), not the event kind. `p` is the signer subject on kind `37909` and the bound pubkey on kind `37911`. `i` is the avatar or post subject. `v` is `1`, `0`, `-1`, or empty for Delete. Kind `37911` has no `-1`. |
+| `score` | Kind `37914` score (`0`–`100`, or empty for Delete). That kind has no `v`. |
 | `delegated` | True only when trust is `v = 1` and the `delegate` tag is `"1"`. |
 | `x`, `y` | Activation and expiration. |
 | `l` | Label list. |
@@ -555,7 +555,7 @@ needs is its own column, filled before insert:
 | `firstSeenAt` | Local bookkeeping. |
 
 Indexes: `id`, `kind`, `pubkey`, `created_at`, unique `addressKey`, `state`.
-Kind `0`, `10011`, `32009`, `32010`, `32011`, and `32014` all live here.
+Kind `0`, `10011`, `37909`, `37910`, `37911`, and `37914` all live here.
 Kind `0` display fields are copied into `signers` at the same write.
 
 **`avatars`** replaces `xIdentities`. One row per X account, keyed by
@@ -564,7 +564,7 @@ badge, affiliation, `lastSeen`, `seenDays`. `identityLink` is the signer
 pubkey from the X bio (64 lowercase hex, empty when the bio has no npub).
 `identityLinkAt` is when that value was observed. See
 [§ 3.5](#35-identity-link) for replace, clear, and several npubs in one bio.
-Kind `32011` and kind `10011` stay in `nEvents`. There is no second binding
+Kind `37911` and kind `10011` stay in `nEvents`. There is no second binding
 table.
 
 **`signers`** is the kind 0 display cache, keyed by pubkey: name, display
@@ -575,10 +575,10 @@ parse kind 0 `content`.
 
 **`posts`** replaces `xPosts`. Chrome only, keyed by `postId`: author avatar
 id, handle, capped headline, role, parent id, `lastSeen`, `seenDays`,
-`prunedAt`. The rating stays a kind `32014` event. The post row has no score
+`prunedAt`. The rating stays a kind `37914` event. The post row has no score
 column.
 
-There is no binding table. Kind `32011` claims are the winning rows in
+There is no binding table. Kind `37911` claims are the winning rows in
 `nEvents`. `i`, `p`, `s`, and `d` are already columns. They stream into the
 heap with the other events. `identityLink` is stored and streamed with the
 avatar row. The walk inside `src/graph/trust` is what applies it as the
@@ -623,7 +623,7 @@ the chrome put. The streams do not join tables to build one graph record.
 The rehydrate path does not `toArray` a table and then walk it again. An
 index range is allowed when it selects the stream (`kind`, `state`). The
 avatar stream copies `identityLink` and `identityLinkAt` onto the heap with
-the chrome. Kind `32011` rows arrive on the event stream. The load does not
+the chrome. Kind `37911` rows arrive on the event stream. The load does not
 join the tables, and it does not choose the winner. The walk applies
 [§ 3.5](#35-identity-link) inside `src/graph/trust`.
 
@@ -675,7 +675,7 @@ ignored. Parsing has strict byte, depth, object-count, and rate limits.
 - Ingest sanitized `rest_id` and username observations into `avatars`.
 - Keep one current `handle`, `displayName`, and icon per row.
 - Bump `lastSeen` on ingest. Set `updatedAt` only when row data changes.
-- Store the observed bio npub on the avatar row. Leave kind `32011` and kind
+- Store the observed bio npub on the avatar row. Leave kind `37911` and kind
   `10011` in `nEvents`.
 - Look up avatars by `twitterId`. The handle column is mutable.
 
@@ -684,7 +684,7 @@ ignored. Parsing has strict byte, depth, object-count, and rate limits.
 On the way in, before the row is written:
 
 - verify the Nostr id and signature;
-- enforce kind `32009`, `32010`, `32011`, `32014`, and supported kind `10011`
+- enforce kind `37909`, `37910`, `37911`, `37914`, and supported kind `10011`
   and kind `0` rules;
 - calculate and verify the deterministic `d` tag;
 - resolve addressable replacement by `created_at`, then lexical event id;
@@ -703,13 +703,13 @@ The synchronizer uses user-configured relays and stores relay provenance.
 Bootstrap:
 
 1. Start from the user's configured root Nostr pubkey or pubkeys.
-2. Query kind `32009` events authored by the roots. Do not send `#s`.
+2. Query kind `37909` events authored by the roots. Do not send `#s`.
 3. Validate, fill columns, and store the events.
-4. Follow kind `32009` hops (`v` is `"1"` and `delegated` is set) up to the
-   configured bounds. Kind `32010` does not expand the pull.
-5. Query newly discovered authors and repeat. Then pull kind `32010` and kind
-   `32011` for the frozen authors with `#s: ["x.com"]`. Those pulls do not
-   expand the frontier. Then pull kind `32014` with `#s: ["x.com"]`.
+4. Follow kind `37909` hops (`v` is `"1"` and `delegated` is set) up to the
+   configured bounds. Kind `37910` does not expand the pull.
+5. Query newly discovered authors and repeat. Then pull kind `37910` and kind
+   `37911` for the frozen authors with `#s: ["x.com"]`. Those pulls do not
+   expand the frontier. Then pull kind `37914` with `#s: ["x.com"]`.
 6. Kind `10011` is not part of this pull. Kind `0` is fetched for signer
    chrome, and it does not expand the frontier.
 
@@ -743,20 +743,20 @@ passed the validator and been stored.
 
 Node types:
 
-- Signer pubkey: traversable when a kind `32009` hop is delegated;
+- Signer pubkey: traversable when a kind `37909` hop is delegated;
 - X avatar (`user:id`): traversable only as the pubkey it resolves to for the
   asker, when the current statement delegates;
 - X post ID: terminal rating evidence.
 
 Edge and statement rules:
 
-- a hop is `v = "1"` with `delegated` on kind `32009`, or the same on kind
-  `32010` through the pubkey the avatar resolves to for the asker;
+- a hop is `v = "1"` with `delegated` on kind `37909`, or the same on kind
+  `37910` through the pubkey the avatar resolves to for the asker;
 - `v = "-1"` is evidence about a subject, not a negative traversal edge;
 - `v = "0"` is Neutral: stored in the graph, shown in evidence lists, not a hop;
 - an empty `v` or an empty `score` Deletes the slot and contributes no active
   statement;
-- kind `32014` never expands traversal;
+- kind `37914` never expands traversal;
 - context resolution for trust follows exact context, nearest parent, then
   omitted `c`; of one author's statements about an avatar and its key, the newest
   is used;
@@ -813,7 +813,7 @@ is never a hop.
 The Binding panel reads one payload for an avatar: the identity-link pubkey,
 whether the pair is verified, the resolved signer, and, when the pair is not
 verified or is overruled, the tally rows (pubkey, count, whether one claim is a
-self-bind, degree) plus the operator's kind `32011` and the other authors' claims.
+self-bind, degree) plus the operator's kind `37911` and the other authors' claims.
 `overruled` and `none` tell when the operator's own statement decides, and
 `selfClaims` lists the keys that claim the avatar themselves. A tie
 in that tally has no owner. The message is `QUERY_BINDING` with the avatar
@@ -825,8 +825,8 @@ the resolved signer, so a farther pair can outnumber it. The inverse list on a S
 is that pubkey, including avatars whose identity link names it. The message
 is `QUERY_SIGNER_BINDINGS` with the pubkey subject, sent when the Bindings tab
 opens. Candidates come from the heap: the avatars whose identity link names
-the pubkey and the avatars a kind `32011` names it for. A bio that no kind
-`32011` speaks about needs no walk. For the others, one walk runs on to `maxDepth` with those avatars as subjects, and
+the pubkey and the avatars a kind `37911` names it for. A bio that no kind
+`37911` speaks about needs no walk. For the others, one walk runs on to `maxDepth` with those avatars as subjects, and
 the list keeps the ones that resolve to it. With no claim there is no
 walk. The request is not timed and not memoized with `QUERY_TRUST`.
 
@@ -874,8 +874,8 @@ This specification adds two fields the panels require:
 
 - `PUBLISH_TRUST_STATEMENT` accepts `delegate?: boolean`, default on for
   Trust, as in [§ 4.5](#45-trust-popup). A `user:id` subject publishes about the
-  key when there is one (kind `32009`), else kind `32010`. A `p` subject
-  publishes kind `32009`.
+  key when there is one (kind `37909`), else kind `37910`. A `p` subject
+  publishes kind `37909`.
 - `QUERY_SIGNER_BINDINGS` returns the Signer panel Bindings list in
   [§ 6.6](#66-trust-query).
 - `QUERY_BINDING` returns the Binding panel payload in
@@ -914,7 +914,7 @@ origins and validates lengths, numeric ids, contexts, and Nostr identifiers.
   messages, protected-post bodies, or unrelated personalized timeline data.
 - Never modify X requests. The only response rewrite is the timeline JSON
   hide filter.
-- Kind `10011` and kind `32011` are explicit publishes. The bio edit assist
+- Kind `10011` and kind `37911` are explicit publishes. The bio edit assist
   shows a preview and waits for the user. Attention does not submit other X
   posts or account actions.
 - Verify the active X account before publishing a claim for that numeric id.
@@ -939,7 +939,7 @@ The behavior in this document is the specification. The current code is inspirat
 The order of the work is:
 
 1. **Data architecture.** Replace the stores, fill the `nEvents` columns before insert, and stream rows into the heap. This is [panel-rewrite.md](panel-rewrite.md) step 1.
-2. **Test data and demo data.** After that schema is in place, and before any panel or graph UI work, rewrite the fixtures and the Demo seed so they use `nEvents`, `avatars`, `signers`, and `posts`. The demo must be loadable in Demo mode and must include an avatar with `identityLink` only, a verified pair, and an avatar whose signer comes from the kind `32011` tally. That is the data the UI is built against.
+2. **Test data and demo data.** After that schema is in place, and before any panel or graph UI work, rewrite the fixtures and the Demo seed so they use `nEvents`, `avatars`, `signers`, and `posts`. The demo must be loadable in Demo mode and must include an avatar with `identityLink` only, a verified pair, and an avatar whose signer comes from the kind `37911` tally. That is the data the UI is built against.
 3. **Remove unused code.** Once the new stores are the ones tests and the demo call, delete the old data path. No compatibility shim and no second writer.
 4. **Panels and graph labels.** Avatar, Signer, Binding, Post, and the graph filter. They start only after the rewritten demo loads. Each of those increments deletes the screen or branch it replaces.
 

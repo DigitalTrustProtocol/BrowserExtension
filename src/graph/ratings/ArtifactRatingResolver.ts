@@ -1,14 +1,14 @@
 /**
- * Artifact ratings (kind 32014): map StepResolver RatingScore onto
+ * Artifact ratings (kind 37914): map StepResolver RatingScore onto
  * Attention DTOs. Never a traversal edge.
  */
 
 import { graphSubjectId, heapIndexId, ratingScoreToEdgeValue } from '../adapter'
 import { alignSubjectScores } from '../query'
 import { normalizeResolveBounds } from '../bounds'
-import { cloneLabelHints } from '../../lib/nostr/kind-32009'
-import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
-import { eventRecordSubject } from '../../lib/nostr/nip32009'
+import { cloneLabelHints } from '../../lib/nostr/kind-37909'
+import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-37914'
+import { eventRecordSubject } from '../../lib/nostr/nip37909'
 import { ratingEdgeScore } from '../trust/Edge'
 import {
   EMPTY_PATH_VIEW,
@@ -163,7 +163,7 @@ function ratingResolveOptions(
     format,
     followTrustThreshold: prepared.followTrustThreshold,
     now: prepared.now,
-    kind: RATING_STATEMENT_KIND as 32014,
+    kind: RATING_STATEMENT_KIND as 37914,
     bindings: {
       follow: prepared.bindingFollow,
       expand: { sideways: WOT_BINDING_SIDEWAYS_DEFAULT },

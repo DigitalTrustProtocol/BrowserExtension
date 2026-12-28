@@ -74,7 +74,7 @@ export interface GraphPathViewNode {
   subject?: TrustSubject
 }
 
-/** Serializable Graph/Path vis edge. Heap kind 32009 `id` is the edgesList index. */
+/** Serializable Graph/Path vis edge. Heap kind 37909 `id` is the edgesList index. */
 export interface GraphPathViewEdge {
   id: GraphVisId
   from: GraphVisId
@@ -157,7 +157,7 @@ export interface BindingPair {
   pubkey: string
   /** Authors on this pair at the degree that opened it, plus the pubkey's own claim. */
   count: number
-  /** Those authors. Each has an active kind 32011 for this avatar and this pubkey. */
+  /** Those authors. Each has an active kind 37911 for this avatar and this pubkey. */
   authors: string[]
   /** The operator published one of those claims. */
   own: boolean
@@ -193,7 +193,7 @@ export interface BindingTallyRow {
   degree: number
 }
 
-/** Another author's kind 32011 claim while the identity link is empty. */
+/** Another author's kind 37911 claim while the identity link is empty. */
 export interface BindingAuthorClaim {
   author: string
   pubkey: string
@@ -210,7 +210,7 @@ export interface BindingNoneStatement {
   active: boolean
 }
 
-/** Operator's active kind 32011 for this avatar. */
+/** Operator's active kind 37911 for this avatar. */
 export interface BindingOwnStatement {
   pubkey: string
   eventId: string
@@ -332,7 +332,7 @@ export interface RatingQueryResult {
   paths: TrustPath[]
   /** Issuer hop vis (`format: 'path'`). */
   pathView?: GraphPathView
-  /** Terminal kind 32014 strokes (not heap edges). */
+  /** Terminal kind 37914 strokes (not heap edges). */
   ratingEdges?: GraphPathViewEdge[]
   computedAt: number
   graphVersion: number

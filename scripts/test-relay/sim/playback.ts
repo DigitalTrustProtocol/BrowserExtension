@@ -1,5 +1,5 @@
 import type { Event } from 'nostr-tools'
-import type { TrustValue } from '../../../src/lib/nostr/kind-32009.ts'
+import type { TrustValue } from '../../../src/lib/nostr/kind-37909.ts'
 import { identityEvent, ratingEvent, subjectOf, trustEvent } from './events.ts'
 import type { SimWorld } from './world.ts'
 
@@ -14,7 +14,7 @@ export type PlayPhase =
   | { kind: 'pause'; name: string; seconds: number }
   | { kind: 'burst'; name: string; count: number }
 
-/** About 60% kind 32009 and 40% kind 32014, so a single post still sees many ratings. */
+/** About 60% kind 37909 and 40% kind 37914, so a single post still sees many ratings. */
 const TRUST_SHARE = 0.6
 
 export const PLAY_PHASES: readonly PlayPhase[] = [

@@ -2,10 +2,10 @@
  * Vendored from DigitalTrustProtocol/Trust (src/lib/trust/resolvers/Score.ts).
  */
 
-import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
+import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-37914'
 import { currentStatement, ratingEdgeScore, trustEdgeValue, type IEdge } from './Edge'
-import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
+import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-37910'
 import { Link } from './Bindings'
 import { BindingAvatarMap, BindingSignerMap } from './BindingScore'
 
@@ -300,7 +300,7 @@ export class IndexScoreMap extends Map<number, IScore> {
     return score as IScore
   }
 
-  // Returns the signer score for a given node index, kind 32009.
+  // Returns the signer score for a given node index, kind 37909.
   getSigner(nodeIndex: number): ISignerScore | undefined {
     const score = this.peek(nodeIndex, TRUST_STATEMENT_KIND)
     if (!score || !(score instanceof SignerScore)) return undefined
@@ -313,7 +313,7 @@ export class IndexScoreMap extends Map<number, IScore> {
     return score
   }
 
-  // Returns the rating score for a given node index, as score object based on the RATING kind 32014
+  // Returns the rating score for a given node index, as score object based on the RATING kind 37914
   getRating(nodeIndex: number): IRatingScore | undefined {
     const score = this.peek(nodeIndex, RATING_STATEMENT_KIND)
     if (!score || !(score instanceof RatingScore)) return undefined

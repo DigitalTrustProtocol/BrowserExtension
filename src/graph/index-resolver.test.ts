@@ -1,5 +1,5 @@
 /**
- * Resolver tests on every entry in resolver-suite.ts: scoreKind 32009 / 32014, degrees 0–5.
+ * Resolver tests on every entry in resolver-suite.ts: scoreKind 37909 / 37914, degrees 0–5.
  * Product resolve max is 4 (`WOT_MAX_DEGREE_DEFAULT`); degree 5 must miss.
  * Only +1 identity hops may trust or rate the terminal subject.
  */
@@ -11,9 +11,9 @@ import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score
 import type { Graph } from './trust/Graph'
 import type { TrustSubject, TrustValue } from './types'
 import type { EventRecord } from '../storage/types'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 
 /** Set per test by the describe.each below. */
 let resolver: ResolverUnderTest
@@ -50,15 +50,15 @@ function trustedChain(hops: number): EventRecord[] {
 }
 
 function terminalTrust(author: string, value: TrustValue): EventRecord {
-  return trustRecord(`32009-${author}-post`, author, post, value)
+  return trustRecord(`37909-${author}-post`, author, post, value)
 }
 
 function terminalRating(author: string, score: number): EventRecord {
-  return ratingRecord(`32014-${author}-post`, author, post, score)
+  return ratingRecord(`37914-${author}-post`, author, post, score)
 }
 
 /** Untrusted issuers who also speak about the post — must never count. */
-function untrustedSpeakers(kind: 32009 | 32014): EventRecord[] {
+function untrustedSpeakers(kind: 37909 | 37914): EventRecord[] {
   return [
     trustRecord('root-foe', root, pubkey(foe), -1),
     trustRecord('root-skip', root, pubkey(skip), 0),
@@ -77,7 +77,7 @@ function untrustedSpeakers(kind: 32009 | 32014): EventRecord[] {
 function resolve(
   heap: Graph,
   subjectId: string,
-  scoreKind: 32009 | 32010 | 32014,
+  scoreKind: 37909 | 37910 | 37914,
 ): Score {
   const scores = resolver.resolve(root, subjectId, {
     graph: heap,
@@ -112,7 +112,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
   })
 
   describe('degree 0', () => {
-    it('32009: author is the subject with no incoming is disconnected', () => {
+    it('37909: author is the subject with no incoming is disconnected', () => {
       const h = new HeapTrustHarness([
         trustRecord('root-alice', root, pubkey('alice'), 1),
       ])
@@ -124,7 +124,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((score as SignerScore).trustValue).toBe(0)
     })
 
-    it('32009: hop-1 incoming onto the observer is last-degree evidence', () => {
+    it('37909: hop-1 incoming onto the observer is last-degree evidence', () => {
       const h = new HeapTrustHarness([
         trustRecord('root-alice', root, pubkey('alice'), 1),
         trustRecord('alice-root', 'alice', pubkey(root), 1),
@@ -138,7 +138,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((score as SignerScore).trustValue).toBe(1)
     })
 
-    it('32014: untrusted and stranger ratings do not connect (degree 0)', () => {
+    it('37914: untrusted and stranger ratings do not connect (degree 0)', () => {
       const h = new HeapTrustHarness(untrustedSpeakers(RATING_STATEMENT_KIND))
       const score = resolve(h.graph, post.value, RATING_STATEMENT_KIND)
       expect(score).toBeInstanceOf(RatingScore)
@@ -147,7 +147,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect(score.degree).toBe(0)
     })
 
-    it('32010: untrusted and stranger post trusts do not connect (degree 0)', () => {
+    it('37910: untrusted and stranger post trusts do not connect (degree 0)', () => {
       const h = new HeapTrustHarness(untrustedSpeakers(TRUST_STATEMENT_KIND))
       const score = resolve(h.graph, post.value, AVATAR_TRUST_KIND)
       expect(score).toBeInstanceOf(AvatarScore)
@@ -157,7 +157,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
     })
   })
 
-  describe('32010 degrees 1–5 (maxDepth 4)', () => {
+  describe('37910 degrees 1–5 (maxDepth 4)', () => {
     it.each(ladder)(
       'degree $degree (hops=$hops) yields=$yields; foe/skip/stranger ignored',
       ({ degree, hops, yields }) => {
@@ -183,7 +183,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
     )
   })
 
-  describe('32014 degrees 1–5 (maxDepth 4)', () => {
+  describe('37914 degrees 1–5 (maxDepth 4)', () => {
     it.each(ladder)(
       'degree $degree (hops=$hops) yields=$yields; foe/skip/stranger ignored',
       ({ degree, hops, yields }) => {
@@ -209,7 +209,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
   })
 
   describe('only trusted identities speak', () => {
-    it('32009: two trusted hop-1 issuers both count; distrusted does not', () => {
+    it('37909: two trusted hop-1 issuers both count; distrusted does not', () => {
       const h = new HeapTrustHarness([
         trustRecord('root-d1', root, pubkey(hopId(1)), 1),
         trustRecord('root-d1b', root, pubkey('d1b'), 1),
@@ -224,7 +224,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((score as AvatarScore).distrust).toBe(1)
     })
 
-    it('32014: two trusted hop-1 ratings count including 0; distrusted 100 does not', () => {
+    it('37914: two trusted hop-1 ratings count including 0; distrusted 100 does not', () => {
       const h = new HeapTrustHarness([
         trustRecord('root-d1', root, pubkey(hopId(1)), 1),
         trustRecord('root-d1b', root, pubkey('d1b'), 1),
@@ -238,7 +238,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((score as RatingScore).ratingValue).toBe(40)
     })
 
-    it('32009: hop-2 evidence is ignored when a trusted hop-1 already hit', () => {
+    it('37909: hop-2 evidence is ignored when a trusted hop-1 already hit', () => {
       const h = new HeapTrustHarness([
         ...trustedChain(2),
         terminalTrust(hopId(1), 1),
@@ -251,7 +251,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((score as AvatarScore).distrust).toBe(0)
     })
 
-    it('32014: hop-2 rating is ignored when a trusted hop-1 already hit', () => {
+    it('37914: hop-2 rating is ignored when a trusted hop-1 already hit', () => {
       const h = new HeapTrustHarness([
         ...trustedChain(2),
         terminalRating(hopId(1), 25),
@@ -264,7 +264,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((score as RatingScore).ratingValue).toBe(25)
     })
 
-    it('32014 is never a hop to a rater', () => {
+    it('37914 is never a hop to a rater', () => {
       const h = new HeapTrustHarness([
         terminalRating(root, 80),
         terminalRating(hopId(1), 10),
@@ -275,7 +275,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((score as RatingScore).ratingValue).toBe(80)
     })
 
-    it('32009 query ignores a 32014 on the post', () => {
+    it('37909 query ignores a 37914 on the post', () => {
       const h = new HeapTrustHarness([
         ...trustedChain(1),
         terminalRating(hopId(1), 80),
@@ -285,7 +285,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect(score.count).toBe(0)
     })
 
-    it('32014 query ignores a 32009 on the post', () => {
+    it('37914 query ignores a 37909 on the post', () => {
       const h = new HeapTrustHarness([
         ...trustedChain(1),
         terminalTrust(hopId(1), 1),
@@ -312,7 +312,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((rating as RatingScore).ratingValue).toBe(80)
     })
 
-    it('32009 and 32014 can hit at different degrees', () => {
+    it('37909 and 37914 can hit at different degrees', () => {
       const h = new HeapTrustHarness([
         ...trustedChain(2),
         terminalTrust(hopId(1), 1),
@@ -328,7 +328,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       expect((rating as RatingScore).ratingValue).toBe(40)
     })
 
-    it('32014 path walks hop SignerScores then the subject RatingScore', () => {
+    it('37914 path walks hop SignerScores then the subject RatingScore', () => {
       const h = new HeapTrustHarness([
         ...trustedChain(1),
         terminalRating(hopId(1), 40),
@@ -359,8 +359,8 @@ describe.each(RESOLVERS)('$name', (entry) => {
         trustRecord('alice-user', 'alice', user, 1, { context: 'identity' }),
       ])
       expect([...h.graph.contextIndex.keys()].sort()).toEqual([
-        '32009:identity',
-        '32010:identity',
+        '37909:identity',
+        '37910:identity',
       ])
       const hopIndexes = h.graph.getContextIndexes(
         'identity',
@@ -418,7 +418,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
         terminalTrust(root, 1),
         terminalRating(root, 80),
       ])
-      expect([...h.graph.contextIndex.keys()].sort()).toEqual(['32010', '32014'])
+      expect([...h.graph.contextIndex.keys()].sort()).toEqual(['37910', '37914'])
       expect(h.graph.getContextIndexes('', AVATAR_TRUST_KIND)).toHaveLength(1)
       expect(
         h.graph.getContextIndexes('identity', AVATAR_TRUST_KIND),

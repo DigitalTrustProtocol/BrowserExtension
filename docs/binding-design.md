@@ -13,7 +13,7 @@ onboarding path, and the answers under [Open questions](#open-questions).
 
 How a binding is *resolved* is specified elsewhere and is not repeated here:
 [wot-bindings.md](wot-bindings.md), [binding-resolution.md](binding-resolution.md),
-and the event format in [NIP-32011.md](NIP-32011.md). Where the screens described
+and the event format in [NIP-37911.md](NIP-37911.md). Where the screens described
 here differ from [design.md § Product surfaces](design.md#4-product-surfaces),
 this is the target and design.md is what runs today.
 
@@ -253,7 +253,7 @@ and distrust the account, and from the warning to those who trusted it earlier.
 | Warnings when the people you trust disagree | Partly built. [trust-warnings.md](trust-warnings.md) |
 
 Nothing here needs a new event kind. "No Nostr user" uses `v = "0"` on kind
-`32011` ([NIP-32011.md](NIP-32011.md)).
+`37911` ([NIP-37911.md](NIP-37911.md)).
 
 ## Known gaps
 

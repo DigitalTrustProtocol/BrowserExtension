@@ -2,7 +2,7 @@
  * Dexie → heap load: one `each` stream per table (`nEvents`, `avatars`,
  * `signers`, `posts`). The visitor copies stored columns onto the heap. It
  * does not parse tags, verify signatures, or pick a binding winner.
- * Kind 32009 hops; kind 32014 stored, never hops.
+ * Kind 37909 hops; kind 37914 stored, never hops.
  * Chrome maps and i↔p binds live on the Graph instance.
  */
 
@@ -51,10 +51,10 @@ import type {
   TrustQueryResult,
 } from '../graph/types'
 import { withDemoChainNostrConfirmed } from '../identity/x-identity-display'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import type {
   SignerDisplay,
   XIdentityDisplay,
@@ -272,8 +272,8 @@ export class GraphManager {
 
   /**
    * Stored winners whose own subject is one of these ids (`post:id:*`,
-   * `user:id:*`, pubkeys): kind 32009 in the identity and general contexts
-   * plus kind 32014 ratings, including inactive (expired / not yet active)
+   * `user:id:*`, pubkeys): kind 37909 in the identity and general contexts
+   * plus kind 37914 ratings, including inactive (expired / not yet active)
    * edges because they still occupy storage. A bound `user:id` shares one
    * heap node with its pubkey, so edges aimed at the other alias are dropped;
    * the result is safe to treat as data about exactly these subjects.
@@ -301,7 +301,7 @@ export class GraphManager {
   }
 
   /**
-   * Apply one stored 32009/32014 winner into the live heap. No Dexie rescan.
+   * Apply one stored 37909/37914 winner into the live heap. No Dexie rescan.
    * Tombstones (empty `v` / empty `score`) unapply the previous slot.
    */
   applyRecord(record: EventRecord): boolean {
@@ -376,7 +376,7 @@ export class GraphManager {
 
   /**
    * Avatar walk, then the claims that same resolve stored.
-   * `operatorPubkey` selects the operator's kind 32011 (Yours).
+   * `operatorPubkey` selects the operator's kind 37911 (Yours).
    */
   queryBinding(query: TrustQuery, operatorPubkey: string): BindingQueryResult {
     return executeBindingQuery(
@@ -393,7 +393,7 @@ export class GraphManager {
 
   /**
    * Signer panel Bindings: avatars whose resolution is this pubkey. Walks
-   * only when a kind 32011 names it. Not timed and not memoized.
+   * only when a kind 37911 names it. Not timed and not memoized.
    */
   querySignerBindings(query: TrustQuery): SignerBindingsQueryResult {
     return executeSignerBindingsQuery(this.#ctx.graph, stepResolver, {
@@ -566,7 +566,7 @@ export class GraphManager {
   }
 
   /**
-   * Live heap 32009 edges. Protocol `subject` is unchanged even when adjacency
+   * Live heap 37909 edges. Protocol `subject` is unchanged even when adjacency
    * sits on a pubkey node. Heap records may have `sig` stripped; scope checks
    * must use repository reads.
    */
@@ -712,7 +712,7 @@ export class GraphManager {
   }
 
   /**
-   * Up to `count` stored winners (kinds 32009 / 32014) from heap edge slot
+   * Up to `count` stored winners (kinds 37909 / 37914) from heap edge slot
    * `start`. `next` is the slot to resume from; `done` when the list ends.
    * Lets long scans run in slices without copying the whole edge list.
    */

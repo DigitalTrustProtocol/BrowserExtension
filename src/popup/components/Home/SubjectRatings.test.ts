@@ -48,7 +48,7 @@ describe('starsFromScore', () => {
 })
 
 describe('scoreFromStars', () => {
-  it('maps 0–5 onto the NIP-32014 quick star form', () => {
+  it('maps 0–5 onto the NIP-37914 quick star form', () => {
     expect(scoreFromStars(0)).toBe('0')
     expect(scoreFromStars(1)).toBe('20')
     expect(scoreFromStars(2)).toBe('40')
@@ -99,7 +99,7 @@ describe('ownRatingStars', () => {
 })
 
 describe('shouldShowRatingDelete', () => {
-  it('shows Delete only when an own 32014 winner exists', () => {
+  it('shows Delete only when an own 37914 winner exists', () => {
     const empty: RatingQueryResult = {
       subject,
       context: '',

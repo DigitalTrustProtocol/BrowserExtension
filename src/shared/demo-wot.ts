@@ -1,4 +1,4 @@
-import type { TrustSubject, TrustValue } from '../lib/nostr/kind-32009'
+import type { TrustSubject, TrustValue } from '../lib/nostr/kind-37909'
 import { demoActorPubkey } from './demo-actor-key'
 import {
   canonicalTwitterAccountSubject,
@@ -37,9 +37,9 @@ export const DEMO_WOT_ROOT_DIRECT_USERS = 8
 export const DEMO_WOT_ROOT_DIRECT_POSTS = 8
 /** Upper bound for observed post subjects when many users leave room under the cap. */
 export const DEMO_WOT_MAX_POST_SUBJECTS = 1000
-/** Hard cap for kind 32009 statements. */
+/** Hard cap for kind 37909 statements. */
 export const DEMO_WOT_MAX_STATEMENTS = 2000
-/** Hard cap for kind 32014 ratings (seeded in addition to statements). */
+/** Hard cap for kind 37914 ratings (seeded in addition to statements). */
 export const DEMO_WOT_MAX_RATINGS = 600
 
 export { TRUST_GRAPH_UPDATED_MESSAGE } from './trust-graph-updated'
@@ -569,7 +569,7 @@ export interface DemoWotPlannedStatement {
   subject: DemoWotSubjectRef
   value: TrustValue
   context: string
-  /** Signed kind 32009 `content` — StatementScan quote. Never empty in the plan. */
+  /** Signed kind 37909 `content` — StatementScan quote. Never empty in the plan. */
   content: string
 }
 
@@ -848,7 +848,7 @@ function chainHandleForPost(
 }
 
 /**
- * Deterministic kind 32009 `content` for a planned demo statement.
+ * Deterministic kind 37909 `content` for a planned demo statement.
  * Subject-true sentences for StatementScan; never polarity templates.
  * Unique per author on a live list (re-seed via SEED_DEMO_WOT).
  */
@@ -935,7 +935,7 @@ type DemoWotStatementDraft = Omit<DemoWotPlannedStatement, 'content'> & {
  * - remaining observed users/posts fill the statement budget
  *   (user:id only from `avatars`; post:id only from observed `posts`
  *   whose author is already in that set — trust statements only, no ratings)
- * - every kind 32009 row carries a short `content` quote unique per author
+ * - every kind 37909 row carries a short `content` quote unique per author
  *   on a live list (re-seed via SEED_DEMO_WOT)
  * - authors get kind-0 name from identity chrome (re-seed via SEED_DEMO_WOT)
  * - no entity trusts itself (own `p`, own `user:id`, or own post)
@@ -1662,12 +1662,12 @@ export function demoWotSubjectDegree(
 
 /**
  * Avatars the panels open after a demo seed.
- * Verified pair: Elon (simulated bio plus his own kind 32011).
+ * Verified pair: Elon (simulated bio plus his own kind 37911).
  * Bio plus network: SpaceX (bio pubkey, no self-bind, confirmed by a witness).
  * Tally winner: NASA.
  * Tesla is a verified pair too, so the walk can continue the spine.
  * The walk does not follow a key that only a bio names, so every chain
- * avatar on the way to NASA has a kind 32011 behind it.
+ * avatar on the way to NASA has a kind 37911 behind it.
  * Witness keys are signers only — they are not avatar rows.
  */
 export const DEMO_BIO_AVATAR_ID = '34743251'
@@ -1683,7 +1683,7 @@ export interface DemoIdentityLinkRow {
 }
 
 export interface DemoIdentityBindingRow {
-  /** Kind 32011 author. */
+  /** Kind 37911 author. */
   authorPubkey: string
   /** `p` tag. Empty is an unbind; demo claims are non-empty. */
   pubkey: string
@@ -1700,15 +1700,15 @@ export interface DemoIdentityPlan {
   tallyLoserPubkey: string
   links: DemoIdentityLinkRow[]
   bindings: DemoIdentityBindingRow[]
-  /** Root kind 32009 targets so these authors are visited at one degree. */
+  /** Root kind 37909 targets so these authors are visited at one degree. */
   witnessPubkeys: readonly string[]
 }
 
 /**
- * Identity-link rows and kind 32011 claims for the demo panels.
+ * Identity-link rows and kind 37911 claims for the demo panels.
  * Each chain avatar's signer is `demoActorPubkey(twitterId)`. The seed
  * writes that key as a kind 0 signer. Elon's signer also publishes a kind
- * 32011 whose `p` is that same key and whose avatar is Elon, so the bio
+ * 37911 whose `p` is that same key and whose avatar is Elon, so the bio
  * column and the self-bind are a verified pair. Tesla is the same. SpaceX
  * keeps the bio pubkey and has no self-bind: one witness confirms it. The tally
  * avatar's link is empty: two witnesses name its own key and one names the
@@ -1788,7 +1788,7 @@ export function planDemoAuthorBindings(
   ]
 }
 
-/** One kind 32010 `user:id` row. Never a `p` hop. */
+/** One kind 37910 `user:id` row. Never a `p` hop. */
 export interface DemoWotGrowStatement {
   authorPubkey: string
   subjectTwitterId: string
@@ -1848,7 +1848,7 @@ function growPeerIds(
 
 /**
  * Statements for one newly observed X account.
- * The current account authors one incoming kind 32010 `user:id`. The observed
+ * The current account authors one incoming kind 37910 `user:id`. The observed
  * account authors outgoing `user:id` rows (Elon, then peers). No `p` rows and
  * no derived-key alias. Chain accounts are not grown — that would shortcut
  * Elon → NASA.

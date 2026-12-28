@@ -7,7 +7,7 @@ import {
   toPortableEvent,
   LOCAL_DATA_EXPORT_FORMAT,
 } from './portable-export'
-import { emptyNEventColumns } from '../lib/nostr/nip32009'
+import { emptyNEventColumns } from '../lib/nostr/nip37909'
 import type { EventRecord } from './types'
 
 function record(overrides: Partial<EventRecord> = {}): EventRecord {
@@ -16,12 +16,12 @@ function record(overrides: Partial<EventRecord> = {}): EventRecord {
     id: 'ab'.repeat(32),
     pubkey: 'cd'.repeat(32),
     created_at: 100,
-    kind: 32009,
+    kind: 37909,
     tags: [['d', 'slot'], ['p', 'cd'.repeat(32)]],
     content: '',
     sig: 'ef'.repeat(64),
     firstSeenAt: 1_700_000_000_000,
-    addressKey: '32009:cd:slot',
+    addressKey: '37909:cd:slot',
     p: 'cd'.repeat(32),
     v: '1',
     ...overrides,
@@ -35,7 +35,7 @@ describe('portable event export', () => {
       id: 'ab'.repeat(32),
       pubkey: 'cd'.repeat(32),
       created_at: 100,
-      kind: 32009,
+      kind: 37909,
       tags: [['d', 'slot'], ['p', 'cd'.repeat(32)]],
       content: '',
       sig: 'ef'.repeat(64),

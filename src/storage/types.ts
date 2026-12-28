@@ -21,9 +21,9 @@ export type EventState = 'demo'
 export interface NEventColumns {
   /** `d` tag value. */
   d: string
-  /** Signer subject on kind 32009. Bound pubkey on kind 32011 (empty = unbind). */
+  /** Signer subject on kind 37909. Bound pubkey on kind 37911 (empty = unbind). */
   p: string
-  /** Avatar or post subject (`user:id:…` / `post:id:…`) on 32010, 32011, 32014. */
+  /** Avatar or post subject (`user:id:…` / `post:id:…`) on 37910, 37911, 37914. */
   i: string
   /** Optional `k` tag (`class:property`). Not the event kind. */
   k: string
@@ -31,9 +31,9 @@ export interface NEventColumns {
   s: string
   /** `c` context tag value. Empty when omitted. */
   c: string
-  /** Trust value `"1"`, `"0"`, `"-1"`, or `""` for Delete. Kind 32014 has none. */
+  /** Trust value `"1"`, `"0"`, `"-1"`, or `""` for Delete. Kind 37914 has none. */
   v: string
-  /** Kind 32014 score `"0"`–`"100"`, or `""` for Delete. `"0"` is a rating. */
+  /** Kind 37914 score `"0"`–`"100"`, or `""` for Delete. `"0"` is a rating. */
   score: string
   /** True only when `v` is `"1"` and the `delegate` tag is `"1"`. */
   delegated: boolean
@@ -82,7 +82,7 @@ export interface SyncCursorRecord {
 
 /**
  * `avatars`: one row per X account, keyed by `twitterId`. Display chrome plus
- * the signer pubkey read from the X bio. Kind 32011 and kind 10011 stay in
+ * the signer pubkey read from the X bio. Kind 37911 and kind 10011 stay in
  * `nEvents`.
  */
 export interface AvatarRecord {
@@ -137,7 +137,7 @@ export interface SignerRecord {
 /**
  * `posts`: display chrome for an X post seen on X with trust evidence. Not a
  * full tweet archive — capped headline + optional role/parent only. The
- * rating stays a kind 32014 event.
+ * rating stays a kind 37914 event.
  */
 export interface PostRecord {
   postId: string

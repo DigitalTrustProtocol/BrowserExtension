@@ -3,7 +3,7 @@
  * resolvedSigner is that score's signerLink. boundAvatars reads identityLinks.
  */
 import { describe, expect, it } from 'vitest'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import { RATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { HeapTrustHarness, bindingRecord, trustRecord } from './heap-test-harness'
 import { stepResolver } from './trust'

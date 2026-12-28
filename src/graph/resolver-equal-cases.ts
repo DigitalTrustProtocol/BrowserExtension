@@ -19,7 +19,7 @@ function edge(
 
 function trustQuery(extra: Partial<FixtureQuery> = {}): FixtureQuery {
   const subjectType = extra.subjectType ?? 'p'
-  const kind = extra.kind ?? (subjectType === 'i' ? 32010 : 32009)
+  const kind = extra.kind ?? (subjectType === 'i' ? 37910 : 37909)
   return {
     root: '@root',
     subject: '@bob',
@@ -200,7 +200,7 @@ export function resolverEqualCases(): FixtureCase[] {
   cases.push({
     id: 'rating-does-not-extend',
     records: [
-      edge('@root-alice', '@root', '@alice', 80, { kind: 32014 }),
+      edge('@root-alice', '@root', '@alice', 80, { kind: 37914 }),
       edge('@alice-post', '@alice', 'post:id:4', 1, { toType: 'i' }),
     ],
     queries: [trustQuery({ subject: 'post:id:4', subjectType: 'i' })],
@@ -338,12 +338,12 @@ export function resolverEqualCases(): FixtureCase[] {
 
   cases.push({
     id: 'rating-direct',
-    records: [edge('@e', '@root', 'post:id:9', 80, { kind: 32014, toType: 'i' })],
+    records: [edge('@e', '@root', 'post:id:9', 80, { kind: 37914, toType: 'i' })],
     queries: [
       trustQuery({
         subject: 'post:id:9',
         subjectType: 'i',
-        kind: 32014,
+        kind: 37914,
         context: '',
       }),
     ],
@@ -352,27 +352,27 @@ export function resolverEqualCases(): FixtureCase[] {
     id: 'rating-through-trust-hop',
     records: [
       edge('@root-alice', '@root', '@alice', 1),
-      edge('@alice-rate', '@alice', 'post:id:9', 40, { kind: 32014, toType: 'i', context: '' }),
-      edge('@foe-rate', '@foe', 'post:id:9', 100, { kind: 32014, toType: 'i', context: '' }),
+      edge('@alice-rate', '@alice', 'post:id:9', 40, { kind: 37914, toType: 'i', context: '' }),
+      edge('@foe-rate', '@foe', 'post:id:9', 100, { kind: 37914, toType: 'i', context: '' }),
       edge('@root-foe', '@root', '@foe', -1),
     ],
     queries: withPath(
       trustQuery({
         subject: 'post:id:9',
         subjectType: 'i',
-        kind: 32014,
+        kind: 37914,
         context: '',
       }),
     ),
   })
   cases.push({
     id: 'rating-empty-context-visible-to-identity-query',
-    records: [edge('@e', '@root', 'post:id:9', 70, { kind: 32014, toType: 'i', context: '' })],
+    records: [edge('@e', '@root', 'post:id:9', 70, { kind: 37914, toType: 'i', context: '' })],
     queries: [
       trustQuery({
         subject: 'post:id:9',
         subjectType: 'i',
-        kind: 32014,
+        kind: 37914,
         context: 'identity',
       }),
     ],

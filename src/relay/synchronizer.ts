@@ -3,9 +3,9 @@ import {
   isXAccountStatement,
   isXRatingStatement,
 } from '../shared/x-identity'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { RELAY_LIST_KIND } from '../lib/nostr/kind-10002'
 import { planAuthorRelays } from './author-relays'
 import {
@@ -76,7 +76,7 @@ export interface GraphSyncLimits {
   maxAuthorsPerLevel: number
   maxTotalAuthors: number
   maxEvents: number
-  /** Separate budget for kind 32014 so ratings cannot starve trust BFS. */
+  /** Separate budget for kind 37914 so ratings cannot starve trust BFS. */
   maxRatingEvents?: number
   /** Independent budget for `#i=user:id` discovery. */
   maxDiscoveryEvents?: number
@@ -202,7 +202,7 @@ function unique<T>(values: readonly T[]): T[] {
   return [...new Set(values)]
 }
 
-/** Post ratings are `s=x.com`. Kind 32009 is not a post statement. */
+/** Post ratings are `s=x.com`. Kind 37909 is not a post statement. */
 function isEligibleXPostStatement(event: Event): boolean {
   return event.kind === RATING_STATEMENT_KIND && isXRatingStatement(event.tags)
 }
@@ -527,7 +527,7 @@ export class RelaySynchronizer {
 
   /**
    * What the frontier authors publish where the user does not look:
-   * docs/NIP-32009.md § Finding statements. Relay lists come from the user's
+   * docs/NIP-37909.md § Finding statements. Relay lists come from the user's
    * own relays. An author who writes to none of those is read from the relays
    * on their own list, a bounded number of them.
    */

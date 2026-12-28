@@ -132,27 +132,27 @@ describe('LiveSyncSupervisor', () => {
     })
 
     expect(subs.map((sub) => sub.filter.kinds?.[0]).sort()).toEqual([
-      32009, 32010, 32011, 32014,
+      37909, 37910, 37911, 37914,
     ])
     expect(subs.every((sub) => !sub.filter.authors)).toBe(true)
-    expect(subs.find((sub) => sub.filter.kinds?.[0] === 32009)?.filter['#s']).toBeUndefined()
-    expect(subs.find((sub) => sub.filter.kinds?.[0] === 32010)?.filter['#s']).toEqual([
+    expect(subs.find((sub) => sub.filter.kinds?.[0] === 37909)?.filter['#s']).toBeUndefined()
+    expect(subs.find((sub) => sub.filter.kinds?.[0] === 37910)?.filter['#s']).toEqual([
       'x.com',
     ])
-    expect(subs.find((sub) => sub.filter.kinds?.[0] === 32014)?.filter['#s']).toEqual([
+    expect(subs.find((sub) => sub.filter.kinds?.[0] === 37914)?.filter['#s']).toEqual([
       'x.com',
     ])
     const since = subs[0]?.filter.since
     expect(since).toBe(1_700_000_000 - 60)
-    expect(globalKindSyncScope('attentionx-wot-v1', 32009)).toBe(
-      'attentionx-wot-v1:kind:32009:global',
+    expect(globalKindSyncScope('attentionx-wot-v1', 37909)).toBe(
+      'attentionx-wot-v1:kind:37909:global',
     )
     supervisor.stop()
   })
 
   it('reconnects from the durable high-water cursor', async () => {
     const cursors = new MemoryCursors()
-    const scope = globalKindSyncScope('attentionx-wot-v1', 32009)
+    const scope = globalKindSyncScope('attentionx-wot-v1', 37909)
     cursors.values.set(`${relay}|${scope}`, {
       relayUrl: relay,
       scope,
@@ -174,7 +174,7 @@ describe('LiveSyncSupervisor', () => {
       overlapSeconds: 10,
     })
 
-    const trust = subs.find((sub) => sub.filter.kinds?.[0] === 32009)
+    const trust = subs.find((sub) => sub.filter.kinds?.[0] === 37909)
     expect(trust?.filter.since).toBe(1_224)
     supervisor.stop()
   })
@@ -186,7 +186,7 @@ describe('LiveSyncSupervisor', () => {
         id: '1'.repeat(64),
         pubkey: author,
         created_at: 4_000_000_000,
-        kind: 32009,
+        kind: 37909,
         tags: [],
         content: '',
         sig: '2'.repeat(128),
@@ -238,7 +238,7 @@ describe('LiveSyncSupervisor', () => {
     id: String(index).padStart(64, '0'),
     pubkey: author,
     created_at: createdAt,
-    kind: 32009,
+    kind: 37909,
     tags: [],
     content: '',
     sig: 's'.repeat(128),
@@ -249,13 +249,13 @@ describe('LiveSyncSupervisor', () => {
     const subs: RelaySubscribeRequest[] = []
     const stored: string[] = []
     const cursorAtStore: Array<SyncCursor | undefined> = []
-    const scope = globalKindSyncScope('attentionx-wot-v1', 32009)
+    const scope = globalKindSyncScope('attentionx-wot-v1', 37909)
     const supervisor = new LiveSyncSupervisor({
       client: {
         query: async () => undefined,
         subscribe(request) {
           subs.push(request)
-          if (request.filter.kinds?.[0] === 32009) {
+          if (request.filter.kinds?.[0] === 37909) {
             // Relays send the newest first.
             for (let index = 250; index > 0; index -= 1) {
               void request.onEvent(makeEvent(index))
@@ -296,7 +296,7 @@ describe('LiveSyncSupervisor', () => {
       client: {
         query: async () => undefined,
         subscribe(request) {
-          if (request.filter.kinds?.[0] === 32009) {
+          if (request.filter.kinds?.[0] === 37909) {
             void request.onEvent(makeEvent(2))
             void request.onEvent(makeEvent(1))
           }
@@ -319,7 +319,7 @@ describe('LiveSyncSupervisor', () => {
     })
     await vi.waitFor(() => expect(cursors.values.size).toBe(3))
     expect(
-      cursors.values.get(`${relay}|${globalKindSyncScope('attentionx-wot-v1', 32009)}`),
+      cursors.values.get(`${relay}|${globalKindSyncScope('attentionx-wot-v1', 37909)}`),
     ).toBeUndefined()
     supervisor.stop()
   })
@@ -348,7 +348,7 @@ describe('LiveSyncSupervisor', () => {
       scope: 'attentionx-wot-v1',
       overlapSeconds: 10,
     })
-    const trust = subs.filter((sub) => sub.filter.kinds?.[0] === 32009)
+    const trust = subs.filter((sub) => sub.filter.kinds?.[0] === 37909)
     expect(trust).toHaveLength(2)
     trust[0]!.onEose?.()
     trust[0]!.onEose?.()

@@ -6,8 +6,8 @@ Application. The durable tables are specified in
 
 See also [architecture.md](architecture.md) (storage, X content first,
 [Digital Trust Protocol](architecture.md#digital-trust-protocol)) and
-[NIP-32009.md](NIP-32009.md), [NIP-32010.md](NIP-32010.md),
-[NIP-32011.md](NIP-32011.md), and [NIP-32014.md](NIP-32014.md).
+[NIP-37909.md](NIP-37909.md), [NIP-37910.md](NIP-37910.md),
+[NIP-37911.md](NIP-37911.md), and [NIP-37914.md](NIP-37914.md).
 
 ## Identifier rules
 
@@ -19,8 +19,8 @@ See also [architecture.md](architecture.md) (storage, X content first,
   Because `d` is not globally unique, the application key is
   `addressKey` = `kind:pubkey:d` (`eventAddress` / `nEvents.addressKey`).
 
-`d` is the SHA-256 defined in that kind's NIP. Kind `32009` hashes the
-Signer and context. Kind `32010`, kind `32011`, and kind `32014` include
+`d` is the SHA-256 defined in that kind's NIP. Kind `37909` hashes the
+Signer and context. Kind `37910`, kind `37911`, and kind `37914` include
 scope. A new signed event in the same slot **replaces** the connection;
 `eventId` is only the current occupant. Delete (empty `v` / empty `score` /
 empty bind `p`) keeps the slot winner with no active edge.
@@ -38,9 +38,9 @@ npub, hex, or handle as the entity id.
 | Handle | display only | secondary index on `avatars` |
 | npub / hex | Signer key | wire identity. An avatar React key stays `twitterId` |
 
-Protocol subjects: a Signer is a pubkey on kind `32009`. An avatar is
-`user:id:<digits>` with `s=x.com` on kind `32010`. A post is
-`post:id:<digits>` with `s=x.com` on kind `32014`. Pages pass bare digits.
+Protocol subjects: a Signer is a pubkey on kind `37909`. An avatar is
+`user:id:<digits>` with `s=x.com` on kind `37910`. A post is
+`post:id:<digits>` with `s=x.com` on kind `37914`. Pages pass bare digits.
 The backend converts at event and graph boundaries.
 
 Until a numeric id is known, content may target DOM by handle but must not
@@ -78,7 +78,7 @@ AttentionXBackend
   Rows stream into that instance with Dexie `each`. The load does not
   deserialize event `tags`. See [design.md § Load path](design.md#53-load-path).
 - **Translation:** GraphManager / backend only. Pages never call npub ↔ X id.
-  twitterId ↔ npub lookups live on the Graph, from kind `32011`, not a sibling
+  twitterId ↔ npub lookups live on the Graph, from kind `37911`, not a sibling
   map and not a column on `avatars`.
 - **List/graph chrome:** avatar display for lists, full avatar row for the
   focused avatar, signer display from `signers`. **Operator chrome** (popup
@@ -99,13 +99,13 @@ AttentionXBackend
 ## Backend identity translation
 
 Not a page RPC. The heap answers either direction after the avatar stream and
-the kind `32011` stream are applied.
+the kind `37911` stream are applied.
 [design.md § Identity link](design.md#35-identity-link) is the rule:
 
 - `avatars.identityLink` is set. That pubkey is the signer, even
   when no binding event from that signer is in memory, and even when other
   claims score higher.
-- `identityLink` is set and a kind `32011` from that signer to this avatar is in
+- `identityLink` is set and a kind `37911` from that signer to this avatar is in
   memory. The pair is verified. Other bindings for this avatar are ignored, except
   a newer statement by the asker.
 - `identityLink` is empty. The winner is the current tally in
@@ -172,9 +172,9 @@ in place.
 **Trusted by:** `QUERY_INCOMING_TRUST` — every local 1-hop inbound statement
 (`Graph.in`), including Neutral and distrust, whether or not the author is on
 the operator's last-degree WoT path. On the Avatar panel these are kind
-`32010` statements about that account and kind `32009` statements about the key
+`37910` statements about that account and kind `37909` statements about the key
 behind it. An author who made both is listed once, with the current one
-([ResolverRules § One person](ResolverRules.md#one-person)). On the Signer panel these are kind `32009` statements about that
+([ResolverRules § One person](ResolverRules.md#one-person)). On the Signer panel these are kind `37909` statements about that
 key only. `QUERY_TRUST` remains the WoT resolve
 (scores, last-degree evidence, Path). When resolve is empty,
 `QUERY_TRUST.statements` still fills from the same inbound edges so chips can
@@ -210,23 +210,23 @@ document (content, popup, cockpit):
 
 ## Scope ingest
 
-Kind `32009` has no `s` tag. On x.com, kind `32010`, kind `32011`, and kind
-`32014` are eligible only at `s=x.com`. `s=nostr` is not published and is
+Kind `37909` has no `s` tag. On x.com, kind `37910`, kind `37911`, and kind
+`37914` are eligible only at `s=x.com`. `s=nostr` is not published and is
 not queried. Ratings never expand hops.
 
 | Kind | Eligible `s` |
 |------|----------------|
-| `32009` Signer | none; the tag is not part of the event |
-| `32010` Avatar | exactly **`x.com`** |
-| `32011` bind | exactly **`x.com`** |
-| `32014` rating | exactly **`x.com`** |
+| `37909` Signer | none; the tag is not part of the event |
+| `37910` Avatar | exactly **`x.com`** |
+| `37911` bind | exactly **`x.com`** |
+| `37914` rating | exactly **`x.com`** |
 
 Signer publish does not add `s`. Avatar and post publish use `s=x.com`.
 See [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom).
 
 ## Connection UI keys
 
-React rows for kinds `32009`, `32010`, `32011`, and `32014`, plus Notes,
+React rows for kinds `37909`, `37910`, `37911`, and `37914`, plus Notes,
 identity-panel statements, and graph chrome that name “this trust”, key by
 `connectionKey` copied from `EventRecord.addressKey`. The backend enriches graph query responses by
 resolving each winning `eventId` to the stored event row. Path evidence still

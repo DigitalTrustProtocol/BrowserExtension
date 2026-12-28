@@ -7,11 +7,11 @@ import type { Event } from 'nostr-tools'
 import { describe, expect, it } from 'vitest'
 import examples from '../../docs/examples/dtp-examples.json'
 import { isFutureDated } from '../lib/nostr/addressable-tags'
-import { validateKind32009Event } from '../lib/nostr/kind-32009'
-import { validateKind32010Event } from '../lib/nostr/kind-32010'
-import { validateKind32011Event } from '../lib/nostr/kind-32011'
-import { validateKind32014Event } from '../lib/nostr/kind-32014'
-import { fillEventRecordColumns } from '../lib/nostr/nip32009'
+import { validateKind37909Event } from '../lib/nostr/kind-37909'
+import { validateKind37910Event } from '../lib/nostr/kind-37910'
+import { validateKind37911Event } from '../lib/nostr/kind-37911'
+import { validateKind37914Event } from '../lib/nostr/kind-37914'
+import { fillEventRecordColumns } from '../lib/nostr/nip37909'
 import { addressKeyForEvent } from '../storage/repository'
 import type { EventRecord } from '../storage/types'
 import { HeapTrustHarness } from './heap-test-harness'
@@ -35,9 +35,9 @@ const file = examples as unknown as { claims: Claim[]; answers: Answer[] }
 
 /** What the app reads, in the words of the examples. Undefined when it rejects the claim. */
 async function read(event: Event): Promise<Record<string, unknown> | undefined> {
-  if (event.kind === 32009 || event.kind === 32010) {
+  if (event.kind === 37909 || event.kind === 37910) {
     const result =
-      event.kind === 32009 ? await validateKind32009Event(event) : await validateKind32010Event(event)
+      event.kind === 37909 ? await validateKind37909Event(event) : await validateKind37910Event(event)
     if (!result.valid) return undefined
     const s = result.statement
     return {
@@ -49,13 +49,13 @@ async function read(event: Event): Promise<Record<string, unknown> | undefined> 
       ...(s.expirationTime !== undefined ? { until: s.expirationTime } : {}),
     }
   }
-  if (event.kind === 32011) {
-    const result = await validateKind32011Event(event)
+  if (event.kind === 37911) {
+    const result = await validateKind37911Event(event)
     if (!result.valid) return undefined
     const { subject, scope, pubkey, selfBind, none } = result.statement
     return { id: subject, scope, key: pubkey, byOwner: selfBind, saysNoKey: none }
   }
-  const result = await validateKind32014Event(event)
+  const result = await validateKind37914Event(event)
   if (!result.valid) return undefined
   const { subject, scopes, score, context, labels } = result.statement
   return { id: subject.value, scope: scopes[0], score, context, labels }
@@ -81,7 +81,7 @@ describe('public DTP examples', () => {
         firstSeenAt: 0,
         addressKey: addressKeyForEvent(event),
       }
-      if (event.kind === 32011) harness.trustGraph.applyBinding(record)
+      if (event.kind === 37911) harness.trustGraph.applyBinding(record)
       else harness.upsert(record)
     }
     if (question.rating) {

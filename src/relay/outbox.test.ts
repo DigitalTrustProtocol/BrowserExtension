@@ -15,7 +15,7 @@ function signedEvent(): Event {
     id: '1'.repeat(64),
     pubkey: 'a'.repeat(64),
     created_at: 100,
-    kind: 32009,
+    kind: 37909,
     tags: [
       ['d', 'statement'],
       ['p', 'b'.repeat(64)],

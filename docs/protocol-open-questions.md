@@ -18,8 +18,8 @@ code before the change was run on an event of that form.
 
 ## Settled, and not reopened here
 
-- Four kinds: trust in a key (`32009`), trust in an account (`32010`), account
-  to key (`32011`), rating (`32014`).
+- Four kinds: trust in a key (`37909`), trust in an account (`37910`), account
+  to key (`37911`), rating (`37914`).
 - Trust is `1`, `0`, `-1` or empty (cancel). A rating is 0 to 100 or empty.
 - Ratings never influence trust.
 - One current statement per author, subject and purpose. The latest counts.
@@ -62,8 +62,8 @@ This cannot be added afterwards to statements that are already published.
 
 | Kind | Tag | Meaning |
 |------|-----|---------|
-| `32009` | `["seen", "user:id:<id>", "x.com"]` | The account the author was looking at |
-| `32014` | `["author", "user:id:<id>", "x.com"]` | The account that wrote the post |
+| `37909` | `["seen", "user:id:<id>", "x.com"]` | The account the author was looking at |
+| `37914` | `["author", "user:id:<id>", "x.com"]` | The account that wrote the post |
 
 It is not part of the address, it is not a binding, and it changes nobody's
 trust. Today's readers already accept and ignore an unknown tag (tested). It
@@ -150,7 +150,7 @@ use Nostr's `expiration` tag, because relays delete those events.
 ### 7. What plain "Trust" means to other apps
 
 Attention publishes `rate:information`: "I trust this person to judge
-information". The document for kind `32009` instead says to leave the context
+information". The document for kind `37909` instead says to leave the context
 out, which means trust in everything. An app about money or software would then
 read a click on X as trust in that area too.
 
@@ -177,10 +177,16 @@ are two things, and `delegate` is the second one.
 
 1. **Correct the documents.** Done 2026-12-28.
 2. **Make fixed test examples.** Done 2026-12-28: [dtp-examples.md](dtp-examples.md).
-3. **Reserve the kind numbers.** The four numbers are not in the public registry
-   of kinds, so they look free, but nothing stops somebody else from taking
-   them. Nostr's own rules ask for at least two apps before a standard is
-   accepted, so the second app matters.
+3. **One range of kind numbers.** Decided and done 2026-12-29: `37909` to `37999`.
+   The numbers before were `32009`, `32010`, `32011`, and `32014`. A scan of public
+   relays on 2026-12-28 found more than 1,500 kinds in use between `30000` and
+   `39999`, two other apps on `32010`, and nothing from `37903` to `37999`. The last
+   two digits stayed the same.
+4. **Register the four kinds** in the
+   [registry of kinds](https://github.com/nostr-protocol/registry-of-kinds). A range
+   cannot be reserved, and nothing stops somebody else from taking a number. Nostr's
+   own rules ask for at least two apps before a standard is accepted, so the second
+   app matters.
 
 ## D. Easy to change later
 
@@ -190,7 +196,7 @@ No decision is needed before the first community:
 - Warnings, wording, screens, onboarding and the default accounts.
 - The list of labels.
 - The X claim in the Nostr profile (kind `10011`). Each owner's app can publish
-  it again in another form. The binding, kind `32011`, is the one that counts.
+  it again in another form. The binding, kind `37911`, is the one that counts.
 - Private subjects, such as an email address. A hash of an address can be
   guessed, so this needs its own design. It can be added as a new name.
 

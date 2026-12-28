@@ -17,7 +17,7 @@ import { trustRecord } from '../src/graph/heap-test-harness.ts'
 const MIDS = 100
 const FANOUT = 100
 const SUBJECTS = 20
-const KIND = 32_009
+const KIND = 37_909
 const WARMUP = 2
 const SAMPLES = 5
 
@@ -89,7 +89,7 @@ function options(graph: Graph) {
   return {
     graph,
     format: 'default' as const,
-    kind: KIND as 32009,
+    kind: KIND as 37909,
     trustContext: 'identity',
     scoreContext: 'identity',
     maxDepth: 4,

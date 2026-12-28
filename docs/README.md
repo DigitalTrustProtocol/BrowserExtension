@@ -15,16 +15,16 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Decide what is still open in the event format before the first community | [protocol-open-questions.md](protocol-open-questions.md) |
 | Name a trust duty (`verb:realm:object:part`) | [context.md](context.md) |
 | Build a compatible app, or check one against example claims | [dtp-examples.md](dtp-examples.md) |
-| Implement or review kind `32009` Signer trust | [NIP-32009.md](NIP-32009.md) |
-| Implement or review kind `32010` avatar trust | [NIP-32010.md](NIP-32010.md) |
-| Implement or review kind `32011` avatar bind | [NIP-32011.md](NIP-32011.md) |
+| Implement or review kind `37909` Signer trust | [NIP-37909.md](NIP-37909.md) |
+| Implement or review kind `37910` avatar trust | [NIP-37910.md](NIP-37910.md) |
+| Implement or review kind `37911` avatar bind | [NIP-37911.md](NIP-37911.md) |
 | Understand how people meet bindings: one person with a signature, the Signed mark, and known gaps | [binding-design.md](binding-design.md) |
 | Resolve an avatar ↔ npub pair inside the asker's WoT | [wot-bindings.md](wot-bindings.md) |
 | Identify bindings by degree (scenarios and the procedure) | [binding-resolution.md](binding-resolution.md) |
 | Check the local trust walk rules | [ResolverRules.md](ResolverRules.md) |
 | Understand Signer, Avatar, and Post (the three questions) | [wot-questions.md](wot-questions.md) |
 | Warn a user when people they trust disagree with their own trust (partly built) | [trust-warnings.md](trust-warnings.md) |
-| Implement or review kind `32014` ratings | [NIP-32014.md](NIP-32014.md) |
+| Implement or review kind `37914` ratings | [NIP-37914.md](NIP-37914.md) |
 | Attention `s` rules on x.com (Signer has no `s`; Avatar, bind, and ratings use `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
 | Decide how / whether trust events get free-text reasons | [design.md § Trust statement content](design.md#trust-statement-content-human-reasons) |
 | Manage held / queued relay publishes | Application Outbox tab (`?page=outbox`) |
@@ -56,18 +56,18 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [protocol-open-questions.md](protocol-open-questions.md) | Open questions about the event format, with a recommendation for each |
 | [dtp-examples.md](dtp-examples.md) | How to use the example claims in `examples/dtp-examples.json` |
 | [context.md](context.md) | Context path: `verb:realm:object:part`, walk, delegation, examples |
-| [NIP-32009.md](NIP-32009.md) | Kind `32009` Signer trust, and why avatar trust is a separate kind |
-| [NIP-32010.md](NIP-32010.md) | Kind `32010` platform avatar trust, the current-statement rule, and why it stays separate from kind `32009` |
-| [NIP-32011.md](NIP-32011.md) | Kind `32011` avatar-to-npub bind |
+| [NIP-37909.md](NIP-37909.md) | Kind `37909` Signer trust, and why avatar trust is a separate kind |
+| [NIP-37910.md](NIP-37910.md) | Kind `37910` platform avatar trust, the current-statement rule, and why it stays separate from kind `37909` |
+| [NIP-37911.md](NIP-37911.md) | Kind `37911` avatar-to-npub bind |
 | [binding-design.md](binding-design.md) | Product design of bindings: states, words, screens, what a binding does to trust, gaps. Partly built |
 | [wot-bindings.md](wot-bindings.md) | Asker's verified and unverified avatar ↔ npub lists inside a WoT walk |
 | [binding-resolution.md](binding-resolution.md) | Per-avatar binding resolution by degree, with scenarios |
 | [ResolverRules.md](ResolverRules.md) | Trust walk rules: degree, hops, avatar bind, one person with one trust, evidence |
-| [NIP-32014.md](NIP-32014.md) | Kind `32014` subject rating (wire format unchanged) |
+| [NIP-37914.md](NIP-37914.md) | Kind `37914` subject rating (wire format unchanged) |
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post: the three questions |
 | [trust-warnings.md](trust-warnings.md) | Trust warnings: when they show, how re-issuing clears them, limits. Partly built |
 | [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |
-| [nostr-protocol.md](nostr-protocol.md) | Project map of kinds `32009`, `32010`, `32011`, `32014`, and `10011` |
+| [nostr-protocol.md](nostr-protocol.md) | Project map of kinds `37909`, `37910`, `37911`, `37914`, and `10011` |
 | [data-layers.md](data-layers.md) | Avatar, Signer, and Post keys; selection bus; page cache; `s=x.com` on Avatar, bind, and ratings |
 | [x-page-chrome.md](x-page-chrome.md) | X.com hosts and mount slots. User mounts present the Avatar |
 | [demo-wot.md](demo-wot.md) | Demo mode WoT planner, author binding, chain degrees, chrome rules |

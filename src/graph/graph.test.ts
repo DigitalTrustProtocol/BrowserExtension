@@ -780,7 +780,7 @@ describe('Graph scope precedence on load', () => {
     return {
       ...statement(id, root, pubkey('bob'), 1, { context }),
       s: scope,
-      addressKey: `32009:${id}`,
+      addressKey: `37909:${id}`,
     }
   }
 

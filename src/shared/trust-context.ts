@@ -1,9 +1,9 @@
 /**
- * Product context (`c`) for kind 32009 and kind 32010.
+ * Product context (`c`) for kind 37909 and kind 37910.
  *
  * Both kinds publish and query `rate:information`. The heap walks that
- * path to `rate`, then to the omitted `c`. Kind 32011 has no context.
- * Kind 32014 omits `c` and resolves that empty context only.
+ * path to `rate`, then to the omitted `c`. Kind 37911 has no context.
+ * Kind 37914 omits `c` and resolves that empty context only.
  */
 
 export const RATE_INFORMATION_CONTEXT = 'rate:information'
@@ -22,7 +22,7 @@ export function isPostTrustSubject(subject: TrustContextSubject): boolean {
   return subject.type === 'i' && subject.value.startsWith('post:id:')
 }
 
-/** Kind 32009 / 32010 query context. */
+/** Kind 37909 / 37910 query context. */
 export function trustQueryContextForSubject(
   _subject: TrustContextSubject,
 ): string {
@@ -35,7 +35,7 @@ export function trustPublishContextForSubject(
   return isPersonTrustSubject(subject) ? RATE_INFORMATION_CONTEXT : ''
 }
 
-/** Kind 32014 query/publish context. Product ratings omit `c`. */
+/** Kind 37914 query/publish context. Product ratings omit `c`. */
 export function ratingQueryContextForSubject(
   _subject: TrustContextSubject,
 ): string {
@@ -56,7 +56,7 @@ export function contextField(context: string | undefined): {
 }
 
 /**
- * Kind 32009 / 32010 hop bit.
+ * Kind 37909 / 37910 hop bit.
  * Trust writes `delegate="1"` when the field is omitted. `false` is an
  * endpoint (no tag). Neutral, distrust, and delete omit the tag.
  */

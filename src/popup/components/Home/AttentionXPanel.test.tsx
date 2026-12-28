@@ -117,7 +117,7 @@ function mockResponse(type: string | undefined): unknown {
         generatedAt: 0,
         storage: {
           stores: { avatars: rpc.xIdentities },
-          eventsByKind: { '32009': rpc.trustEvents },
+          eventsByKind: { '37909': rpc.trustEvents },
           outboxByStatus: { pending: 9 },
         },
       }

@@ -4,7 +4,7 @@
  * the walk records a visited author, so author dedupe is covered too.
  */
 import { describe, expect, it } from 'vitest'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { Bindings } from './trust/Bindings'
 import { Graph } from './trust/Graph'
 import type { IBindingEvent } from './trust/types'
@@ -61,7 +61,7 @@ function claims(
   return start + count
 }
 
-/** The npub's own kind 32011 for this avatar, visited at `degree`. */
+/** The npub's own kind 37911 for this avatar, visited at `degree`. */
 function selfBind(
   graph: Graph,
   bindings: Bindings,

@@ -1,8 +1,8 @@
 # Attention
 
 Attention is a Chrome extension that lets you trust and rate accounts and
-posts on X using your own Nostr web of trust. Signed kind `32009` statements
-answer whether an identity is worth your trust. Kind `32014` ratings answer
+posts on X using your own Nostr web of trust. Signed kind `37909` statements
+answer whether an identity is worth your trust. Kind `37914` ratings answer
 whether a post is worth your time. Evidence stays local to your graph; there
 is no central scorer.
 
@@ -35,11 +35,11 @@ numeric IDs; edges are portable on Nostr, not locked to a central authority.
   The secret key remains in the background service worker and is never sent to
   content or page code.
 - Publishes trust, Neutral, and distrust as addressable statements: kind
-  `32009` for a Nostr key and kind `32010` for an X account (`user:id:<id>`) that
+  `37909` for a Nostr key and kind `37910` for an X account (`user:id:<id>`) that
   has no known key. An account and its key are one person with one trust. An
   empty value takes a statement back.
-- Publishes kind `32011` binds between an X account and a Nostr key.
-- Publishes kind `32014` ratings for posts. Ratings are advice from trusted
+- Publishes kind `37911` binds between an X account and a Nostr key.
+- Publishes kind `37914` ratings for posts. Ratings are advice from trusted
   identities; they are never web-of-trust hops.
 - Can hide home-timeline posts that fail the local trust filter by rewriting
   allowlisted timeline JSON before X mounts them. Filters are off until you
@@ -124,8 +124,8 @@ docs/            Architecture and protocol notes
 See [AGENTS.md](AGENTS.md) for AI/contributor onboarding, [docs/README.md](docs/README.md)
 for the documentation index, [architecture](docs/architecture.md),
 [current Nostr protocol](docs/nostr-protocol.md), [NIP-39 X identity
-linking](docs/NIP-39.md), and the [kind 32009
-specification](docs/NIP-32009.md) for design details and PoC limits.
+linking](docs/NIP-39.md), and the [kind 37909
+specification](docs/NIP-37909.md) for design details and PoC limits.
 
 ## License
 

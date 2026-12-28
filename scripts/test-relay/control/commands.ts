@@ -346,7 +346,7 @@ async function churn(
   if (!source) return { ok: false, lines: ['No relay selected'] }
   const current = source.store
     .snapshot()
-    .filter((event) => event.kind === 32009)
+    .filter((event) => event.kind === 37909)
     .slice(-count)
   const createdAt = nowSeconds()
   const events: Event[] = []

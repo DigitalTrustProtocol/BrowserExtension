@@ -1,5 +1,5 @@
 /**
- * Quick 32014 labels for the post star popover.
+ * Quick 37914 labels for the post star popover.
  * Each shortcut maps onto a whole-star score so the tap is obvious.
  * Protocol `l` values stay lowercase; display names are translated.
  */

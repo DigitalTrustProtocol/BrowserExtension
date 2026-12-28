@@ -44,13 +44,13 @@ const c = (context) => (context ? [['c', context]] : [])
 const hop = [['delegate', '1']]
 
 const trustKey = (author, about, v, { context = INFO, extra = [], at } = {}) =>
-  claim(author, 32009, `p:${key(about)}:${context}`, [['p', key(about)], ['v', v], ...c(context), ...extra], at)
+  claim(author, 37909, `p:${key(about)}:${context}`, [['p', key(about)], ['v', v], ...c(context), ...extra], at)
 const trustAccount = (author, id, v, { context = INFO, scope = 'x.com', extra = [], at } = {}) =>
-  claim(author, 32010, `${id}:${scope}:${context}`, [['i', id], ['s', scope], ['v', v], ...c(context), ...extra], at)
+  claim(author, 37910, `${id}:${scope}:${context}`, [['i', id], ['s', scope], ['v', v], ...c(context), ...extra], at)
 const bind = (author, id, pubkey, { v = '1', extra = [], at } = {}) =>
-  claim(author, 32011, `${id}:x.com`, [['i', id], ['s', 'x.com'], ...(pubkey ? [['p', pubkey]] : []), ['v', v], ...extra], at)
+  claim(author, 37911, `${id}:x.com`, [['i', id], ['s', 'x.com'], ...(pubkey ? [['p', pubkey]] : []), ['v', v], ...extra], at)
 const rate = (author, id, score, { context = '', scope = 'x.com', extra = [], at } = {}) =>
-  claim(author, 32014, `${id}:${scope}:${context}`, [['i', id], ['score', score], ['s', scope], ...c(context), ...extra], at)
+  claim(author, 37914, `${id}:${scope}:${context}`, [['i', id], ['score', score], ['s', scope], ...c(context), ...extra], at)
 
 const good = (name, event, reads) => ({ name, event, valid: true, reads })
 const bad = (name, why, event, more = {}) => ({ name, event, valid: false, why, ...more })
@@ -98,33 +98,33 @@ const claims = [
   good('A rating of a book, with the standard Nostr name.',
     rate('anna', BOOK, '100', { scope: '*', extra: [['k', 'isbn']] }), { id: BOOK, scope: '*', score: '100', context: '', labels: [] }),
   good('Unknown tags, extra values, and a label that cannot be read are ignored.',
-    claim('anna', 32010, `${NASA}:x.com:`, [
+    claim('anna', 37910, `${NASA}:x.com:`, [
       ['i', NASA, 'extra'], ['s', 'x.com', 'extra'], ['v', '1', 'extra'], ['delegate', '1', 'extra'],
       ['l', 'NOT A LABEL'], ['l'], ['future', 'something new'],
     ]), { ...nasaAccount, value: '1', context: '', delegate: true }),
 
   bad('The d tag does not match.', 'd is not the hash of the subject, scope, and context',
-    claim('anna', 32010, 'something else', [['i', NASA], ['s', 'x.com'], ['v', '1']])),
+    claim('anna', 37910, 'something else', [['i', NASA], ['s', 'x.com'], ['v', '1']])),
   bad('The signature is wrong.', 'the signature belongs to another claim',
     { ...trustAccount('anna', NASA, '1'), sig: trustAccount('anna', NASA, '-1').sig }),
-  bad('No value.', 'v is required', claim('anna', 32010, `${NASA}:x.com:`, [['i', NASA], ['s', 'x.com']])),
+  bad('No value.', 'v is required', claim('anna', 37910, `${NASA}:x.com:`, [['i', NASA], ['s', 'x.com']])),
   bad('Both trust and distrust.', 'two v tags leave open which one counts', trustAccount('anna', NASA, '1', { extra: [['v', '-1']] })),
   bad('An unknown value.', 'v is 1, 0, -1, or empty', trustAccount('anna', NASA, '2')),
   bad('An account without a platform.', 's is required, or the id means nothing',
-    claim('anna', 32010, `${NASA}::`, [['i', NASA], ['v', '1']])),
+    claim('anna', 37910, `${NASA}::`, [['i', NASA], ['v', '1']])),
   bad('An account on every platform.', '* is not a platform', trustAccount('anna', NASA, '1', { scope: '*' })),
   bad('A context with capitals.', 'a context is lowercase', trustAccount('anna', NASA, '1', { context: 'Rate:Information' })),
   bad('It ends before it starts.', 'x is later than y', trustAccount('anna', NASA, '1', { extra: [['x', String(T + DAY)], ['y', String(T)]] })),
   bad('Two keys for one account.', 'd does not cover p, so two leave open which one is meant',
     bind('anna', NASA, key('nasa'), { extra: [['p', key('ben')]] })),
   bad('A key for an account, without a value.', 'v is required',
-    claim('anna', 32011, `${NASA}:x.com`, [['i', NASA], ['s', 'x.com'], ['p', key('nasa')]])),
+    claim('anna', 37911, `${NASA}:x.com`, [['i', NASA], ['s', 'x.com'], ['p', key('nasa')]])),
   bad('A value of 1 without a key.', 'v is 1, so p is required', bind('anna', NASA, '')),
   bad('An account that is not a certain key.', '-1 is reserved on this kind', bind('anna', NASA, key('nasa'), { v: '-1' })),
   bad('A rating above 100.', 'a score is 0 to 100', rate('anna', POST, '101')),
   bad('A rating written with a leading zero.', 'a score has one way to be written', rate('anna', POST, '080')),
   bad('The author of the post before the post.', 'the first i is the subject, and d does not match it',
-    claim('anna', 32014, `${POST}:x.com:`, [['i', NASA], ['i', POST], ['score', '80'], ['s', 'x.com']])),
+    claim('anna', 37914, `${POST}:x.com:`, [['i', NASA], ['i', POST], ['score', '80'], ['s', 'x.com']])),
   bad('Dated too far ahead.', 'created_at is more than 600 seconds after the time it is received',
     trustAccount('anna', NASA, '1', { at: T + 601 }), { receivedAt: T }),
 ]

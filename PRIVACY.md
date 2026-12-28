@@ -27,8 +27,8 @@ never the raw cookie string. The service worker may also read the same `twid`
 cookie via `chrome.cookies` when the popup asks to ensure the active X account
 (so numeric ID resolution does not depend only on `document.cookie` timing).
 
-Relays receive Nostr filters for public kinds `0`, `10002`, `10011`, `32009`,
-`32010`, `32011`, and `32014`. These filters name Nostr public keys and can name
+Relays receive Nostr filters for public kinds `0`, `10002`, `10011`, `37909`,
+`37910`, `37911`, and `37914`. These filters name Nostr public keys and can name
 X account and post IDs, so a relay operator can see what is looked up. Besides
 the configured relays, up to eight relays named by people in the user's network
 are asked. Statements deliberately published by the user are public, signed by

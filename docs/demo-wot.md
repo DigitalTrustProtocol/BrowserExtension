@@ -12,7 +12,7 @@ The rows live in the current stores:
 
 | Store | What the seed writes |
 |-------|----------------------|
-| `nEvents` | Kind `0`, `32009`, `32010`, `32011`, and `32014`. Columns `d`, `p`, `i`, `k`, `s`, `c`, `v`, `score`, `delegated`, `x`, `y`, `l`, `addressKey`, and `state` are filled before insert. `state` is `demo`. `addressKey` ends in `:demo`. |
+| `nEvents` | Kind `0`, `37909`, `37910`, `37911`, and `37914`. Columns `d`, `p`, `i`, `k`, `s`, `c`, `v`, `score`, `delegated`, `x`, `y`, `l`, `addressKey`, and `state` are filled before insert. `state` is `demo`. `addressKey` ends in `:demo`. |
 | `avatars` | Chain chrome plus any observed X accounts. `identityLink` is 64 lowercase hex or `""`. `identityLinkAt` is when a non-empty link was written. |
 | `signers` | Kind 0 display for every demo signer, including the tally witnesses. |
 | `posts` | Observed post chrome only. The seed never invents a `post:id`. |
@@ -23,17 +23,17 @@ streams `identityLink` with `setIdentityLink`. It does not bind an avatar to
 
 ## Three avatars the panels open
 
-| Avatar | Id | `identityLink` | Kind `32011` |
+| Avatar | Id | `identityLink` | Kind `37911` |
 |--------|----|----------------|--------------|
 | Elon (verified pair) | `44196397` | `demoActorPubkey` of that id | One event from that signer: author = `p` = that key, `i` = `user:id:44196397`. The bio column and this self-bind are the verified pair |
 | SpaceX (confirmed by a witness, not verified) | `34743251` | `demoActorPubkey` of that id | One claim, by the first witness, that names the bio key. No event by that key itself |
 | NASA (tally winner) | `11348282` | `""` | Three claims from witness signers the root trusts at one degree. Two name `demoActorPubkey` of that id. One names a loser. That is a strict nearest-degree tally, not a tie |
 
 Tesla (`13298072`) is a verified pair like Elon. The walk does not follow a key
-that only a bio names, so every avatar on the way to NASA has a kind `32011`
+that only a bio names, so every avatar on the way to NASA has a kind `37911`
 behind it.
 
-Every other demo author gets two kind `32011` rows for its own X user: one by
+Every other demo author gets two kind `37911` rows for its own X user: one by
 its own key and one by the first witness. So the lists and the graph show X
 users. The three witnesses have none, and stay as the examples of a Nostr user
 without an X user. With Settings → Graph on "Only when the X bio and the key confirm each
@@ -56,7 +56,7 @@ The live walk gives this after a seed. `expectDemoPanels` in
 | Avatar trust | Elon at degree 1, SpaceX 2, Tesla 3, NASA 4. NASA has 3 trust and 1 distrust |
 | Binding panel | Elon is verified. SpaceX resolves to its bio key with 1 claim and is not verified. NASA resolves to its own key with 2 claims; the loser is listed with 1 |
 | Nostr user panel, Connected on X | Elon's key lists Elon, Verified with 1 claim. SpaceX's key lists SpaceX with 1 claim. NASA's key lists NASA with 2 claims. The loser lists nothing |
-| Signer trust of a chain key | `none`. No kind `32009` names it; the walk reaches it through the avatar |
+| Signer trust of a chain key | `none`. No kind `37909` names it; the walk reaches it through the avatar |
 
 ## Authors and subjects
 
@@ -66,7 +66,7 @@ a kind 0 signer for every chain author and every tally witness. Kind 0
 `name` / `display_name` come from the avatar chrome, so Elon's signer is
 named Elon Musk. There is no `picture`, so the UI shows the generic Nostr
 photo. That same signer key is
-what `identityLink` stores, and it is the author of a kind `32011` when the
+what `identityLink` stores, and it is the author of a kind `37911` when the
 avatar is verified.
 
 Graph You is `demoActorPubkey(signed-in X)`, or `demoOperatorPubkey()` when
@@ -80,15 +80,15 @@ Sync `GET_STATE.pubkey`. Re-reporting the same X id does not re-seed.
 | `tesla` | `13298072` | 3 |
 | `nasa` | `11348282` | 4 |
 
-Kind `32010` (`i` = `user:id:…`, `s=x.com`, `c=rate:information`) is trust
+Kind `37910` (`i` = `user:id:…`, `s=x.com`, `c=rate:information`) is trust
 of an avatar. The positive spine is root → Elon → SpaceX → Tesla → NASA.
-Root does not trust SpaceX, Tesla, or NASA directly. Kind `32009` (`p`, no
+Root does not trust SpaceX, Tesla, or NASA directly. Kind `37909` (`p`, no
 `s`) is trust of a signer: the hop mesh between extras, plus root's three
 witness trusts. A `user:id` statement is not rewritten into a `p` statement.
 One person gets one opinion: an author that the mesh already trusts or
 distrusts by key gets no second statement about its X user.
 
-Kind `32014` rates only the latest observed post of each chain account.
+Kind `37914` rates only the latest observed post of each chain account.
 Elon and SpaceX posts are rated from hop 1. Tesla's latest is hop 2. NASA's
 latest is hop 3. Missing posts stay missing.
 
@@ -104,16 +104,16 @@ there is none.
 ## Growth
 
 After the seed, a newly observed X account is woven in the background. The
-current demo key authors one kind `32010` onto that account. That account's
-derived key authors kind `32010` toward Elon and up to two peers. Growth
-writes the two kind `32011` rows for a new author, does not write a `p` row for
+current demo key authors one kind `37910` onto that account. That account's
+derived key authors kind `37910` toward Elon and up to two peers. Growth
+writes the two kind `37911` rows for a new author, does not write a `p` row for
 the same person, does not run in Live, and
 stops at `DEMO_WOT_MAX_STATEMENTS`. `trustGraph` is published on a trailing
 debounce.
 
 Switching the signed-in X does not delete events already stored. The account
 you are on trusts the one you left, unless that pair is already a kind
-`32010`.
+`37910`.
 
 ## Source files
 

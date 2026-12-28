@@ -37,20 +37,20 @@ import {
 } from '../lib/nostr/kind-10002'
 import {
   TRUST_STATEMENT_KIND,
-  validateKind32009Event,
-} from '../lib/nostr/kind-32009'
+  validateKind37909Event,
+} from '../lib/nostr/kind-37909'
 import {
   AVATAR_TRUST_KIND,
-  validateKind32010Event,
-} from '../lib/nostr/kind-32010'
+  validateKind37910Event,
+} from '../lib/nostr/kind-37910'
 import {
   BINDING_STATEMENT_KIND,
-  validateKind32011Event,
-} from '../lib/nostr/kind-32011'
+  validateKind37911Event,
+} from '../lib/nostr/kind-37911'
 import {
   RATING_STATEMENT_KIND,
-  validateKind32014Event,
-} from '../lib/nostr/kind-32014'
+  validateKind37914Event,
+} from '../lib/nostr/kind-37914'
 import {
   isXAccountStatement,
   isXRatingStatement,
@@ -260,22 +260,22 @@ async function validStatement(
 ): Promise<IncomingStatement | undefined> {
   switch (event.kind) {
     case TRUST_STATEMENT_KIND: {
-      const result = await validateKind32009Event(event)
+      const result = await validateKind37909Event(event)
       return result.valid ? result.statement : undefined
     }
     case AVATAR_TRUST_KIND:
     case BINDING_STATEMENT_KIND: {
       const result =
         event.kind === AVATAR_TRUST_KIND
-          ? await validateKind32010Event(event)
-          : await validateKind32011Event(event)
+          ? await validateKind37910Event(event)
+          : await validateKind37911Event(event)
       if (!result.valid) return undefined
       if (!isXAccountStatement(event.tags)) return undefined
       const { d, subject } = result.statement
       return { d, subject: { type: 'i', value: subject } }
     }
     case RATING_STATEMENT_KIND: {
-      const result = await validateKind32014Event(event)
+      const result = await validateKind37914Event(event)
       return result.valid && isXRatingStatement(event.tags)
         ? result.statement
         : undefined

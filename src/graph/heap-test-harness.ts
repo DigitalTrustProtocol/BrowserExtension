@@ -1,11 +1,11 @@
 /**
  * Test-only heap driver. Production uses GraphManager.
  */
-import { emptyNEventColumns, slotAddressableId } from '../lib/nostr/nip32009'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { emptyNEventColumns, slotAddressableId } from '../lib/nostr/nip37909'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import type { IBindingEvent } from './trust/types'
 import type { EventRecord } from '../storage/types'
 import { normalizeResolveBounds } from './bounds'
@@ -48,7 +48,7 @@ export function trustRecord(
     type: subject.type,
     value: subject.value.toLowerCase(),
   }
-  // A `p` subject is Signer trust (32009). An `i` subject is avatar trust (32010).
+  // A `p` subject is Signer trust (37909). An `i` subject is avatar trust (37910).
   const kind = subject.type === 'p' ? TRUST_STATEMENT_KIND : AVATAR_TRUST_KIND
   const d = slotAddressableId(pubkey, normalized, context)
   return {
@@ -121,7 +121,7 @@ export function ratingRecord(
   }
 }
 
-/** Kind 32011: `author` claims `avatar` is the npub `bound`. Apply with `trustGraph.applyBinding`. */
+/** Kind 37911: `author` claims `avatar` is the npub `bound`. Apply with `trustGraph.applyBinding`. */
 export function bindingRecord(
   author: string,
   avatar: string,

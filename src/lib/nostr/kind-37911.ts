@@ -1,6 +1,6 @@
 /**
- * Kind 32011 — what one author says about the pubkey of an avatar (`i` + `s`).
- * `v` decides, as on kind 32009: `"1"` it is `p`, `"0"` it has none, `""` the
+ * Kind 37911 — what one author says about the pubkey of an avatar (`i` + `s`).
+ * `v` decides, as on kind 37909: `"1"` it is `p`, `"0"` it has none, `""` the
  * author says nothing any more. `p` is read only with `"1"`. A self-bind is
  * `p` equal to the author.
  */
@@ -21,7 +21,7 @@ import {
   tagsNamed,
 } from './addressable-tags'
 
-export const BINDING_STATEMENT_KIND = 32011
+export const BINDING_STATEMENT_KIND = 37911
 
 /** `v`: the avatar is the pubkey in `p`. */
 export const BINDING_VALUE = '1'
@@ -61,7 +61,7 @@ export function readBindingTags(
   return { value, pubkey }
 }
 
-export interface BuildKind32011Input {
+export interface BuildKind37911Input {
   /** `i` value, for example `user:id:11348282`. */
   subject: string
   scope: string
@@ -74,7 +74,7 @@ export interface BuildKind32011Input {
   extraTags?: string[][]
 }
 
-export interface ParsedKind32011 {
+export interface ParsedKind37911 {
   event: Event
   d: string
   subject: string
@@ -89,20 +89,20 @@ export interface ParsedKind32011 {
   content: string
 }
 
-export interface Kind32011ValidationOptions {
+export interface Kind37911ValidationOptions {
   verifyEvent?: boolean
 }
 
-export type Kind32011ValidationResult =
-  | { valid: true; statement: ParsedKind32011 }
+export type Kind37911ValidationResult =
+  | { valid: true; statement: ParsedKind37911 }
   | { valid: false; errors: string[] }
 
-export class Kind32011ValidationError extends Error {
+export class Kind37911ValidationError extends Error {
   readonly errors: string[]
 
   constructor(errors: string[]) {
     super(errors.join('; '))
-    this.name = 'Kind32011ValidationError'
+    this.name = 'Kind37911ValidationError'
     this.errors = errors
   }
 }
@@ -111,21 +111,21 @@ export function isBindingPubkey(value: string): boolean {
   return value === '' || HEX_64.test(value)
 }
 
-export function buildKind32011Material(subject: string, scope: string): string {
+export function buildKind37911Material(subject: string, scope: string): string {
   return `${subject}:${scope}`
 }
 
-export async function buildKind32011D(
+export async function buildKind37911D(
   subject: string,
   scope: string,
 ): Promise<string> {
   const subjectError = getTrustSubjectValidationError({ type: 'i', value: subject })
   if (subjectError) throw new Error(subjectError)
   if (!isPlatformScope(scope)) throw new Error('Scope is not a platform scope')
-  return sha256Hex(buildKind32011Material(subject, scope))
+  return sha256Hex(buildKind37911Material(subject, scope))
 }
 
-function validateBuildInput(input: BuildKind32011Input): void {
+function validateBuildInput(input: BuildKind37911Input): void {
   const subjectError = getTrustSubjectValidationError({
     type: 'i',
     value: input.subject,
@@ -146,12 +146,12 @@ function validateBuildInput(input: BuildKind32011Input): void {
   assertExtraTags(input.extraTags, RESERVED_TAGS)
 }
 
-export async function buildKind32011Event(
-  input: BuildKind32011Input,
+export async function buildKind37911Event(
+  input: BuildKind37911Input,
 ): Promise<EventTemplate> {
   validateBuildInput(input)
   const tags: string[][] = [
-    ['d', await buildKind32011D(input.subject, input.scope)],
+    ['d', await buildKind37911D(input.subject, input.scope)],
     ['i', input.subject],
     ['s', input.scope],
     ...(input.pubkey !== ''
@@ -170,10 +170,10 @@ export async function buildKind32011Event(
   }
 }
 
-async function inspectKind32011(
+async function inspectKind37911(
   event: Event,
-  options: Kind32011ValidationOptions,
-): Promise<{ errors: string[]; statement?: ParsedKind32011 }> {
+  options: Kind37911ValidationOptions,
+): Promise<{ errors: string[]; statement?: ParsedKind37911 }> {
   const shapeErrors = signedEventErrors(event, BINDING_STATEMENT_KIND, options)
   if (
     shapeErrors.length === 1 &&
@@ -196,7 +196,7 @@ async function inspectKind32011(
     scope &&
     subject
   ) {
-    const expected = await buildKind32011D(subject, scope)
+    const expected = await buildKind37911D(subject, scope)
     if (d !== expected) errors.push('d tag does not match the avatar and scope')
   }
   if (errors.length === 0 && d && scope && !('error' in binding)) {
@@ -219,10 +219,10 @@ async function inspectKind32011(
   return { errors }
 }
 
-export async function validateKind32011Event(
+export async function validateKind37911Event(
   event: unknown,
-  options: Kind32011ValidationOptions = {},
-): Promise<Kind32011ValidationResult> {
+  options: Kind37911ValidationOptions = {},
+): Promise<Kind37911ValidationResult> {
   if (
     typeof event !== 'object' ||
     event === null ||
@@ -231,18 +231,18 @@ export async function validateKind32011Event(
   ) {
     return { valid: false, errors: ['A complete signed Nostr event is required'] }
   }
-  const inspection = await inspectKind32011(event as Event, options)
+  const inspection = await inspectKind37911(event as Event, options)
   return inspection.statement
     ? { valid: true, statement: inspection.statement }
     : { valid: false, errors: inspection.errors }
 }
 
-export async function parseKind32011Event(
+export async function parseKind37911Event(
   event: Event,
-  options: Kind32011ValidationOptions = {},
-): Promise<ParsedKind32011> {
-  const result = await validateKind32011Event(event, options)
-  if (!result.valid) throw new Kind32011ValidationError(result.errors)
+  options: Kind37911ValidationOptions = {},
+): Promise<ParsedKind37911> {
+  const result = await validateKind37911Event(event, options)
+  if (!result.valid) throw new Kind37911ValidationError(result.errors)
   return result.statement
 }
 

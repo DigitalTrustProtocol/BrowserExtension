@@ -3,7 +3,7 @@
  * resolvedSigner, and the claims recorded by that same walk.
  */
 import { describe, expect, it } from 'vitest'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import {
   executeAvatarSignerQuery,
   executeBindingQuery,

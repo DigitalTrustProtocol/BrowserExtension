@@ -1,10 +1,10 @@
 /**
  * Binding panel payload from one avatar walk. The walk goes on to `maxDepth`
- * so every kind 32011 claim out to that depth is recorded. The tally, the
+ * so every kind 37911 claim out to that depth is recorded. The tally, the
  * resolved signer, and the pairs are read from that walk. No second walk.
  */
 
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
 import { graphSubjectId } from './adapter'
 import { executeTrustQuery, walkAvatarSubjects } from './query'
 import type { Graph } from './trust/Graph'
@@ -23,7 +23,7 @@ import type {
   TrustSubject,
 } from './types'
 
-/** A walk that reads back the kind 32011 rows it stored. */
+/** A walk that reads back the kind 37911 rows it stored. */
 export interface ClaimsResolver extends IResolveStrategy {
   /** Rows that vote for this avatar. Empty when the pair is verified. */
   claimsFor(subjectId: string): Link[]
@@ -138,7 +138,7 @@ function ensureClaimedNode(graph: Graph, avatar: string): void {
   if (graph.nodesIndex.get(avatar) === undefined) graph.addNode(avatar, 'i')
 }
 
-/** Whether any active kind 32011 names a key, or "no binding", for this avatar. */
+/** Whether any active kind 37911 names a key, or "no binding", for this avatar. */
 function hasClaim(graph: Graph, avatar: string): boolean {
   return graph.bindingsList.some(
     (binding) =>
@@ -286,7 +286,7 @@ interface SignerAvatarRow extends SignerBindingAvatar {
 /**
  * Every avatar that resolves to one of these keys. Candidates come from the
  * heap: the avatars whose identity link names a key, and the avatars a kind
- * 32011 names a key for. A bio that no claim speaks about is settled without a
+ * 37911 names a key for. A bio that no claim speaks about is settled without a
  * walk. The rest go into one walk, on to `maxDepth`, however many keys were
  * asked for.
  */

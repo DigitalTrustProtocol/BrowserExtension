@@ -316,7 +316,7 @@ export class ResolverClient {
   ): Promise<LookupStatementPage> {
     const result = await this.#call(session, 'lookup.incoming', {
       keys: [...keys],
-      kinds: [32009],
+      kinds: [37909],
       context: 'identity',
       mergeKeys: true,
       limit: 200,
@@ -330,7 +330,7 @@ export class ResolverClient {
   ): Promise<LookupStatementPage> {
     const result = await this.#call(session, 'lookup.outgoing', {
       keys: [...keys],
-      kinds: [32009],
+      kinds: [37909],
       context: 'identity',
       subjectTypes: ['p', 'user:id'],
       limit: 200,

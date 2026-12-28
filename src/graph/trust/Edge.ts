@@ -4,7 +4,7 @@
  */
 
 import type { ITrustEvent, SubjectType } from './types'
-import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
+import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-37909'
 
 export type IEdge = ITrustEvent
 
@@ -33,7 +33,7 @@ export function trustEdgeValue(edge: IEdge): -1 | 0 | 1 | undefined {
 
 /**
  * One author, one person: the statement that counts when the author has one
- * about the account (32010) and one about its key (32009). The most specific
+ * about the account (37910) and one about its key (37909). The most specific
  * context first, then the newest. In the same second the key wins, so every
  * reader gets the same answer. Both edges are active and match the question,
  * so the longer context is the more specific one.
@@ -50,7 +50,7 @@ export function currentStatement(
   return account.created_at > key.created_at ? account : key
 }
 
-/** Active kind 32014 score. An empty `score` is a Delete; `"0"` is a rating. */
+/** Active kind 37914 score. An empty `score` is a Delete; `"0"` is a rating. */
 export function ratingEdgeScore(edge: IEdge): number | undefined {
   return edge.score === '' ? undefined : Number(edge.score)
 }
@@ -60,7 +60,7 @@ export function isActiveStatement(edge: IEdge): boolean {
   return edge.v !== '' || edge.score !== ''
 }
 
-/** Subject column: `p` on kind 32009, `i` on kinds 32010 and 32014. */
+/** Subject column: `p` on kind 37909, `i` on kinds 37910 and 37914. */
 export function edgeSubject(
   edge: Pick<IEdge, 'kind' | 'p' | 'i'>,
 ): { id: string; type: SubjectType } | undefined {

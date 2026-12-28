@@ -4,7 +4,7 @@
  * accepts everything before it. See docs/binding-design.md.
  *
  * - `confirmed`: the X bio names the key and the key claims the account.
- * - `own`: also the asker's own kind 32011.
+ * - `own`: also the asker's own kind 37911.
  * - `network`: also claims by people the walk trusts, nearest degree only.
  * - `bio`: also a key that only the X bio names. Anyone can write that.
  */

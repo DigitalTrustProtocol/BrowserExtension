@@ -1,7 +1,7 @@
 /**
  * Vendored from DigitalTrustProtocol/Trust (src/lib/trust/graph/Node.ts).
  * Attention: `out`/`in` renamed to outbound/inbound (reserved-word safe for Oxc).
- * Context buckets are kind-prefixed; 32009 and 32014 do not share an index.
+ * Context buckets are kind-prefixed; 37909 and 37914 do not share an index.
  * A peer may still hold multiple same-kind edge indexes in one bucket.
  */
 
@@ -61,11 +61,11 @@ export class Node {
   // Why im adding this? 
   // edges: Set<number> = new Set()
 
-  // Set of claims on 32011 Avatar bindings made by this node. 
+  // Set of claims on 37911 Avatar bindings made by this node. 
   // In principle, only p nodes can make bindings.
   bindings?: Set<number> | undefined
 
-  // Set of active 32011 Avatar bindings that name this node as the npub.
+  // Set of active 37911 Avatar bindings that name this node as the npub.
   // `bindings` is the from list, this is the to list. Whether a binding
   // counts in the asker's trust is for the walk to decide.
   incomingBindings?: Set<number> | undefined

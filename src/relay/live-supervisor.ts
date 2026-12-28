@@ -1,7 +1,7 @@
 import type { Event, Filter } from 'nostr-tools'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { X_TRUST_SCOPE } from '../shared/x-identity'
 import { TRUST_STATEMENT_KIND } from './graph'
 import {

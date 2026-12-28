@@ -395,36 +395,36 @@ import {
   validateKind10011TwitterIdentity,
 } from '../lib/nostr/kind-10011'
 import {
-  buildKind32009D,
-  buildKind32009Event,
+  buildKind37909D,
+  buildKind37909Event,
   isCanonicalTrustContext,
-  validateKind32009Event,
+  validateKind37909Event,
   type TrustValue,
-} from '../lib/nostr/kind-32009'
+} from '../lib/nostr/kind-37909'
 import {
-  buildKind32010D,
-  buildKind32010Event,
-  validateKind32010Event,
-} from '../lib/nostr/kind-32010'
-import { eventRecordSubject } from '../lib/nostr/nip32009'
+  buildKind37910D,
+  buildKind37910Event,
+  validateKind37910Event,
+} from '../lib/nostr/kind-37910'
+import { eventRecordSubject } from '../lib/nostr/nip37909'
 import { ratingD } from '../lib/nostr/addressable-tags'
 import { getXSubjectValidationError } from '../lib/nostr/x-domain'
 import {
   BINDING_STATEMENT_KIND,
-  buildKind32011D,
-  buildKind32011Event,
+  buildKind37911D,
+  buildKind37911Event,
   NO_BINDING_VALUE,
   isBindingPubkey,
-  validateKind32011Event,
-} from '../lib/nostr/kind-32011'
+  validateKind37911Event,
+} from '../lib/nostr/kind-37911'
 import {
   RATING_STATEMENT_KIND,
-  buildKind32014Event,
+  buildKind37914Event,
   canonicalizeRatingScore,
   canonicalRatingLabels,
   isCanonicalRatingLabel,
-  validateKind32014Event,
-} from '../lib/nostr/kind-32014'
+  validateKind37914Event,
+} from '../lib/nostr/kind-37914'
 import { sanitizeTrustContent } from '../shared/trust-content'
 import {
   MAX_OBSERVATIONS_PER_MESSAGE,
@@ -547,7 +547,7 @@ export interface StoredBackgroundSettings {
   syncStrategy?: SyncStrategy
   /** Demand-driven external kind 0 hydration. Default true. */
   externalProfilesEnabled?: boolean
-  /** When false, a confirmed bio does not auto-publish a kind 32011 self-bind. */
+  /** When false, a confirmed bio does not auto-publish a kind 37911 self-bind. */
   autoSelfBind?: boolean
   /** Storage budget and idle-age knobs. Missing values use defaults. */
   storageRetention?: StorageRetentionSettings
@@ -923,8 +923,8 @@ function describeStatement(event: EventRecord): {
   const subject = eventRecordSubject(event)
   if (!subject) return {}
   switch (event.kind) {
-    case 32009:
-    case 32010:
+    case 37909:
+    case 37910:
       return { subject, trustValue: event.v }
     case BINDING_STATEMENT_KIND:
       return { subject, bindPubkey: event.p }
@@ -2338,7 +2338,7 @@ export class AttentionXBackend {
       relays: [...this.#settings.relays],
       mode: this.#appMode(),
       cachedEventCount: await this.#ctx.repository.countEventsByKinds([
-        32009, 32010,
+        37909, 37910,
       ]),
       wotMaxDegree: this.#wotMaxDegree(),
       followTrustRed: this.#followTrustBand().red,
@@ -4038,7 +4038,7 @@ export class AttentionXBackend {
     }
 
     if (isPostTrustSubject(input.subject) || input.subject.type === 'e') {
-      throw new Error('Posts are rated with kind 32014')
+      throw new Error('Posts are rated with kind 37914')
     }
     const subjectError = getXSubjectValidationError(input.subject)
     if (subjectError) throw new Error(subjectError)
@@ -4112,10 +4112,10 @@ export class AttentionXBackend {
   ): Promise<EventRecord | undefined> {
     const signer = subject.type === 'p'
     const d = signer
-      ? await buildKind32009D(subject.value, context)
-      : await buildKind32010D(subject.value, X_TRUST_SCOPE, context)
+      ? await buildKind37909D(subject.value, context)
+      : await buildKind37910D(subject.value, X_TRUST_SCOPE, context)
     return this.#ctx.repository.getEventByAddressKey(
-      this.#slotAddressKey(author, signer ? 32009 : 32010, d, local),
+      this.#slotAddressKey(author, signer ? 37909 : 37910, d, local),
     )
   }
 
@@ -4143,12 +4143,12 @@ export class AttentionXBackend {
       : {}
     let template
     if (input.subject.type === 'p') {
-      const d = await buildKind32009D(input.subject.value, context)
+      const d = await buildKind37909D(input.subject.value, context)
       const createdAt = Math.max(
         after,
-        await this.#slotCreatedAt(viewer.pubkey, 32009, d, local),
+        await this.#slotCreatedAt(viewer.pubkey, 37909, d, local),
       )
-      template = await buildKind32009Event({
+      template = await buildKind37909Event({
         pubkey: input.subject.value,
         value: input.value,
         context,
@@ -4163,9 +4163,9 @@ export class AttentionXBackend {
         ...extra,
       })
     } else {
-      const d = await buildKind32010D(input.subject.value, X_TRUST_SCOPE, context)
-      const createdAt = await this.#slotCreatedAt(viewer.pubkey, 32010, d, local)
-      template = await buildKind32010Event({
+      const d = await buildKind37910D(input.subject.value, X_TRUST_SCOPE, context)
+      const createdAt = await this.#slotCreatedAt(viewer.pubkey, 37910, d, local)
+      template = await buildKind37910Event({
         subject: input.subject.value,
         scope: X_TRUST_SCOPE,
         value: input.value,
@@ -4181,9 +4181,9 @@ export class AttentionXBackend {
 
     const event = this.#assembleViewerEvent(template, viewer)
     const validation =
-      template.kind === 32010
-        ? await validateKind32010Event(event, { verifyEvent: !local })
-        : await validateKind32009Event(event, { verifyEvent: !local })
+      template.kind === 37910
+        ? await validateKind37910Event(event, { verifyEvent: !local })
+        : await validateKind37909Event(event, { verifyEvent: !local })
     if (!validation.valid) throw new Error(validation.errors.join('; '))
 
     return event
@@ -5078,7 +5078,7 @@ export class AttentionXBackend {
       score === ''
         ? undefined
         : await this.#postAuthorSubject(input.subject, input.authorTwitterId)
-    const template = await buildKind32014Event({
+    const template = await buildKind37914Event({
       subject: input.subject,
       ...(author ? { author } : {}),
       score,
@@ -5095,7 +5095,7 @@ export class AttentionXBackend {
         : {}),
     })
     const event = this.#assembleViewerEvent(template, viewer)
-    const validation = await validateKind32014Event(event, {
+    const validation = await validateKind37914Event(event, {
       verifyEvent: !local,
     })
     if (!validation.valid) throw new Error(validation.errors.join('; '))
@@ -5768,7 +5768,7 @@ export class AttentionXBackend {
     const viewer = this.#viewer()
     if (viewer.publish === 'forbidden') return
     const subject = canonicalTwitterAccountSubject(twitterId)
-    const d = await buildKind32011D(subject, X_TRUST_SCOPE)
+    const d = await buildKind37911D(subject, X_TRUST_SCOPE)
     const addressKey = addressKeyForEvent(
       {
         id: '',
@@ -5796,7 +5796,7 @@ export class AttentionXBackend {
       (current?.created_at ?? -1) + 1,
       (options.after ?? -1) + 1,
     )
-    const template = await buildKind32011Event({
+    const template = await buildKind37911Event({
       subject,
       scope: X_TRUST_SCOPE,
       pubkey,
@@ -6686,7 +6686,7 @@ export class AttentionXBackend {
   }
 
   /**
-   * Publish the kind 32011 self-bind of this X account from its bound key.
+   * Publish the kind 37911 self-bind of this X account from its bound key.
    * Bio is independent (a public npub hint, not proof) and is not required.
    * This flow never needs or creates an X post.
    */
@@ -7341,14 +7341,14 @@ export class AttentionXBackend {
     const proofKey = this.#operatorSecretKey()
     const selfPubkey = getPublicKey(proofKey)
     const subject = canonicalTwitterAccountSubject(input.twitterId)
-    const template = await buildKind32011Event({
+    const template = await buildKind37911Event({
       subject,
       scope: X_TRUST_SCOPE,
       pubkey: selfPubkey,
       createdAt: await this.#slotCreatedAt(
         selfPubkey,
         BINDING_STATEMENT_KIND,
-        await buildKind32011D(subject, X_TRUST_SCOPE),
+        await buildKind37911D(subject, X_TRUST_SCOPE),
         false,
       ),
     })
@@ -7359,7 +7359,7 @@ export class AttentionXBackend {
       proofKey.fill(0)
     }
 
-    const signed = await validateKind32011Event(event)
+    const signed = await validateKind37911Event(event)
     if (!signed.valid) {
       throw new Error(signed.errors.join('; '))
     }
@@ -7727,15 +7727,15 @@ export class AttentionXBackend {
     if (!this.#ctx.graphManager.applyRecord(record)) return
     this.#trustMemo.clear()
     this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
-    if (record.kind === 32009 && record.v === '1') {
+    if (record.kind === 37909 && record.v === '1') {
       this.#notifyLiveFrontier()
     }
   }
 
   /**
    * Reload the in-memory heap from IndexedDB winners.
-   * Demo: `state === 'demo'` kind 32009/32014. Live: kind 32009/32014 except demo.
-   * Kind 32014 claims are indexed separately and never become hops.
+   * Demo: `state === 'demo'` kind 37909/37914. Live: kind 37909/37914 except demo.
+   * Kind 37914 claims are indexed separately and never become hops.
    * Full scan only on cold start, mode flip, wipe, or empty-graph catch-up.
    */
   async #reloadGraph(): Promise<void> {
@@ -8023,7 +8023,7 @@ export class AttentionXBackend {
       if (result === 'stored') {
         this.#publishStateChange(
           'trustGraph',
-          event.kind === 32014 ? { scope: 'ratings' } : undefined,
+          event.kind === 37914 ? { scope: 'ratings' } : undefined,
         )
       }
       return result
@@ -9063,7 +9063,7 @@ export class AttentionXBackend {
   /**
    * Local-only demo graph. Clears demo rows, then writes `nEvents` with
    * columns already filled, plus `avatars`, `signers`, and `posts`.
-   * Kind 32010 is avatar trust. Kind 32009 is signer trust. Kind 32011 is
+   * Kind 37910 is avatar trust. Kind 37909 is signer trust. Kind 37911 is
    * the bind. Kind 0 display is copied into `signers` on ingest.
    * Does not publish to relays and does not alias an avatar onto a derived key.
    * Graph You is `demoActorPubkey(signed-in X)`, or the sentinel when nobody
@@ -9150,7 +9150,7 @@ export class AttentionXBackend {
         row.authorIndex === -1 ? rootPubkey : fakePubkeys[row.authorIndex]
       if (!authorPubkey) continue
       const subject = materializeDemoSubject(row.subject, fakePubkeys)
-      await this.#ingestUnsignedDemo32009({
+      await this.#ingestUnsignedDemo37909({
         authorPubkey,
         subject,
         value: row.value,
@@ -9171,7 +9171,7 @@ export class AttentionXBackend {
       if (!authorPubkey) continue
       const subject = materializeDemoSubject(row.subject, fakePubkeys)
       const publishTags = defaultTrustPublishTags(subject)
-      const template = await buildKind32014Event({
+      const template = await buildKind37914Event({
         subject,
         score: row.score,
         context: ratingPublishContextForSubject(subject),
@@ -9184,7 +9184,7 @@ export class AttentionXBackend {
       })
       const event = unsignedDemoEvent(template, authorPubkey)
       if (i === 0) {
-        const validation = await validateKind32014Event(event, {
+        const validation = await validateKind37914Event(event, {
           verifyEvent: false,
         })
         if (!validation.valid) {
@@ -9235,7 +9235,7 @@ export class AttentionXBackend {
     }
   }
 
-  async #ingestUnsignedDemo32009(input: {
+  async #ingestUnsignedDemo37909(input: {
     authorPubkey: string
     subject: TrustSubject
     value: TrustValue
@@ -9249,7 +9249,7 @@ export class AttentionXBackend {
     const content = sanitizeTrustContent(input.content)
     const template =
       input.subject.type === 'p'
-        ? await buildKind32009Event({
+        ? await buildKind37909Event({
             pubkey: input.subject.value,
             value: input.value,
             context,
@@ -9259,7 +9259,7 @@ export class AttentionXBackend {
             extraTags,
           })
         : input.subject.value.startsWith('post:id:')
-          ? await buildKind32014Event({
+          ? await buildKind37914Event({
               subject: input.subject,
               score:
                 input.value === ''
@@ -9274,7 +9274,7 @@ export class AttentionXBackend {
               createdAt: input.createdAt,
               extraTags,
             })
-          : await buildKind32010Event({
+          : await buildKind37910Event({
               subject: input.subject.value,
               scope: X_TRUST_SCOPE,
               value: input.value,
@@ -9287,11 +9287,11 @@ export class AttentionXBackend {
     const event = unsignedDemoEvent(template, input.authorPubkey)
     if (input.validate) {
       const validation =
-        template.kind === 32010
-          ? await validateKind32010Event(event, { verifyEvent: false })
-          : template.kind === 32014
-            ? await validateKind32014Event(event, { verifyEvent: false })
-            : await validateKind32009Event(event, { verifyEvent: false })
+        template.kind === 37910
+          ? await validateKind37910Event(event, { verifyEvent: false })
+          : template.kind === 37914
+            ? await validateKind37914Event(event, { verifyEvent: false })
+            : await validateKind37909Event(event, { verifyEvent: false })
       if (!validation.valid) {
         throw new Error(validation.errors.join('; '))
       }
@@ -9347,7 +9347,7 @@ export class AttentionXBackend {
       )
       await this.#ctx.repository.ingestEvent({ event, state: DEMO_EVENT_STATE })
       created += 1
-      await this.#ingestUnsignedDemo32009({
+      await this.#ingestUnsignedDemo37909({
         authorPubkey: rootPubkey,
         subject: { type: 'p', value: pubkey },
         value: '1',
@@ -9417,7 +9417,7 @@ export class AttentionXBackend {
     createdAt: number
     validate?: boolean
   }): Promise<EventRecord> {
-    const template = await buildKind32011Event({
+    const template = await buildKind37911Event({
       subject: `user:id:${input.twitterId}`,
       scope: X_TRUST_SCOPE,
       pubkey: input.pubkey,
@@ -9426,7 +9426,7 @@ export class AttentionXBackend {
     })
     const event = unsignedDemoEvent(template, input.authorPubkey)
     if (input.validate) {
-      const validation = await validateKind32011Event(event, { verifyEvent: false })
+      const validation = await validateKind37911Event(event, { verifyEvent: false })
       if (!validation.valid) throw new Error(validation.errors.join('; '))
     }
     return this.#ctx.repository.ingestEvent({
@@ -9469,7 +9469,7 @@ export class AttentionXBackend {
           }
         },
         ingestUserTrust: async (row) => {
-          const stored = await this.#ingestUnsignedDemo32009({
+          const stored = await this.#ingestUnsignedDemo37909({
             authorPubkey: row.authorPubkey,
             subject: {
               type: 'i',
@@ -9522,7 +9522,7 @@ export class AttentionXBackend {
     for (;;) {
       const page = this.#ctx.graphManager.storedRecordsFrom(start, 400)
       for (const record of page.records) {
-        if (record.kind === 32009 || record.kind === 32010) out.push(record)
+        if (record.kind === 37909 || record.kind === 37910) out.push(record)
       }
       if (page.done) return out
       start = page.next
@@ -9532,7 +9532,7 @@ export class AttentionXBackend {
   #demoSubjectWoven(twitterId: string): boolean {
     const userSubject = `user:id:${twitterId}`
     for (const edge of this.#demoTrustEdges()) {
-      if (edge.kind === 32010 && edge.i === userSubject) return true
+      if (edge.kind === 37910 && edge.i === userSubject) return true
     }
     return false
   }
@@ -9541,7 +9541,7 @@ export class AttentionXBackend {
     const author = authorPubkey.trim().toLowerCase()
     const userSubject = `user:id:${subjectTwitterId}`
     for (const edge of this.#demoTrustEdges()) {
-      if (edge.kind !== 32010 || edge.pubkey !== author) continue
+      if (edge.kind !== 37910 || edge.pubkey !== author) continue
       if (edge.i === userSubject) return true
     }
     return false
@@ -9550,7 +9550,7 @@ export class AttentionXBackend {
   #demoWovenUserIds(): string[] {
     const ids = new Set<string>()
     for (const edge of this.#demoTrustEdges()) {
-      if (edge.kind !== 32010 || !edge.i.startsWith('user:id:')) continue
+      if (edge.kind !== 37910 || !edge.i.startsWith('user:id:')) continue
       const id = edge.i.slice('user:id:'.length)
       if (/^\d+$/.test(id)) ids.add(id)
     }

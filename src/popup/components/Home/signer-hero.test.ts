@@ -186,7 +186,7 @@ describe('signerHeroOwnControl', () => {
     ).toEqual({ action: 'noBinding' })
   })
 
-  it('does not cancel an identity link that has no kind 32011', () => {
+  it('does not cancel an identity link that has no kind 37911', () => {
     expect(
       signerHeroOwnControl({
         signer: bea,

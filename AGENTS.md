@@ -50,15 +50,15 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | Product intent and phases | [docs/design.md](docs/design.md) |
 | Key backup: the recovery file; Google copy is off | [docs/recovery-file.md](docs/recovery-file.md) |
 | Context path (`verb:realm:object:part`) | [docs/context.md](docs/context.md) |
-| Kind 32009 Signer trust | [docs/NIP-32009.md](docs/NIP-32009.md) |
-| Kind 32010 avatar trust | [docs/NIP-32010.md](docs/NIP-32010.md) |
-| Kind 32011 avatar bind | [docs/NIP-32011.md](docs/NIP-32011.md) |
+| Kind 37909 Signer trust | [docs/NIP-37909.md](docs/NIP-37909.md) |
+| Kind 37910 avatar trust | [docs/NIP-37910.md](docs/NIP-37910.md) |
+| Kind 37911 avatar bind | [docs/NIP-37911.md](docs/NIP-37911.md) |
 | Product design of bindings (one person, with a signature) | [docs/binding-design.md](docs/binding-design.md) |
 | Avatar ↔ npub inside the asker's WoT | [docs/wot-bindings.md](docs/wot-bindings.md) |
 | Binding resolution by degree | [docs/binding-resolution.md](docs/binding-resolution.md) |
 | Demo WoT seed / Elon chain | [docs/demo-wot.md](docs/demo-wot.md) |
 | Local Nostr test relay | [docs/test-relay.md](docs/test-relay.md) |
-| Kind 32014 ratings | [docs/NIP-32014.md](docs/NIP-32014.md) |
+| Kind 37914 ratings | [docs/NIP-37914.md](docs/NIP-37914.md) |
 | Trust vs rating (the two questions) | [docs/wot-questions.md](docs/wot-questions.md) |
 | Trust warnings (your circle disagrees with you; partly built) | [docs/trust-warnings.md](docs/trust-warnings.md) |
 | NIP-39 X identity linking | [docs/NIP-39.md](docs/NIP-39.md) |
@@ -73,7 +73,7 @@ src/background/   Service worker: signing, messaging, sync, graph orchestration
 src/content/      X DOM discovery, Shadow DOM panel (vanilla TS, not React)
 src/graph/        Bounded local trust graph and evidence queries (`trust/` is the heap and the only walk)
 src/identity/     Avatar identity link and kind 10011 confirmation
-src/lib/          Shared libraries (`nostr/` = kinds 32009/32010/32011/32014/10011)
+src/lib/          Shared libraries (`nostr/` = kinds 37909/37910/37911/37914/10011)
 src/page-world/   MAIN-world passive X JSON observer
 src/relay/        Relay sync cursors, outbox, retry
 src/shared/       Messaging contracts and shared types
@@ -114,14 +114,14 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
 
 ## Context window tips
 
-- Prefer `@` on a folder or file (e.g. `@src/graph`, `@docs/NIP-32009.md`) over broad “read everything” prompts.
+- Prefer `@` on a folder or file (e.g. `@src/graph`, `@docs/NIP-37909.md`) over broad “read everything” prompts.
 - When verifying UI, prefer `npm run ax` / `npm run ax -- x`. Escalate to project Playwright MCP `playwright-debug` (same `:9222`) only when AXI cannot do the action. Never the isolated Playwright plugin browser.
 - [`.cursorignore`](.cursorignore) blocks lockfiles, `dist/`, binaries, and secrets from indexing — do not `@` those paths.
 - Long protocol detail is in `docs/`; it is not auto-injected unless referenced or discovered.
 - Do not open these whole — Grep / partial read / `@` a section instead:
   - `src/background/backend.ts` (~120KB) — search for the handler or symbol you need
   - `docs/design.md` — prefer [docs/architecture.md](docs/architecture.md) for implementation; use design only for product/phase intent
-  - `docs/NIP-32009.md` and large UI files (e.g. `AttentionXPanel.tsx`) — only when that exact topic is in scope
+  - `docs/NIP-37909.md` and large UI files (e.g. `AttentionXPanel.tsx`) — only when that exact topic is in scope
 
 ## Non-negotiables (summary)
 
@@ -131,7 +131,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
 - No page-facing `window.nostr`. Trust and rating events are signed in the service worker.
 - Do not modify X's existing requests. Do not modify X responses except the intentional timeline JSON rewrite (hide/filter of the page X already loaded) used to optimize timeline rendering — see `attentionx-architecture.mdc` / `content-page-world.mdc`.
 - Forward only validated, normalized data across the content boundary — no raw GraphQL bodies, cookies, or bearer tokens.
-- Kind `32009` is Signer trust. Kind `32010` is avatar trust. Kind `32011` is the avatar bind. Kind `32014` is ratings (never hops). Product trust context is `rate:information`. Optional `l` labels augment a statement and are not hops.
+- Kind `37909` is Signer trust. Kind `37910` is avatar trust. Kind `37911` is the avatar bind. Kind `37914` is ratings (never hops). Product trust context is `rate:information`. Optional `l` labels augment a statement and are not hops.
 - Injected X UI uses Shadow DOM; content-script panel is vanilla TypeScript, not React.
 - **Timeline CPU first:** take as little main-thread time as possible so X's
   feed stays responsive. Check every new feature for timeline cost. If the

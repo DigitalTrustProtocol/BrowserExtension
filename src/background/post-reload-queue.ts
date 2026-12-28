@@ -5,7 +5,7 @@
  *
  * 1. `begin`: lift the pruned mark in RAM only, so the ingest check lets the
  *    post's events in while IndexedDB still says pruned,
- * 2. fetch the post's 32009 / 32014 events from relays,
+ * 2. fetch the post's 37909 / 37914 events from relays,
  * 3. on a complete fetch `commit` (clear `prunedAt` durably); otherwise
  *    `rollback` (restore the RAM mark) and back off before retrying.
  *

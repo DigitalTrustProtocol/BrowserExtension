@@ -57,7 +57,7 @@ Rewrite:
 - Event and identity fixtures under `src/**/*.test.ts` that still build `xIdentities`, `xPosts`, or event rows with `subject` / `nValue` / `delegate` / `boundPubkey`.
 - [scripts/test-relay/sim/events.ts](../scripts/test-relay/sim/events.ts).
 
-The demo seed writes `nEvents` rows with the columns already filled, plus `avatars`, `signers`, and `posts`. Include three avatars the panels can open: `identityLink` set and no kind `32011` from that signer, a verified pair, and an avatar with an empty `identityLink` whose signer is the tally winner. `SEED_DEMO_WOT` still clears and reloads the local demo. It does not publish to relays.
+The demo seed writes `nEvents` rows with the columns already filled, plus `avatars`, `signers`, and `posts`. Include three avatars the panels can open: `identityLink` set and no kind `37911` from that signer, a verified pair, and an avatar with an empty `identityLink` whose signer is the tally winner. `SEED_DEMO_WOT` still clears and reloads the local demo. It does not publish to relays.
 
 ## 3. Remove code the new data path does not call
 
@@ -66,7 +66,7 @@ After steps 1 and 2, delete data code that no longer has a caller. Do not keep t
 Remove, once nothing in `src/` or `scripts/` still calls them:
 
 - The `events`, `xIdentities`, and `xPosts` tables and their record types, replaced by `nEvents`, `avatars`, `signers`, and `posts`.
-- `postNpub`, `eventNpub`, `proofSource`, and the other proof columns. `evaluateXIdentityRow` no longer picks a winner from bio, post proof, and kind `32009`.
+- `postNpub`, `eventNpub`, `proofSource`, and the other proof columns. `evaluateXIdentityRow` no longer picks a winner from bio, post proof, and kind `37909`.
 - `getAllXIdentities` / `getAllXPosts` on the graph load path, and any loader that `toArray`s a domain table and then walks it again.
 - Identity ingest that still treats `REPORT_X_PROOF_CANDIDATES` as a source for `identityLink`.
 
@@ -79,14 +79,14 @@ Confirm with a search that each symbol is unused before deleting it. Leave a fun
 [src/background/backend.ts](../src/background/backend.ts) `#publishTrustStatement`
 (and the second publish site near the demo path) sets `delegate` from
 `value === '1'`. When `#confirmedAvatarPubkey` returns a key, a `user:id`
-subject is published as kind `32009`.
+subject is published as kind `37909`.
 
 `PUBLISH_TRUST_STATEMENT` in
 [src/shared/contracts.ts](../src/shared/contracts.ts) has no `delegate` field.
 The x.com trust dialog in `src/content` has no Delegate checkbox.
 
-A `user:id` subject publishes kind `32010`. A `p` subject publishes kind
-`32009`. Trust sends `delegate` only when the checkbox is on. The default for
+A `user:id` subject publishes kind `37910`. A `p` subject publishes kind
+`37909`. Trust sends `delegate` only when the checkbox is on. The default for
 Trust is on.
 
 ## 5. Avatar scores on the query result
@@ -124,7 +124,7 @@ Avatar panel.
 
 There is no `QUERY_BINDING`. Settings
 [src/popup/components/Settings/BindingsSection.tsx](../src/popup/components/Settings/BindingsSection.tsx)
-is the operator setup (recovery, bio, kind `10011`). Kind `32011` self-bind is
+is the operator setup (recovery, bio, kind `10011`). Kind `37911` self-bind is
 a worker side effect when the bio matches. It is not a panel control.
 
 [src/graph/trust/Bindings.ts](../src/graph/trust/Bindings.ts) `findSigner`
@@ -132,7 +132,7 @@ keeps the first link when the top counts tie. `findAvatars` returns every
 claim, including losers. `Link` keeps a count and one author index.
 
 The Binding panel needs the strict winner, the tally, the operator's kind
-`32011`, and the other claims, from events already on the heap. If the heap
+`37911`, and the other claims, from events already on the heap. If the heap
 cannot return that, extend `src/graph/trust`.
 
 ## 8. Graph projection and node labels
@@ -151,8 +151,8 @@ An avatar click opens the Avatar panel. A signer click opens the Signer panel.
 ## 9. Cockpit kind labels
 
 After the panels exist, cockpit event lists still print raw kind numbers for
-`32010` and `32011`.
+`37910` and `37911`.
 [src/cockpit/pages/EventsPage.tsx](../src/cockpit/pages/EventsPage.tsx) names
-`32009`, `32014`, and `10011` only.
+`37909`, `37914`, and `10011` only.
 [src/cockpit/pages/UsersPage.tsx](../src/cockpit/pages/UsersPage.tsx) is one row
 per X identity. A signer with no avatar does not appear there.

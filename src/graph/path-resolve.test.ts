@@ -18,8 +18,8 @@ import { trustEdgeValue } from './trust/Edge'
 import type { Graph } from './trust/Graph'
 import { SignerScore, type Score } from './trust/Score'
 import type { TrustValue } from './types'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 
 /** Set per test by the describe.each below. */
 let resolver: ResolverUnderTest

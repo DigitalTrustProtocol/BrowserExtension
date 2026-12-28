@@ -17,7 +17,7 @@ export type HistogramStar = 0 | 1 | 2 | 3 | 4 | 5
 
 export type HistogramStarCounts = Record<HistogramStar, number>
 
-/** Active kind 32014 scores only. Empty score is Delete and is not a claim. */
+/** Active kind 37914 scores only. Empty score is Delete and is not a claim. */
 export function isActiveRatingScore(score: number): boolean {
   return Number.isFinite(score)
 }

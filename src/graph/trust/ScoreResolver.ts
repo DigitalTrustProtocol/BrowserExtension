@@ -23,7 +23,7 @@ import {
   type Score,
 } from './Score'
 
-import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
+import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-37909'
 import { FOLLOW_TRUST_GREEN_DEFAULT } from '../../shared/wot-follow-trust-threshold'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import { Node } from './Node'
@@ -371,7 +371,7 @@ export class ScoreResolver implements IResolveStrategy {
       const node = this.graph!.nodesList[nodeIndex]
       if (!node) return // If the node is not found, return, should never happen
 
-      for (let [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 32009 and avatar trust 32010 edges are considered
+      for (let [peerIndex, edgeIndex] of node.getOut(this.trustContextIndexes)) { // Only trust 37909 and avatar trust 37910 edges are considered
         const edge = this.graph!.edgesList[edgeIndex]!
         if (!isValidAt(edge, this.time)) continue // If the edge is not valid at the given time, continue
         if (!this.allowsScope(edge)) continue

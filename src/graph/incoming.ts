@@ -1,6 +1,6 @@
 import { parseCanonicalTwitterSubject } from '../shared/x-identity'
-import { cloneLabelHints, TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { eventRecordSubject } from '../lib/nostr/nip32009'
+import { cloneLabelHints, TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { eventRecordSubject } from '../lib/nostr/nip37909'
 import { currentStatement, trustEdgeValue } from './trust/Edge'
 import type { EventRecord } from '../storage/types'
 import type { ResolvedStatement, TrustSubject } from './types'

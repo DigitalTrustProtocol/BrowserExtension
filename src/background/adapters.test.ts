@@ -12,8 +12,8 @@ import {
   AttentionXRepository,
   deleteAttentionXDatabase,
 } from '../storage'
-import { buildKind32009Event } from '../lib/nostr/kind-32009'
-import { buildKind32014Event } from '../lib/nostr/kind-32014'
+import { buildKind37909Event } from '../lib/nostr/kind-37909'
+import { buildKind37914Event } from '../lib/nostr/kind-37914'
 import { RelayUnreachableError } from '../relay'
 import {
   RepositoryOutboxAdapter,
@@ -116,7 +116,7 @@ describe('SimplePoolAdapter', () => {
     let eose = false
     const sub = adapter.subscribe({
       relayUrl: 'wss://relay.example',
-      filter: { kinds: [32009] },
+      filter: { kinds: [37909] },
       onEvent: (value) => {
         events.push(value)
       },
@@ -234,14 +234,14 @@ describe('repository adapters', () => {
 })
 
 describe('RepositorySyncAdapter ingest scopes', () => {
-  it('stores global 32009 and rejects nostr-scope 32014', async () => {
+  it('stores global 37909 and rejects nostr-scope 37914', async () => {
     const name = `attentionx-adapter-scope-${Date.now()}`
     databaseNames.push(name)
     const repository = await AttentionXRepository.open({ name })
     const adapter = new RepositorySyncAdapter(repository)
     const secretKey = generateSecretKey()
     const globalTrust = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: getPublicKey(secretKey),
         value: '1',
         delegate: true,
@@ -251,7 +251,7 @@ describe('RepositorySyncAdapter ingest scopes', () => {
       secretKey,
     )
     const nostrRating = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:9' },
         score: '50',
         scopes: ['nostr'],
@@ -260,7 +260,7 @@ describe('RepositorySyncAdapter ingest scopes', () => {
       secretKey,
     )
     const xRating = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:9' },
         score: '50',
         scopes: ['x.com'],
@@ -287,7 +287,7 @@ describe('RepositorySyncAdapter ingest scopes', () => {
     })
     const secretKey = generateSecretKey()
     const prunedTrust = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:9' },
         score: '80',
         scopes: ['x.com'],
@@ -296,7 +296,7 @@ describe('RepositorySyncAdapter ingest scopes', () => {
       secretKey,
     )
     const prunedRating = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:9' },
         score: '50',
         scopes: ['x.com'],
@@ -305,7 +305,7 @@ describe('RepositorySyncAdapter ingest scopes', () => {
       secretKey,
     )
     const otherPost = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:10' },
         score: '80',
         scopes: ['x.com'],
@@ -329,13 +329,13 @@ describe('RepositorySyncAdapter ingest scopes', () => {
     const adapter = new RepositorySyncAdapter(repository)
     await adapter.setCursor({
       relayUrl: 'wss://relay.example',
-      scope: 'trust:kind:32009:author:aa',
+      scope: 'trust:kind:37909:author:aa',
       lastSeenCreatedAt: 50,
       lastEoseAt: 1,
       retry: { attempts: 3, nextRetryAt: 9, lastError: 'stall' },
     })
     await expect(
-      adapter.getCursor('wss://relay.example', 'trust:kind:32009:author:aa'),
+      adapter.getCursor('wss://relay.example', 'trust:kind:37909:author:aa'),
     ).resolves.toMatchObject({
       lastSeenCreatedAt: 50,
       retry: { attempts: 3, nextRetryAt: 9, lastError: 'stall' },

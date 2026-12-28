@@ -1,5 +1,5 @@
 import type { BindingQueryResult } from '../../../graph/types'
-import { currentHeroPubkey, isKind32011Pair } from './signer-hero'
+import { currentHeroPubkey, isKind37911Pair } from './signer-hero'
 
 /**
  * Why this X user and this Nostr user are shown together.
@@ -29,7 +29,7 @@ export function connectionFor(
   const removed = result?.none?.active === true
   if (!key) return { state: removed ? 'removed' : 'empty', count: 0 }
   const pair = result?.pairs?.find(
-    (row) => row.pubkey.trim().toLowerCase() === key && isKind32011Pair(row),
+    (row) => row.pubkey.trim().toLowerCase() === key && isKind37911Pair(row),
   )
   const count = pair?.count ?? 0
   if (removed) return { state: 'removed', count }

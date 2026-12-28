@@ -1,8 +1,8 @@
 # Context
 
 `c` names the duty a trust statement is about. The same pubkey can be trusted
-for one duty and not for another. Kind `32009` and kind `32010` both carry
-`c`. Kind `32011` does not: a bind is not a duty.
+for one duty and not for another. Kind `37909` and kind `37910` both carry
+`c`. Kind `37911` does not: a bind is not a duty.
 
 Omit `c` for a general statement. A named duty falls through to that empty
 statement when no slot on the path is occupied. Empty `c` is the last step
@@ -71,7 +71,7 @@ fit in one chain.
 
 ## Delegation
 
-Kind `32009` and kind `32010` both carry `delegate`. On kind `32010` the
+Kind `37909` and kind `37910` both carry `delegate`. On kind `37910` the
 walk enters the pubkey the avatar resolves to for the asker.
 Without one the statement is an endpoint.
 
@@ -79,7 +79,7 @@ The most specific context also decides for a hop. A general Trust with
 `delegate="1"` and a Neutral for one duty is no hop when the question is about
 that duty. An avatar and its pubkey are one person: the context walk is done for
 each of the two, and the newer result is used
-([NIP-32010](NIP-32010.md#the-current-statement)).
+([NIP-37910](NIP-37910.md#the-current-statement)).
 
 `delegate` is not part of `d`. Changing it replaces the same slot. Read it
 only when `v` is `"1"`. Otherwise ignore it. A missing tag means the same

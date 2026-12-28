@@ -1,7 +1,7 @@
 import type { Filter } from 'nostr-tools'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { RELAY_LIST_KIND } from '../lib/nostr/kind-10002'
 import { X_TRUST_SCOPE } from '../shared/x-identity'
 import { TRUST_STATEMENT_KIND } from './graph'
@@ -16,7 +16,7 @@ export const AUTHOR_SYNC_FILTER_BATCH = 20
 export const SYNC_PAGE_SIZE = 200
 
 /**
- * Pull kind `32009` events authored by one pubkey.
+ * Pull kind `37909` events authored by one pubkey.
  * The event has no scope tag, so this filter does not send `#s`.
  */
 export function buildAuthorTrustSyncFilter(
@@ -28,7 +28,7 @@ export function buildAuthorTrustSyncFilter(
 }
 
 /**
- * Pull kind `32009` events authored by these pubkeys.
+ * Pull kind `37909` events authored by these pubkeys.
  * The kind has no `s` tag, so the filter does not ask for `#s`.
  */
 export function buildAuthorsTrustSyncFilter(
@@ -49,7 +49,7 @@ export function buildAuthorsTrustSyncFilter(
 }
 
 /**
- * Kind 32010 or 32011 for authors already on the 32009 frontier.
+ * Kind 37910 or 37911 for authors already on the 37909 frontier.
  * `#s=x.com`. These requests do not expand hops.
  */
 export function buildAuthorsScopedKindSyncFilter(
@@ -79,7 +79,7 @@ export function buildAuthorRatingSyncFilter(
 }
 
 /**
- * Multi-author kind `32014` pull. Requests `#s=x.com`. Global `*` ratings
+ * Multi-author kind `37914` pull. Requests `#s=x.com`. Global `*` ratings
  * stay off this pull; ingest still validates with `isEligibleXRatingScope`.
  */
 export function buildAuthorsRatingSyncFilter(

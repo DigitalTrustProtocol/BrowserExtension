@@ -77,16 +77,16 @@ async function loadAllEvents(options: {
 }
 
 function kindLabel(kind: number): string {
-  if (kind === 32009) return '32009 trust'
-  if (kind === 32010) return '32010 avatar trust'
-  if (kind === 32011) return '32011 avatar bind'
-  if (kind === 32014) return '32014 rating'
+  if (kind === 37909) return '37909 trust'
+  if (kind === 37910) return '37910 avatar trust'
+  if (kind === 37911) return '37911 avatar bind'
+  if (kind === 37914) return '37914 rating'
   if (kind === 10011) return '10011 identity'
   return String(kind)
 }
 
 function eventValueLabel(row: EventListRow): string {
-  if (row.kind === 32014) {
+  if (row.kind === 37914) {
     if (row.ratingScore === '') return 'cancel'
     const labels =
       row.ratingLabels && row.ratingLabels.length > 0

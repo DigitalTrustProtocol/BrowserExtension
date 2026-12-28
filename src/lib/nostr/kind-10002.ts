@@ -1,5 +1,5 @@
 /**
- * Kind 10002 (NIP-65) relay list: docs/NIP-32009.md § Finding statements.
+ * Kind 10002 (NIP-65) relay list: docs/NIP-37909.md § Finding statements.
  * Only the relays the author writes to are of interest here.
  */
 

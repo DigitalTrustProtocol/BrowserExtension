@@ -5,12 +5,12 @@ each kind answers one question. Mixing the questions produces likes that
 pretend to be trust, or trust that pretends to score a post.
 
 ```text
-32009  Signer   →  Is this key worth my trust?
-32010  Avatar   →  Is this platform account worth my trust?
-32014  Post     →  Is this artifact worth my time?
+37909  Signer   →  Is this key worth my trust?
+37910  Avatar   →  Is this platform account worth my trust?
+37914  Post     →  Is this artifact worth my time?
 ```
 
-Kind `32011` does not ask a fourth question. A binding element joins an
+Kind `37911` does not ask a fourth question. A binding element joins an
 avatar to a Signer. It is not a degree. See
 [wot-bindings.md](wot-bindings.md) and
 [binding-resolution.md](binding-resolution.md). The Avatar, Signer, and
@@ -29,23 +29,23 @@ on attention**.
 
 ```mermaid
 flowchart LR
-  signerQ["32009: worth trusting this key?"]
-  avatarQ["32010: worth trusting this account?"]
+  signerQ["37909: worth trusting this key?"]
+  avatarQ["37910: worth trusting this account?"]
   walk["BindingResolver"]
-  postQ["32014: worth my time?"]
+  postQ["37914: worth my time?"]
   signerQ --> walk
   avatarQ --> walk
   walk --> postQ
 ```
 
-The kinds are specified in [NIP-32009.md](NIP-32009.md),
-[NIP-32010.md](NIP-32010.md), [NIP-32011.md](NIP-32011.md), and
-[NIP-32014.md](NIP-32014.md). The walk is in
+The kinds are specified in [NIP-37909.md](NIP-37909.md),
+[NIP-37910.md](NIP-37910.md), [NIP-37911.md](NIP-37911.md), and
+[NIP-37914.md](NIP-37914.md). The walk is in
 [ResolverRules.md](ResolverRules.md).
 
 ## Hard vs soft
 
-| | Signer (`32009`) and Avatar (`32010`) | Post (`32014`) |
+| | Signer (`37909`) and Avatar (`37910`) | Post (`37914`) |
 | --- | --- | --- |
 | Question | Is this subject worth my trust? | Is this artifact worth my time? |
 | Value | `v` = `1` / `0` / `-1` / `""` (Delete) | `score` = `""` (Delete) or `0`–`100` |
@@ -70,7 +70,7 @@ soft review of whether to give them time.
 
 ## One scroll indicator
 
-While scrolling, show **one** number: the average of active `32014`
+While scrolling, show **one** number: the average of active `37914`
 scores at the **nearest hitting degree** — the same stop rule as
 the trust walk. If you have rated the post, that score is the indicator.
 If not, average only the closest trusted cohort (people you trust, then

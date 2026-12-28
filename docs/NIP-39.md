@@ -149,6 +149,6 @@ local claim when that winner has no X tags.
 
 ## Trust
 
-Kind `32009` trust is a separate event. X subjects use `user:id:<numeric-id>`
+Kind `37909` trust is a separate event. X subjects use `user:id:<numeric-id>`
 and `post:id:<post-id>`. A bare `npub1…` on a trust tag is an advisory hint.
-It does not replace this claim or the bio. See [NIP-32009.md](NIP-32009.md).
+It does not replace this claim or the bio. See [NIP-37909.md](NIP-37909.md).

@@ -1,6 +1,6 @@
 # Binding resolution
 
-How a walk turns kind 32011 claims into avatar ↔ npub results.
+How a walk turns kind 37911 claims into avatar ↔ npub results.
 Product rules stay in [wot-bindings.md](wot-bindings.md). This document is
 the procedure and the scenarios.
 
@@ -9,7 +9,7 @@ the procedure and the scenarios.
 Resolve one avatar at a time.
 
 A verified pair is checked first: the identity-link column on `avatars` names an
-npub, and that npub has a kind `32011` for this avatar. Other claims are then not
+npub, and that npub has a kind `37911` for this avatar. Other claims are then not
 part of the contest. Only the asker's own statement can overrule it, when it is
 newer than that npub's claim. Otherwise the procedure below is the winner. An npub that
 only the identity-link column names is the answer when there are no claims. The
@@ -40,7 +40,7 @@ Unverified slots, one per avatar–npub pair:
 | Degree | Degree of the authors on this slot. `0` is the asker. |
 | Count | Authors at that degree who assert this pair. |
 
-A claim is one visited author's kind 32011 with `v = "1"`. The other
+A claim is one visited author's kind 37911 with `v = "1"`. The other
 values add nothing. The same author is recorded once.
 
 Recording:
@@ -67,7 +67,7 @@ and each index can be larger than 32 bits. `slots[avatar].get(npub)`.
 ```text
 resolve(avatar):
   verified = identityLink(avatar) is set and that pubkey claims this avatar
-  own = the asker's kind 32011 for this avatar: a claim, or "no binding"
+  own = the asker's kind 37911 for this avatar: a claim, or "no binding"
   ownDecides = own exists and (not verified or own.created_at > claim.created_at)
   if ownDecides and own says "no binding":
     return none
@@ -87,10 +87,10 @@ resolve(avatar):
 
 The asker's claim is recorded at degree 0, so it is the nearest there can be. It
 needs a date only against a verified pair. Equal dates keep the verified pair.
-The date compared is that of the kind `32011` by the bio's key. The bio itself
+The date compared is that of the kind `37911` by the bio's key. The bio itself
 has no date.
 
-"No binding" is a kind `32011` with `v = "0"`. It is read only
+"No binding" is a kind `37911` with `v = "0"`. It is read only
 from the asker. By anyone else it adds nothing. An empty `v` takes the asker's statement
 back, so the verified pair or the network decides again.
 
@@ -219,7 +219,7 @@ still use their own slots. p9 can also be the result of another avatar's tally.
 A self-bind is one claim, at the degree where its author was visited. It has no
 vote at any other degree.
 
-Nearest degree for i1 is 1: p1 count 1, p2 count 1. p1's own kind 32011 for i1
+Nearest degree for i1 is 1: p1 count 1, p2 count 1. p1's own kind 37911 for i1
 was visited at degree 2. It is stored and adds nothing. i1 stays a tie.
 
 The asker claims p1 at degree 0. p2 claims i1 for itself at degree 3. i1 resolves
@@ -230,7 +230,7 @@ ordinary rule applies.
 
 ### 9. A bio alone
 
-i1's bio names p9, and p9 has no kind 32011 for i1.
+i1's bio names p9, and p9 has no kind 37911 for i1.
 
 With no claims, resolve(i1) returns p9, not verified. With the default `follow`
 the walk does not hop through it. With one claim for p1 at any visited degree,
@@ -252,7 +252,7 @@ A list built ahead of the walk still answers that way.
 a layer for claims, and no avatar searches.
 
 - **Recording is a push.** When a signer is allowed to speak at degree D,
-  each of its active kind `32011` is recorded onto the avatar it names, as
+  each of its active kind `37911` is recorded onto the avatar it names, as
   `record(avatar, npub, D)` above. D is the signer's own degree. The asker
   is `0`. A signer is recorded once per walk, including when an avatar
   binds it in the same degree it already stands in the layer.
@@ -304,4 +304,4 @@ scenarios above are settled without them.
 ## References
 
 - [wot-bindings.md](wot-bindings.md) — verified list, unverified elements, tally on the score.
-- [NIP-32011.md](NIP-32011.md) — the bind event. No `c`, not a hop.
+- [NIP-37911.md](NIP-37911.md) — the bind event. No `c`, not a hop.

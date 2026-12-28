@@ -1,5 +1,5 @@
 /**
- * Kind 32011 slot table for one walk: docs/binding-resolution.md.
+ * Kind 37911 slot table for one walk: docs/binding-resolution.md.
  *
  * The walk visits authors and pushes each author's claims onto the avatar the
  * claim names. An avatar never searches. `findSigner` is one map lookup and a
@@ -10,7 +10,7 @@
 import type { BindingFollow } from '../../shared/wot-binding-follow'
 import type { Graph } from './Graph'
 import type { IBindingEvent } from './types'
-import { NO_BINDING_VALUE } from '../../lib/nostr/kind-32011'
+import { NO_BINDING_VALUE } from '../../lib/nostr/kind-37911'
 
 /** The author says this avatar has no key. An empty `v` only withdraws. */
 export function saysNoBinding(binding: IBindingEvent): boolean {
@@ -21,7 +21,7 @@ export function saysNoBinding(binding: IBindingEvent): boolean {
  * One avatar ↔ npub slot.
  *
  * `degree` is the nearest degree that named this pair. `external` counts the
- * authors recorded at that degree. `self` is the npub's own kind 32011, met at
+ * authors recorded at that degree. `self` is the npub's own kind 37911, met at
  * `selfDegree`: one claim like any other, so it votes only at that degree.
  * `votedCount` is this row's votes at the avatar's nearest degree, written by
  * the last tally.
@@ -36,7 +36,7 @@ export class Link {
   votedCount = 0
   /** Every author recorded on this row, in visit order. */
   authorIndexes: number[] = []
-  /** Identity-link signer who also has a kind 32011 for this avatar. */
+  /** Identity-link signer who also has a kind 37911 for this avatar. */
   verified = false
   /** When that signer claimed the avatar. Set with `verified`. */
   verifiedAt = 0
@@ -111,7 +111,7 @@ export class Bindings {
   readonly graph: Graph
   /** Avatar node index → its rows. */
   readonly slots = new Map<number, AvatarSlots>()
-  /** Authors whose kind 32011 claims are already recorded. */
+  /** Authors whose kind 37911 claims are already recorded. */
   readonly visitedAuthors = new Set<number>()
   /** Called after a claim is recorded, with the avatar it names. */
   onClaim: ((iIndex: number) => void) | undefined
@@ -146,7 +146,7 @@ export class Bindings {
   }
 
   /**
-   * Record every active kind 32011 of this author at `degree`.
+   * Record every active kind 37911 of this author at `degree`.
    * False when this author was already recorded: a signer that is both in the
    * layer and bound by an avatar counts once.
    */
@@ -274,7 +274,7 @@ export class Bindings {
     return links
   }
 
-  /** Identity link is set, and that signer has an active kind 32011 for this avatar. */
+  /** Identity link is set, and that signer has an active kind 37911 for this avatar. */
   identityVerified(iIndex: number): boolean {
     return this.identitySigner(iIndex)?.verified ?? false
   }

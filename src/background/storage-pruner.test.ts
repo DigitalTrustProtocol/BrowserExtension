@@ -1,10 +1,10 @@
 import 'fake-indexeddb/auto'
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools'
 import { afterEach, describe, expect, it } from 'vitest'
-import { buildKind32009Event } from '../lib/nostr/kind-32009'
-import { buildKind32010Event } from '../lib/nostr/kind-32010'
-import { buildKind32014Event } from '../lib/nostr/kind-32014'
-import type { TrustSubject } from '../lib/nostr/kind-32009'
+import { buildKind37909Event } from '../lib/nostr/kind-37909'
+import { buildKind37910Event } from '../lib/nostr/kind-37910'
+import { buildKind37914Event } from '../lib/nostr/kind-37914'
+import type { TrustSubject } from '../lib/nostr/kind-37909'
 import {
   STORAGE_RETENTION_DEFAULTS,
   type StorageRetentionSettings,
@@ -43,7 +43,7 @@ async function statement(
   const isUser = subject.type === 'i' && subject.value.startsWith('user:id:')
   if (isPost) {
     return finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject,
         score: '80',
         scopes: ['x.com'],
@@ -55,7 +55,7 @@ async function statement(
   }
   if (isUser) {
     return finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: subject.value,
         scope: 'x.com',
         value: '1',
@@ -67,7 +67,7 @@ async function statement(
     )
   }
   return finalizeEvent(
-    await buildKind32009Event({
+    await buildKind37909Event({
       pubkey: subject.value,
       value: '1',
       delegate: true,
@@ -163,7 +163,7 @@ describe('StoragePruner user events', () => {
     })
     const cursor = (author: string) => ({
       relayUrl: 'wss://relay.example',
-      scopeHash: `x:kind:32009:author:${author}`,
+      scopeHash: `x:kind:37909:author:${author}`,
       lastSeenCreatedAt: 20,
       retry: { attempts: 0 },
       updatedAt: 1,
@@ -184,7 +184,7 @@ describe('StoragePruner user events', () => {
     const cursors = (
       await f.repository.getSyncCursorsForRelay('wss://relay.example')
     ).map((row) => row.scopeHash)
-    expect(cursors).toEqual([`x:kind:32009:author:${reachable}`])
+    expect(cursors).toEqual([`x:kind:37909:author:${reachable}`])
     f.repository.close()
   })
 

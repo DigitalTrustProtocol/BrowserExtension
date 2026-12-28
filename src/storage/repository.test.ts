@@ -61,7 +61,7 @@ function event(
     id,
     pubkey: options.pubkey ?? 'alice',
     created_at: options.createdAt ?? 100,
-    kind: options.kind ?? 32009,
+    kind: options.kind ?? 37909,
     tags: options.tags ?? [['d', `subject-${id}`]],
     content: '',
     sig: id.padEnd(128, '0'),
@@ -83,7 +83,7 @@ function validEvent(
 ): SignedNostrEvent {
   return finalizeEvent(
     {
-      kind: options.kind ?? 32009,
+      kind: options.kind ?? 37909,
       created_at: options.createdAt ?? 100,
       tags:
         options.tags ??
@@ -294,7 +294,7 @@ describe('AttentionXRepository events and identity records', () => {
   it('persists events, addressKey slots, replacements, and observations', async () => {
     const repository = await openRepository(databaseName('events'))
     const first = event('one', {
-      kind: 32009,
+      kind: 37909,
       pubkey: 'alice',
       createdAt: 100,
       tags: [
@@ -325,7 +325,7 @@ describe('AttentionXRepository events and identity records', () => {
 
     expect((await repository.getEvent('one'))?.firstSeenAt).toBe(20)
     expect((await repository.getEvent('one'))?.addressKey).toBe(address)
-    expect(await repository.getEventsByKind(32009)).toHaveLength(1)
+    expect(await repository.getEventsByKind(37909)).toHaveLength(1)
     expect(await repository.getEventsByPubkey('bob')).toEqual([
       expect.objectContaining({ id: 'two' }),
     ])
@@ -341,7 +341,7 @@ describe('AttentionXRepository events and identity records', () => {
     ).toMatchObject({ firstSeenAt: 20, lastSeenAt: 40 })
 
     const replacement = event('one-newer', {
-      kind: 32009,
+      kind: 37909,
       pubkey: 'alice',
       createdAt: 150,
       tags: [
@@ -403,7 +403,7 @@ describe('AttentionXRepository events and identity records', () => {
     await repository.upsertPostChrome({ postId: 'new' }, now - day)
 
     const stats = await repository.getStorageStats(now)
-    expect(stats.eventsByKind).toEqual({ '10011': 1, '32009': 2 })
+    expect(stats.eventsByKind).toEqual({ '10011': 1, '37909': 2 })
     expect(stats.stores.nEvents).toBe(3)
     expect(stats.avgEventBytes).toBeGreaterThan(0)
     expect(stats.idleBuckets).toEqual([
@@ -454,20 +454,20 @@ describe('AttentionXRepository events and identity records', () => {
       retry: { attempts: 0 },
       updatedAt: 1,
     })
-    await repository.putSyncCursor(cursor('x:kind:32009:author:aa'))
-    await repository.putSyncCursor(cursor('x:kind:32014:author:aa'))
-    await repository.putSyncCursor(cursor('x:kind:32009:author:bb'))
-    await repository.putSyncCursor(cursor('x:kind:32009:authors:aa,bb'))
-    await repository.putSyncCursor(cursor('live:kind:32009'))
+    await repository.putSyncCursor(cursor('x:kind:37909:author:aa'))
+    await repository.putSyncCursor(cursor('x:kind:37914:author:aa'))
+    await repository.putSyncCursor(cursor('x:kind:37909:author:bb'))
+    await repository.putSyncCursor(cursor('x:kind:37909:authors:aa,bb'))
+    await repository.putSyncCursor(cursor('live:kind:37909'))
 
     expect(await repository.deleteSyncCursorsForAuthors(new Set(['aa']))).toBe(2)
     const left = (
       await repository.getSyncCursorsForRelay('wss://relay.example')
     ).map((row) => row.scopeHash)
     expect(left.sort()).toEqual([
-      'live:kind:32009',
-      'x:kind:32009:author:bb',
-      'x:kind:32009:authors:aa,bb',
+      'live:kind:37909',
+      'x:kind:37909:author:bb',
+      'x:kind:37909:authors:aa,bb',
     ])
   })
 
@@ -509,7 +509,7 @@ describe('AttentionXRepository events and identity records', () => {
     expect((await repository.getEvent('demo-2'))?.addressKey).toMatch(/:demo$/)
   })
 
-  it('fills 32009 columns on ingest and omits nValue on Delete', async () => {
+  it('fills 37909 columns on ingest and omits nValue on Delete', async () => {
     const repository = await openRepository(databaseName('graph-columns'))
     const live = validEvent()
     await repository.ingestEvent({ event: live })
@@ -930,7 +930,7 @@ describe('AttentionXRepository raw event portability', () => {
         id: portable.id,
         sig: portable.sig,
         firstSeenAt: 77,
-        addressKey: eventAddress(32009, portable.pubkey, TEST_TRUST_D),
+        addressKey: eventAddress(37909, portable.pubkey, TEST_TRUST_D),
         p: TEST_SUBJECT_PUBKEY,
         v: '1',
       }),
@@ -1033,7 +1033,7 @@ describe('AttentionXRepository clearSyncData', () => {
     await repository.storeEventAndEnqueue(event('queued'), [relayUrl], 60)
     await repository.putSyncCursor({
       relayUrl,
-      scopeHash: 'attentionx:kind:32009:global',
+      scopeHash: 'attentionx:kind:37909:global',
       lastSeenCreatedAt: 10,
       lastEoseAt: 20,
       retry: { attempts: 0 },

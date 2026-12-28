@@ -8,9 +8,9 @@ import {
 } from 'nostr-tools'
 import { afterEach, describe, expect, it } from 'vitest'
 import { AttentionXRepository, deleteAttentionXDatabase } from '../storage'
-import { buildKind32009Event } from '../lib/nostr/kind-32009'
-import { buildKind32010Event } from '../lib/nostr/kind-32010'
-import { buildKind32011Event } from '../lib/nostr/kind-32011'
+import { buildKind37909Event } from '../lib/nostr/kind-37909'
+import { buildKind37910Event } from '../lib/nostr/kind-37910'
+import { buildKind37911Event } from '../lib/nostr/kind-37911'
 import { RepositorySyncAdapter } from './adapters'
 
 const NOW = 1_700_000_000
@@ -40,7 +40,7 @@ async function setup() {
 
 async function trust(createdAt: number, value: '1' | '-1' | '' = '1'): Promise<Event> {
   return finalizeEvent(
-    await buildKind32009Event({ pubkey: target, value, createdAt }),
+    await buildKind37909Event({ pubkey: target, value, createdAt }),
     alice,
   )
 }
@@ -50,15 +50,15 @@ describe('relay ingest', () => {
     const { adapter, repository } = await setup()
     const avatar = { subject: 'user:id:7', createdAt: NOW }
     const own = finalizeEvent(
-      await buildKind32010Event({ ...avatar, scope: 'x.com', value: '1' }),
+      await buildKind37910Event({ ...avatar, scope: 'x.com', value: '1' }),
       alice,
     )
     const bind = finalizeEvent(
-      await buildKind32011Event({ ...avatar, scope: 'x.com', pubkey: target }),
+      await buildKind37911Event({ ...avatar, scope: 'x.com', pubkey: target }),
       alice,
     )
     const elsewhere = finalizeEvent(
-      await buildKind32010Event({ ...avatar, scope: 'other.com', value: '1' }),
+      await buildKind37910Event({ ...avatar, scope: 'other.com', value: '1' }),
       alice,
     )
     await expect(adapter.ingestEvent(own)).resolves.toBe('stored')
@@ -83,7 +83,7 @@ describe('forward only', () => {
     await expect(adapter.ingestEvent(first)).resolves.toBe('stored')
     await expect(adapter.ingestEvent(cancel)).resolves.toBe('stored')
     await expect(adapter.ingestEvent(first)).resolves.toBe('duplicate')
-    expect(await repository.getEventsByKind(32009)).toMatchObject([
+    expect(await repository.getEventsByKind(37909)).toMatchObject([
       { id: cancel.id },
     ])
   })
@@ -96,7 +96,7 @@ describe('forward only', () => {
       {
         kind: 5,
         created_at: NOW,
-        tags: [['e', event.id], ['k', '32009']],
+        tags: [['e', event.id], ['k', '37909']],
         content: '',
       },
       alice,

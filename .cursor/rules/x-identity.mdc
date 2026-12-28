@@ -18,7 +18,7 @@ Apply when editing avatar rows, bio ingest, or background handlers that read or 
 
 This column is the verified list. The walk applies the three cases in the design (`src/graph/trust/Bindings.ts`). Do not re-tally it in GraphManager or in `evaluateXIdentityRow`. Stream the column onto the heap as data.
 
-`postNpub`, `eventNpub`, and `proofSource` are not columns. A post proof is not a source. Kind `32009` is not a source. Kind `32011` stays in `nEvents`. Kind `10011` confirms a verified pair and does not choose the signer.
+`postNpub`, `eventNpub`, and `proofSource` are not columns. A post proof is not a source. Kind `37909` is not a source. Kind `37911` stays in `nEvents`. Kind `10011` confirms a verified pair and does not choose the signer.
 
 ## Discovery
 
@@ -32,7 +32,7 @@ This column is the verified list. The walk applies the three cases in the design
 
 - Bio → `identityLink` / `identityLinkAt`
 - Kind `10011` → the event in `nEvents`, not a column on `avatars`
-- Kind `32011` → the event in `nEvents`
+- Kind `37911` → the event in `nEvents`
 - Observation chrome → `handle` / `displayName` / `iconPath` / `bannerPath` / `verifiedType` / `affiliationBadgePath` / `affiliationLabel`
 - After a bio or chrome write → broadcast `X_IDENTITY_UPDATED` when the row's identity link or chrome changed
 

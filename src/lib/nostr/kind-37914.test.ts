@@ -7,15 +7,15 @@ import {
 import { describe, expect, it } from 'vitest'
 import { ratingD, ratingMaterial } from './addressable-tags'
 import {
-  buildKind32014Event,
+  buildKind37914Event,
   canonicalizeRatingScore,
   canonicalRatingLabels,
   getRatingStatementActiveStatus,
-  parseKind32014Event,
-  reduceKind32014Events,
-  validateKind32014Event,
-  type BuildKind32014Input,
-} from './kind-32014'
+  parseKind37914Event,
+  reduceKind37914Events,
+  validateKind37914Event,
+  type BuildKind37914Input,
+} from './kind-37914'
 import { statementScopeForSubject, X_TRUST_SCOPE } from '../../shared/x-identity'
 
 const secretKey = generateSecretKey()
@@ -25,10 +25,10 @@ const postSubject = {
 }
 
 async function signedRating(
-  overrides: Partial<BuildKind32014Input> = {},
+  overrides: Partial<BuildKind37914Input> = {},
 ): Promise<VerifiedEvent> {
   return finalizeEvent(
-    await buildKind32014Event({
+    await buildKind37914Event({
       subject: postSubject,
       score: '80',
       scopes: [X_TRUST_SCOPE],
@@ -43,10 +43,10 @@ function withTags(event: Event, tags: string[][]): Event {
   return { ...event, tags }
 }
 
-describe('kind 32014 protocol', () => {
+describe('kind 37914 protocol', () => {
   it('uses the subject scope: x.com for posts, * for nostr ids, hash for digests', async () => {
     const pubkey = 'ab'.repeat(32)
-    const post = await buildKind32014Event({
+    const post = await buildKind37914Event({
       subject: postSubject,
       score: '1',
       scopes: [statementScopeForSubject(postSubject)],
@@ -54,7 +54,7 @@ describe('kind 32014 protocol', () => {
     })
     expect(post.tags).toContainEqual(['s', 'x.com'])
     const nostrId = { type: 'i' as const, value: `nostr:pubkey:${pubkey}` }
-    const nostrRating = await buildKind32014Event({
+    const nostrRating = await buildKind37914Event({
       subject: nostrId,
       score: '1',
       scopes: [statementScopeForSubject(nostrId)],
@@ -62,7 +62,7 @@ describe('kind 32014 protocol', () => {
     })
     expect(nostrRating.tags).toContainEqual(['s', '*'])
     const digest = { type: 'i' as const, value: `hash:${'cd'.repeat(32)}` }
-    const hashRating = await buildKind32014Event({
+    const hashRating = await buildKind37914Event({
       subject: digest,
       score: '1',
       scopes: [statementScopeForSubject(digest)],
@@ -70,7 +70,7 @@ describe('kind 32014 protocol', () => {
     })
     expect(hashRating.tags).toContainEqual(['s', 'hash'])
     await expect(
-      buildKind32014Event({
+      buildKind37914Event({
         subject: postSubject,
         score: '1',
         scopes: [],
@@ -78,7 +78,7 @@ describe('kind 32014 protocol', () => {
       }),
     ).rejects.toThrow(/exactly one scope/i)
     await expect(
-      buildKind32014Event({
+      buildKind37914Event({
         subject: postSubject,
         score: '1',
         scopes: ['x.com', 'hash'],
@@ -139,7 +139,7 @@ describe('kind 32014 protocol', () => {
 
   it('parses sanitized label descriptions without changing d or the signed event', async () => {
     const d = await ratingD(postSubject, X_TRUST_SCOPE, '')
-    const template = await buildKind32014Event({
+    const template = await buildKind37914Event({
       subject: postSubject,
       score: '80',
       scopes: [X_TRUST_SCOPE],
@@ -153,7 +153,7 @@ describe('kind 32014 protocol', () => {
         : tag,
     )
     const event = finalizeEvent(template, secretKey)
-    const parsed = await parseKind32014Event(event)
+    const parsed = await parseKind37914Event(event)
 
     expect(parsed.labels).toEqual(['genuine', 'spam'])
     expect(parsed.labelHints).toEqual({
@@ -170,7 +170,7 @@ describe('kind 32014 protocol', () => {
       labels: ['genuine'],
       content: 'Worth reading.',
     })
-    const parsed = await parseKind32014Event(event)
+    const parsed = await parseKind37914Event(event)
     expect(parsed).toMatchObject({
       subject: postSubject,
       score: '80',
@@ -180,11 +180,11 @@ describe('kind 32014 protocol', () => {
       k: 'post:id',
       labels: ['genuine'],
     })
-    expect(event.kind).toBe(32014)
+    expect(event.kind).toBe(37914)
     expect(event.tags).toContainEqual(['score', '80'])
     expect(event.tags).not.toContainEqual(expect.arrayContaining(['v']))
 
-    const cancelled = await parseKind32014Event(
+    const cancelled = await parseKind37914Event(
       await signedRating({ score: '', createdAt: 1_700_000_003 }),
     )
     expect(cancelled.score).toBe('')
@@ -199,7 +199,7 @@ describe('kind 32014 protocol', () => {
       score: '0',
       labels: ['spam'],
     })
-    const parsed = await parseKind32014Event(event)
+    const parsed = await parseKind37914Event(event)
     expect(parsed.score).toBe('0')
     expect(parsed.scoreValue).toBe(0)
     expect(getRatingStatementActiveStatus(parsed, 1_700_000_000)).toBe(
@@ -233,7 +233,7 @@ describe('kind 32014 protocol', () => {
       ),
     ]
     for (const fixture of fixtures) {
-      const result = await validateKind32014Event(fixture, {
+      const result = await validateKind37914Event(fixture, {
         verifyEvent: false,
       })
       expect(result.valid).toBe(false)
@@ -243,7 +243,7 @@ describe('kind 32014 protocol', () => {
   it('does not fall back across context; exact c only', async () => {
     const generic = await signedRating({ context: undefined, createdAt: 1 })
     const product = await signedRating({ context: 'product', createdAt: 2 })
-    const reduced = await reduceKind32014Events([generic, product])
+    const reduced = await reduceKind37914Events([generic, product])
     expect(reduced.statements).toHaveLength(2)
     expect(reduced.statements.map((row) => row.context).sort()).toEqual([
       '',
@@ -259,7 +259,7 @@ describe('kind 32014 protocol', () => {
       left.id.localeCompare(right.id),
     )[0]
 
-    const reduced = await reduceKind32014Events([
+    const reduced = await reduceKind37914Events([
       expected === newestA ? newestB : newestA,
       older,
       expected,
@@ -270,7 +270,7 @@ describe('kind 32014 protocol', () => {
   })
 
   it('reports inclusive active windows; cancel ignores x/y', async () => {
-    const active = await parseKind32014Event(
+    const active = await parseKind37914Event(
       await signedRating({ activationTime: 10, expirationTime: 20 }),
     )
     expect(getRatingStatementActiveStatus(active, 9)).toBe('not_yet_active')
@@ -278,7 +278,7 @@ describe('kind 32014 protocol', () => {
     expect(getRatingStatementActiveStatus(active, 20)).toBe('active')
     expect(getRatingStatementActiveStatus(active, 21)).toBe('expired')
 
-    const cancelled = await parseKind32014Event(
+    const cancelled = await parseKind37914Event(
       await signedRating({
         score: '',
         activationTime: 100,

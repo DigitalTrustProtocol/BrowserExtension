@@ -3,14 +3,14 @@ import path from 'node:path'
 import { finalizeEvent, getPublicKey, type Event, type EventTemplate } from 'nostr-tools'
 import { buildKind10011Event } from '../../../src/lib/nostr/kind-10011.ts'
 import {
-  buildKind32009Event,
+  buildKind37909Event,
   type SubjectHint,
   type TrustSubject,
   type TrustValue,
-} from '../../../src/lib/nostr/kind-32009.ts'
-import { buildKind32010Event } from '../../../src/lib/nostr/kind-32010.ts'
-import { buildKind32011Event } from '../../../src/lib/nostr/kind-32011.ts'
-import { buildKind32014Event } from '../../../src/lib/nostr/kind-32014.ts'
+} from '../../../src/lib/nostr/kind-37909.ts'
+import { buildKind37910Event } from '../../../src/lib/nostr/kind-37910.ts'
+import { buildKind37911Event } from '../../../src/lib/nostr/kind-37911.ts'
+import { buildKind37914Event } from '../../../src/lib/nostr/kind-37914.ts'
 import {
   DEMO_TALLY_WITNESS_IDS,
   DEMO_WOT_CHAIN,
@@ -75,7 +75,7 @@ export async function trustEvent(input: {
   const context = trustPublishContextForSubject(input.subject)
   const template =
     input.subject.type === 'p'
-      ? await buildKind32009Event({
+      ? await buildKind37909Event({
           pubkey: input.subject.value,
           value: input.value,
           context,
@@ -84,7 +84,7 @@ export async function trustEvent(input: {
           createdAt: input.createdAt,
         })
       : input.subject.value.startsWith('post:id:')
-        ? await buildKind32014Event({
+        ? await buildKind37914Event({
             subject: input.subject,
             score:
               input.value === ''
@@ -98,7 +98,7 @@ export async function trustEvent(input: {
             content: input.content ?? '',
             createdAt: input.createdAt,
           })
-        : await buildKind32010Event({
+        : await buildKind37910Event({
             subject: input.subject.value,
             scope: 'x.com',
             value: input.value,
@@ -117,7 +117,7 @@ export async function ratingEvent(input: {
   createdAt: number
 }): Promise<Event> {
   const tags = publishTags(input.subject)
-  const template = await buildKind32014Event({
+  const template = await buildKind37914Event({
     subject: input.subject,
     score: input.score,
     context: '',
@@ -481,7 +481,7 @@ export async function presetDemoEvents(
   for (let index = 0; index < identity.bindings.length; index += 1) {
     const row = identity.bindings[index]!
     const secret = demoActorSecretKey(twitterIdForDemoPubkey(row.authorPubkey))
-    const template = await buildKind32011Event({
+    const template = await buildKind37911Event({
       subject: `user:id:${row.twitterId}`,
       scope: 'x.com',
       pubkey: row.pubkey,
@@ -491,7 +491,7 @@ export async function presetDemoEvents(
   }
   return {
     events,
-    note: `${events.length} demo-shaped events. Avatar trust is kind 32010, signer trust is kind 32009, and kind 32011 carries self-binds for Elon and Tesla, one claim for SpaceX, and the three NASA tally claims. identityLink is not a relay field, so Elon's avatar has no signer and the walk stops at Elon; NASA still resolves to the tally winner. Use SEED_DEMO_WOT for the full chain. Import operator A as the graph root. No demo tag, so testnet ingest keeps them.`,
+    note: `${events.length} demo-shaped events. Avatar trust is kind 37910, signer trust is kind 37909, and kind 37911 carries self-binds for Elon and Tesla, one claim for SpaceX, and the three NASA tally claims. identityLink is not a relay field, so Elon's avatar has no signer and the walk stops at Elon; NASA still resolves to the tally winner. Use SEED_DEMO_WOT for the full chain. Import operator A as the graph root. No demo tag, so testnet ingest keeps them.`,
   }
 }
 

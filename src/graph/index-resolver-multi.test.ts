@@ -4,8 +4,8 @@
  * A multi-subject path merges predecessors, so path format is not compared here.
  */
 import { beforeEach, describe, expect, it } from 'vitest'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import type { EventRecord } from '../storage/types'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, ratingRecord, trustRecord } from './heap-test-harness'
@@ -186,7 +186,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
   })
 
   describe('resolveMulti matches single resolve', () => {
-    it('32009: one batch equals a resolve per subject across degrees', () => {
+    it('37909: one batch equals a resolve per subject across degrees', () => {
       const graph = new HeapTrustHarness(depthGraph()).graph
       const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
         kind: AVATAR_TRUST_KIND,
@@ -202,7 +202,7 @@ describe.each(RESOLVERS)('$name', (entry) => {
       })
     })
 
-    it('32014: one batch equals a resolve per subject across degrees', () => {
+    it('37914: one batch equals a resolve per subject across degrees', () => {
       const graph = new HeapTrustHarness(depthGraph()).graph
       const scores = expectResolveMultiMatchesSingles(graph, depthSubjects, {
         kind: RATING_STATEMENT_KIND,

@@ -1,4 +1,4 @@
-import { dTagValue, fillEventRecordColumns } from '../lib/nostr/nip32009'
+import { dTagValue, fillEventRecordColumns } from '../lib/nostr/nip37909'
 import { signerRecordFromKind0 } from '../lib/nostr/kind-0'
 import {
   getEventHash,
@@ -6,10 +6,10 @@ import {
   verifyEvent,
   type Event,
 } from 'nostr-tools'
-import { validateKind32009Event } from '../lib/nostr/kind-32009'
-import { validateKind32010Event } from '../lib/nostr/kind-32010'
-import { validateKind32011Event } from '../lib/nostr/kind-32011'
-import { validateKind32014Event } from '../lib/nostr/kind-32014'
+import { validateKind37909Event } from '../lib/nostr/kind-37909'
+import { validateKind37910Event } from '../lib/nostr/kind-37910'
+import { validateKind37911Event } from '../lib/nostr/kind-37911'
+import { validateKind37914Event } from '../lib/nostr/kind-37914'
 import { STATEMENT_KINDS } from '../lib/nostr/statement-kinds'
 import { RELAY_LIST_KIND } from '../lib/nostr/kind-10002'
 import { isFutureDated } from '../lib/nostr/addressable-tags'
@@ -303,25 +303,25 @@ async function isValidSupportedRawEvent(
       (skipSignature || verifyEvent(event))
     if (!validSignature) return false
     const verify = skipSignature ? false : undefined
-    if (event.kind === 32009) {
-      return (await validateKind32009Event(event, { verifyEvent: verify }))
+    if (event.kind === 37909) {
+      return (await validateKind37909Event(event, { verifyEvent: verify }))
         .valid
     }
-    if (event.kind === 32010) {
+    if (event.kind === 37910) {
       return (
         isXAccountStatement(event.tags) &&
-        (await validateKind32010Event(event, { verifyEvent: verify })).valid
+        (await validateKind37910Event(event, { verifyEvent: verify })).valid
       )
     }
-    if (event.kind === 32011) {
+    if (event.kind === 37911) {
       return (
         isXAccountStatement(event.tags) &&
-        (await validateKind32011Event(event, { verifyEvent: verify })).valid
+        (await validateKind37911Event(event, { verifyEvent: verify })).valid
       )
     }
-    if (event.kind === 32014) {
+    if (event.kind === 37914) {
       if (
-        !(await validateKind32014Event(event, { verifyEvent: verify })).valid
+        !(await validateKind37914Event(event, { verifyEvent: verify })).valid
       ) {
         return false
       }

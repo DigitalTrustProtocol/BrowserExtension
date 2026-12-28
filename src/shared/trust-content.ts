@@ -1,5 +1,5 @@
 /**
- * Plain-text sanitization for kind 32009 `content` (human trust reasons).
+ * Plain-text sanitization for kind 37909 `content` (human trust reasons).
  * Not structured protocol data — strip markup/script vectors before sign/store.
  */
 

@@ -1,5 +1,5 @@
 /**
- * Frozen scores for TrustGraph/corpus/resolver/equal.json.
+ * Frozen scores in __fixtures__/resolver-equal.json.
  * RESOLVER_CORPUS_WRITE=1 rewrites the file from the exported StepResolver.
  * Every resolver in resolver-suite.ts must give the frozen scores, case by
  * case. No resolver is the reference at test time.
@@ -14,7 +14,7 @@ import { RESOLVERS } from './resolver-suite'
 
 export const resolverCorpusPath = resolve(
   process.cwd(),
-  '../TrustGraph/corpus/resolver/equal.json',
+  'src/graph/__fixtures__/resolver-equal.json',
 )
 
 function readCorpus(): ResolverCorpus {

@@ -1,5 +1,5 @@
 /**
- * Shared addressable-event helpers for kinds 32009, 32010, 32011, and 32014.
+ * Shared addressable-event helpers for kinds 37909, 37910, 37911, and 37914.
  * Each kind builds its own `d` material.
  */
 
@@ -79,7 +79,7 @@ export function isCanonicalTrustScope(scope: string): boolean {
   )
 }
 
-/** Platform scope on kinds 32010 and 32011. `*` is not a scope. */
+/** Platform scope on kinds 37910 and 37911. `*` is not a scope. */
 export function isPlatformScope(scope: string): boolean {
   return (
     scope !== '*' &&

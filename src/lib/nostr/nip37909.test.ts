@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { fillEventRecordColumns, KIND_TRUST } from './nip32009'
+import { fillEventRecordColumns, KIND_TRUST } from './nip37909'
 import type { SignedNostrEvent } from '../../storage/types'
-import { AVATAR_TRUST_KIND } from './kind-32010'
-import { RATING_STATEMENT_KIND } from './kind-32014'
+import { AVATAR_TRUST_KIND } from './kind-37910'
+import { RATING_STATEMENT_KIND } from './kind-37914'
 
 function record(
   overrides: Partial<SignedNostrEvent> & Pick<SignedNostrEvent, 'tags'>,
@@ -19,7 +19,7 @@ function record(
 }
 
 describe('fillEventRecordColumns', () => {
-  it('fills heap fields from a stored 32009 winner', () => {
+  it('fills heap fields from a stored 37909 winner', () => {
     const pubkey = 'ab'.repeat(32)
     const subject = 'cd'.repeat(32)
     const columns = fillEventRecordColumns(
@@ -60,7 +60,7 @@ describe('fillEventRecordColumns', () => {
     expect(columns.score).toBe('')
   })
 
-  it('fills 32014 score and keeps Delete as an empty score', () => {
+  it('fills 37914 score and keeps Delete as an empty score', () => {
     const columns = fillEventRecordColumns(
       record({
         kind: RATING_STATEMENT_KIND,
@@ -131,7 +131,7 @@ describe('fillEventRecordColumns', () => {
     expect(upper.s).toBe('')
   })
 
-  it('stores delegate on a kind 32010 hop and ignores it otherwise', () => {
+  it('stores delegate on a kind 37910 hop and ignores it otherwise', () => {
     const hop = fillEventRecordColumns(
       record({
         kind: AVATAR_TRUST_KIND,

@@ -5,7 +5,7 @@
  * Subjects with no evidence stay in the result with degree 0.
  */
 import { describe, expect, it } from 'vitest'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import type { Graph } from './trust/Graph'
@@ -180,7 +180,7 @@ describe.each(RESOLVERS)('$name walk', ({ create }) => {
         return graph.nodesList[score.subjectIndex]?.id ?? '?'
       })
 
-    const signer = options(graph, { format: 'path', kind: 32009 })
+    const signer = options(graph, { format: 'path', kind: 37909 })
     expect(ids(create().resolve(root, 'alice', signer))).toEqual(['alice', 'root'])
     expect(ids(create().resolve(root, 'bob', signer))).toEqual(['bob', 'alice', 'root'])
     expect(ids(create().resolve(root, 'post:id:b', shared))).toEqual([

@@ -3,7 +3,7 @@
  * Attention: walk predecessor via edge.author node index (fixed traverse).
  */
 
-import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
+import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-37909'
 import type { Graph } from './Graph'
 import { IndexScoreMap, type Score } from './Score'
 

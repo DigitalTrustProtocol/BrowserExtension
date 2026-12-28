@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { demoActorPubkey, demoOperatorPubkey } from './demo-actor-key'
-import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-32011'
+import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { Graph } from '../graph/trust/Graph'
 import { Bindings } from '../graph/trust/Bindings'
 import type { IBindingEvent } from '../graph/trust/types'
@@ -670,7 +670,7 @@ describe('demo statement quotes', () => {
     'I trust this account.',
   ]
 
-  it('puts a subject-true sentence on every planned 32009 row', () => {
+  it('puts a subject-true sentence on every planned 37909 row', () => {
     const plan = planDemoWotNetwork({ twitterIds: ['111', '222'] })
     expect(plan.statements.length).toBeGreaterThan(0)
     expect(

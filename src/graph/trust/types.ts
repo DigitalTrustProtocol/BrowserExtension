@@ -2,8 +2,8 @@
  * Vendored from DigitalTrustProtocol/Trust — minimal types for heap Graph.
  * Attention: ITrustEvent / IEdge are the stored `nEvents` row. The heap reads
  * its write-time columns (`p`, `i`, `c`, `s`, `v`, `score`, `delegated`,
- * `x`, `y`, `l`) and never the tags. Kind 32009's subject is `p`; kinds 32010
- * and 32014 use `i`. IBindingEvent is the kind 32011 row: an avatar bind,
+ * `x`, `y`, `l`) and never the tags. Kind 37909's subject is `p`; kinds 37910
+ * and 37914 use `i`. IBindingEvent is the kind 37911 row: an avatar bind,
  * not a trust edge.
  */
 
@@ -31,7 +31,7 @@ export type HeapEventFields = {
 export type ITrustEvent = EventRecord & HeapEventFields // ITrustEvent should be IDTPEvent
 
 /**
- * Kind 32011 on the heap. Not a trust edge.
+ * Kind 37911 on the heap. Not a trust edge.
  * `i` is the avatar, `s` is the platform, and `p` is the bound key. An empty
  * `p` is an unbind tombstone.
  */

@@ -30,14 +30,14 @@ If your app gives every answer in the file, it can share claims with Attention.
 
 | Name | Tag | Kinds |
 |------|-----|-------|
-| `key` | `p`. On `32011` only when `v` is `1` | `32009`, `32011` |
-| `id`, `scope` | `i`, `s` | `32010`, `32011`, `32014` |
-| `value`, `delegate` | `v`, `delegate` | `32009`, `32010` |
-| `context` | `c`, empty when missing | `32009`, `32010`, `32014` |
+| `key` | `p`. On `37911` only when `v` is `1` | `37909`, `37911` |
+| `id`, `scope` | `i`, `s` | `37910`, `37911`, `37914` |
+| `value`, `delegate` | `v`, `delegate` | `37909`, `37910` |
+| `context` | `c`, empty when missing | `37909`, `37910`, `37914` |
 | `from`, `until` | `x`, `y` | when present |
-| `score`, `labels` | `score`, `l` | `32014` |
-| `byOwner` | `key` is the author's own key | `32011` |
-| `saysNoKey` | `v` is `0` | `32011` |
+| `score`, `labels` | `score`, `l` | `37914` |
+| `byOwner` | `key` is the author's own key | `37911` |
+| `saysNoKey` | `v` is `0` | `37911` |
 
 ### `answers`
 
@@ -54,12 +54,12 @@ agree" do not matter. An app may choose such limits itself.
 
 ## The rules behind the examples
 
-- A claim is open: [NIP-32009 § Open statement](NIP-32009.md#open-statement).
-- Trust in a key: [NIP-32009](NIP-32009.md). Trust in an account:
-  [NIP-32010](NIP-32010.md). Account and key: [NIP-32011](NIP-32011.md).
-  Ratings: [NIP-32014](NIP-32014.md).
+- A claim is open: [NIP-37909 § Open statement](NIP-37909.md#open-statement).
+- Trust in a key: [NIP-37909](NIP-37909.md). Trust in an account:
+  [NIP-37910](NIP-37910.md). Account and key: [NIP-37911](NIP-37911.md).
+  Ratings: [NIP-37914](NIP-37914.md).
 - Which of two claims counts:
-  [NIP-32010 § The current statement](NIP-32010.md#the-current-statement).
+  [NIP-37910 § The current statement](NIP-37910.md#the-current-statement).
 
 ## Changing the file
 

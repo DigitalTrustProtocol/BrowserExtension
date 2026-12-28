@@ -294,7 +294,7 @@ export default function CockpitPage({ refreshToken }: CockpitPageProps) {
                     : 'None',
                 },
                 {
-                  label: 'Trust events (32009, 32010)',
+                  label: 'Trust events (37909, 37910)',
                   value: extension?.cachedEventCount ?? 0,
                 },
                 {

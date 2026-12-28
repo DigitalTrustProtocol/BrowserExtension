@@ -96,8 +96,8 @@ export type SignerHeroOwnControl =
   | { action: 'hasBinding'; pubkey: string }
   | { action: 'noBinding' }
 
-/** A pair that records a kind 32011 author. An identity-link placeholder does not. */
-export function isKind32011Pair(pair: BindingPair): boolean {
+/** A pair that records a kind 37911 author. An identity-link placeholder does not. */
+export function isKind37911Pair(pair: BindingPair): boolean {
   return pair.count > 0 || pair.authors.length > 0
 }
 
@@ -120,7 +120,7 @@ function viewerOwnPubkeys(
     keys.push(key)
   }
   for (const row of pairs) {
-    if (!isKind32011Pair(row)) continue
+    if (!isKind37911Pair(row)) continue
     const authored = row.authors.some((author) => pubkeyKey(author) === viewer)
     if (row.own || authored) add(row.pubkey)
   }
@@ -131,7 +131,7 @@ function viewerOwnPubkeys(
 /**
  * One control for the signed-in user. Absent when nobody is signed in.
  * An empty hero still says they have no binding, so Cancel is not
- * offered with nothing on the hero. More than one of their kind 32011
+ * offered with nothing on the hero. More than one of their kind 37911
  * pairs is a single cancel once a signer is on the hero.
  */
 export function signerHeroOwnControl(input: {

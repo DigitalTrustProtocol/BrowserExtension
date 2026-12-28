@@ -45,7 +45,7 @@ function subjectsMatch(left?: TrustSubject, right?: TrustSubject): boolean {
 
 /**
  * Overlay post ratings onto Path evidence. Ratings stay terminal (not hops);
- * their issuer chains reuse the same 32009 positive-p walk as trust Path.
+ * their issuer chains reuse the same 37909 positive-p walk as trust Path.
  */
 export function mergeTrustAndRatingForPath(
   trust: TrustQueryResult,

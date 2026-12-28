@@ -1,32 +1,32 @@
 import { finalizeEvent, generateSecretKey, getPublicKey } from 'nostr-tools'
 import { describe, expect, it } from 'vitest'
 import {
-  buildKind32011D,
-  buildKind32011Event,
-  buildKind32011Material,
-  parseKind32011Event,
-  validateKind32011Event,
-} from './kind-32011'
-import { fillEventRecordColumns } from './nip32009'
+  buildKind37911D,
+  buildKind37911Event,
+  buildKind37911Material,
+  parseKind37911Event,
+  validateKind37911Event,
+} from './kind-37911'
+import { fillEventRecordColumns } from './nip37909'
 
 const secretKey = generateSecretKey()
 const author = getPublicKey(secretKey)
 const subject = 'user:id:11348282'
 const other = '2'.repeat(64)
 
-describe('kind 32011 protocol', () => {
+describe('kind 37911 protocol', () => {
   it('hashes avatar and scope and ignores the pubkey', async () => {
-    expect(buildKind32011Material(subject, 'x.com')).toBe(`${subject}:x.com`)
-    expect(await buildKind32011D(subject, 'x.com')).toBe(
+    expect(buildKind37911Material(subject, 'x.com')).toBe(`${subject}:x.com`)
+    expect(await buildKind37911D(subject, 'x.com')).toBe(
       'dc5e6baf3260806f93482bf6e9e51fe1f757272f8ea5b2bdfaabcea71c995452',
     )
-    const bound = await buildKind32011Event({
+    const bound = await buildKind37911Event({
       subject,
       scope: 'x.com',
       pubkey: other,
       createdAt: 1,
     })
-    const cleared = await buildKind32011Event({
+    const cleared = await buildKind37911Event({
       subject,
       scope: 'x.com',
       pubkey: '',
@@ -39,7 +39,7 @@ describe('kind 32011 protocol', () => {
 
   it('marks a self-bind when p equals the author', async () => {
     const event = finalizeEvent(
-      await buildKind32011Event({
+      await buildKind37911Event({
         subject,
         scope: 'x.com',
         pubkey: author,
@@ -47,12 +47,12 @@ describe('kind 32011 protocol', () => {
       }),
       secretKey,
     )
-    const parsed = await parseKind32011Event(event)
+    const parsed = await parseKind37911Event(event)
     expect(parsed.selfBind).toBe(true)
     expect(parsed.pubkey).toBe(author)
 
     const external = finalizeEvent(
-      await buildKind32011Event({
+      await buildKind37911Event({
         subject,
         scope: 'x.com',
         pubkey: other,
@@ -60,12 +60,12 @@ describe('kind 32011 protocol', () => {
       }),
       secretKey,
     )
-    expect((await parseKind32011Event(external)).selfBind).toBe(false)
+    expect((await parseKind37911Event(external)).selfBind).toBe(false)
   })
 
   it('names the pubkey with v 1', async () => {
     const event = finalizeEvent(
-      await buildKind32011Event({
+      await buildKind37911Event({
         subject,
         scope: 'x.com',
         pubkey: other,
@@ -85,26 +85,26 @@ describe('kind 32011 protocol', () => {
   it('says "no binding" with v 0 and no p', async () => {
     const input = { subject, scope: 'x.com', createdAt: 1_700_000_000, none: true }
     const event = finalizeEvent(
-      await buildKind32011Event({ ...input, pubkey: '' }),
+      await buildKind37911Event({ ...input, pubkey: '' }),
       secretKey,
     )
     // Many relays refuse a p tag that is not a key, so there is none.
     expect(event.tags.filter((tag) => tag[0] === 'p')).toEqual([])
     expect(event.tags).toContainEqual(['v', '0'])
-    expect(await parseKind32011Event(event)).toMatchObject({
+    expect(await parseKind37911Event(event)).toMatchObject({
       pubkey: '',
       none: true,
       selfBind: false,
     })
     expect(fillEventRecordColumns(event)).toMatchObject({ p: '', v: '0' })
     await expect(
-      buildKind32011Event({ ...input, pubkey: other }),
+      buildKind37911Event({ ...input, pubkey: other }),
     ).rejects.toThrow('has no p')
   })
 
   it('takes the statement back with an empty v and no p', async () => {
     const event = finalizeEvent(
-      await buildKind32011Event({
+      await buildKind37911Event({
         subject,
         scope: 'x.com',
         pubkey: '',
@@ -112,7 +112,7 @@ describe('kind 32011 protocol', () => {
       }),
       secretKey,
     )
-    const parsed = await parseKind32011Event(event)
+    const parsed = await parseKind37911Event(event)
     expect(parsed.pubkey).toBe('')
     expect(parsed.selfBind).toBe(false)
     expect(parsed.none).toBe(false)
@@ -122,18 +122,18 @@ describe('kind 32011 protocol', () => {
   })
 
   it('reads p only with v 1, and refuses every other value', async () => {
-    const d = await buildKind32011D(subject, 'x.com')
+    const d = await buildKind37911D(subject, 'x.com')
     const read = async (...tags: string[][]) => {
       const event = finalizeEvent(
         {
-          kind: 32011,
+          kind: 37911,
           created_at: 1,
           content: '',
           tags: [['d', d], ['i', subject], ['s', 'x.com'], ...tags],
         },
         secretKey,
       )
-      const result = await validateKind32011Event(event)
+      const result = await validateKind37911Event(event)
       return result.valid
         ? { value: result.statement.value, pubkey: result.statement.pubkey }
         : 'invalid'

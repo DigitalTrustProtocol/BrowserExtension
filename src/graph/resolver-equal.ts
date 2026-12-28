@@ -1,6 +1,6 @@
 /**
  * Shared resolver-equality fixtures. The extension StepResolver is the
- * oracle: expects in TrustGraph/corpus/resolver/equal.json are its scores.
+ * oracle: expects in __fixtures__/resolver-equal.json are its scores.
  * Every resolver in resolver-suite.ts must give the frozen scores.
  *
  * Load rules (every runner, before resolve):
@@ -9,7 +9,7 @@
  *   carries no value.
  * - Binds are a lookup, not a second walk. Lenient binds `user:id` when own
  *   evidence exists (bio before post) or, if none, when a witness exists
- *   (`32009`, `v=1`, `hint` ≠ author). Strict writes that same candidate
+ *   (`37909`, `v=1`, `hint` ≠ author). Strict writes that same candidate
  *   only when `claims` names that pubkey for the X id.
  * - `deadline` is how many degrees may start. It is not wall-clock time.
  */
@@ -20,10 +20,10 @@ import { Graph } from './trust/Graph'
 import { stepResolver } from './trust'
 import type { IResolveStrategy } from './trust/IResolveStrategy'
 import { AvatarScore, RatingScore, SignerScore, type Score } from './trust/Score'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
-import { emptyNEventColumns } from '../lib/nostr/nip32009'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
+import { emptyNEventColumns } from '../lib/nostr/nip37909'
 import type { EventRecord } from '../storage/types'
 
 export const RESOLVER_CORPUS = 'dtp-resolver-equal/1'
@@ -39,7 +39,7 @@ export interface FixtureRecord {
   from: string
   to: string
   toType?: SubjectType
-  kind?: 32009 | 32014
+  kind?: 37909 | 37914
   /** Absent when `delete` is set. */
   value?: number
   delete?: boolean
@@ -68,7 +68,7 @@ export interface FixtureQuery {
   root: string
   subject: string
   subjectType?: SubjectType
-  kind?: 32009 | 32010 | 32014
+  kind?: 37909 | 37910 | 37914
   context?: string
   trustContext?: string
   maxDepth?: number

@@ -12,12 +12,14 @@ import { performance } from 'node:perf_hooks'
 import { Graph as ExtensionGraph } from '../src/graph/trust/Graph.ts'
 import extensionResolver from '../src/graph/trust/BindingResolver.ts'
 import { SignerScore } from '../src/graph/trust/Score.ts'
-import { emptyNEventColumns } from '../src/lib/nostr/nip32009.ts'
+import { emptyNEventColumns } from '../src/lib/nostr/nip37909.ts'
 import { Graph as LibraryGraph, indexResolver as libraryResolver } from '../../TrustGraph/packages/trust-graph/dist/main.js'
 
 const MIDS = 1_000
 const FANOUT = 1_000
-const KIND = 32_009
+const KIND = 37_909
+/** TrustGraph still has the number from before 2026-12-29. */
+const LIBRARY_KIND = 32_009
 const EMPTY_LABELS: string[] = []
 
 function hex(n: number): string {
@@ -101,9 +103,9 @@ function loadLibrary(): { graph: LibraryGraph } & Loaded {
       id,
       pubkey,
       created_at: 1,
-      kind: KIND,
+      kind: LIBRARY_KIND,
       content: '',
-      addressKey: `${KIND}:${pubkey}:${id}`,
+      addressKey: `${LIBRARY_KIND}:${pubkey}:${id}`,
       subject,
       subjectType: 'p',
       c_tag: 'identity',
@@ -190,7 +192,7 @@ if (which === 'personal') {
     const score = libraryResolver.resolve(library.root, library.subject, {
       graph: library.graph,
       format,
-      kind: KIND,
+      kind: LIBRARY_KIND,
       trustContext: 'identity',
       scoreContext: 'identity',
       maxDepth: 4,

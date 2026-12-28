@@ -10,14 +10,14 @@ import type { Score } from './Score'
 /** Output format: default (counts + degree). `path` is handled in query.ts. */
 export type ResolveFormat = 'number' | 'default' | 'path' | 'statements'
 
-export type ScoreKind = 32009 | 32010 | 32014
+export type ScoreKind = 37909 | 37910 | 37914
 
 export interface IResolveStrategyOptions {
   graph?: IGraph
   maxDepth?: number // Default: 4
   /**
    * Default true: the walk ends on the degree where every subject has
-   * evidence. False walks on to `maxDepth` or an empty layer, so kind 32011
+   * evidence. False walks on to `maxDepth` or an empty layer, so kind 37911
    * claims are recorded out to that depth. BindingResolver only.
    */
   stopWhenFound?: boolean
@@ -35,8 +35,8 @@ export interface IResolveStrategyOptions {
   /** Unix seconds for edge activate/expire checks (default: now). */
   now?: number // Default: now
   /**
-   * Evidence kind to score. `32009` signer, `32010` avatar, `32014` rating.
-   * Default: 32009. One walk; hops still expand signer and avatar edges.
+   * Evidence kind to score. `37909` signer, `37910` avatar, `37914` rating.
+   * Default: 37909. One walk; hops still expand signer and avatar edges.
    */
   kind?: ScoreKind
   /**

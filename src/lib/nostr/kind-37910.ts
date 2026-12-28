@@ -1,6 +1,6 @@
 /**
- * Kind 32010 — trust of one platform avatar (`i` + `s`).
- * A hop when `v` is `"1"`, `delegate` is `"1"`, and this author's kind 32011
+ * Kind 37910 — trust of one platform avatar (`i` + `s`).
+ * A hop when `v` is `"1"`, `delegate` is `"1"`, and this author's kind 37911
  * names the pubkey. Otherwise an endpoint.
  */
 
@@ -26,13 +26,13 @@ import {
   singleTagValue,
   tagsNamed,
   } from './addressable-tags'
-import { isTrustValue, readDelegate, type TrustValue } from './kind-32009'
+import { isTrustValue, readDelegate, type TrustValue } from './kind-37909'
 
-export const AVATAR_TRUST_KIND = 32010
+export const AVATAR_TRUST_KIND = 37910
 
 const RESERVED_TAGS = new Set(['d', 'i', 's', 'v', 'k', 'c', 'delegate', 'l', 'x', 'y'])
 
-export interface BuildKind32010Input {
+export interface BuildKind37910Input {
   /** `i` value, for example `user:id:11348282`. */
   subject: string
   scope: string
@@ -49,7 +49,7 @@ export interface BuildKind32010Input {
   extraTags?: string[][]
 }
 
-export interface ParsedKind32010 {
+export interface ParsedKind37910 {
   event: Event
   d: string
   subject: string
@@ -66,25 +66,25 @@ export interface ParsedKind32010 {
   content: string
 }
 
-export interface Kind32010ValidationOptions {
+export interface Kind37910ValidationOptions {
   verifyEvent?: boolean
 }
 
-export type Kind32010ValidationResult =
-  | { valid: true; statement: ParsedKind32010 }
+export type Kind37910ValidationResult =
+  | { valid: true; statement: ParsedKind37910 }
   | { valid: false; errors: string[] }
 
-export class Kind32010ValidationError extends Error {
+export class Kind37910ValidationError extends Error {
   readonly errors: string[]
 
   constructor(errors: string[]) {
     super(errors.join('; '))
-    this.name = 'Kind32010ValidationError'
+    this.name = 'Kind37910ValidationError'
     this.errors = errors
   }
 }
 
-export function buildKind32010Material(
+export function buildKind37910Material(
   subject: string,
   scope: string,
   context = '',
@@ -92,7 +92,7 @@ export function buildKind32010Material(
   return `${subject}:${scope}:${context}`
 }
 
-export async function buildKind32010D(
+export async function buildKind37910D(
   subject: string,
   scope: string,
   context = '',
@@ -101,10 +101,10 @@ export async function buildKind32010D(
   if (subjectError) throw new Error(subjectError)
   if (!isPlatformScope(scope)) throw new Error('Scope is not a platform scope')
   if (!isCanonicalTrustContext(context)) throw new Error('Context is not canonical')
-  return sha256Hex(buildKind32010Material(subject, scope, context))
+  return sha256Hex(buildKind37910Material(subject, scope, context))
 }
 
-function validateBuildInput(input: BuildKind32010Input): void {
+function validateBuildInput(input: BuildKind37910Input): void {
   const subjectError = getTrustSubjectValidationError({
     type: 'i',
     value: input.subject,
@@ -134,14 +134,14 @@ function validateBuildInput(input: BuildKind32010Input): void {
   assertExtraTags(input.extraTags, RESERVED_TAGS)
 }
 
-export async function buildKind32010Event(
-  input: BuildKind32010Input,
+export async function buildKind37910Event(
+  input: BuildKind37910Input,
 ): Promise<EventTemplate> {
   validateBuildInput(input)
   const context = input.context ?? ''
   const k = input.k ?? deriveIdentifierClass(input.subject)
   const tags: string[][] = [
-    ['d', await buildKind32010D(input.subject, input.scope, context)],
+    ['d', await buildKind37910D(input.subject, input.scope, context)],
     ['i', input.subject],
     ['s', input.scope],
     ['v', input.value],
@@ -172,10 +172,10 @@ export async function buildKind32010Event(
   }
 }
 
-async function inspectKind32010(
+async function inspectKind37910(
   event: Event,
-  options: Kind32010ValidationOptions,
-): Promise<{ errors: string[]; statement?: ParsedKind32010 }> {
+  options: Kind37910ValidationOptions,
+): Promise<{ errors: string[]; statement?: ParsedKind37910 }> {
   const shapeErrors = signedEventErrors(event, AVATAR_TRUST_KIND, options)
   if (
     shapeErrors.length === 1 &&
@@ -221,7 +221,7 @@ async function inspectKind32010(
     subject &&
     isCanonicalTrustContext(context)
   ) {
-    const expected = await buildKind32010D(subject, scope, context)
+    const expected = await buildKind37910D(subject, scope, context)
     if (d !== expected) errors.push('d tag does not match the avatar, scope, and context')
   }
   if (
@@ -252,10 +252,10 @@ async function inspectKind32010(
   return { errors }
 }
 
-export async function validateKind32010Event(
+export async function validateKind37910Event(
   event: unknown,
-  options: Kind32010ValidationOptions = {},
-): Promise<Kind32010ValidationResult> {
+  options: Kind37910ValidationOptions = {},
+): Promise<Kind37910ValidationResult> {
   if (
     typeof event !== 'object' ||
     event === null ||
@@ -264,18 +264,18 @@ export async function validateKind32010Event(
   ) {
     return { valid: false, errors: ['A complete signed Nostr event is required'] }
   }
-  const inspection = await inspectKind32010(event as Event, options)
+  const inspection = await inspectKind37910(event as Event, options)
   return inspection.statement
     ? { valid: true, statement: inspection.statement }
     : { valid: false, errors: inspection.errors }
 }
 
-export async function parseKind32010Event(
+export async function parseKind37910Event(
   event: Event,
-  options: Kind32010ValidationOptions = {},
-): Promise<ParsedKind32010> {
-  const result = await validateKind32010Event(event, options)
-  if (!result.valid) throw new Kind32010ValidationError(result.errors)
+  options: Kind37910ValidationOptions = {},
+): Promise<ParsedKind37910> {
+  const result = await validateKind37910Event(event, options)
+  if (!result.valid) throw new Kind37910ValidationError(result.errors)
   return result.statement
 }
 

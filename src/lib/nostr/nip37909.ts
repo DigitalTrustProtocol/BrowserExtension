@@ -8,12 +8,12 @@ import {
   isCanonicalTrustLabel,
   parseHumanLabelTags,
   type TrustSubject,
-} from './kind-32009'
-import { AVATAR_TRUST_KIND } from './kind-32010'
+} from './kind-37909'
+import { AVATAR_TRUST_KIND } from './kind-37910'
 import {
   BINDING_STATEMENT_KIND,
   readBindingTags,
-} from './kind-32011'
+} from './kind-37911'
 import {
   HEX_64,
   getTrustSubjectValidationError,
@@ -23,14 +23,14 @@ import {
   RATING_STATEMENT_KIND,
   isCanonicalRatingLabel,
   parseRatingScoreValue,
-} from './kind-32014'
+} from './kind-37914'
 import type {
   EventRecord,
   NEventColumns,
   SignedNostrEvent,
 } from '../../storage/types'
 
-export const KIND_TRUST = 32009
+export const KIND_TRUST = 37909
 
 const UNIX_SECONDS = /^\d+$/
 
@@ -111,7 +111,7 @@ function contextColumn(tags: readonly string[][]): string | undefined {
   return contextTags[0]?.[1] ?? ''
 }
 
-/** Trust columns shared by kinds 32009 and 32010. */
+/** Trust columns shared by kinds 37909 and 37910. */
 function trustValueColumns(
   tags: readonly string[][],
 ): Pick<KindColumns, 'v' | 'delegated' | 'c'> | undefined {
@@ -127,7 +127,7 @@ function trustValueColumns(
   return { v, delegated, c }
 }
 
-function fillKind32009Columns(event: SignedNostrEvent): KindColumns | undefined {
+function fillKind37909Columns(event: SignedNostrEvent): KindColumns | undefined {
   const pTags = tagsNamed(event.tags, 'p')
   const p = (pTags[0]?.[1] ?? '').toLowerCase()
   if (!HEX_64.test(p)) return undefined
@@ -153,7 +153,7 @@ function avatarSubjectColumns(
   return { i, s }
 }
 
-function fillKind32010Columns(event: SignedNostrEvent): KindColumns | undefined {
+function fillKind37910Columns(event: SignedNostrEvent): KindColumns | undefined {
   const subject = avatarSubjectColumns(event)
   if (!subject) return undefined
   const trust = trustValueColumns(event.tags)
@@ -166,7 +166,7 @@ function fillKind32010Columns(event: SignedNostrEvent): KindColumns | undefined 
   }
 }
 
-function fillKind32011Columns(event: SignedNostrEvent): KindColumns | undefined {
+function fillKind37911Columns(event: SignedNostrEvent): KindColumns | undefined {
   const subject = avatarSubjectColumns(event)
   if (!subject) return undefined
   const binding = readBindingTags(event.tags)
@@ -174,7 +174,7 @@ function fillKind32011Columns(event: SignedNostrEvent): KindColumns | undefined 
   return { ...subject, p: binding.pubkey, v: binding.value }
 }
 
-function fillKind32014Columns(event: SignedNostrEvent): KindColumns | undefined {
+function fillKind37914Columns(event: SignedNostrEvent): KindColumns | undefined {
   const subjectTag = event.tags.find((tag) =>
     tag[0] === 'p' || tag[0] === 'e' || tag[0] === 'i',
   )
@@ -203,13 +203,13 @@ function fillKind32014Columns(event: SignedNostrEvent): KindColumns | undefined 
 function fillKindColumns(event: SignedNostrEvent): KindColumns | undefined {
   switch (event.kind) {
     case KIND_TRUST:
-      return fillKind32009Columns(event)
+      return fillKind37909Columns(event)
     case AVATAR_TRUST_KIND:
-      return fillKind32010Columns(event)
+      return fillKind37910Columns(event)
     case BINDING_STATEMENT_KIND:
-      return fillKind32011Columns(event)
+      return fillKind37911Columns(event)
     case RATING_STATEMENT_KIND:
-      return fillKind32014Columns(event)
+      return fillKind37914Columns(event)
     default:
       return undefined
   }

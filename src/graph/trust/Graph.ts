@@ -15,10 +15,10 @@ import {
 import { eachPeerEdge, removePeerEdge, Node } from './Node'
 import type { IBindingEvent, ITrustEvent, SubjectType } from './types'
 import { saysNoBinding } from './Bindings'
-import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-32010'
-import { BINDING_STATEMENT_KIND } from '../../lib/nostr/kind-32011'
-import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
+import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../../lib/nostr/kind-37910'
+import { BINDING_STATEMENT_KIND } from '../../lib/nostr/kind-37911'
+import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-37914'
 import { ScoreKind } from './IResolveStrategy'
 
 export type { GraphTrustValue } from './types'
@@ -30,7 +30,7 @@ export interface GraphTrustEdgePayload {
   author: string
   kind: number
   value: -1 | 0 | 1
-  /** Kind 32014 numeric score. Trust polarity stays in `value`. */
+  /** Kind 37914 numeric score. Trust polarity stays in `value`. */
   score?: number
   context: string
   createdAt: number
@@ -50,7 +50,7 @@ export interface GraphTrustConnectionPayload {
 export interface GraphTrustConnectionOptions {
   context?: string
   value?: -1 | 0 | 1
-  /** Edge kind filter. Default 32009. Context buckets are keyed by kind. */
+  /** Edge kind filter. Default 37909. Context buckets are keyed by kind. */
   kind?: number
   /** Peer-node type filter. Not a context-bucket key. */
   subjectType?: SubjectType
@@ -84,7 +84,7 @@ export interface IGraph {
   //readonly verifiedBindings: Map<number, string> // Map of binding indexes to pubkeys
 }
 
-/** Context bucket keys: kind, then optional `c` segments (`32009:identity`). */
+/** Context bucket keys: kind, then optional `c` segments (`37909:identity`). */
 function contextIndexKeys(kind: number, context: string): string[] {
   const bucket = String(kind)
   if (context.length === 0) return [bucket]
@@ -123,7 +123,7 @@ export class Graph implements IGraph {
   edgesList: Array<IEdge | null> = []
   bindingsIndex: Map<string, number> = new Map()
   bindingsList: Array<IBindingEvent | null> = []
-  /** Avatar subject → kind 32011 slots that speak about it, whoever wrote them. */
+  /** Avatar subject → kind 37911 slots that speak about it, whoever wrote them. */
   avatarBindings: Map<string, Set<number>> = new Map()
 
   /** Canonical i-subject (`user:id:<digits>`) → pubkey. */
@@ -244,7 +244,7 @@ export class Graph implements IGraph {
   }
 
   /**
-   * Active kind 32011 whose author is `authorPubkey` and whose avatar is
+   * Active kind 37911 whose author is `authorPubkey` and whose avatar is
    * `avatarSubject`. An empty `p` is an unbind and is not a bind.
    */
   authorBindsAvatar(authorPubkey: string, avatarSubject: string): boolean {
@@ -269,7 +269,7 @@ export class Graph implements IGraph {
     return newest
   }
 
-  /** Every key an active kind 32011 names for this avatar. Whose word counts is for the walk to decide. */
+  /** Every key an active kind 37911 names for this avatar. Whose word counts is for the walk to decide. */
   claimedKeys(avatarSubject: string): Set<string> {
     const keys = new Set<string>()
     for (const index of this.avatarBindings.get(avatarSubject.toLowerCase()) ?? []) {
@@ -342,7 +342,7 @@ export class Graph implements IGraph {
   }
 
   /**
-   * Kind 32011. The author `p` node indexes the slot (from list), and the
+   * Kind 37911. The author `p` node indexes the slot (from list), and the
    * bound `p` node indexes it too (to list). A newer bind for another npub
    * moves the to-list entry. An empty bound `p` keeps the tombstone and drops
    * both indexes. "No binding" has an empty `p` too, but it is a statement, so

@@ -245,7 +245,7 @@ function isJsonTrustResolution(value: unknown): value is JsonTrustResolution {
 
 /**
  * Post hide bucket: rating score vs the follow-trust band when a
- * rating exists; otherwise kind 32009 trust resolution.
+ * rating exists; otherwise kind 37909 trust resolution.
  */
 export function postTimelineFilterResolution(options: {
   ratingScore?: number | null

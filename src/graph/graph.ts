@@ -11,9 +11,9 @@ import {
 } from './adapter'
 import { trustEdgeValue } from './trust/Edge'
 import type { Graph } from './trust/Graph'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
 import { viewNodeFromHeap } from './path-view'
 import type {
   GraphPathViewEdge,

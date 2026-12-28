@@ -3,9 +3,9 @@ import { HeapTrustHarness, trustRecord } from './heap-test-harness'
 import { stepResolver } from './trust'
 import { Graph } from './trust/Graph'
 import type { ITrustEvent } from './trust/types'
-import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-32009'
-import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-32010'
-import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-32014'
+import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
+import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
 import type { TrustSubject, TrustValue } from './types'
 
 const ROOT = 'root'
@@ -193,7 +193,7 @@ describe('Graph i↔p identity map', () => {
     expect(self.direct).toBeUndefined()
   })
 
-  it('stores kind 32014 on the heap without creating hops', () => {
+  it('stores kind 37914 on the heap without creating hops', () => {
     const graph = new Graph()
     const rating = stmt('r', ROOT, iUser('16224'), 1)
     rating.kind = RATING_STATEMENT_KIND
@@ -208,10 +208,10 @@ describe('Graph i↔p identity map', () => {
       true,
     )
     expect(graph.out(ROOT, { now: 10, context: 'rate:information' })).toEqual([])
-    expect(TRUST_STATEMENT_KIND).toBe(32009)
+    expect(TRUST_STATEMENT_KIND).toBe(37909)
   })
 
-  it('keeps 32009 and 32014 in separate heap slots', () => {
+  it('keeps 37909 and 37914 in separate heap slots', () => {
     const graph = new Graph()
     const trust = stmt('t', ROOT, iUser('16224'), 1)
     const rating = stmt('r', ROOT, iUser('16224'), 1)

@@ -10,11 +10,11 @@ import { performance } from 'node:perf_hooks'
 import { fileURLToPath } from 'node:url'
 import { Graph } from '../src/graph/trust/Graph.ts'
 import extensionResolver from '../src/graph/trust/BindingResolver.ts'
-import { emptyNEventColumns } from '../src/lib/nostr/nip32009.ts'
+import { emptyNEventColumns } from '../src/lib/nostr/nip37909.ts'
 
 const LAYER_NODES = [10, 100, 1_000, 100_000] as const
 const LAST_HOP_EDGES = 10_000_000
-const KIND = 32_009
+const KIND = 37_909
 const SEARCH_LIMIT_MS = 10_000
 const EMPTY_TAGS: string[][] = []
 const EMPTY_LABELS: string[] = []

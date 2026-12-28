@@ -61,9 +61,9 @@ payloads.
 
 - Trust results are subjective evidence for the local root, context, and bounds — never an objective or universal score.
 - Preserve direct evidence, paths, source event IDs, graph version, and truncation state in query results.
-- Kind `32009` is Signer trust (`p`). Kind `32010` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and the avatar resolves to a pubkey the `bindingFollow` setting accepts (`docs/binding-design.md`). Kind `32011` is the avatar bind. Kind `32014` is ratings, including `e`, and is never a hop; only authors at or above the follow threshold count. Product trust context is `rate:information`.
+- Kind `37909` is Signer trust (`p`). Kind `37910` is avatar trust (`i` + `s`) and is a hop only when `delegate` is `"1"` and the avatar resolves to a pubkey the `bindingFollow` setting accepts (`docs/binding-design.md`). Kind `37911` is the avatar bind. Kind `37914` is ratings, including `e`, and is never a hop; only authors at or above the follow threshold count. Product trust context is `rate:information`.
 - An avatar and the key it resolves to are one person. Each author has one vote: the most specific context, then the newest statement, then the key. See `docs/ResolverRules.md` § One person.
-- Scope (`s`) is **not** part of graph slot identity or resolve. Kind `32009` has no `s`. Kind `32010`, `32011`, and `32014` require exactly one `s`. Handle it at publish, relay filter, and ingest eligibility. See [docs/architecture.md § Scope policy](../../docs/architecture.md#scope-policy-attention-on-xcom).
+- Scope (`s`) is **not** part of graph slot identity or resolve. Kind `37909` has no `s`. Kind `37910`, `37911`, and `37914` require exactly one `s`. Handle it at publish, relay filter, and ingest eligibility. See [docs/architecture.md § Scope policy](../../docs/architecture.md#scope-policy-attention-on-xcom).
 
 ## Hot path vs durable state
 
@@ -76,11 +76,11 @@ payloads.
 
 ## Bounds
 
-- Sync and traversal are depth/fan-out/author/event bounded. Expansion follows active positive kind `32009` edges, and kind `32010` edges with `delegate` through the pubkey the avatar resolves to for the asker (traversal only; relay sync does not expand these yet).
+- Sync and traversal are depth/fan-out/author/event bounded. Expansion follows active positive kind `37909` edges, and kind `37910` edges with `delegate` through the pubkey the avatar resolves to for the asker (traversal only; relay sync does not expand these yet).
 - `p` subjects are traversable. An avatar is traversable only as the pubkey the avatar resolves to for the asker. Post `i` subjects stay terminal evidence.
 - Advance relay cursors after EOSE with an overlap window; dedupe by event ID across relays.
-- Kind `32009` relay pulls are by author and do not send `#s`. Kind `32010` and `32011` pulls use `#s: ["x.com"]`. Kind `32014` pulls use `#s: ["x.com"]`. Kind `10011` is not requested.
-- Product Graph snapshot, neighborhood, and Path trust queries walk `c=rate:information`. Post rating overlays omit `c`. Traversal follows Trust (`1`) hops on kind `32009` when `delegate` is set, and on kind `32010` when `delegate` is set and the avatar resolves to a pubkey. Neutral (`0`) edges may be visualized.
+- Kind `37909` relay pulls are by author and do not send `#s`. Kind `37910` and `37911` pulls use `#s: ["x.com"]`. Kind `37914` pulls use `#s: ["x.com"]`. Kind `10011` is not requested.
+- Product Graph snapshot, neighborhood, and Path trust queries walk `c=rate:information`. Post rating overlays omit `c`. Traversal follows Trust (`1`) hops on kind `37909` when `delegate` is set, and on kind `37910` when `delegate` is set and the avatar resolves to a pubkey. Neutral (`0`) edges may be visualized.
 
 ## What not to use
 

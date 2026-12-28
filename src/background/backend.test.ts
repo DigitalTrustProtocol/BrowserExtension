@@ -29,10 +29,10 @@ import {
   eventAddress,
 } from '../storage'
 import { buildKind10011Event } from '../lib/nostr/kind-10011'
-import { buildKind32009Event } from '../lib/nostr/kind-32009'
-import { buildKind32010Event } from '../lib/nostr/kind-32010'
-import { buildKind32011Event } from '../lib/nostr/kind-32011'
-import { buildKind32014Event } from '../lib/nostr/kind-32014'
+import { buildKind37909Event } from '../lib/nostr/kind-37909'
+import { buildKind37910Event } from '../lib/nostr/kind-37910'
+import { buildKind37911Event } from '../lib/nostr/kind-37911'
+import { buildKind37914Event } from '../lib/nostr/kind-37914'
 import {
   BACKGROUND_API_VERSION,
   PROFILE_METADATA_UPDATED_MESSAGE,
@@ -115,7 +115,7 @@ async function expectDemoChainDegrees(
   storage: AttentionXRepository,
   rootPubkey: string,
 ): Promise<void> {
-  const rows = await storage.getEventsByKind(32010)
+  const rows = await storage.getEventsByKind(37910)
   const trusts = (author: string, twitterId: string): boolean =>
     rows.some(
       (event) =>
@@ -453,7 +453,7 @@ describe('AttentionXBackend integration', () => {
   it('migrates only valid supported events and removes the legacy cache', async () => {
     const secretKey = generateSecretKey()
     const trust = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:123' },
         score: '80',
         scopes: ['x.com'],
@@ -489,7 +489,7 @@ describe('AttentionXBackend integration', () => {
 
     expect((await storage.getAllEvents()).map(({ kind }) => kind).sort()).toEqual([
       10011,
-      32014,
+      37914,
     ])
     expect(settings.value).toEqual({
       relays: ['wss://relay.example'],
@@ -511,7 +511,7 @@ describe('AttentionXBackend integration', () => {
     })
   })
 
-  it('publishes stable kind-32009 subjects and queries the rebuilt graph', async () => {
+  it('publishes stable kind-37909 subjects and queries the rebuilt graph', async () => {
     const secretKey = generateSecretKey()
     const storage = await repository('trust')
     const relay = new FakeRelay()
@@ -532,7 +532,7 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'p', value: target },
       value: '1',
     })
-    const event = (await storage.getEventsByKind(32009))[0]!
+    const event = (await storage.getEventsByKind(37909))[0]!
 
     expect(published).toMatchObject({
       eventId: event.id,
@@ -618,7 +618,7 @@ describe('AttentionXBackend integration', () => {
       version: 1,
       subject: { type: 'p', value: target },
     })
-    const cancelledEvent = (await storage.getEventsByKind(32009)).find(
+    const cancelledEvent = (await storage.getEventsByKind(37909)).find(
       (event) => event.tags.some((tag) => tag[0] === 'v' && tag[1] === ''),
     )
     expect(cancelledEvent).toBeDefined()
@@ -649,7 +649,7 @@ describe('AttentionXBackend integration', () => {
       resolution: 'none',
       direct: { value: 0, content: 'Neither endorsed nor opposed.' },
     })
-    const neutralEvent = (await storage.getEventsByKind(32009)).find((event) =>
+    const neutralEvent = (await storage.getEventsByKind(37909)).find((event) =>
       event.tags.some((tag) => tag[0] === 'v' && tag[1] === '0'),
     )
     expect(neutralEvent?.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
@@ -671,7 +671,7 @@ describe('AttentionXBackend integration', () => {
     })
     await storage.ingestEvent({
       event: finalizeEvent(
-        await buildKind32011Event({
+        await buildKind37911Event({
           subject: 'user:id:424242',
           scope: 'x.com',
           pubkey: signerPubkey,
@@ -715,7 +715,7 @@ describe('AttentionXBackend integration', () => {
     ).rejects.toThrow('Signer bindings subject must be a pubkey')
   })
 
-  it('publishes user:id as kind 32010 and p as kind 32009, with delegate only for Trust', async () => {
+  it('publishes user:id as kind 37910 and p as kind 37909, with delegate only for Trust', async () => {
     const secretKey = generateSecretKey()
     const storage = await repository('trust-kind-delegate')
     const backend = await AttentionXBackend.create({
@@ -730,11 +730,11 @@ describe('AttentionXBackend integration', () => {
 
     const userSubject = { type: 'i' as const, value: 'user:id:424242' }
     const userEvent = async (value: string) => {
-      const event = (await storage.getEventsByKind(32010)).find((row) =>
+      const event = (await storage.getEventsByKind(37910)).find((row) =>
         row.tags.some((tag) => tag[0] === 'i' && tag[1] === userSubject.value) &&
         row.tags.some((tag) => tag[0] === 'v' && tag[1] === value),
       )
-      if (!event) throw new Error(`expected kind 32010 value ${value}`)
+      if (!event) throw new Error(`expected kind 37910 value ${value}`)
       return event
     }
 
@@ -745,10 +745,10 @@ describe('AttentionXBackend integration', () => {
       value: '1',
     })
     const trusted = await userEvent('1')
-    expect(trusted.kind).toBe(32010)
+    expect(trusted.kind).toBe(37910)
     expect(trusted.tags).toContainEqual(['delegate', '1'])
     expect(trusted.tags.some((tag) => tag[0] === 'p')).toBe(false)
-    expect(await storage.getEventsByKind(32009)).toHaveLength(0)
+    expect(await storage.getEventsByKind(37909)).toHaveLength(0)
 
     await backend.handleRequest({
       type: 'PUBLISH_TRUST_STATEMENT',
@@ -758,7 +758,7 @@ describe('AttentionXBackend integration', () => {
       delegate: false,
     })
     const endpoint = await userEvent('1')
-    expect(endpoint.kind).toBe(32010)
+    expect(endpoint.kind).toBe(37910)
     expect(endpoint.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
 
     await backend.handleRequest({
@@ -779,7 +779,7 @@ describe('AttentionXBackend integration', () => {
     })
     const distrust = await userEvent('-1')
     expect(distrust.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
-    expect(await storage.getEventsByKind(32009)).toHaveLength(0)
+    expect(await storage.getEventsByKind(37909)).toHaveLength(0)
 
     const target = getPublicKey(generateSecretKey())
     await backend.handleRequest({
@@ -788,10 +788,10 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'p', value: target },
       value: '1',
     })
-    const signerTrust = (await storage.getEventsByKind(32009)).find((event) =>
+    const signerTrust = (await storage.getEventsByKind(37909)).find((event) =>
       event.tags.some((tag) => tag[0] === 'p' && tag[1] === target),
     )
-    expect(signerTrust?.kind).toBe(32009)
+    expect(signerTrust?.kind).toBe(37909)
     expect(signerTrust?.tags).toContainEqual(['delegate', '1'])
 
     await backend.handleRequest({
@@ -801,11 +801,11 @@ describe('AttentionXBackend integration', () => {
       value: '1',
       delegate: false,
     })
-    const signerEndpoint = (await storage.getEventsByKind(32009)).find((event) =>
+    const signerEndpoint = (await storage.getEventsByKind(37909)).find((event) =>
       event.tags.some((tag) => tag[0] === 'p' && tag[1] === target) &&
       event.tags.some((tag) => tag[0] === 'v' && tag[1] === '1'),
     )
-    expect(signerEndpoint?.kind).toBe(32009)
+    expect(signerEndpoint?.kind).toBe(37909)
     expect(signerEndpoint?.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
 
     // A relay has it, so taking it back must be published too.
@@ -816,7 +816,7 @@ describe('AttentionXBackend integration', () => {
       version: 1,
       subject: { type: 'p', value: target },
     })
-    const deleted = (await storage.getEventsByKind(32009)).find((event) =>
+    const deleted = (await storage.getEventsByKind(37909)).find((event) =>
       event.tags.some((tag) => tag[0] === 'v' && tag[1] === ''),
     )
     expect(deleted?.tags.some((tag) => tag[0] === 'delegate')).toBe(false)
@@ -854,7 +854,7 @@ describe('AttentionXBackend integration', () => {
       })
       const confirm = async () =>
         finalizeEvent(
-          await buildKind32011Event({
+          await buildKind37911Event({
             subject: account.value,
             scope: 'x.com',
             pubkey: key,
@@ -890,8 +890,8 @@ describe('AttentionXBackend integration', () => {
         })
       const mine = async () => {
         const rows = [
-          ...(await storage.getEventsByKind(32009)),
-          ...(await storage.getEventsByKind(32010)),
+          ...(await storage.getEventsByKind(37909)),
+          ...(await storage.getEventsByKind(37910)),
         ].filter((event) => event.pubkey === getPublicKey(me))
         return rows.map((event) => ({
           kind: event.kind,
@@ -915,7 +915,7 @@ describe('AttentionXBackend integration', () => {
       const t = await setup('one-no-key')
       await t.click('1')
       expect(await t.mine()).toEqual([
-        expect.objectContaining({ kind: 32010, value: '1' }),
+        expect.objectContaining({ kind: 37910, value: '1' }),
       ])
       expect(await t.seen()).toBe('trusted')
     })
@@ -924,13 +924,13 @@ describe('AttentionXBackend integration', () => {
       const t = await setup('one-confirmed', { key: 'confirmed' })
       await t.click('1')
       expect(await t.mine()).toEqual([
-        expect.objectContaining({ kind: 32009, value: '1' }),
+        expect.objectContaining({ kind: 37909, value: '1' }),
       ])
       expect(await t.seen()).toBe('trusted')
       t.tick(1000)
       await t.click('-1')
       expect(await t.mine()).toEqual([
-        expect.objectContaining({ kind: 32009, value: '-1' }),
+        expect.objectContaining({ kind: 37909, value: '-1' }),
       ])
       expect(await t.seen()).toBe('distrusted')
     })
@@ -938,7 +938,7 @@ describe('AttentionXBackend integration', () => {
     it('names the account the user looked at on a statement about its key', async () => {
       const t = await setup('one-seen-account', { key: 'confirmed' })
       const tags = async () => {
-        const [event] = await t.storage.getEventsByKind(32009)
+        const [event] = await t.storage.getEventsByKind(37909)
         return event!.tags.filter((tag) => ['p', 'i', 's'].includes(tag[0]!))
       }
       await t.click('1')
@@ -957,7 +957,7 @@ describe('AttentionXBackend integration', () => {
       const t = await setup('one-bio', { key: 'bio' })
       await t.click('1')
       expect(await t.mine()).toEqual([
-        expect.objectContaining({ kind: 32010, value: '1' }),
+        expect.objectContaining({ kind: 37910, value: '1' }),
       ])
     })
 
@@ -965,7 +965,7 @@ describe('AttentionXBackend integration', () => {
       const t = await setup('one-mine', { key: 'mine' })
       await t.click('1')
       expect(await t.mine()).toEqual([
-        expect.objectContaining({ kind: 32010, value: '1' }),
+        expect.objectContaining({ kind: 37910, value: '1' }),
       ])
     })
 
@@ -980,7 +980,7 @@ describe('AttentionXBackend integration', () => {
       })
       await t.storage.ingestEvent({
         event: finalizeEvent(
-          await buildKind32011Event({
+          await buildKind37911Event({
             subject: account.value,
             scope: 'x.com',
             pubkey: t.key,
@@ -1006,10 +1006,10 @@ describe('AttentionXBackend integration', () => {
       })
       expect(await t.mine()).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ kind: 32009, value: '-1' }),
+          expect.objectContaining({ kind: 37909, value: '-1' }),
         ]),
       )
-      expect(await t.storage.getEventsByKind(32010)).toHaveLength(0)
+      expect(await t.storage.getEventsByKind(37910)).toHaveLength(0)
     })
 
     it('a click on the key in the same second overrules the older account statement', async () => {
@@ -1026,8 +1026,8 @@ describe('AttentionXBackend integration', () => {
       await t.click('0')
       const rows = await t.mine()
       const at = (kind: number) => rows.find((row) => row.kind === kind)!.at
-      expect(at(32009)).toBeGreaterThanOrEqual(at(32010))
-      expect(rows.find((row) => row.kind === 32010)?.value).toBe('-1')
+      expect(at(37909)).toBeGreaterThanOrEqual(at(37910))
+      expect(rows.find((row) => row.kind === 37910)?.value).toBe('-1')
       expect(await t.seen()).not.toBe('distrusted')
     })
 
@@ -1046,8 +1046,8 @@ describe('AttentionXBackend integration', () => {
       t.tick(1000)
       await t.remove()
       expect((await t.mine()).map(({ kind, value }) => ({ kind, value }))).toEqual([
-        { kind: 32009, value: '' },
-        { kind: 32010, value: '' },
+        { kind: 37909, value: '' },
+        { kind: 37910, value: '' },
       ])
       expect(await t.seen()).toBe('none')
     })
@@ -1069,7 +1069,7 @@ describe('AttentionXBackend integration', () => {
       lastSeen: 1,
     })
     const witnessEvent = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:1290800267441532928',
         scope: 'x.com',
         value: '1',
@@ -1124,7 +1124,7 @@ describe('AttentionXBackend integration', () => {
     const neutralPubkey = getPublicKey(neutralKey)
     const storage = await repository('incoming-all-inbound')
     const hop = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: witnessPubkey,
         value: '1',
         delegate: true,
@@ -1134,7 +1134,7 @@ describe('AttentionXBackend integration', () => {
       rootKey,
     )
     const witnessEvent = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:1290800267441532928',
         scope: 'x.com',
         value: '1',
@@ -1145,7 +1145,7 @@ describe('AttentionXBackend integration', () => {
       witnessKey,
     )
     const outsiderEvent = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:1290800267441532928',
         scope: 'x.com',
         value: '-1',
@@ -1156,7 +1156,7 @@ describe('AttentionXBackend integration', () => {
       outsiderKey,
     )
     const neutralEvent = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:1290800267441532928',
         scope: 'x.com',
         value: '0',
@@ -1241,7 +1241,7 @@ describe('AttentionXBackend integration', () => {
       lastSeen: 1,
     })
     const hopToWitness = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: witnessPubkey,
         value: '1',
         delegate: true,
@@ -1251,7 +1251,7 @@ describe('AttentionXBackend integration', () => {
       rootKey,
     )
     const hopMesh = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: teslaPubkey,
         value: '1',
         delegate: true,
@@ -1261,7 +1261,7 @@ describe('AttentionXBackend integration', () => {
       witnessKey,
     )
     const userDistrust = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:13298072',
         scope: 'x.com',
         value: '-1',
@@ -1272,7 +1272,7 @@ describe('AttentionXBackend integration', () => {
       witnessKey,
     )
     const userNeutral = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:13298072',
         scope: 'x.com',
         value: '0',
@@ -1290,7 +1290,7 @@ describe('AttentionXBackend integration', () => {
     // on the X user: a bio can name anyone's key.
     await storage.ingestEvent({
       event: finalizeEvent(
-        await buildKind32011Event({
+        await buildKind37911Event({
           subject: 'user:id:13298072',
           scope: 'x.com',
           pubkey: teslaPubkey,
@@ -1350,7 +1350,7 @@ describe('AttentionXBackend integration', () => {
         score: '80',
         ...(authorTwitterId ? { authorTwitterId } : {}),
       })
-      const events = await storage.getEventsByKind(32014)
+      const events = await storage.getEventsByKind(37914)
       return events
         .map((event) => event.tags.filter((tag) => tag[0] === 'i').map((tag) => tag[1]))
         .find(([subject]) => subject === `post:id:${post}`)
@@ -1369,9 +1369,9 @@ describe('AttentionXBackend integration', () => {
     ).toMatchObject({ claimCount: 1, averageScore: 80 })
   })
 
-  it('publishes and queries kind 32014 ratings without treating them as trust hops', async () => {
+  it('publishes and queries kind 37914 ratings without treating them as trust hops', async () => {
     const secretKey = generateSecretKey()
-    const storage = await repository('rating-32014')
+    const storage = await repository('rating-37914')
     const relay = new FakeRelay()
     const backend = await AttentionXBackend.create({
       repository: storage,
@@ -1391,7 +1391,7 @@ describe('AttentionXBackend integration', () => {
       labels: ['genuine'],
       content: 'worth a look',
     })
-    const event = (await storage.getEventsByKind(32014))[0]!
+    const event = (await storage.getEventsByKind(37914))[0]!
 
     expect(published).toMatchObject({
       eventId: event.id,
@@ -1469,7 +1469,7 @@ describe('AttentionXBackend integration', () => {
       score: 80,
       content: 'still worth a look',
     })
-    expect(await storage.getEventsByKind(32014)).toHaveLength(1)
+    expect(await storage.getEventsByKind(37914)).toHaveLength(1)
 
     const zero = await backend.handleRequest({
       type: 'PUBLISH_RATING_STATEMENT',
@@ -1828,7 +1828,7 @@ describe('AttentionXBackend integration', () => {
     const secretKey = generateSecretKey()
     const storage = await repository('trust-x-context')
     const relay = new FakeRelay()
-    const globalTemplate = await buildKind32010Event({
+    const globalTemplate = await buildKind37910Event({
       subject: 'user:id:424244',
         scope: 'x.com',
       value: '1',
@@ -1864,7 +1864,7 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'i', value: 'user:id:424242' },
       value: '1',
     })
-    const identityEvent = (await storage.getEventsByKind(32010)).find((event) =>
+    const identityEvent = (await storage.getEventsByKind(37910)).find((event) =>
       event.tags.some(
         (tag) => tag[0] === 'i' && tag[1] === 'user:id:424242',
       ),
@@ -1880,7 +1880,7 @@ describe('AttentionXBackend integration', () => {
       value: '1',
       context: 'news:accuracy',
     })
-    const remapped = (await storage.getEventsByKind(32010)).find((event) =>
+    const remapped = (await storage.getEventsByKind(37910)).find((event) =>
       event.tags.some(
         (tag) => tag[0] === 'i' && tag[1] === 'user:id:424243',
       ),
@@ -1992,9 +1992,9 @@ describe('AttentionXBackend integration', () => {
     expect(result).toMatchObject({
       status: 'published',
     })
-    const identityEvent = (await storage.getEventsByKind(32011))[0]!
+    const identityEvent = (await storage.getEventsByKind(37911))[0]!
     await publishOutboxNow(backend, identityEvent.id)
-    expect(await storage.getEventsByKind(32011)).toHaveLength(1)
+    expect(await storage.getEventsByKind(37911)).toHaveLength(1)
     expect(await storage.getAvatar('11348282')).toMatchObject({
       identityLink: pubkey.toLowerCase(),
     })
@@ -2561,7 +2561,7 @@ describe('AttentionXBackend integration', () => {
     const synced = getPublicKey(generateSecretKey())
     relay.queryResults = [
       finalizeEvent(
-        await buildKind32009Event({
+        await buildKind37909Event({
           pubkey: synced,
           value: '1',
           delegate: true,
@@ -2930,7 +2930,7 @@ describe('AttentionXBackend integration', () => {
     const received: Array<(event: Event) => void | Promise<void>> = []
     const subscribe = relay.subscribe
     relay.subscribe = (request) => {
-      if (request.filter.kinds?.[0] === 32010) received.push(request.onEvent)
+      if (request.filter.kinds?.[0] === 37910) received.push(request.onEvent)
       return subscribe(request)
     }
     const backend = await AttentionXBackend.create({
@@ -2951,7 +2951,7 @@ describe('AttentionXBackend integration', () => {
       })
     const statement = async (value: '1' | '', createdAt: number) =>
       finalizeEvent(
-        await buildKind32010Event({
+        await buildKind37910Event({
           subject: 'user:id:77',
           scope: 'x.com',
           value,
@@ -3234,7 +3234,7 @@ describe('AttentionXBackend integration', () => {
     const now = 400 * day
     const store = await repository('retention-prune-tick')
     const outside = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:900',
         scope: 'x.com',
         value: '1',
@@ -3321,7 +3321,7 @@ describe('AttentionXBackend integration', () => {
     await store.markPostsPruned(['77'], 2)
     const relay = new FakeRelay()
     const rating = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:77' },
         score: '80',
         scopes: ['x.com'],
@@ -3439,7 +3439,7 @@ describe('AttentionXBackend integration', () => {
     const store = await repository('retention-stats')
     const postTrust = async (key: Uint8Array, createdAt: number) =>
       finalizeEvent(
-        await buildKind32014Event({
+        await buildKind37914Event({
           subject: { type: 'i', value: 'post:id:77' },
           score: '80',
           context: '',
@@ -3463,7 +3463,7 @@ describe('AttentionXBackend integration', () => {
     })
     await store.ingestEvent({
       event: finalizeEvent(
-        await buildKind32010Event({
+        await buildKind37910Event({
           subject: 'user:id:500',
         scope: 'x.com',
           value: '1',
@@ -3658,8 +3658,8 @@ describe('AttentionXBackend integration', () => {
     })
     expect(relay.filters).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ kinds: [32009] }),
-        expect.objectContaining({ kinds: [32014], '#s': ['x.com'] }),
+        expect.objectContaining({ kinds: [37909] }),
+        expect.objectContaining({ kinds: [37914], '#s': ['x.com'] }),
       ]),
     )
     expect(relay.filters.some((filter) => filter.kinds?.[0] === 10011)).toBe(
@@ -3907,7 +3907,7 @@ describe('AttentionXBackend integration', () => {
     })
     expect(result).not.toHaveProperty('proofPostId')
 
-    const event = (await storage.getEventsByKind(32011))[0]
+    const event = (await storage.getEventsByKind(37911))[0]
     expect(event?.tags).toEqual(
       expect.arrayContaining([
         ['i', 'user:id:11348282'],
@@ -4660,7 +4660,7 @@ describe('AttentionXBackend integration', () => {
     })
     await storage.putSyncCursor({
       relayUrl: 'ws://127.0.0.1:7777',
-      scopeHash: 'attentionx:kind:32009:global',
+      scopeHash: 'attentionx:kind:37909:global',
       lastSeenCreatedAt: 10,
       lastEoseAt: 20,
       retry: { attempts: 0 },
@@ -4817,7 +4817,7 @@ describe('AttentionXBackend integration', () => {
     expect(published).toMatchObject({
       status: 'published',
     })
-    const identityEvent = (await storage.getEventsByKind(32011))[0]!
+    const identityEvent = (await storage.getEventsByKind(37911))[0]!
     await publishOutboxNow(backend, identityEvent.id)
 
     const row = await storage.getAvatar('22551796')
@@ -4952,7 +4952,7 @@ describe('AttentionXBackend integration', () => {
       })
       expect(staged).toMatchObject({ status: 'not_found' })
       expect(relay.published).toHaveLength(0)
-      expect(await storage.getEventsByKind(32011)).toHaveLength(0)
+      expect(await storage.getEventsByKind(37911)).toHaveLength(0)
       expect((await storage.getAvatar('11348282'))?.identityLink).toBe('')
 
       const published = await backend.handleRequest({
@@ -4965,10 +4965,10 @@ describe('AttentionXBackend integration', () => {
         status: 'published',
       })
       expect(relay.published).toHaveLength(0)
-      const identityEvent = (await storage.getEventsByKind(32011))[0]!
+      const identityEvent = (await storage.getEventsByKind(37911))[0]!
       await publishOutboxNow(backend, identityEvent.id)
       expect(relay.published.length).toBeGreaterThan(0)
-      expect(await storage.getEventsByKind(32011)).toHaveLength(1)
+      expect(await storage.getEventsByKind(37911)).toHaveLength(1)
     } finally {
       chromeApi.tabs.query = originalQuery
       chromeApi.tabs.sendMessage = originalSend
@@ -5031,7 +5031,7 @@ describe('AttentionXBackend integration', () => {
       expect(searchCalls).toBe(0)
       expect(lastNpub).toBeUndefined()
       expect((await storage.getAvatar(twitterId))?.identityLink ?? '').toBe('')
-      const trustEvent = (await storage.getEventsByKind(32010))[0]!
+      const trustEvent = (await storage.getEventsByKind(37910))[0]!
       expect(trustEvent.tags).toContainEqual(['s', 'x.com'])
       expect(trustEvent.tags).toContainEqual(['i', `user:id:${twitterId}`])
     } finally {
@@ -5256,7 +5256,7 @@ describe('AttentionXBackend integration', () => {
     )
     const bioKey = demoActorPubkey(identity.bioAvatarId)
     const verifiedKey = demoActorPubkey(identity.verifiedAvatarId)
-    const binds = await storage.getEventsByKind(32011)
+    const binds = await storage.getEventsByKind(37911)
     expect(
       binds.some(
         (event) =>
@@ -5290,7 +5290,7 @@ describe('AttentionXBackend integration', () => {
       displayName: 'Elon Musk',
       eventId: expect.any(String),
     })
-    const elonEvents = (await storage.getEventsByKind(32009)).filter(
+    const elonEvents = (await storage.getEventsByKind(37909)).filter(
       (event) => event.pubkey === demoActorPubkey('44196397'),
     )
     expect(elonEvents.length).toBeGreaterThan(0)
@@ -5304,7 +5304,7 @@ describe('AttentionXBackend integration', () => {
     const xPosts = await storage.getAllPosts()
     expect(xPosts.map((row) => row.postId).sort()).toEqual(['8001', '9001', '9002'])
 
-    const events = await storage.getEventsByKind(32009)
+    const events = await storage.getEventsByKind(37909)
     expect(events.every((event) =>
       event.tags.some(
         (tag) => tag[0] === 'test' && tag[1] === 'attentionx-demo',
@@ -5314,7 +5314,7 @@ describe('AttentionXBackend integration', () => {
     expect(
       events.some((event) => event.tags.some((tag) => tag[0] === 'p')),
     ).toBe(true)
-    const ratingEvents = await storage.getEventsByKind(32014)
+    const ratingEvents = await storage.getEventsByKind(37914)
     expect(ratingEvents.length).toBeGreaterThan(0)
     // Ratings only target the latest observed Elon / SpaceX posts — never
     // non-latest posts, never other users' posts, never synthetic posts.
@@ -5353,7 +5353,7 @@ describe('AttentionXBackend integration', () => {
         )
       }),
     ).toBe(true)
-    const avatarEvents = await storage.getEventsByKind(32010)
+    const avatarEvents = await storage.getEventsByKind(37910)
     expect(avatarEvents.length).toBeGreaterThan(0)
     expect(
       avatarEvents.every((event) => {
@@ -5574,7 +5574,7 @@ describe('AttentionXBackend integration', () => {
 
     expect(cleared.deleted).toBeGreaterThan(0)
     expect(cleared.eventCount).toBe(0)
-    expect(await storage.getEventsByKind(32009)).toHaveLength(0)
+    expect(await storage.getEventsByKind(37909)).toHaveLength(0)
     expect(await storage.getEventsByKind(0)).toHaveLength(0)
     expect(relay.published).toHaveLength(0)
   },
@@ -5616,12 +5616,12 @@ describe('AttentionXBackend integration', () => {
     await backend.settleDemoGrowth()
 
     const sentinel = demoOperatorPubkey()
-    const beforeIds = (await storage.getEventsByKind(32009))
+    const beforeIds = (await storage.getEventsByKind(37909))
       .map((event) => event.id)
       .sort()
     expect(beforeIds.length).toBeGreaterThan(0)
     expect(
-      (await storage.getEventsByKind(32009)).some(
+      (await storage.getEventsByKind(37909)).some(
         (event) => event.pubkey === sentinel,
       ),
     ).toBe(true)
@@ -5638,7 +5638,7 @@ describe('AttentionXBackend integration', () => {
     })
 
     await backend.settleDemoGrowth()
-    const afterEvents = await storage.getEventsByKind(32009)
+    const afterEvents = await storage.getEventsByKind(37909)
     const afterIds = afterEvents.map((event) => event.id).sort()
     expect(beforeIds.every((id) => afterIds.includes(id))).toBe(true)
     expect(
@@ -5675,7 +5675,7 @@ describe('AttentionXBackend integration', () => {
     })
     await backend.settleDemoGrowth()
     expect(
-      (await storage.getEventsByKind(32009)).map((event) => event.id).sort(),
+      (await storage.getEventsByKind(37909)).map((event) => event.id).sort(),
     ).toEqual(afterIds)
   },
     60_000,
@@ -5709,7 +5709,7 @@ describe('AttentionXBackend integration', () => {
     await bindActiveVaultToX('777')
 
     const liveTarget = getPublicKey(generateSecretKey())
-    const liveTemplate = await buildKind32009Event({
+    const liveTemplate = await buildKind37909Event({
       pubkey: liveTarget,
       value: '1',
       delegate: true,
@@ -5807,7 +5807,7 @@ describe('AttentionXBackend integration', () => {
     })
     await bindActiveVaultToX('42')
     const live = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:888',
         scope: 'x.com',
         value: '1',
@@ -5883,7 +5883,7 @@ describe('AttentionXBackend integration', () => {
     expect(pubkey.length).toBe(64)
   })
 
-  it('production graph loads all live 32009; demo loads only demo', async () => {
+  it('production graph loads all live 37909; demo loads only demo', async () => {
     const operatorKey = generateSecretKey()
     const operatorPubkey = getPublicKey(operatorKey)
     const strangerKey = generateSecretKey()
@@ -5905,7 +5905,7 @@ describe('AttentionXBackend integration', () => {
     const strangerTarget = getPublicKey(generateSecretKey())
     const verifiedTarget = getPublicKey(generateSecretKey())
     const operatorEvent = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: operatorTarget,
         value: '1',
         delegate: true,
@@ -5916,7 +5916,7 @@ describe('AttentionXBackend integration', () => {
       operatorKey,
     )
     const strangerEvent = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: strangerTarget,
         value: '1',
         delegate: true,
@@ -5927,7 +5927,7 @@ describe('AttentionXBackend integration', () => {
       strangerKey,
     )
     const verifiedEvent = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: verifiedTarget,
         value: '1',
         delegate: true,
@@ -5990,10 +5990,10 @@ describe('AttentionXBackend integration', () => {
     expect(await storage.getEvent(operatorEvent.id)).toBeDefined()
   }, 30_000)
 
-  it('skips kind 32009 WoT sync in demo mode while allowing idle status', async () => {
+  it('skips kind 37909 WoT sync in demo mode while allowing idle status', async () => {
     const secretKey = generateSecretKey()
     const relay = new FakeRelay()
-    const storage = await repository('demo-no-32009-sync')
+    const storage = await repository('demo-no-37909-sync')
     const backend = await AttentionXBackend.create({
       repository: storage,
       settingsStore: new MemorySettings({
@@ -6075,13 +6075,13 @@ describe('AttentionXBackend integration', () => {
       subject: { type: 'i', value: 'user:id:999' },
       value: '1',
     })
-    const beforeCount = (await storage.getEventsByKind(32009)).length
+    const beforeCount = (await storage.getEventsByKind(37909)).length
     await backend.handleRequest({
       type: 'SET_WOT_MAX_DEGREE',
       version: 1,
       degree: 1,
     })
-    expect((await storage.getEventsByKind(32009)).length).toBe(beforeCount)
+    expect((await storage.getEventsByKind(37909)).length).toBe(beforeCount)
 
     const cockpit = (await backend.handleRequest({
       type: 'GET_COCKPIT_STATE',
@@ -6473,11 +6473,11 @@ describe('AttentionXBackend integration', () => {
     })
   })
 
-  it('prunes ineligible nostr-scope 32014 winners on graph rebuild', async () => {
+  it('prunes ineligible nostr-scope 37914 winners on graph rebuild', async () => {
     const secretKey = generateSecretKey()
     const storage = await repository('prune-rating')
     const ineligible = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:1' },
         score: '50',
         scopes: ['nostr'],
@@ -6508,7 +6508,7 @@ describe('AttentionXBackend integration', () => {
     const bob = generateSecretKey()
     const storage = await repository('connection-keys')
     const aliceEvent = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:42',
         scope: 'x.com',
         value: '1',
@@ -6517,7 +6517,7 @@ describe('AttentionXBackend integration', () => {
       alice,
     )
     const bobEvent = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:42',
         scope: 'x.com',
         value: '1',
@@ -6897,7 +6897,7 @@ describe('AttentionXBackend integration', () => {
       now: () => 1_700_000_000,
     })
     const selfBind = finalizeEvent(
-      await buildKind32011Event({
+      await buildKind37911Event({
         subject: 'user:id:77',
         scope: 'x.com',
         pubkey: account.pubkey.toLowerCase(),
@@ -7327,7 +7327,7 @@ describe('Demo-first onboarding gates', () => {
     await expectDemoChainDegrees(storage, asAlice.rootPubkey)
     await expectYouOutIncludesElon(backend, asAlice.rootPubkey)
     await backend.settleDemoGrowth()
-    const aliceIds = (await storage.getEventsByKind(32009))
+    const aliceIds = (await storage.getEventsByKind(37909))
       .map((event) => event.id)
       .sort()
 
@@ -7341,10 +7341,10 @@ describe('Demo-first onboarding gates', () => {
       },
     })
     await backend.settleDemoGrowth()
-    const afterSwitch = await storage.getEventsByKind(32009)
+    const afterSwitch = await storage.getEventsByKind(37909)
     const afterSwitchIds = afterSwitch.map((event) => event.id).sort()
     expect(aliceIds.every((id) => afterSwitchIds.includes(id))).toBe(true)
-    const avatarEvents = await storage.getEventsByKind(32010)
+    const avatarEvents = await storage.getEventsByKind(37910)
     expect(
       avatarEvents.some(
         (event) =>
@@ -7379,7 +7379,7 @@ describe('Demo-first onboarding gates', () => {
       ),
     ).toBe(true)
     expect(
-      (await storage.getEventsByKind(32010)).some(
+      (await storage.getEventsByKind(37910)).some(
         (event) =>
           event.pubkey === alicePk &&
           event.i === 'user:id:44196397' &&
@@ -7416,7 +7416,7 @@ describe('Demo-first onboarding gates', () => {
       })
       await backend.handleRequest({ type: 'SET_APP_MODE', version: 1, mode: 'demo' })
       await backend.settleDemoGrowth()
-      const seededIds = (await storage.getEventsByKind(32009)).map((event) => event.id)
+      const seededIds = (await storage.getEventsByKind(37909)).map((event) => event.id)
 
       const chromeApi = (globalThis as { chrome: typeof chrome }).chrome
       const broadcasts: Array<{ type?: string }> = []
@@ -7444,10 +7444,10 @@ describe('Demo-first onboarding gates', () => {
         await backend.handleRequest({ type: 'GET_GRAPH_SNAPSHOT', version: 1 })
         expect(Date.now() - snapshotStarted).toBeLessThan(1_000)
         expect(Date.now() - started).toBeLessThan(8_000)
-        const mid = (await storage.getEventsByKind(32010)).length
+        const mid = (await storage.getEventsByKind(37910)).length
         await backend.settleDemoGrowth()
-        const trust = await storage.getEventsByKind(32009)
-        const grown = await storage.getEventsByKind(32010)
+        const trust = await storage.getEventsByKind(37909)
+        const grown = await storage.getEventsByKind(37910)
         expect(grown.length).toBeGreaterThan(mid)
         expect(seededIds.every((id) => trust.some((event) => event.id === id))).toBe(true)
         expect(
@@ -7489,7 +7489,7 @@ describe('Demo-first onboarding gates', () => {
       }],
     })
     await backend.settleDemoGrowth()
-    expect(await storage.getEventsByKind(32009)).toHaveLength(0)
+    expect(await storage.getEventsByKind(37909)).toHaveLength(0)
   })
 
   it('refuses Live when there is no real writable key', async () => {
@@ -7638,7 +7638,7 @@ describe('Outbox delivery', () => {
     await trust('-1')
     await trust('')
     expect(await resolution()).toBe('none')
-    expect(await storage.getEventsByKind(32009)).toEqual([])
+    expect(await storage.getEventsByKind(37909)).toEqual([])
     expect(await storage.listOutbox()).toEqual([])
     clock.now += HOLD_MS + 1
     expect(relay.published).toEqual([])
@@ -7810,7 +7810,7 @@ describe('Outbox delivery', () => {
     expect(await resolution()).toBe('distrusted')
     expect(await remove(held)).toEqual({ deleted: true })
     expect(await resolution()).toBe('trusted')
-    expect((await storage.getEventsByKind(32009)).map((row) => row.id)).toEqual([
+    expect((await storage.getEventsByKind(37909)).map((row) => row.id)).toEqual([
       delivered,
     ])
 
@@ -7823,7 +7823,7 @@ describe('Outbox delivery', () => {
 
     // A statement that was never sent leaves nothing behind.
     await remove(await trust('1'))
-    expect(await storage.getEventsByKind(32009)).toEqual([])
+    expect(await storage.getEventsByKind(37909)).toEqual([])
   })
 
   it('keeps a server statement made while another is being sent, also after a browser restart', async () => {
@@ -8114,7 +8114,7 @@ describe('Relay sync schedule', () => {
       const friend = generateSecretKey()
       const target = getPublicKey(generateSecretKey())
       const earlier = finalizeEvent(
-        await buildKind32009Event({
+        await buildKind37909Event({
           pubkey: target,
           value: '1',
           context: 'rate:information',
@@ -8127,7 +8127,7 @@ describe('Relay sync schedule', () => {
       relay.query = async (request) => {
         await query(request)
         const { authors, kinds } = request.filter
-        if (kinds?.includes(32009) && authors?.includes(getPublicKey(friend))) {
+        if (kinds?.includes(37909) && authors?.includes(getPublicKey(friend))) {
           await request.onEvent(earlier)
         }
       }
@@ -8164,7 +8164,7 @@ describe('Relay sync schedule', () => {
     const seconds = Math.floor(clock.now / 1_000)
     await storage.putSyncCursor({
       relayUrl: RELAY,
-      scopeHash: 'attentionx-wot-v1:kind:32009:global',
+      scopeHash: 'attentionx-wot-v1:kind:37909:global',
       lastSeenCreatedAt: seconds,
       lastEoseAt: clock.now,
       retry: { attempts: 0 },
@@ -8173,7 +8173,7 @@ describe('Relay sync schedule', () => {
     const backend = await start()
     await backend.keepLiveSyncWarm()
     const trustFilter = () =>
-      relay.filters.find((row) => row.kinds?.[0] === 32009)
+      relay.filters.find((row) => row.kinds?.[0] === 37909)
     await vi.waitFor(() => expect(trustFilter()).toBeDefined())
     expect(seconds - trustFilter()!.since!).toBeGreaterThan(OUTBOX_HOLD_MAX_MS / 1_000)
     await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
@@ -8365,7 +8365,7 @@ describe('Avatar rows and bindings', () => {
     expect((await binding(backend, '42')).verified).toBe(true)
     expect(await publish()).toMatchObject({ status: 'already_published' })
     expect(await publish(true)).toMatchObject({ status: 'published' })
-    expect(await storage.getEventsByKind(32011)).toHaveLength(1)
+    expect(await storage.getEventsByKind(37911)).toHaveLength(1)
   })
 
   it('tells open pages when a pair is confirmed', async () => {
@@ -8458,34 +8458,34 @@ describe('Avatar rows and bindings', () => {
       type: 'GET_EVENTS',
       version: 1,
     })) as EventsState
-    const avatarTrust = { kind: 32010, trustValue: '1' }
-    const bind = { kind: 32011, bindPubkey: key }
-    const signerTrust = { kind: 32009, trustValue: '-1' }
+    const avatarTrust = { kind: 37910, trustValue: '1' }
+    const bind = { kind: 37911, bindPubkey: key }
+    const signerTrust = { kind: 37909, trustValue: '-1' }
     const byKind = <T extends { kind?: number }>(rows: T[], kind: number) =>
       rows.find((row) => row.kind === kind)
-    expect(byKind(outbox.items, 32010)).toMatchObject({
+    expect(byKind(outbox.items, 37910)).toMatchObject({
       ...avatarTrust,
       subjectSummary: 'i:user:id:77',
     })
-    expect(byKind(outbox.items, 32011)).toMatchObject({
+    expect(byKind(outbox.items, 37911)).toMatchObject({
       ...bind,
       subjectSummary: 'i:user:id:78',
     })
-    expect(byKind(outbox.items, 32009)).toMatchObject({
+    expect(byKind(outbox.items, 37909)).toMatchObject({
       ...signerTrust,
       subjectSummary: `p:${key}`,
     })
-    expect(byKind(events.events, 32010)).toMatchObject({
+    expect(byKind(events.events, 37910)).toMatchObject({
       ...avatarTrust,
       subjectId: 'i:user:id:77',
       subjectKind: 'twitter_id',
     })
-    expect(byKind(events.events, 32011)).toMatchObject({
+    expect(byKind(events.events, 37911)).toMatchObject({
       ...bind,
       subjectId: 'i:user:id:78',
       subjectKind: 'twitter_id',
     })
-    expect(byKind(events.events, 32009)).toMatchObject({
+    expect(byKind(events.events, 37909)).toMatchObject({
       ...signerTrust,
       subjectId: `p:${key}`,
     })

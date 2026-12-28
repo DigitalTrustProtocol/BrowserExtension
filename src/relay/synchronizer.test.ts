@@ -45,7 +45,7 @@ function event(input: {
     id: input.id.repeat(64),
     pubkey: input.author ?? root,
     created_at: input.createdAt,
-    kind: 32009,
+    kind: 37909,
     tags: [
       ['d', input.d ?? VALID_D],
       input.target
@@ -114,7 +114,7 @@ describe('RelaySynchronizer', () => {
     const incoming = event({ id: '1', createdAt: 105 })
     const client: RelayQueryClient = {
       query: vi.fn(async (request) => {
-        if (request.filter.kinds?.[0] !== 32009) return
+        if (request.filter.kinds?.[0] !== 37909) return
         expect(request.filter).toEqual({
           ...buildAuthorTrustSyncFilter(root, 90),
           limit: 20,
@@ -235,7 +235,7 @@ describe('RelaySynchronizer', () => {
     const events = new MemoryEvents()
     const client: RelayQueryClient = {
       query: async (request) => {
-        if (request.filter.kinds?.[0] !== 32009) return
+        if (request.filter.kinds?.[0] !== 37909) return
         await request.onEvent(duplicate)
       },
     }
@@ -297,7 +297,7 @@ describe('RelaySynchronizer', () => {
     const queriedAuthors: string[] = []
     const client: RelayQueryClient = {
       query: async (request) => {
-        if (request.filter.kinds?.[0] !== 32009) return
+        if (request.filter.kinds?.[0] !== 37909) return
         const author = request.filter.authors?.[0]
         if (!author) {
           throw new Error('missing author filter')
@@ -339,7 +339,7 @@ describe('RelaySynchronizer', () => {
     const cursors = new MemoryCursors()
     const client: RelayQueryClient = {
       query: async (request) => {
-        if (request.filter.kinds?.[0] !== 32009) return
+        if (request.filter.kinds?.[0] !== 37909) return
         await request.onEvent(event({ id: '7', createdAt: 100 }))
         await request.onEvent(event({ id: '8', createdAt: 101 }))
       },
@@ -378,22 +378,22 @@ describe('RelaySynchronizer', () => {
       tags: [
         ['d', VALID_D],
         ['i', 'post:id:9'],
-        ...(kind === 32014 ? [['score', '80']] : [['v', '1']]),
+        ...(kind === 37914 ? [['score', '80']] : [['v', '1']]),
         ...(scope ? [['s', scope]] : []),
       ],
       content: '',
       sig: id.repeat(128),
     })
-    const trust = postStatement('1', 32009, 'x.com')
-    const rating = postStatement('2', 32014, 'x.com')
-    const otherSite = postStatement('3', 32009, 'example.com')
-    const unscopedRating = postStatement('4', 32014)
+    const trust = postStatement('1', 37909, 'x.com')
+    const rating = postStatement('2', 37914, 'x.com')
+    const otherSite = postStatement('3', 37909, 'example.com')
+    const unscopedRating = postStatement('4', 37914)
     const cursors = new MemoryCursors()
     const events = new MemoryEvents()
     const client: RelayQueryClient = {
       query: vi.fn(async (request) => {
         expect(request.filter).toEqual({
-          kinds: [32014],
+          kinds: [37914],
           '#i': ['post:id:9'],
           '#s': ['x.com'],
           limit: 200,
@@ -547,7 +547,7 @@ describe('activePositivePubkeyEdges', () => {
         const { kinds, authors } = request.filter
         asked.push({ url: request.relayUrl, kind: kinds?.[0], authors })
         if (request.relayUrl === dead) throw new Error('offline')
-        if (request.relayUrl === far && kinds?.[0] === 32009) {
+        if (request.relayUrl === far && kinds?.[0] === 37909) {
           await request.onEvent(
             event({ id: '7', author: childOne, createdAt: 100, target: grandchild }),
           )
@@ -568,7 +568,7 @@ describe('activePositivePubkeyEdges', () => {
 
     expect(asked.filter(({ url }) => url === relay).map(({ kind }) => kind)).toEqual([10002])
     expect(asked.filter(({ url }) => url === far)).toEqual(
-      [32009, 32010, 32011, 32014].map((kind) => ({ url: far, kind, authors: [childOne] })),
+      [37909, 37910, 37911, 37914].map((kind) => ({ url: far, kind, authors: [childOne] })),
     )
     // One try, then the rest of an offline relay is skipped.
     expect(asked.filter(({ url }) => url === dead)).toHaveLength(1)

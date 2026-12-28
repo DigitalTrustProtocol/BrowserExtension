@@ -20,7 +20,7 @@ export class Binding implements IBinding {
     /** Every author recorded on this pair at this degree. */
     authorIndexes: Set<number>
     degree: number
-    /** Identity-link signer who also has a kind 32011 for this avatar. */
+    /** Identity-link signer who also has a kind 37911 for this avatar. */
     verified = false
 
     constructor(pIndex: number, iIndex: number, authorIndex: number | undefined, degree: number) {

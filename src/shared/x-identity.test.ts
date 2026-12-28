@@ -127,7 +127,7 @@ describe('x-identity', () => {
     expect(statementScopeForSubject({ type: 'i', value: 'isbn:123' })).toBe('*')
   })
 
-  it('requires a single s=x.com for kind 32014 ratings on X', () => {
+  it('requires a single s=x.com for kind 37914 ratings on X', () => {
     expect(isEligibleXRatingScope([])).toBe(false)
     expect(isEligibleXRatingScope(['*'])).toBe(false)
     expect(isEligibleXRatingScope(['x.com'])).toBe(true)

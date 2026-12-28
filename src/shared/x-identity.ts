@@ -37,7 +37,7 @@ export function isEligibleXTrustScope(scopes: readonly string[]): boolean {
   )
 }
 
-/** Kind 32014 on X requires the single scope `s=x.com`. */
+/** Kind 37914 on X requires the single scope `s=x.com`. */
 export function isEligibleXRatingScope(scopes: readonly string[]): boolean {
   return scopes.length === 1 && scopes[0] === X_TRUST_SCOPE
 }

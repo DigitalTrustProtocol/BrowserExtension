@@ -70,7 +70,7 @@ function subjectCell(row: EventListRow): string {
 }
 
 function trustLabel(row: EventListRow): string {
-  if (row.kind === 32014) {
+  if (row.kind === 37914) {
     if (row.ratingScore === '') return 'cancel'
     const labels =
       row.ratingLabels && row.ratingLabels.length > 0
@@ -275,14 +275,14 @@ export default function UserEventsPage({
               {data.events.map((row) => (
                 <div key={row.id} className={styles.userTableRow} role="row">
                   <div className={styles.userCell} role="cell">
-                    {row.kind === 32009
-                      ? '32009 trust'
-                      : row.kind === 32010
-                        ? '32010 avatar trust'
-                        : row.kind === 32011
-                          ? '32011 avatar bind'
-                          : row.kind === 32014
-                            ? '32014 rating'
+                    {row.kind === 37909
+                      ? '37909 trust'
+                      : row.kind === 37910
+                        ? '37910 avatar trust'
+                        : row.kind === 37911
+                          ? '37911 avatar bind'
+                          : row.kind === 37914
+                            ? '37914 rating'
                             : row.kind === 10011
                               ? '10011 identity'
                               : row.kind}

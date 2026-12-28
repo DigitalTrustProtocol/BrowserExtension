@@ -16,12 +16,12 @@ import {
 describe('buildXPostSubjectFilter', () => {
   it('asks for trust and ratings about the posts by #i and eligible scopes', () => {
     expect(buildXPostSubjectFilter(['9', ' 10 ', '9'])).toEqual({
-      kinds: [32014],
+      kinds: [37914],
       '#i': ['post:id:9', 'post:id:10'],
       '#s': ['x.com'],
     })
     expect(buildXPostSubjectFilter(['9'], 50)).toEqual({
-      kinds: [32014],
+      kinds: [37914],
       '#i': ['post:id:9'],
       '#s': ['x.com'],
       since: 50,
@@ -40,24 +40,24 @@ describe('relay trust filters', () => {
 
   it('builds author pubkey trust sync without a scope filter', () => {
     expect(buildAuthorTrustSyncFilter(author)).toEqual({
-      kinds: [32009],
+      kinds: [37909],
       authors: [author],
     })
     expect(buildAuthorTrustSyncFilter(author, 100)).toEqual({
-      kinds: [32009],
+      kinds: [37909],
       authors: [author],
       since: 100,
     })
   })
 
-  it('builds a separate author rating sync for kind 32014', () => {
+  it('builds a separate author rating sync for kind 37914', () => {
     expect(buildAuthorRatingSyncFilter(author)).toEqual({
-      kinds: [32014],
+      kinds: [37914],
       authors: [author],
       '#s': ['x.com'],
     })
     expect(buildAuthorRatingSyncFilter(author, 100)).toEqual({
-      kinds: [32014],
+      kinds: [37914],
       authors: [author],
       '#s': ['x.com'],
       since: 100,
@@ -66,14 +66,14 @@ describe('relay trust filters', () => {
 
   it('builds X account discovery for avatar trust and binds', () => {
     expect(buildXAccountTrustDiscoveryFilter(['42', '11348282'])).toEqual({
-      kinds: [32010, 32011],
+      kinds: [37910, 37911],
       '#i': ['user:id:42', 'user:id:11348282'],
       '#s': ['x.com'],
     })
     expect(
       buildXAccountTrustDiscoveryFilter(['42', '42'], 50),
     ).toEqual({
-      kinds: [32010, 32011],
+      kinds: [37910, 37911],
       '#i': ['user:id:42'],
       '#s': ['x.com'],
       since: 50,
@@ -86,7 +86,7 @@ describe('relay trust filters', () => {
         authors: [author],
       }),
     ).toEqual({
-      kinds: [32009],
+      kinds: [37909],
       authors: [author],
       '#s': ['x.com'],
     })
@@ -103,7 +103,7 @@ describe('relay trust filters', () => {
 
   it('builds slot refresh filters', () => {
     expect(buildTrustSlotFilter(author, d)).toEqual({
-      kinds: [32009],
+      kinds: [37909],
       authors: [author],
       '#d': [d],
     })
@@ -120,15 +120,15 @@ describe('relay trust filters', () => {
   })
 
   it('builds global allowlist filters without authors', () => {
-    expect(buildGlobalKindSyncFilter(32009, 50)).toEqual({
-      kinds: [32009],
+    expect(buildGlobalKindSyncFilter(37909, 50)).toEqual({
+      kinds: [37909],
       since: 50,
     })
-    expect(globalKindSyncScope('attentionx-wot-v1', 32011)).toBe(
-      'attentionx-wot-v1:kind:32011:global',
+    expect(globalKindSyncScope('attentionx-wot-v1', 37911)).toBe(
+      'attentionx-wot-v1:kind:37911:global',
     )
-    expect(frontierKindSyncScope('attentionx-wot-v1', 32014)).toBe(
-      'attentionx-wot-v1:kind:32014:frontier-live',
+    expect(frontierKindSyncScope('attentionx-wot-v1', 37914)).toBe(
+      'attentionx-wot-v1:kind:37914:frontier-live',
     )
   })
 })

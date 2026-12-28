@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRuntimeContext } from './runtimeContext'
 import { npubFromPubkey } from '../identity/x-identity-row'
 import { demoActorPubkey } from '../shared/demo-actor-key.ts'
-import { buildKind32009Event } from '../lib/nostr/kind-32009'
-import { buildKind32010Event } from '../lib/nostr/kind-32010'
-import { buildKind32014Event } from '../lib/nostr/kind-32014'
+import { buildKind37909Event } from '../lib/nostr/kind-37909'
+import { buildKind37910Event } from '../lib/nostr/kind-37910'
+import { buildKind37914Event } from '../lib/nostr/kind-37914'
 import {
   AttentionXRepository,
   deleteAttentionXDatabase,
@@ -30,7 +30,7 @@ async function openRepo(): Promise<AttentionXRepository> {
 }
 
 describe('GraphManager load', () => {
-  it('loads live 32009, skips demo, and does not walk 32014 as hops', async () => {
+  it('loads live 37909, skips demo, and does not walk 37914 as hops', async () => {
     const repository = await openRepo()
     const liveKey = generateSecretKey()
     const livePubkey = getPublicKey(liveKey)
@@ -41,7 +41,7 @@ describe('GraphManager load', () => {
     const raterKey = generateSecretKey()
 
     const live = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: liveTarget,
         value: '1',
         delegate: true,
@@ -52,7 +52,7 @@ describe('GraphManager load', () => {
       liveKey,
     )
     const demo = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: demoTarget,
         value: '1',
         delegate: true,
@@ -63,7 +63,7 @@ describe('GraphManager load', () => {
       demoKey,
     )
     const rating = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:9' },
         score: '80',
         context: '',
@@ -183,7 +183,7 @@ describe('GraphManager incomingRecords', () => {
     const trusterKey = generateSecretKey()
     const raterKey = generateSecretKey()
     const postTrust = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:9' },
         score: '80',
         context: '',
@@ -194,7 +194,7 @@ describe('GraphManager incomingRecords', () => {
       trusterKey,
     )
     const rating = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:9' },
         score: '80',
         context: '',
@@ -206,7 +206,7 @@ describe('GraphManager incomingRecords', () => {
       raterKey,
     )
     const userTrust = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:100',
         scope: 'x.com',
         value: '0',
@@ -250,7 +250,7 @@ describe('GraphManager incomingRecords', () => {
       lastSeen: 1,
     })
     const aboutXUser = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:100',
         scope: 'x.com',
         value: '1',
@@ -261,7 +261,7 @@ describe('GraphManager incomingRecords', () => {
       trusterKey,
     )
     const follow = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: boundPubkey,
         value: '1',
         delegate: true,
@@ -295,7 +295,7 @@ describe('GraphManager applyRecord', () => {
     const key = generateSecretKey()
     const pubkey = getPublicKey(key)
     const trust = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:100',
         scope: 'x.com',
         value: '1',
@@ -306,7 +306,7 @@ describe('GraphManager applyRecord', () => {
       key,
     )
     const tombstone = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:100',
         scope: 'x.com',
         value: '',
@@ -317,7 +317,7 @@ describe('GraphManager applyRecord', () => {
       key,
     )
     const rating = finalizeEvent(
-      await buildKind32014Event({
+      await buildKind37914Event({
         subject: { type: 'i', value: 'post:id:9' },
         score: '80',
         context: '',
@@ -344,7 +344,7 @@ describe('GraphManager applyRecord', () => {
     expect(
       ctx.graph
         .in('user:id:100', {
-          kind: 32010,
+          kind: 37910,
           context: 'rate:information',
           now: 20,
         })
@@ -383,7 +383,7 @@ describe('GraphManager applyRecord', () => {
     const nevePubkey = getPublicKey(neveKey)
 
     const nativeP = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: nevePubkey,
         value: '1',
         delegate: true,
@@ -394,7 +394,7 @@ describe('GraphManager applyRecord', () => {
       rootKey,
     )
     const distrust = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:16224',
         scope: 'x.com',
         value: '-1',
@@ -437,7 +437,7 @@ describe('GraphManager applyRecord', () => {
       ctx.graph.edgesList.some(
         (row) =>
           row?.i === 'user:id:16224' &&
-          row.kind === 32010 &&
+          row.kind === 37910 &&
           row.v === '-1',
       ),
     ).toBe(true)
@@ -460,7 +460,7 @@ describe('GraphManager person bind (one heap index)', () => {
     const subjectKey = generateSecretKey()
     const subjectPubkey = getPublicKey(subjectKey)
     const trust = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:100',
         scope: 'x.com',
         value: '1',
@@ -595,7 +595,7 @@ describe('GraphManager person bind (one heap index)', () => {
     const rootKey = generateSecretKey()
     const rootPubkey = getPublicKey(rootKey)
     const hop = finalizeEvent(
-      await buildKind32010Event({
+      await buildKind37910Event({
         subject: 'user:id:999',
         scope: 'x.com',
         value: '1',
@@ -628,7 +628,7 @@ describe('GraphManager person bind (one heap index)', () => {
     const boundKey = generateSecretKey()
     const boundPubkey = getPublicKey(boundKey)
     const hop = finalizeEvent(
-      await buildKind32009Event({
+      await buildKind37909Event({
         pubkey: boundPubkey,
         value: '1',
         delegate: true,

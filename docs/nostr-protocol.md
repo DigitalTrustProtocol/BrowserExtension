@@ -3,39 +3,40 @@
 Attention uses the Digital Trust Protocol. The subjects and the product
 context are in
 [architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol).
-Wire format stays in the NIP drafts. The walk stays in
+New DTP kinds take the next free number from `37909` to `37999`, when only the newest
+statement about a subject counts. Wire format stays in the NIP drafts. The walk stays in
 [ResolverRules.md](ResolverRules.md).
 
-- **Signer** — addressable kind [`32009`](NIP-32009.md). One `p`. No `s`.
+- **Signer** — addressable kind [`37909`](NIP-37909.md). One `p`. No `s`.
   Trust, Neutral, distrust, and Delete. A hop only when `v` is `"1"` and
   `delegate` is `"1"`.
-- **Avatar** — addressable kind [`32010`](NIP-32010.md). One `i` and one `s`.
+- **Avatar** — addressable kind [`37910`](NIP-37910.md). One `i` and one `s`.
   On X, `user:id:<digits>` and `s=x.com`. A hop only when `delegate` is `"1"`,
   through the pubkey the avatar resolves to for the asker. The avatar and that
   pubkey are one person: of one author's statements about them, the
-  [most specific, and then the newest](NIP-32010.md#the-current-statement), is
+  [most specific, and then the newest](NIP-37910.md#the-current-statement), is
   used.
-- **Binding** — addressable kind [`32011`](NIP-32011.md). Joins an avatar to
+- **Binding** — addressable kind [`37911`](NIP-37911.md). Joins an avatar to
   a Signer. No `c`. `v` is `"1"` with a `p`, `"0"` for "no binding", or empty.
   Not a hop and not a degree. See
   [wot-bindings.md](wot-bindings.md) and
   [binding-resolution.md](binding-resolution.md).
-- **Post** — addressable kind [`32014`](NIP-32014.md). A rating of an
+- **Post** — addressable kind [`37914`](NIP-37914.md). A rating of an
   artifact. On X, `post:id:<digits>` and `s=x.com`. Never a hop. `"0"` is a
   rating; empty `score` Deletes.
 - Kind [`10011`](NIP-39.md) is a NIP-39 X identity claim. It confirms a bio
   npub. It is not a trust hop.
 
-Product trust context for kind `32009` and kind `32010` is
-`rate:information`. Kind `32011` has no `c`. Kind `32014` omits `c`.
+Product trust context for kind `37909` and kind `37910` is
+`rate:information`. Kind `37911` has no `c`. Kind `37914` omits `c`.
 
-Optional `l` tags on kind `32009`, kind `32010`, and kind `32014` augment
+Optional `l` tags on kind `37909`, kind `37910`, and kind `37914` augment
 the statement with further human clarification. They are not hops and are
 not part of `d`. The three questions are in
 [wot-questions.md](wot-questions.md).
 
 A statement is open: the required tags make it valid, and a reader ignores the
-rest. See [NIP-32009 § Open statement](NIP-32009.md#open-statement).
+rest. See [NIP-37909 § Open statement](NIP-37909.md#open-statement).
 
 A mutable handle is never a durable subject. Avatar publishing waits until
 a numeric account id is resolved. Signer trust names a pubkey. It does not
@@ -56,38 +57,38 @@ Before storage or graph use, the backend verifies the Nostr shape, event
 hash, signature, and that kind's checklist in its NIP. The newest valid
 event for `(author pubkey, d)` wins by greatest `created_at`; the lexically
 lower event ID wins a timestamp tie. An event dated more than 600 seconds ahead
-of the local clock is not stored ([NIP-32009 § Dates](NIP-32009.md#dates)).
+of the local clock is not stored ([NIP-37909 § Dates](NIP-37909.md#dates)).
 
 Statements only move forward. A later one in the slot cancels the one before it,
 and a kind `5` has no effect
-([NIP-32009 § Forward only](NIP-32009.md#forward-only)). Kind `10002` tells on
+([NIP-37909 § Forward only](NIP-37909.md#forward-only)). Kind `10002` tells on
 which other relays an author publishes
-([§ Finding statements](NIP-32009.md#finding-statements)). It is not a trust hop.
+([§ Finding statements](NIP-37909.md#finding-statements)). It is not a trust hop.
 
-Empty `v` on kind `32009`, `32010`, or `32011`, and empty `score` on kind `32014`,
+Empty `v` on kind `37909`, `37910`, or `37911`, and empty `score` on kind `37914`,
 Delete the slot and do not revive an older statement. Neutral (`v = "0"`)
 is an active trust statement, kept in the graph, and is not a hop. `"0"` on
-kind `32014` is a rating. On kind `32011` it says that the avatar has no pubkey.
+kind `37914` is a rating. On kind `37911` it says that the avatar has no pubkey.
 
-Context lookup for kind `32009` and kind `32010` tries the exact context,
+Context lookup for kind `37909` and kind `37910` tries the exact context,
 its nearest parents, then the omitted `c`. Neutral occupies the slot. A
 Delete does not. For an avatar that is done in both kinds, and the newest of
-the two results is used ([NIP-32010](NIP-32010.md#the-current-statement)). Kind `32014` does not use that
+the two results is used ([NIP-37910](NIP-37910.md#the-current-statement)). Kind `37914` does not use that
 fallback.
 
 ## Local WoT interpretation
 
-`BindingResolver` is the walk. Hops are kind `32009` when the signer is kept,
-and kind `32010` only through the linked signer. Kind `32011` is read inside
-the degree. Kind `32014` is evidence only. The checklist is
+`BindingResolver` is the walk. Hops are kind `37909` when the signer is kept,
+and kind `37910` only through the linked signer. Kind `37911` is read inside
+the degree. Kind `37914` is evidence only. The checklist is
 [ResolverRules.md](ResolverRules.md).
 
 Relay synchronization and query traversal are bounded by depth, fan-out,
 authors, and event count. Data Synchronization settings choose interval
 frontier REQ/EOSE, heap-frontier live subscriptions, or Subscribe all
-(author-unfiltered live kinds `32009`, `32010`, `32011`, and `32014` — not
-an all-kinds firehose). Kind `10011` is not requested. Kind `32009` pulls
-are by author and do not send `#s`. Kind `32010`, `32011`, and `32014`
+(author-unfiltered live kinds `37909`, `37910`, `37911`, and `37914` — not
+an all-kinds firehose). Kind `10011` is not requested. Kind `37909` pulls
+are by author and do not send `#s`. Kind `37910`, `37911`, and `37914`
 pulls use `#s: ["x.com"]`. Continuous modes keep the service worker warm so
 live sockets and the Graph heap are not idled off between events; interval
 mode may sleep until the next alarm. Query results retain direct and

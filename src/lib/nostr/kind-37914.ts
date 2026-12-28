@@ -27,7 +27,7 @@ import {
 } from './addressable-tags'
 import { sanitizeTrustContent } from '../../shared/trust-content'
 
-export const RATING_STATEMENT_KIND = 32014
+export const RATING_STATEMENT_KIND = 37914
 export const RATING_STATEMENT_CONTENT_LIMIT = ADDRESSABLE_CONTENT_LIMIT
 export const RATING_LABEL_BYTE_LIMIT = ADDRESSABLE_CONTEXT_BYTE_LIMIT
 export const RATING_SCORE_MAX_FRACTION_DIGITS = 6
@@ -57,7 +57,7 @@ export type RatingStatementActiveStatus =
   | 'not_yet_active'
   | 'expired'
 
-export interface BuildKind32014Input {
+export interface BuildKind37914Input {
   subject: RatingSubject
   /** Empty string = cancel. Canonical number in [0, 100] otherwise. */
   score: string
@@ -75,7 +75,7 @@ export interface BuildKind32014Input {
   extraTags?: string[][]
 }
 
-export interface ParsedKind32014 {
+export interface ParsedKind37914 {
   event: Event
   d: string
   subject: RatingSubject
@@ -96,25 +96,25 @@ export interface ParsedKind32014 {
   content: string
 }
 
-export interface Kind32014ValidationOptions {
+export interface Kind37914ValidationOptions {
   verifyEvent?: boolean
 }
 
-export type Kind32014ValidationResult =
-  | { valid: true; statement: ParsedKind32014 }
+export type Kind37914ValidationResult =
+  | { valid: true; statement: ParsedKind37914 }
   | { valid: false; errors: string[] }
 
-export interface ReducedKind32014 {
-  statements: ParsedKind32014[]
+export interface ReducedKind37914 {
+  statements: ParsedKind37914[]
   rejected: Array<{ event: Event; errors: string[] }>
 }
 
-export class Kind32014ValidationError extends Error {
+export class Kind37914ValidationError extends Error {
   readonly errors: string[]
 
   constructor(errors: string[]) {
     super(errors.join('; '))
-    this.name = 'Kind32014ValidationError'
+    this.name = 'Kind37914ValidationError'
     this.errors = errors
   }
 }
@@ -196,7 +196,7 @@ function validateSubjectHints(hints: readonly SubjectHint[]): void {
   }
 }
 
-function validateBuildInput(input: BuildKind32014Input): void {
+function validateBuildInput(input: BuildKind37914Input): void {
   const subjectError = getTrustSubjectValidationError(input.subject)
   if (subjectError) {
     throw new Error(subjectError)
@@ -255,8 +255,8 @@ function validateBuildInput(input: BuildKind32014Input): void {
   }
 }
 
-export async function buildKind32014Event(
-  input: BuildKind32014Input,
+export async function buildKind37914Event(
+  input: BuildKind37914Input,
 ): Promise<EventTemplate> {
   validateBuildInput(input)
   const context = input.context ?? ''
@@ -367,10 +367,10 @@ function parseSubjectHints(subjectTag: string[] | undefined): SubjectHint[] {
   return hints
 }
 
-async function inspectKind32014(
+async function inspectKind37914(
   event: Event,
-  options: Kind32014ValidationOptions,
-): Promise<{ errors: string[]; statement?: ParsedKind32014 }> {
+  options: Kind37914ValidationOptions,
+): Promise<{ errors: string[]; statement?: ParsedKind37914 }> {
   const errors: string[] = []
   if (!validateEvent(event)) {
     return { errors: ['Event does not have a valid Nostr event shape'] }
@@ -524,10 +524,10 @@ async function inspectKind32014(
   return { errors }
 }
 
-export async function validateKind32014Event(
+export async function validateKind37914Event(
   event: unknown,
-  options: Kind32014ValidationOptions = {},
-): Promise<Kind32014ValidationResult> {
+  options: Kind37914ValidationOptions = {},
+): Promise<Kind37914ValidationResult> {
   if (
     typeof event !== 'object' ||
     event === null ||
@@ -537,26 +537,26 @@ export async function validateKind32014Event(
     return { valid: false, errors: ['A complete signed Nostr event is required'] }
   }
 
-  const inspection = await inspectKind32014(event as Event, options)
+  const inspection = await inspectKind37914(event as Event, options)
   return inspection.statement
     ? { valid: true, statement: inspection.statement }
     : { valid: false, errors: inspection.errors }
 }
 
-export async function parseKind32014Event(
+export async function parseKind37914Event(
   event: Event,
-  options: Kind32014ValidationOptions = {},
-): Promise<ParsedKind32014> {
-  const result = await validateKind32014Event(event, options)
+  options: Kind37914ValidationOptions = {},
+): Promise<ParsedKind37914> {
+  const result = await validateKind37914Event(event, options)
   if (!result.valid) {
-    throw new Kind32014ValidationError(result.errors)
+    throw new Kind37914ValidationError(result.errors)
   }
   return result.statement
 }
 
-export function isNewerKind32014Replacement(
-  candidate: ParsedKind32014,
-  current: ParsedKind32014,
+export function isNewerKind37914Replacement(
+  candidate: ParsedKind37914,
+  current: ParsedKind37914,
 ): boolean {
   if (
     candidate.event.pubkey !== current.event.pubkey ||
@@ -571,15 +571,15 @@ export function isNewerKind32014Replacement(
   )
 }
 
-export async function reduceKind32014Events(
+export async function reduceKind37914Events(
   events: readonly Event[],
-  options: Kind32014ValidationOptions = {},
-): Promise<ReducedKind32014> {
-  const byAddress = new Map<string, ParsedKind32014>()
-  const rejected: ReducedKind32014['rejected'] = []
+  options: Kind37914ValidationOptions = {},
+): Promise<ReducedKind37914> {
+  const byAddress = new Map<string, ParsedKind37914>()
+  const rejected: ReducedKind37914['rejected'] = []
 
   for (const event of events) {
-    const result = await validateKind32014Event(event, options)
+    const result = await validateKind37914Event(event, options)
     if (!result.valid) {
       rejected.push({ event, errors: result.errors })
       continue
@@ -589,7 +589,7 @@ export async function reduceKind32014Events(
     const current = byAddress.get(key)
     if (
       !current ||
-      isNewerKind32014Replacement(result.statement, current)
+      isNewerKind37914Replacement(result.statement, current)
     ) {
       byAddress.set(key, result.statement)
     }
@@ -606,7 +606,7 @@ export async function reduceKind32014Events(
 }
 
 export function getRatingStatementActiveStatus(
-  statement: ParsedKind32014,
+  statement: ParsedKind37914,
   now: number,
 ): RatingStatementActiveStatus {
   if (!Number.isSafeInteger(now) || now < 0) {

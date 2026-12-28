@@ -199,7 +199,7 @@ export default function AttentionXPanel(props: {
 
   const byKind = cockpit?.storage.eventsByKind
   const trustEvents = byKind
-    ? (byKind['32009'] ?? 0) + (byKind['32010'] ?? 0)
+    ? (byKind['37909'] ?? 0) + (byKind['37910'] ?? 0)
     : (state?.cachedEventCount ?? 0)
   const xIdentities = cockpit?.storage.stores.avatars ?? 0
   const signedInBinding = operatorBindings.find((row) => row.signedIn)

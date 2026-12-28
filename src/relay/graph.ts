@@ -1,6 +1,6 @@
 import type { Event } from 'nostr-tools'
 
-export const TRUST_STATEMENT_KIND = 32009
+export const TRUST_STATEMENT_KIND = 37909
 
 const HEX_64 = /^[0-9a-f]{64}$/
 const INTEGER = /^(0|[1-9][0-9]*)$/
@@ -45,7 +45,7 @@ function isNewer(candidate: Event, current: Event): boolean {
 }
 
 /**
- * Resolves addressable kind 32009 slots and returns only currently active,
+ * Resolves addressable kind 37909 slots and returns only currently active,
  * positive `p` edges. Full signature and deterministic `d` validation remains
  * the responsibility of the injected event repository.
  */

@@ -3,11 +3,11 @@
 How the asking user decides that a platform avatar and an npub are the same
 person.
 
-Kind [32011](NIP-32011.md) is one author's acceptance that an avatar is an
+Kind [37911](NIP-37911.md) is one author's acceptance that an avatar is an
 npub. This document is how those events are gathered for the user who is
-asking. The wire format stays in [NIP-32011](NIP-32011.md). Trust of the
-Signer stays kind [32009](NIP-32009.md). Trust of the avatar stays kind
-[32010](NIP-32010.md).
+asking. The wire format stays in [NIP-37911](NIP-37911.md). Trust of the
+Signer stays kind [37909](NIP-37909.md). Trust of the avatar stays kind
+[37910](NIP-37910.md).
 
 ## Rule
 
@@ -24,7 +24,7 @@ A key that only the bio names comes last.
 The walk does not build this list. It checks it first, in
 `src/graph/trust/Bindings.ts`.
 
-The pair is verified when that signer also has a kind `32011` for this avatar in
+The pair is verified when that signer also has a kind `37911` for this avatar in
 memory. Every other claim is then ignored, except a newer statement by the asker.
 Without it, the bio is only a hint:
 any claim in the unverified list is used before it.
@@ -45,7 +45,7 @@ It is a list of binding elements. The same element answers both directions.
 
 A binding element is one avatar–npub pair. It has a degree, and it stores
 every binding of that pair recorded at that degree. A binding is one
-author's kind `32011` with `v = "1"`. The other values add nothing.
+author's kind `37911` with `v = "1"`. The other values add nothing.
 
 | Field | Meaning |
 | --- | --- |
@@ -69,14 +69,14 @@ Recording follows the score rule. The first degree that opens a pair owns
 the element. Authors at that same degree all record on it. A later degree
 leaves the element as it is.
 
-The list starts with the asking user's own kind `32011` events. Each active
+The list starts with the asking user's own kind `37911` events. Each active
 pair becomes a binding element at degree `0`.
 
 The trust walk then visits nodes from the asker toward a target, or out to
-a chosen degree. Kind `32011` is read from nodes the walk visits. It does
-not add hops. The walk still expands on kind `32009`.
+a chosen degree. Kind `37911` is read from nodes the walk visits. It does
+not add hops. The walk still expands on kind `37909`.
 
-At degree D, for each active kind `32011` of a visited node:
+At degree D, for each active kind `37911` of a visited node:
 
 1. The pair has an element whose degree is below D. Leave that element as it is. A degree-2 node does not record on an element at degree `0` or `1`.
 2. The pair has an element at degree D. Record this author's binding on it.
@@ -128,7 +128,7 @@ degree is the lowest degree among elements for that avatar with degree ≤
 current.
 
 Each author at the nearest degree counts once, on the one npub their kind
-`32011` names. A self-bind is one of those claims when its signer was
+`37911` names. A self-bind is one of those claims when its signer was
 visited at that degree. A claim from a farther degree stays unused, and a
 self-bind is no exception.
 
@@ -137,7 +137,7 @@ whether one claim is a self-bind. More than one npub in the tally is a
 conflict. The client shows that disagreement when a winner was chosen and
 when the count was tied.
 
-1. The identity-link column names this avatar's signer, and that signer's kind `32011` for this avatar is in memory. That npub is the result. The other claims are ignored.
+1. The identity-link column names this avatar's signer, and that signer's kind `37911` for this avatar is in memory. That npub is the result. The other claims are ignored.
 2. The tally is empty. The identity-link npub is the result, not confirmed. Without one there is no binding.
 3. One npub has strictly more votes than each other npub. That npub is the result.
 4. Two or more npubs share the highest count. There is no resolution. The avatar joins no npub, and the resolver does not merge scores for it.
@@ -155,7 +155,7 @@ score at this degree. Each author has one vote, their
 
 ## Context
 
-A binding has no context. Kind `32011` carries no `c`. Both lists ignore
+A binding has no context. Kind `37911` carries no `c`. Both lists ignore
 `c`. The same pair holds in every trust context the resolver is walking.
 Scope `s` stays on the avatar. It names the platform.
 
@@ -166,7 +166,7 @@ Asking user U.
 Verified: avatar A ↔ npub P. Lookup of A returns P. An unverified element
 for A does not replace it.
 
-U's own kind `32011`, recorded at degree 0: avatar B ↔ npub Q.
+U's own kind `37911`, recorded at degree 0: avatar B ↔ npub Q.
 Element (B, Q), degree 0, author U.
 
 | Degree | Author | Binding | Result |
@@ -180,7 +180,7 @@ Element (B, Q), degree 0, author U.
 | 1 | N3 | E ↔ S | Same degree. Record N3 on (E, S) |
 | 2 | N4 | C ↔ S | Degree 1 is below 2. (C, S) stays as it is |
 
-Each author has one active kind `32011` per avatar. At degree 1 the walk
+Each author has one active kind `37911` per avatar. At degree 1 the walk
 identifies:
 
 - A ↔ P from the verified list.
@@ -202,11 +202,11 @@ both rows, so the client can show that Y was also claimed.
 | P1 self-bind plus one external, P2 self-bind plus one external | No resolution. Votes 2 and 2. |
 | Degree 1 is one claim each for P1 and P2, and P1's self-bind is at degree 2 | P1. The self-bind adds one vote. Votes 2 and 1. |
 
-## Relation to kind 32010
+## Relation to kind 37910
 
 The lists here answer the asker's question during the walk: which avatar and
-which npub are one subject. Kind [32010](NIP-32010.md#the-current-statement) then
-says which statement of each author is used about that subject. That npub is also the hop target of an active kind `32010` with `delegate="1"`,
+which npub are one subject. Kind [37910](NIP-37910.md#the-current-statement) then
+says which statement of each author is used about that subject. That npub is also the hop target of an active kind `37910` with `delegate="1"`,
 when the `bindingFollow` setting accepts its evidence.
 
 ## In this repository
@@ -218,7 +218,7 @@ the vote count. A bound avatar's score keeps the winning row.
 `Graph.iToP` and `Graph.pToI` are one map from avatar to pubkey. They are
 not the verified list or the unverified list.
 
-Each active kind `32011` is indexed twice on the heap: on its author's node
+Each active kind `37911` is indexed twice on the heap: on its author's node
 (`Node.bindings`, the from list) and on the npub it names
 (`Node.incomingBindings`, the to list). `Graph.identityAvatars` is the reverse
 of `identityLinks`: pubkey to the avatars whose identity link names it.
@@ -227,9 +227,9 @@ claims count for the asker; the walk decides that.
 
 ## References
 
-- [NIP-32011](NIP-32011.md) — the bind event. No `c`, not a hop.
-- [NIP-32010](NIP-32010.md) — one author's avatar trust and the current-statement rule.
-- [NIP-32009](NIP-32009.md) — trust of the Signer. The walk expands here.
+- [NIP-37911](NIP-37911.md) — the bind event. No `c`, not a hop.
+- [NIP-37910](NIP-37910.md) — one author's avatar trust and the current-statement rule.
+- [NIP-37909](NIP-37909.md) — trust of the Signer. The walk expands here.
 - [context.md](context.md) — `c` is a duty. A bind is not a duty.
 - [wot-questions.md](wot-questions.md) — trust and rating stay separate questions.
 - [binding-resolution.md](binding-resolution.md) — the degree procedure and the scenarios.

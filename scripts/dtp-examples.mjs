@@ -47,8 +47,8 @@ const trustKey = (author, about, v, { context = INFO, extra = [], at } = {}) =>
   claim(author, 32009, `p:${key(about)}:${context}`, [['p', key(about)], ['v', v], ...c(context), ...extra], at)
 const trustAccount = (author, id, v, { context = INFO, scope = 'x.com', extra = [], at } = {}) =>
   claim(author, 32010, `${id}:${scope}:${context}`, [['i', id], ['s', scope], ['v', v], ...c(context), ...extra], at)
-const bind = (author, id, pubkey, { extra = [], at } = {}) =>
-  claim(author, 32011, `${id}:x.com`, [['i', id], ['s', 'x.com'], ['p', pubkey], ...extra], at)
+const bind = (author, id, pubkey, { v = '1', extra = [], at } = {}) =>
+  claim(author, 32011, `${id}:x.com`, [['i', id], ['s', 'x.com'], ...(pubkey ? [['p', pubkey]] : []), ['v', v], ...extra], at)
 const rate = (author, id, score, { context = '', scope = 'x.com', extra = [], at } = {}) =>
   claim(author, 32014, `${id}:${scope}:${context}`, [['i', id], ['score', score], ['s', scope], ...c(context), ...extra], at)
 
@@ -82,9 +82,11 @@ const claims = [
   good('An X account and its key, said by somebody else.',
     bind('anna', NASA, key('nasa')), { ...nasaAccount, key: key('nasa'), byOwner: false, saysNoKey: false }),
   good('Taking back what you said about the key of an account.',
-    bind('anna', NASA, ''), { ...nasaAccount, key: '', byOwner: false, saysNoKey: false }),
+    bind('anna', NASA, '', { v: '' }), { ...nasaAccount, key: '', byOwner: false, saysNoKey: false }),
   good('Saying that an account has no key.',
-    bind('anna', NASA, '', { extra: [['v', '-1']] }), { ...nasaAccount, key: '', byOwner: false, saysNoKey: true }),
+    bind('anna', NASA, '', { v: '0' }), { ...nasaAccount, key: '', byOwner: false, saysNoKey: true }),
+  good('Saying that an account has no key. A key in the claim is ignored then.',
+    bind('anna', NASA, key('nasa'), { v: '0' }), { ...nasaAccount, key: '', byOwner: false, saysNoKey: true }),
   good('A rating of an X post with a label. The second i names the account that wrote the post.',
     rate('anna', POST, '80', { extra: [['k', 'post:id'], ['l', 'insightful'], ['i', NASA]] }),
     { id: POST, scope: 'x.com', score: '80', context: '', labels: ['insightful'] }),
@@ -115,6 +117,10 @@ const claims = [
   bad('It ends before it starts.', 'x is later than y', trustAccount('anna', NASA, '1', { extra: [['x', String(T + DAY)], ['y', String(T)]] })),
   bad('Two keys for one account.', 'd does not cover p, so two leave open which one is meant',
     bind('anna', NASA, key('nasa'), { extra: [['p', key('ben')]] })),
+  bad('A key for an account, without a value.', 'v is required',
+    claim('anna', 32011, `${NASA}:x.com`, [['i', NASA], ['s', 'x.com'], ['p', key('nasa')]])),
+  bad('A value of 1 without a key.', 'v is 1, so p is required', bind('anna', NASA, '')),
+  bad('An account that is not a certain key.', '-1 is reserved on this kind', bind('anna', NASA, key('nasa'), { v: '-1' })),
   bad('A rating above 100.', 'a score is 0 to 100', rate('anna', POST, '101')),
   bad('A rating written with a leading zero.', 'a score has one way to be written', rate('anna', POST, '080')),
   bad('The author of the post before the post.', 'the first i is the subject, and d does not match it',

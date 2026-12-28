@@ -30,14 +30,14 @@ If your app gives every answer in the file, it can share claims with Attention.
 
 | Name | Tag | Kinds |
 |------|-----|-------|
-| `key` | `p` | `32009`, `32011` |
+| `key` | `p`. On `32011` only when `v` is `1` | `32009`, `32011` |
 | `id`, `scope` | `i`, `s` | `32010`, `32011`, `32014` |
 | `value`, `delegate` | `v`, `delegate` | `32009`, `32010` |
 | `context` | `c`, empty when missing | `32009`, `32010`, `32014` |
 | `from`, `until` | `x`, `y` | when present |
 | `score`, `labels` | `score`, `l` | `32014` |
-| `byOwner` | `p` is the author's own key | `32011` |
-| `saysNoKey` | empty `p` and `v` is `-1` | `32011` |
+| `byOwner` | `key` is the author's own key | `32011` |
+| `saysNoKey` | `v` is `0` | `32011` |
 
 ### `answers`
 

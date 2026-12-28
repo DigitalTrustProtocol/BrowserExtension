@@ -45,9 +45,9 @@ export interface IBindingEvent {
   i: string
   /** Platform (`s` tag). */
   s: string
-  /** Bound pubkey (`p` tag). Empty when this event clears the slot. */
+  /** Bound pubkey (`p` tag). Empty unless `v` is `'1'`. */
   p: string
-  /** `'-1'` with an empty `p`: the author says this avatar has no pubkey. */
+  /** `'1'` a pubkey, `'0'` no pubkey, `''` the author takes it back. */
   v?: string
   /** Position in Graph.bindingsList while this record is on the heap. */
   index?: number

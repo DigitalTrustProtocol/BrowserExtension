@@ -40,8 +40,8 @@ Unverified slots, one per avatar–npub pair:
 | Degree | Degree of the authors on this slot. `0` is the asker. |
 | Count | Authors at that degree who assert this pair. |
 
-A claim is one visited author's active kind 32011 (non-empty `p`). An
-unbind adds nothing. The same author is recorded once.
+A claim is one visited author's kind 32011 with `v = "1"`. The other
+values add nothing. The same author is recorded once.
 
 Recording:
 
@@ -90,9 +90,9 @@ needs a date only against a verified pair. Equal dates keep the verified pair.
 The date compared is that of the kind `32011` by the bio's key. The bio itself
 has no date.
 
-"No binding" is a kind `32011` with an empty `p` and `v = "-1"`. It is read only
-from the asker. By anyone else it adds nothing, as an unbind does. A plain unbind
-is not a statement, so a verified pair is used again after it.
+"No binding" is a kind `32011` with `v = "0"`. It is read only
+from the asker. By anyone else it adds nothing. An empty `v` takes the asker's statement
+back, so the verified pair or the network decides again.
 
 Whether the walk may hop through that answer is a separate question, asked with
 `bindings.follow`:
@@ -304,4 +304,4 @@ scenarios above are settled without them.
 ## References
 
 - [wot-bindings.md](wot-bindings.md) — verified list, unverified elements, tally on the score.
-- [NIP-32011.md](NIP-32011.md) — the bind event. No `c`, no `v`, not a hop.
+- [NIP-32011.md](NIP-32011.md) — the bind event. No `c`, not a hop.

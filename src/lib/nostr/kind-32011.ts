@@ -1,8 +1,8 @@
 /**
- * Kind 32011 — one author's acceptance that an avatar (`i` + `s`) is a pubkey.
- * Empty `p` clears the slot. A self-bind is `p` equal to the author.
- * Empty `p` with `v = "-1"` says the avatar has no pubkey. A reader that does
- * not know `v` sees an ordinary clear.
+ * Kind 32011 — what one author says about the pubkey of an avatar (`i` + `s`).
+ * `v` decides, as on kind 32009: `"1"` it is `p`, `"0"` it has none, `""` the
+ * author says nothing any more. `p` is read only with `"1"`. A self-bind is
+ * `p` equal to the author.
  */
 
 import type { Event, EventTemplate } from 'nostr-tools'
@@ -23,30 +23,51 @@ import {
 
 export const BINDING_STATEMENT_KIND = 32011
 
-/** `v` on an event with an empty `p`: the author says there is no pubkey. */
-export const NO_BINDING_VALUE = '-1'
+/** `v`: the avatar is the pubkey in `p`. */
+export const BINDING_VALUE = '1'
+/** `v`: the author says this avatar has no pubkey. */
+export const NO_BINDING_VALUE = '0'
+/** `v`: the author takes their statement back. */
+export const WITHDRAWN_BINDING_VALUE = ''
+
+export type BindingValue =
+  | typeof BINDING_VALUE
+  | typeof NO_BINDING_VALUE
+  | typeof WITHDRAWN_BINDING_VALUE
 
 const RESERVED_TAGS = new Set(['d', 'i', 's', 'p', 'v'])
 
-/** True when these tags say "no pubkey", not just "I withdraw". */
-export function isNoBindingTags(tags: readonly string[][]): boolean {
-  const p = tagsNamed(tags, 'p')
+/**
+ * What the tags say, or the reason they say nothing valid. `pubkey` is empty
+ * unless `value` is `"1"`. `"-1"` is reserved and not valid yet.
+ */
+export function readBindingTags(
+  tags: readonly string[][],
+): { value: BindingValue; pubkey: string } | { error: string } {
   const v = tagsNamed(tags, 'v')
-  return (
-    p.length === 1 &&
-    p[0]?.[1] === '' &&
-    v.length === 1 &&
-    v[0]?.[1] === NO_BINDING_VALUE
-  )
+  const value = v[0]?.[1]
+  if (v.length !== 1 || value === undefined) {
+    return { error: 'Event must contain exactly one v tag' }
+  }
+  if (value === NO_BINDING_VALUE || value === WITHDRAWN_BINDING_VALUE) {
+    return { value, pubkey: '' }
+  }
+  if (value !== BINDING_VALUE) return { error: 'v must be 1, 0, or empty' }
+  const p = tagsNamed(tags, 'p')
+  // d does not cover p, so a second one would make the binding unclear.
+  if (p.length !== 1) return { error: 'Event must contain exactly one p tag' }
+  const pubkey = p[0]?.[1] ?? ''
+  if (!HEX_64.test(pubkey)) return { error: 'p must be 64 lowercase hex' }
+  return { value, pubkey }
 }
 
 export interface BuildKind32011Input {
   /** `i` value, for example `user:id:11348282`. */
   subject: string
   scope: string
-  /** 64-character hex pubkey, or `""` to unbind. */
+  /** 64-character hex pubkey, or `""` to take the statement back. */
   pubkey: string
-  /** With an empty `pubkey`: say the avatar has no pubkey. */
+  /** With an empty `pubkey`: say the avatar has no pubkey instead. */
   none?: boolean
   content?: string
   createdAt: number
@@ -58,7 +79,8 @@ export interface ParsedKind32011 {
   d: string
   subject: string
   scope: string
-  /** Bound pubkey, or `""` when this event clears the slot. */
+  value: BindingValue
+  /** Bound pubkey. Empty unless `value` is `"1"`. */
   pubkey: string
   /** True when `pubkey` is non-empty and equals the author. */
   selfBind: boolean
@@ -114,7 +136,7 @@ function validateBuildInput(input: BuildKind32011Input): void {
     throw new Error('p must be 64 lowercase hex or empty')
   }
   if (input.none && input.pubkey !== '') {
-    throw new Error('A no-binding statement must have an empty p')
+    throw new Error('A no-binding statement has no p')
   }
   const contentError = contentLimitError(input.content ?? '')
   if (contentError) throw new Error(contentError)
@@ -132,8 +154,12 @@ export async function buildKind32011Event(
     ['d', await buildKind32011D(input.subject, input.scope)],
     ['i', input.subject],
     ['s', input.scope],
-    ['p', input.pubkey],
-    ...(input.none ? [['v', NO_BINDING_VALUE]] : []),
+    ...(input.pubkey !== ''
+      ? [
+          ['p', input.pubkey],
+          ['v', BINDING_VALUE],
+        ]
+      : [['v', input.none ? NO_BINDING_VALUE : WITHDRAWN_BINDING_VALUE]]),
   ]
   tags.push(...(input.extraTags ?? []).map((tag) => [...tag]))
   return {
@@ -163,15 +189,8 @@ async function inspectKind32011(
   const subjectError = getTrustSubjectValidationError({ type: 'i', value: subject })
   if (subjectError) errors.push(subjectError)
   const scope = parsePlatformScopeTag(tagsNamed(event.tags, 's'), errors)
-  const pTags = tagsNamed(event.tags, 'p')
-  // d does not cover p, so a second one would make the binding unclear.
-  if (pTags.length !== 1 || (pTags[0]?.length ?? 0) < 2) {
-    errors.push('Event must contain exactly one p tag')
-  }
-  const pubkey = pTags[0]?.[1] ?? ''
-  if (pTags.length === 1 && !isBindingPubkey(pubkey)) {
-    errors.push('p must be 64 lowercase hex or empty')
-  }
+  const binding = readBindingTags(event.tags)
+  if ('error' in binding) errors.push(binding.error)
   if (
     d &&
     scope &&
@@ -180,7 +199,8 @@ async function inspectKind32011(
     const expected = await buildKind32011D(subject, scope)
     if (d !== expected) errors.push('d tag does not match the avatar and scope')
   }
-  if (errors.length === 0 && d && scope && isBindingPubkey(pubkey)) {
+  if (errors.length === 0 && d && scope && !('error' in binding)) {
+    const { value, pubkey } = binding
     return {
       errors,
       statement: {
@@ -188,9 +208,10 @@ async function inspectKind32011(
         d,
         subject,
         scope,
+        value,
         pubkey,
-        selfBind: pubkey !== '' && pubkey === event.pubkey,
-        none: isNoBindingTags(event.tags),
+        selfBind: pubkey === event.pubkey,
+        none: value === NO_BINDING_VALUE,
         content: sanitizeTrustContent(event.content, ADDRESSABLE_CONTENT_LIMIT),
       },
     }

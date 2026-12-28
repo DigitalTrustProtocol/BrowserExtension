@@ -16,8 +16,8 @@ Wire format stays in the NIP drafts. The walk stays in
   [most specific, and then the newest](NIP-32010.md#the-current-statement), is
   used.
 - **Binding** — addressable kind [`32011`](NIP-32011.md). Joins an avatar to
-  a Signer. No `c`. `v` is only used as `-1`, for "no binding". Not a hop and
-  not a degree. See
+  a Signer. No `c`. `v` is `"1"` with a `p`, `"0"` for "no binding", or empty.
+  Not a hop and not a degree. See
   [wot-bindings.md](wot-bindings.md) and
   [binding-resolution.md](binding-resolution.md).
 - **Post** — addressable kind [`32014`](NIP-32014.md). A rating of an
@@ -64,11 +64,10 @@ and a kind `5` has no effect
 which other relays an author publishes
 ([§ Finding statements](NIP-32009.md#finding-statements)). It is not a trust hop.
 
-Empty `v` on kind `32009` or `32010`, and empty `score` on kind `32014`,
+Empty `v` on kind `32009`, `32010`, or `32011`, and empty `score` on kind `32014`,
 Delete the slot and do not revive an older statement. Neutral (`v = "0"`)
 is an active trust statement, kept in the graph, and is not a hop. `"0"` on
-kind `32014` is a rating. Kind `32011` clears with an empty `p` in the same
-slot.
+kind `32014` is a rating. On kind `32011` it says that the avatar has no pubkey.
 
 Context lookup for kind `32009` and kind `32010` tries the exact context,
 its nearest parents, then the omitted `c`. Neutral occupies the slot. A

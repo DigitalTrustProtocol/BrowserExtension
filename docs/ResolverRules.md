@@ -134,7 +134,7 @@ With `circle: true`, a subject the asker trusts or distrusts itself is asked abo
 
 `bindings.follow` is the weakest evidence that lets an avatar lead to its npub: `confirmed`, `own`, `network` (default), or `bio`. The caller passes the user's setting. See [binding-resolution.md](binding-resolution.md#how-one-avatar-resolves).
 
-The asker's own kind `32011` comes before a verified pair when it is newer than the claim of the key in the bio. With an empty `p` and `v = "-1"` it says that the avatar has no npub, and then the avatar leads nowhere. See [binding-resolution.md](binding-resolution.md#the-askers-own-statement).
+The asker's own kind `32011` comes before a verified pair when it is newer than the claim of the key in the bio. With `v = "0"` it says that the avatar has no npub, and then the avatar leads nowhere. See [binding-resolution.md](binding-resolution.md#the-askers-own-statement).
 
 ## Sideways passes
 
@@ -150,7 +150,7 @@ These describe the same walk, or a piece of it. They are not copies of this file
 | [context.md § Walk](context.md#walk) and [§ Delegation](context.md#delegation) | Context lookup walks left: exact path, then parents, then omitted `c`. Neutral occupies a slot. Kind `32010` `delegate="1"` enters the pubkey the avatar resolves to for the asker. Without one the statement is an endpoint. `delegate` is read only when `v` is `"1"`. The sentence “the walk never moves sideways” is about context segments, not avatar bind passes. |
 | [NIP-32009.md](NIP-32009.md) | Wire format of Signer trust. `v` is `1`, `0`, `-1`, or empty. |
 | [NIP-32010.md § The current statement](NIP-32010.md#the-current-statement) and [§ Delegation](NIP-32010.md#delegation-delegate) | `v="1"` with `delegate="1"` is a hop through the pubkey the avatar resolves to for the asker. No accepted pubkey, or `delegate` omitted or `"0"`, is an endpoint. Of one author’s statements about an avatar and its key, the most specific is used, and then the newest. |
-| [NIP-32011.md](NIP-32011.md) | Wire format of the avatar bind. No `c`. `v` only as `"-1"` with an empty `p`, for "no binding". Not a hop. |
+| [NIP-32011.md](NIP-32011.md) | Wire format of the avatar bind. No `c`. `v` is `"1"` with a `p`, `"0"` for "no binding", or empty to withdraw. Not a hop. |
 | [wot-bindings.md](wot-bindings.md) | How the asker records avatar ↔ npub pairs by degree. Kind `32011` is read from visited nodes and does not add hops. Identifying a pair merges that avatar and that npub into one score at the current degree. |
 | [binding-resolution.md § What the resolver does](binding-resolution.md#what-the-resolver-does-with-a-result) | A resolved avatar and its npub are one subject for the score at this degree. A slot whose degree is above the current degree is invisible. |
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post are three questions. Ratings are not hops. |

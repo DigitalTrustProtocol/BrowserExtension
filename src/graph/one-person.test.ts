@@ -161,7 +161,7 @@ describe.each(RESOLVERS)('one person: $name', ({ create }) => {
   describe('which binding', () => {
     const claim = (author: string, key = ANNA, t = 1): IBindingEvent =>
       bindingRecord(author, ANNA_X, key, { createdAt: t })
-    const none = (author: string, t = 1): IBindingEvent => ({ ...claim(author, '', t), v: '-1' })
+    const none = (author: string, t = 1): IBindingEvent => ({ ...claim(author, '', t), v: '0' })
     const network = [says(ME, BOB, { v: 1, t: 1 }), says(ME, CARL, { v: 1, t: 1 })]
     const ALL: BindingFollow[] = ['confirmed', 'own', 'network', 'bio']
     const cases: Array<[string, (h: HeapTrustHarness) => void, BindingFollow[]]> = [

@@ -12,9 +12,9 @@ import type { Graph } from './Graph'
 import type { IBindingEvent } from './types'
 import { NO_BINDING_VALUE } from '../../lib/nostr/kind-32011'
 
-/** The author says this avatar has no key. A plain unbind only withdraws. */
+/** The author says this avatar has no key. An empty `v` only withdraws. */
 export function saysNoBinding(binding: IBindingEvent): boolean {
-  return binding.p === '' && binding.v === NO_BINDING_VALUE
+  return binding.v === NO_BINDING_VALUE
 }
 
 /**

@@ -766,7 +766,7 @@ describe.each(RESOLVERS)('$name bindings', (entry) => {
     const own = (createdAt: number, pubkey: string): IBindingEvent => ({
       ...binding(ROOT, I1, pubkey),
       created_at: createdAt,
-      ...(pubkey === '' ? { v: '-1' } : {}),
+      ...(pubkey === '' ? { v: '0' } : {}),
     })
     /** p9 confirmed I1 at time 5, and a1 names p2 for it. */
     const overruledBy = (statement: IBindingEvent, link = true): Fixture => ({
@@ -813,7 +813,7 @@ describe.each(RESOLVERS)('$name bindings', (entry) => {
       })
       const fixture: Fixture = {
         edges: rootTrusts(['a1', 'a2']),
-        binds: [binding('a1', I1, 'p2'), { ...binding('a2', I1, ''), v: '-1' }],
+        binds: [binding('a1', I1, 'p2'), { ...binding('a2', I1, ''), v: '0' }],
         nodes: [I1],
       }
       avatars(fixture, [I1], 2, (views) => {

@@ -349,7 +349,7 @@ Each of the four addressable kinds keeps one newest event per `(author, d)`.
 kinds. Empty `v` on kind `32009` or `32010`, and empty `score` on kind
 `32014`, Delete the slot and do not revive an older event. `"0"` is Neutral
 on the trust kinds and a real rating on kind `32014`. Kind `32011` replaces
-the pubkey in the same slot, or clears the bind with an empty `p`.
+the pubkey in the same slot, says that there is none, or takes the statement back.
 
 The newest valid event per `(author, d)` wins by `created_at`, then lexically
 lower event ID. Signature, event ID, deterministic `d` tag, primary subject,

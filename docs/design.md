@@ -238,7 +238,7 @@ avatar. The strongest evidence is used:
 1. **Verified.** `identityLink` is set, and that signer has a binding event of
    its own for this avatar. That signer is the one used. Every other binding for
    this avatar is ignored, except a newer statement by the asker: a claim for
-   another signer, or "no binding" (empty `p`, `v = "-1"`).
+   another signer, or "no binding" (`v = "0"`).
 2. **Claims.** Otherwise the winner is the current binding resolution: nearest
    degree, a strict higher count, and a tie that names no signer. The asker is
    degree `0`, so the asker's own claim comes first. See
@@ -545,7 +545,7 @@ needs is its own column, filled before insert:
 
 | Column | Written at ingest |
 |--------|-------------------|
-| `d`, `p`, `i`, `k`, `s`, `c`, `v` | The tag values. `k` is the optional `k` tag (`class:property`), not the event kind. `p` is the signer subject on kind `32009` and the bound pubkey on kind `32011`. `i` is the avatar or post subject. `v` is `1`, `0`, `-1`, or empty for Delete. |
+| `d`, `p`, `i`, `k`, `s`, `c`, `v` | The tag values. `k` is the optional `k` tag (`class:property`), not the event kind. `p` is the signer subject on kind `32009` and the bound pubkey on kind `32011`. `i` is the avatar or post subject. `v` is `1`, `0`, `-1`, or empty for Delete. Kind `32011` has no `-1`. |
 | `score` | Kind `32014` score (`0`–`100`, or empty for Delete). That kind has no `v`. |
 | `delegated` | True only when trust is `v = 1` and the `delegate` tag is `"1"`. |
 | `x`, `y` | Activation and expiration. |

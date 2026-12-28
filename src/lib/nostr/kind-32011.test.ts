@@ -4,8 +4,8 @@ import {
   buildKind32011D,
   buildKind32011Event,
   buildKind32011Material,
-  NO_BINDING_VALUE,
   parseKind32011Event,
+  validateKind32011Event,
 } from './kind-32011'
 import { fillEventRecordColumns } from './nip32009'
 
@@ -63,27 +63,46 @@ describe('kind 32011 protocol', () => {
     expect((await parseKind32011Event(external)).selfBind).toBe(false)
   })
 
-  it('says "no binding" with an empty p and v -1', async () => {
+  it('names the pubkey with v 1', async () => {
+    const event = finalizeEvent(
+      await buildKind32011Event({
+        subject,
+        scope: 'x.com',
+        pubkey: other,
+        createdAt: 1_700_000_000,
+      }),
+      secretKey,
+    )
+    expect(event.tags.slice(1)).toEqual([
+      ['i', subject],
+      ['s', 'x.com'],
+      ['p', other],
+      ['v', '1'],
+    ])
+    expect(fillEventRecordColumns(event)).toMatchObject({ p: other, v: '1' })
+  })
+
+  it('says "no binding" with v 0 and no p', async () => {
     const input = { subject, scope: 'x.com', createdAt: 1_700_000_000, none: true }
     const event = finalizeEvent(
       await buildKind32011Event({ ...input, pubkey: '' }),
       secretKey,
     )
-    // A reader that does not know v sees a plain unbind.
-    expect(event.tags.filter((tag) => tag[0] === 'p')).toEqual([['p', '']])
-    expect(event.tags).toContainEqual(['v', NO_BINDING_VALUE])
+    // Many relays refuse a p tag that is not a key, so there is none.
+    expect(event.tags.filter((tag) => tag[0] === 'p')).toEqual([])
+    expect(event.tags).toContainEqual(['v', '0'])
     expect(await parseKind32011Event(event)).toMatchObject({
       pubkey: '',
       none: true,
       selfBind: false,
     })
-    expect(fillEventRecordColumns(event)).toMatchObject({ p: '', v: '-1' })
+    expect(fillEventRecordColumns(event)).toMatchObject({ p: '', v: '0' })
     await expect(
       buildKind32011Event({ ...input, pubkey: other }),
-    ).rejects.toThrow('empty p')
+    ).rejects.toThrow('has no p')
   })
 
-  it('clears the bind with an empty p', async () => {
+  it('takes the statement back with an empty v and no p', async () => {
     const event = finalizeEvent(
       await buildKind32011Event({
         subject,
@@ -97,5 +116,40 @@ describe('kind 32011 protocol', () => {
     expect(parsed.pubkey).toBe('')
     expect(parsed.selfBind).toBe(false)
     expect(parsed.none).toBe(false)
+    expect(event.tags.filter((tag) => tag[0] === 'p')).toEqual([])
+    expect(event.tags).toContainEqual(['v', ''])
+    expect(fillEventRecordColumns(event)).toMatchObject({ p: '', v: '' })
+  })
+
+  it('reads p only with v 1, and refuses every other value', async () => {
+    const d = await buildKind32011D(subject, 'x.com')
+    const read = async (...tags: string[][]) => {
+      const event = finalizeEvent(
+        {
+          kind: 32011,
+          created_at: 1,
+          content: '',
+          tags: [['d', d], ['i', subject], ['s', 'x.com'], ...tags],
+        },
+        secretKey,
+      )
+      const result = await validateKind32011Event(event)
+      return result.valid
+        ? { value: result.statement.value, pubkey: result.statement.pubkey }
+        : 'invalid'
+    }
+    expect(await read(['v', '1'], ['p', other])).toEqual({ value: '1', pubkey: other })
+    for (const value of ['0', '']) {
+      for (const p of [[], [['p', other]], [['p', '']], [['p', other], ['p', author]]]) {
+        expect(await read(['v', value], ...p)).toEqual({ value, pubkey: '' })
+      }
+    }
+    expect(await read(['p', other])).toBe('invalid')
+    expect(await read(['v', '1'])).toBe('invalid')
+    expect(await read(['v', '1'], ['p', ''])).toBe('invalid')
+    expect(await read(['v', '1'], ['p', other], ['p', author])).toBe('invalid')
+    expect(await read(['v', '1'], ['v', '0'], ['p', other])).toBe('invalid')
+    // Reserved: "this avatar is not that pubkey".
+    expect(await read(['v', '-1'], ['p', other])).toBe('invalid')
   })
 })

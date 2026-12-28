@@ -252,7 +252,7 @@ and distrust the account, and from the warning to those who trusted it earlier.
 | Linking as the normal onboarding path, with the notice before step 3 | Not built |
 | Warnings when the people you trust disagree | Partly built. [trust-warnings.md](trust-warnings.md) |
 
-Nothing here needs a new event kind. "No Nostr user" uses `v = "-1"` on kind
+Nothing here needs a new event kind. "No Nostr user" uses `v = "0"` on kind
 `32011` ([NIP-32011.md](NIP-32011.md)).
 
 ## Known gaps

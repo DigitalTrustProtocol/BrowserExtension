@@ -45,8 +45,7 @@ It is a list of binding elements. The same element answers both directions.
 
 A binding element is one avatar–npub pair. It has a degree, and it stores
 every binding of that pair recorded at that degree. A binding is one
-author's active kind `32011`: non-empty `p`. An unbind (`p` empty) adds
-nothing.
+author's kind `32011` with `v = "1"`. The other values add nothing.
 
 | Field | Meaning |
 | --- | --- |
@@ -228,7 +227,7 @@ claims count for the asker; the walk decides that.
 
 ## References
 
-- [NIP-32011](NIP-32011.md) — the bind event. No `c`, no `v`, not a hop.
+- [NIP-32011](NIP-32011.md) — the bind event. No `c`, not a hop.
 - [NIP-32010](NIP-32010.md) — one author's avatar trust and the current-statement rule.
 - [NIP-32009](NIP-32009.md) — trust of the Signer. The walk expands here.
 - [context.md](context.md) — `c` is a duty. A bind is not a duty.

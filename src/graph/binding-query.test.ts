@@ -509,7 +509,7 @@ describe('executeBindingQuery, the asker\'s own statement', () => {
   }
   const none = (createdAt: number): IBindingEvent => ({
     ...bind(ROOT, AVATAR, '', createdAt),
-    v: '-1',
+    v: '0',
   })
   const active = (result: { pairs?: readonly { active: boolean; pubkey: string }[] }) =>
     result.pairs?.filter((row) => row.active).map((row) => row.pubkey)

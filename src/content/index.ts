@@ -52,11 +52,6 @@ import { UserCellAugmentor } from './ui/connect-people'
 import { startXPageColorSchemeSync } from './ui/x-theme-sync'
 import { ProfileHeaderAugmentor } from './ui/profile-header'
 import { setActionIconsEnabled } from './ui/icons'
-import {
-  clearTimelineDecorateUi,
-  startTimelineDecorateObserver,
-  type TimelineDecorateController,
-} from './ui/timeline-decorate'
 import { clearAllSignals, ensureSignalStylesheet } from './ui/signals'
 import {
   TRUST_GRAPH_UPDATED_MESSAGE,
@@ -95,7 +90,6 @@ let features: XAugmentationFeatures = { ...DEFAULT_X_AUGMENTATION_FEATURES }
 let preset: ArticlePreset | undefined
 let scanner: ArticleScanner | undefined
 let jsonFilterBridge: JsonTrustFilterBridge | undefined
-let timelineDecorate: TimelineDecorateController | undefined
 let profileBioObserver: ProfileBioObserver | undefined
 const hoverCard = new HoverCardAugmentor()
 const profileHeader = new ProfileHeaderAugmentor()
@@ -309,7 +303,6 @@ function onScanBatchEnd(): void {
   if (!augmentationEnabled) return
   profileHeader.sync()
   userCells.sync()
-  timelineDecorate?.applyAll()
   trustStore.pruneIfLarge(STORE_LIMIT)
   ratingStore.pruneIfLarge(STORE_LIMIT)
 }
@@ -324,7 +317,6 @@ function applyFeatures(next: XAugmentationFeatures): void {
   preset?.destroy()
   destroyPopover()
   clearAllSignals()
-  clearTimelineDecorateUi()
   mountedArticles.clear()
 
   hoverCard.stop()
@@ -333,7 +325,6 @@ function applyFeatures(next: XAugmentationFeatures): void {
 
   if (!augmentationEnabled || !needsArticleTrustScan(next)) {
     preset = undefined
-    if (augmentationEnabled) timelineDecorate?.applyAll()
     return
   }
 
@@ -359,7 +350,6 @@ function applyFeatures(next: XAugmentationFeatures): void {
   }
 
   scanner?.scan()
-  timelineDecorate?.applyAll()
 }
 
 function enablePageAugmentation(): void {
@@ -660,16 +650,11 @@ function bootstrap(): void {
     onPostTrustResolved(postId)
   })
   jsonFilterBridge = startJsonTrustFilterBridge()
-  timelineDecorate = startTimelineDecorateObserver()
-  pageServices.push(
-    () => jsonFilterBridge?.stop(),
-    () => timelineDecorate?.stop(),
-  )
+  pageServices.push(() => jsonFilterBridge?.stop())
   // Push filters ASAP so page-world can rewrite the first HomeTimeline fetch.
   void chrome.storage.local.get(X_AUGMENTATION_FEATURES_KEY).then((data) => {
     const next = normalizeXAugmentationFeatures(data[X_AUGMENTATION_FEATURES_KEY])
     jsonFilterBridge?.pushConfig(next.trustFilters)
-    timelineDecorate?.applyAll()
   })
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type === 'ATTENTIONX_REACTIVATE') {

@@ -2312,6 +2312,170 @@
       ]
     },
     {
+      "name": "A rating by somebody trusted without delegate counts.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "rating": {
+          "id": "post:id:2080659774136291424",
+          "scope": "x.com"
+        },
+        "context": ""
+      },
+      "answer": 80,
+      "claims": [
+        {
+          "id": "a12d72e936121708d223f920fc75832d4e3795819e5288804e68b92e0edd766f",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "e2257ceac8ac39d6b898313e02913a3eb1f88729003b813e60c7e3ac08b61b2c"
+            ],
+            [
+              "p",
+              "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "f08f33fd1d1a3a2d012e0cd42d2d7e2e8392f3a11547b02a6846bc97b046dec2df1df8d2ca9a57384360c40b3c5adb045f105c5380496e4916a04b0f03ec3c3f"
+        },
+        {
+          "id": "a47a6dac6552f5b16c7b10ffcd32beb1a05c55e8d38e9266daa91d4e084758d5",
+          "pubkey": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+          "created_at": 1760000000,
+          "kind": 32014,
+          "tags": [
+            [
+              "d",
+              "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+            ],
+            [
+              "i",
+              "post:id:2080659774136291424"
+            ],
+            [
+              "score",
+              "80"
+            ],
+            [
+              "s",
+              "x.com"
+            ]
+          ],
+          "content": "",
+          "sig": "8481d2790de7520ce3f13ebf4e3232ad9fd5077bbab52e2114e09ddebfc2fed3b0846359c2fcd39748e25455313e34fa9fcdc24d419db4881dc0a258f22becbc"
+        }
+      ]
+    },
+    {
+      "name": "Without delegate, ratings by the people that person trusts do not count.",
+      "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+      "now": 1761000000,
+      "question": {
+        "rating": {
+          "id": "post:id:2080659774136291424",
+          "scope": "x.com"
+        },
+        "context": ""
+      },
+      "answer": null,
+      "claims": [
+        {
+          "id": "a12d72e936121708d223f920fc75832d4e3795819e5288804e68b92e0edd766f",
+          "pubkey": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "e2257ceac8ac39d6b898313e02913a3eb1f88729003b813e60c7e3ac08b61b2c"
+            ],
+            [
+              "p",
+              "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ]
+          ],
+          "content": "",
+          "sig": "f08f33fd1d1a3a2d012e0cd42d2d7e2e8392f3a11547b02a6846bc97b046dec2df1df8d2ca9a57384360c40b3c5adb045f105c5380496e4916a04b0f03ec3c3f"
+        },
+        {
+          "id": "4dd6dae06972edc08bcfb73c6ae3f4f963cf39f5d8cc8cfe2c0e72f2f8069670",
+          "pubkey": "1a2a7cd4d589e77266e79c890b24ff9ef6debbb3ef2349b894f59cd8f63ffc1c",
+          "created_at": 1760000000,
+          "kind": 32009,
+          "tags": [
+            [
+              "d",
+              "4c6f7002437a28745a8fe22b528be4c9cd9ce631b124956ccad21ad1902004ef"
+            ],
+            [
+              "p",
+              "433a21af34b73c667935e478524876e9865f4bef483d2b792f72770a6ee16d83"
+            ],
+            [
+              "v",
+              "1"
+            ],
+            [
+              "c",
+              "rate:information"
+            ],
+            [
+              "delegate",
+              "1"
+            ]
+          ],
+          "content": "",
+          "sig": "9b2301a48dc1bbc7c1afc74a85915adf9c9f00338c1bdfaa7db1a0e2b57d22f5601fd3607fa7ed4fa3fe9846610e43eb1ff95e583217b8f6cce6d09b3275449f"
+        },
+        {
+          "id": "cefbd7cf575f2dcb9c5275c7214520fdf1038998b0dee72c5151469ecd14d177",
+          "pubkey": "433a21af34b73c667935e478524876e9865f4bef483d2b792f72770a6ee16d83",
+          "created_at": 1760000000,
+          "kind": 32014,
+          "tags": [
+            [
+              "d",
+              "790a6b352182f4f7a0cf49bc90b5add72e0349fd1f8d836a44acdcd6b3fa5973"
+            ],
+            [
+              "i",
+              "post:id:2080659774136291424"
+            ],
+            [
+              "score",
+              "80"
+            ],
+            [
+              "s",
+              "x.com"
+            ]
+          ],
+          "content": "",
+          "sig": "cead38837cd4ec6cb8b403f2575297a2598f82169d27017626903d5f34f74a7b88bfb1ede09479ed6a74019740fef37f8efe51922f984ee2e8e3e01eea0ad600"
+        }
+      ]
+    },
+    {
       "name": "A rating never makes its author trusted.",
       "asker": "4e5411b59435c2297338fc3836afa218608458908ccdc951f02f0daf3227a232",
       "now": 1761000000,

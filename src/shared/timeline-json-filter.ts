@@ -332,15 +332,11 @@ export function processTimelineGraphqlPayload(
 ): {
   payload: unknown
   removed: number
-  demotedAds: string[]
-  changed: boolean
 } {
   if (!anyHideTrustFilterActive(options.filters)) {
     return {
       payload,
       removed: 0,
-      demotedAds: [],
-      changed: false,
     }
   }
 
@@ -383,14 +379,12 @@ export function processTimelineGraphqlPayload(
   return {
     payload: working,
     removed,
-    demotedAds: [],
-    changed: removed > 0,
   }
 }
 
 /**
  * Returns a deep-cloned payload with matching tweet entries removed.
- * Cursor / promoted entries are always kept.
+ * Cursor / promoted entries are always kept, and kept as X sent them.
  */
 export function filterTimelineGraphqlPayload(
   payload: unknown,
@@ -409,101 +403,6 @@ export function filterTimelineGraphqlPayload(
  */
 export function hidesAllOrganicTimelineItems(filters: TrustFilters): boolean {
   return TRUST_FILTER_RESOLUTIONS.every((key) => filters[key])
-}
-
-/** Non-cursor URT entries (tweets, modules, promoted, etc.). */
-export function countTimelineContentEntries(payload: unknown): number {
-  const add = findTimelineAddEntries(payload)
-  if (!add) return 0
-  let count = 0
-  for (const entry of add.entries) {
-    if (!isTimelineCursorEntry(entry)) count += 1
-  }
-  return count
-}
-
-function findTimelineAddEntries(
-  root: unknown,
-): { entries: unknown[] } | undefined {
-  const stack: unknown[] = [root]
-  let steps = 0
-  while (stack.length > 0 && steps < 30_000) {
-    steps += 1
-    const node = stack.pop()
-    if (Array.isArray(node)) {
-      for (const item of node) stack.push(item)
-      continue
-    }
-    if (!isRecord(node)) continue
-    if (
-      (node.type === 'TimelineAddEntries' ||
-        node.__typename === 'TimelineAddEntries') &&
-      Array.isArray(node.entries)
-    ) {
-      return node as { entries: unknown[] }
-    }
-    if (Array.isArray(node.instructions)) {
-      for (const inst of node.instructions) stack.push(inst)
-    }
-    for (const key of Object.keys(node)) {
-      const value = node[key]
-      if (value && typeof value === 'object') stack.push(value)
-    }
-  }
-  return undefined
-}
-
-/**
- * Re-label promoted entries as ordinary tweets and drop placement metadata.
- * Returns demoted post ids (for Ad marker redraw).
- */
-export function relabelPromotedEntriesAsTweets(payload: unknown): string[] {
-  const demoted: string[] = []
-  visitTimelineEntries(payload, (entry) => {
-    if (!isRecord(entry) || typeof entry.entryId !== 'string') return 'keep'
-    const id = entry.entryId
-    const wasPromoted =
-      id.startsWith('promoted-tweet-') ||
-      id.startsWith('promoted-') ||
-      nodeHasPromotedMetadata(entry)
-    if (!wasPromoted) return 'keep'
-
-    const ref = readTimelineEntryTweetRef(entry)
-    if (ref?.postId) demoted.push(ref.postId)
-
-    if (id.startsWith('promoted-tweet-')) {
-      entry.entryId = `tweet-${id.slice('promoted-tweet-'.length)}`
-    } else if (id.startsWith('promoted-')) {
-      entry.entryId = `tweet-${id.slice('promoted-'.length)}`
-    }
-    stripPromotedMetadata(entry)
-    return 'keep'
-  })
-  return [...new Set(demoted)]
-}
-
-function stripPromotedMetadata(node: unknown, depth = 0): void {
-  if (depth > 12 || node == null) return
-  if (Array.isArray(node)) {
-    for (const item of node) stripPromotedMetadata(item, depth + 1)
-    return
-  }
-  if (!isRecord(node)) return
-  if ('promotedMetadata' in node) delete node.promotedMetadata
-  for (const key of ['content', 'itemContent', 'item', 'items']) {
-    if (key in node) stripPromotedMetadata(node[key], depth + 1)
-  }
-}
-
-export function timelineHasOrganicContent(payload: unknown): boolean {
-  const add = findTimelineAddEntries(payload)
-  if (!add) return false
-  for (const entry of add.entries) {
-    if (isTimelineCursorEntry(entry)) continue
-    const ref = readTimelineEntryTweetRef(entry)
-    if (ref && !ref.promoted) return true
-  }
-  return false
 }
 
 type EntryDecision = 'keep' | 'remove'

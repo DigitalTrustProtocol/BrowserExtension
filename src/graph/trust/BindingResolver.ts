@@ -35,6 +35,7 @@ import {
 } from './Score'
 
 import { TRUST_STATEMENT_KIND } from '../../lib/nostr/kind-32009'
+import { RATING_STATEMENT_KIND } from '../../lib/nostr/kind-32014'
 import { FOLLOW_TRUST_GREEN_DEFAULT } from '../../shared/wot-follow-trust-threshold'
 import { WOT_MAX_DEGREE_HARD_CAP } from '../../shared/wot-max-degree'
 import { BINDING_FOLLOW_DEFAULT, type BindingFollow } from '../../shared/wot-binding-follow'
@@ -122,6 +123,11 @@ export class BindingResolver implements IResolveStrategy {
   private persons = new Map<IScore, PersonSubject>()
   /** Author → degree where the author spoke. Kept only when there are `persons`. */
   private spoke = new Map<number, number>()
+  /**
+   * Signers of this degree trusted without `delegate`. Their own ratings count,
+   * and the walk stops there. Filled only when ratings are asked for.
+   */
+  private ratesOnly = new Set<ISignerScore>()
 
 
   /**
@@ -164,6 +170,7 @@ export class BindingResolver implements IResolveStrategy {
     this.circlePending = []
     this.persons = new Map()
     this.spoke = new Map()
+    this.ratesOnly = new Set()
 
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
@@ -316,6 +323,7 @@ export class BindingResolver implements IResolveStrategy {
     }
 
     this.degree++
+    this.ratesOnly.clear()
 
     for (const subject of this.subjectsToProcess) {
       if (this.persons.has(subject)) continue // Read again from every author on each degree
@@ -328,6 +336,10 @@ export class BindingResolver implements IResolveStrategy {
   /** Degree of the nodes in the open layer. The asker is 0. */
   private layerDegree(): number {
     return this.degree - 1
+  }
+
+  private asksRatings(): boolean {
+    return this.scoreKind === (RATING_STATEMENT_KIND as ScoreKind)
   }
 
   /** Check all the incoming edges of each subject against nodes in the queue. */
@@ -358,6 +370,8 @@ export class BindingResolver implements IResolveStrategy {
       if (score.visited) continue // If the score has been visited, continue next node
       matchSubject(score as ISignerScore)
     }
+
+    for (const score of this.ratesOnly) matchSubject(score)
 
     for (const subject of this.subjectsToProcess) {
       const person = this.persons.get(subject)
@@ -522,7 +536,9 @@ export class BindingResolver implements IResolveStrategy {
   private filterSigners(signers: Map<number, ISignerScore>): void {
     for (const score of signers.values()) {
       if (this.observerIndex === score.subjectIndex) continue // Self is always trusted
-      if (score.meetsThreshold(this.followTrustThreshold) && score.delegated) continue // If the score meets the threshold, continue
+      const trusted = score.meetsThreshold(this.followTrustThreshold)
+      if (trusted && score.delegated) continue // If the score meets the threshold, continue
+      if (trusted && this.asksRatings()) this.ratesOnly.add(score)
       score.visited = true
     }
   }
@@ -618,6 +634,12 @@ export class BindingResolver implements IResolveStrategy {
       this.boundDepths.push(depth + 1)
     } else {
       score.visited = true // A signer already expanded, or not trusted enough to expand through
+      if (
+        this.asksRatings() && validDegree && !signerScore.expanded &&
+        score.speaksAs(signerScore, this.followTrustThreshold)
+      ) {
+        this.ratesOnly.add(signerScore)
+      }
     }
   }
 

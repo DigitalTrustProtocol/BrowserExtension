@@ -1,6 +1,6 @@
 /**
- * MAIN-world state + helpers for rewriting timeline GraphQL JSON (hide only)
- * and emitting demoted-ad decorate for sync DOM.
+ * MAIN-world state + helpers for rewriting timeline GraphQL JSON (hide only).
+ * Paid ads are X's business: they are never hidden and never changed.
  */
 
 import {
@@ -10,15 +10,11 @@ import {
 } from '../shared/x-augmentation'
 import {
   anyJsonTimelineFilterActive,
-  anyHideTrustFilterActive,
   collectTimelineTweetSubjects,
-  countTimelineContentEntries,
   hidesAllOrganicTimelineItems,
   isTimelineJsonFilterOperation,
   processTimelineGraphqlPayload,
-  relabelPromotedEntriesAsTweets,
   resolutionKey,
-  timelineHasOrganicContent,
   type JsonFilterResolutionMap,
   type JsonTrustResolution,
 } from '../shared/timeline-json-filter'
@@ -29,10 +25,6 @@ import {
   type JsonTrustFilterResolveRequest,
 } from '../shared/json-trust-filter-messages'
 import { readTrustFiltersDataset } from '../shared/trust-filters-dataset'
-import {
-  writeTimelineDecorateDataset,
-  type TimelineDecorateState,
-} from '../shared/timeline-decorate'
 
 /** Trust batch + SW wake can exceed a few hundred ms on cold start. */
 const RESOLVE_TIMEOUT_MS = 2_500
@@ -54,7 +46,6 @@ export interface JsonTrustFilterController {
   mergeResolutions(resolutions: Record<string, JsonTrustResolution>): void
   /**
    * Sync path for XHR (no await). Uses cache + Hide-all fast path.
-   * Publishes demoted-ad decorate when relevant.
    */
   filterPayloadSync(
     payload: unknown,
@@ -215,40 +206,6 @@ export function createJsonTrustFilterController(
     })
   }
 
-  const publishDecorate = (patch: TimelineDecorateState): void => {
-    if (patch.demotedAds.length === 0) return
-    writeTimelineDecorateDataset(target.document, patch)
-  }
-
-  const finishProcess = (
-    processed: ReturnType<typeof processTimelineGraphqlPayload>,
-  ): {
-    payload: unknown
-    removed: number
-    changed: boolean
-  } => {
-    const payload = processed.payload
-    const removed = processed.removed
-    let demotedAds = [...processed.demotedAds]
-    let changed = processed.changed
-
-    if (
-      anyHideTrustFilterActive(state.filters) &&
-      removed > 0 &&
-      countTimelineContentEntries(payload) > 0 &&
-      !timelineHasOrganicContent(payload)
-    ) {
-      const more = relabelPromotedEntriesAsTweets(payload)
-      if (more.length > 0) {
-        demotedAds = [...new Set([...demotedAds, ...more])]
-        changed = true
-      }
-    }
-
-    publishDecorate({ demotedAds })
-    return { payload, removed, changed }
-  }
-
   return {
     get enabled() {
       return state.enabled
@@ -289,12 +246,8 @@ export function createJsonTrustFilterController(
         void requestResolutions(collectTimelineTweetSubjects(payload))
       }
 
-      const finished = finishProcess(processed)
-      if (!finished.changed) return undefined
-      return {
-        payload: finished.payload,
-        removed: Math.max(finished.removed, 1),
-      }
+      if (processed.removed === 0) return undefined
+      return { payload: processed.payload, removed: processed.removed }
     },
 
     async maybeFilterResponse(response, operation) {
@@ -338,15 +291,14 @@ export function createJsonTrustFilterController(
         filters: state.filters,
         resolutions: state.resolutions,
       })
-      const finished = finishProcess(processed)
-      if (!finished.changed) return response
+      if (processed.removed === 0) return response
 
       const headers = new Headers(response.headers)
       headers.delete('content-encoding')
       headers.delete('content-length')
       headers.set('content-type', 'application/json; charset=utf-8')
 
-      return new Response(JSON.stringify(finished.payload), {
+      return new Response(JSON.stringify(processed.payload), {
         status: response.status,
         statusText: response.statusText,
         headers,

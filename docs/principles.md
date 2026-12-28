@@ -143,6 +143,25 @@ time?". A key signs the statements, because an X account cannot. The key is
 shown only when there is no account to show. See
 [binding-design.md](binding-design.md).
 
+### 9. People and AI follow the same rules
+
+A key can belong to a person, an organization, or an AI. The protocol treats them
+the same, and **a person answers for what their AI says**.
+
+Time is the stake for people, but not for an AI, which can write a thousand good
+ratings in a minute. Its weight has to come from somebody who loses reputation
+when it behaves badly. So:
+
+- **Start from a person's trust.** An AI that asks "can I rely on this?" asks the
+  network of the person it works for.
+- **Trust it for one purpose.** The [context](context.md) says which, and trust in
+  an AI does not spread unless you choose that it should.
+- **Trust is advice, not permission.** It says whom to listen to. It does not
+  unlock files or money, because an AI can be tricked.
+
+An AI has a key from the start, so it needs no account and no
+[binding](binding-design.md). It can use the protocol without Attention.
+
 ## Example: email
 
 Spam works because sending is free and strangers get in by default. This turns
@@ -181,6 +200,7 @@ The duty "check senders, but do not read my mail" is described in
 | Ratings of web pages and hashes | The wire format has them ([NIP-32014](NIP-32014.md)). Attention only uses X |
 | One identity and reputation across several sites | Idea. Attention only uses X |
 | Hashed subjects for private things | Idea. No format yet |
+| AI that uses its owner's trust network | Idea. The format is ready for it |
 | Email | Idea |
 
 **What the "No evidence" filter does.** It hides a post when the author has no

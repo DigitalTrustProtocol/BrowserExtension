@@ -89,5 +89,4 @@ export const CONTENT_EN: Record<string, string> = {
     'It is published after a short wait, so you can still change your mind.',
   'content.dialog.openOutbox': 'Open Outbox Manager',
   'content.dialog.openOutboxError': 'Could not open the Outbox Manager',
-  'content.filter.ad': 'Ad',
 }

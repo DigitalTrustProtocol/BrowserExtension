@@ -238,9 +238,14 @@ describe('timeline-json-filter', () => {
       'promoted-3',
       'cursor-bottom-0',
     ])
+    // Paid ads are X's business: with nothing else left they stay as X sent them.
+    expect(entries[0]).toEqual(
+      homePayload.data.home.home_timeline_urt.instructions[0]!.entries[2],
+    )
   })
-  it('does not emit decorate when only hide is off', () => {
-    const { payload, removed, changed } = processTimelineGraphqlPayload(
+
+  it('changes nothing when every hide toggle is off', () => {
+    const { payload, removed } = processTimelineGraphqlPayload(
       homePayload,
       {
         filters: { ...DEFAULT_TRUST_FILTERS },
@@ -248,7 +253,6 @@ describe('timeline-json-filter', () => {
       },
     )
     expect(removed).toBe(0)
-    expect(changed).toBe(false)
     expect(
       (payload as typeof homePayload).data.home.home_timeline_urt.instructions[0]!
         .entries,

@@ -68,6 +68,8 @@ export interface IAvatarScore extends ITrustScore {
   leads: boolean
 
   leadsTo(signer: ISignerScore, threshold: number): boolean
+  /** The person is trusted enough, with or without `delegate`. */
+  speaksAs(signer: ISignerScore, threshold: number): boolean
 }
 
 export interface IRatingScore extends IScore {
@@ -209,6 +211,16 @@ export class AvatarScore extends TrustScore implements IAvatarScore {
    * distrusts. Authors who met the signer at another degree have no vote here.
    */
   leadsTo(signer: ISignerScore, threshold: number): boolean {
+    const { trust, distrust, delegated } = this.personVotes(signer)
+    return delegated > 0 && meetsShare(trust, distrust, threshold)
+  }
+
+  speaksAs(signer: ISignerScore, threshold: number): boolean {
+    const { trust, distrust } = this.personVotes(signer)
+    return meetsShare(trust, distrust, threshold)
+  }
+
+  private personVotes(signer: ISignerScore): { trust: number; distrust: number; delegated: number } {
     const votes = new Map<string, IEdge>()
     for (const edge of this.votes ?? []) votes.set(edge.pubkey, edge)
     if (signer.degree === this.degree) {
@@ -232,7 +244,7 @@ export class AvatarScore extends TrustScore implements IAvatarScore {
         distrust += 1
       }
     }
-    return delegated > 0 && meetsShare(trust, distrust, threshold)
+    return { trust, distrust, delegated }
   }
 }
 

@@ -292,6 +292,44 @@ describe.each(RESOLVERS)('one person: $name', ({ create }) => {
       expect(rate(3, 1)).toBe(1)
       expect(rate(2, 1, 60)).toBe(1)
     })
+    describe('by somebody trusted without delegate', () => {
+      const alone = { v: 1, t: 1, delegate: false } as const
+      const authors = (statements: EventRecord[], format?: 'path') => {
+        const result = world([
+          ...statements,
+          ratingRecord('ra', ANNA, at(POST), 80),
+          ratingRecord('rb', BOB, at(POST), 20),
+        ]).harness.queryRating({
+          rootPubkey: ME,
+          subject: at(POST),
+          now: 1_000,
+          ...(format ? { format } : {}),
+        })
+        return result.claims.map((claim) => claim.author).sort()
+      }
+      it('count, but not those of the people they trust', () => {
+        expect(authors([says(ME, ANNA, alone), says(ANNA, BOB, { v: 1, t: 1 })])).toEqual([ANNA])
+        expect(authors([says(ME, ANNA, alone)], 'path')).toEqual([ANNA])
+        // The walk stops at Carl, so Bob is never reached
+        expect(authors([says(ME, CARL, alone), says(CARL, BOB, { v: 1, t: 1 })])).toEqual([])
+      })
+      it('count once, next to somebody trusted with it', () => {
+        expect(authors([says(ME, ANNA, alone), says(ME, BOB, { v: 1, t: 1 })])).toEqual([ANNA, BOB])
+        expect(authors([says(ME, ANNA, alone), says(ME, ANNA_X, alone)])).toEqual([ANNA])
+      })
+      it('count when the trust is about the account', () => {
+        expect(authors([says(ME, ANNA_X, alone), says(ANNA, BOB, { v: 1, t: 1 })])).toEqual([ANNA])
+      })
+      it('do not count below the follow threshold, or when the key is distrusted', () => {
+        const friends = [says(ME, CARL, { v: 1, t: 1 }), says(ME, DORA, { v: 1, t: 1 })]
+        expect(authors([...friends, says(CARL, ANNA, alone), says(DORA, ANNA, { v: -1, t: 1 })])).toEqual([])
+        expect(authors([says(ME, ANNA_X, alone), says(ME, ANNA, { v: -1, t: 2 })])).toEqual([])
+      })
+      it('do not make their word about other people count', () => {
+        const { ask } = world([says(ME, ANNA, alone), says(ANNA, FAR_X, { v: -1, t: 1 })])
+        expect(ask(FAR_X).resolution).toBe('none')
+      })
+    })
     it('stop when the key of the rater is distrusted', () => {
       const rated = (statements: EventRecord[]) =>
         world([...statements, ratingRecord('r', ANNA, at(POST), 80)]).harness.queryRating({

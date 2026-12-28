@@ -986,29 +986,6 @@ export function findBookmarkControl(
   return found.closest<HTMLElement>('button, [role="button"]') ?? undefined
 }
 
-/**
- * Tweet header ⋮ / "More" menu (right side of the author row).
- * Prefer stable hooks; aria "More" is a structure-independent fallback.
- */
-export function findPostMoreMenu(
-  article: HTMLElement,
-): HTMLElement | undefined {
-  for (const el of article.querySelectorAll<HTMLElement>('[data-testid="caret"]')) {
-    if (inNestedArticle(el, article)) continue
-    return el
-  }
-
-  for (const el of article.querySelectorAll<HTMLElement>(
-    'button[aria-label], div[role="button"][aria-label]',
-  )) {
-    if (inNestedArticle(el, article)) continue
-    const label = (el.getAttribute('aria-label') ?? '').trim().toLowerCase()
-    // Exact-ish: avoid "Show more replies" etc. in the tweet body/footer.
-    if (label === 'more' || label.startsWith('more options')) return el
-  }
-  return undefined
-}
-
 const starNudge = new WeakSet<HTMLElement>()
 
 /** True when the star's next sibling is the bookmark slot. Reads no layout. */

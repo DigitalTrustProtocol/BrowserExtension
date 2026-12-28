@@ -11,7 +11,7 @@ alwaysApply: false
 - Content script and page-world are vanilla TypeScript — never mount React on x.com.
 - Keep the Nostr secret key and signing imports out of these packages.
 - Isolate injected UI with Shadow DOM; styles stay inside the shadow root.
-- Do not modify X's existing requests. Do not modify X responses except the intentional timeline JSON rewrite (`json-trust-filter.ts`): allowlisted home/timeline GraphQL JSON may be filtered (hide-only) so X never mounts removed items — required for timeline render performance. Do not request another timeline page. Do not start GraphQL searches or other X account actions.
+- Do not modify X's existing requests. Do not modify X responses except the intentional timeline JSON rewrite (`json-trust-filter.ts`): allowlisted home/timeline GraphQL JSON may be filtered (hide-only) so X never mounts removed items — required for timeline render performance. Never hide, change, or relabel a paid ad (`promotedMetadata`), also when nothing else is left on the page. Do not request another timeline page. Do not start GraphQL searches or other X account actions.
 
 ## DOM and SPA
 

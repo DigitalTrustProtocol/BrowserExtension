@@ -61,6 +61,8 @@ Another signer is expanded when both are true:
 
 A signer who fails that test is refused and is not expanded.
 
+**Trusted without `delegate`.** When ratings are asked for, a signer who passes the threshold and only lacks `delegate` is heard: its own ratings of the subject count, at its own degree. It is still not expanded, its claims about keys are not recorded, and its trust or distrust of other people is not evidence. An avatar trusted without `delegate` lets its signer be heard in the same way. See [context.md § Rate information](context.md#rate-information).
+
 An avatar is expanded only when it is linked to a signer that has not already been expanded, and the same test passes for the person, with one vote per author (see [One person](#one-person)). A signer refused by its own statements can still be expanded through its avatar: one author's `+1` without `delegate` on the key does not take back another author's delegated trust of the avatar. The walk then follows that signer’s outgoing edges. An avatar with no signer is not expanded. A second avatar that names a signer already expanded does not open that signer again.
 
 ## Evidence

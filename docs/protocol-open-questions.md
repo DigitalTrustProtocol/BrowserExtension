@@ -193,3 +193,27 @@ No decision is needed before the first community:
   it again in another form. The binding, kind `32011`, is the one that counts.
 - Private subjects, such as an email address. A hash of an address can be
   guessed, so this needs its own design. It can be added as a new name.
+
+## E. What AI needs from the protocol
+
+Checked 2026-12-28 for [principle 9](principles.md#9-people-and-ai-follow-the-same-rules).
+Nothing here needs a change to the four kinds, and nothing is built.
+
+1. **"This AI acts for me."** Missing. A person answers for their AI, but no
+   statement says which person. Trust in the AI's key does not say it. It needs
+   both sides, like a binding: the person names the AI's key, and the AI names the
+   person. Taking it back must work when the key is stolen. This can be a new kind
+   later, and nothing is lost by waiting.
+2. **An AI signs with its own key.** A rule, not a format. If an AI rates with its
+   owner's key, nobody can later tell what the person said from what the AI said.
+3. **A shared list of purposes.** The [context](context.md) has a grammar and
+   examples, but no list that everybody uses. People see one "Trust" button, while
+   an AI must ask for an exact word. If one app writes `install:package` and another
+   `run:software`, they never meet. The context is part of the address, so old
+   statements cannot be renamed. Start a list when the second purpose is needed.
+4. **Say only what you found out yourself.** A rule. If one AI rates something good
+   because another did, one opinion is counted twice.
+
+Already covered: trust for one purpose (`c`), trust that does not spread
+(`delegate`), and trust that ends by itself (`y`), which suits an AI whose model
+can be replaced behind the same key.

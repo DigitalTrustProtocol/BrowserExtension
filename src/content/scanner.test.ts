@@ -11,7 +11,6 @@ import {
   findAuthorVerifiedBadge,
   actionStarBeforeBookmark,
   findPostActionBar,
-  findPostMoreMenu,
   placePostActionStar,
   identitiesByHandle,
   identitiesByPostId,
@@ -243,8 +242,6 @@ describe('structure-independent author anchors', () => {
     expect(bookmarkSlot?.contains(star)).toBe(false)
     expect(placePostActionStar(wrapped, star)).toBe(true)
     expect(star.nextElementSibling).toBe(bookmarkSlot)
-
-    expect(findPostMoreMenu(article)?.getAttribute('data-testid')).toBe('caret')
 
     expect(parseArticle(article)?.postTarget).toMatchObject({
       id: '123',

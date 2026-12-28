@@ -12,8 +12,9 @@ relays are untrusted.
   for the intentional timeline JSON rewrite in page-world
   (`json-trust-filter.ts` / shared `timeline-json-filter`): when user hide/trust
   filters are active, allowlisted home/timeline GraphQL JSON may be filtered
-  (hide-only) so X never mounts removed items. Attention does not request
-  another timeline page. That
+  (hide-only) so X never mounts removed items. **Paid ads are X's business
+  model: they are never hidden, changed, or relabelled**, also when nothing else
+  is left on the page. Attention does not request another timeline page. That
   path exists to optimize timeline rendering; prefer fail-open on rewrite
   failure. The extension does not start X searches or other X account actions.
   A linking post is recorded only when that post is already in an allowlisted

@@ -27,7 +27,6 @@ import {
   type TrustFilters,
 } from '../shared/x-augmentation'
 import { writeTrustFiltersDataset } from '../shared/trust-filters-dataset'
-import { clearTimelineDecorateDataset } from '../shared/timeline-decorate'
 import {
   canonicalTwitterAccountSubject,
   canonicalTwitterPostSubject,
@@ -52,15 +51,6 @@ export interface JsonTrustFilterBridge {
   /** Drop cached user/post buckets after the follow-trust band or graph changes. */
   resetResolutions(): void
   stop(): void
-}
-
-function trustFiltersEqual(a: TrustFilters, b: TrustFilters): boolean {
-  return (
-    a.trusted === b.trusted &&
-    a.mixed === b.mixed &&
-    a.distrusted === b.distrusted &&
-    a.none === b.none
-  )
 }
 
 function filterSubjectDescriptor(subject: {
@@ -109,13 +99,7 @@ export function startJsonTrustFilterBridge(
     >,
   ): void => {
     if (stopped) return
-    const filtersChanged =
-      !lastFilters || !trustFiltersEqual(lastFilters, filters)
     lastFilters = filters
-    // An ad stays an ad when only the verdicts changed; keep its label.
-    if (filtersChanged) {
-      clearTimelineDecorateDataset(targetWindow.document)
-    }
     writeTrustFiltersDataset(targetWindow.document, filters)
     const message: JsonTrustFilterConfigMessage = {
       source: JSON_TRUST_FILTER_SOURCE,

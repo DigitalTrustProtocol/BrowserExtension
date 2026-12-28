@@ -1,4 +1,4 @@
-export const DEFAULT_RELAYS = 'wss://nos.lol,wss://nostr-01.yakihonne.com' as const;
+export const DEFAULT_RELAYS = 'ws://relay.trust.dance:7777' as const;
 
 export interface AutoLockOption {
   ms: number;

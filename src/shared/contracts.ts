@@ -30,10 +30,12 @@ export const BACKGROUND_API_VERSION = 1 as const
 export const NIP39_EVENT_KIND = 10011
 export const STORAGE_KEY = 'attentionx-state-v1'
 
-export const DEFAULT_RELAYS = [
-  'wss://nos.lol',
-  'wss://nostr-01.yakihonne.com',
-] as const
+/**
+ * The private DTP test relay. The name points to a local address, so it only
+ * works on the home network. Keep `shared/constants.ts` and
+ * `lib/nostr/nip07/bg/state.ts` the same.
+ */
+export const DEFAULT_RELAYS = ['ws://relay.trust.dance:7777'] as const
 
 /**
  * Built-in relays. While one is in use it stays on the active list.
@@ -41,6 +43,7 @@ export const DEFAULT_RELAYS = [
  * added that are not in this set.
  */
 export const RELAY_CATALOG = [
+  'ws://relay.trust.dance:7777',
   'wss://relay.primal.net',
   'wss://nos.lol',
   'wss://relay.damus.io',

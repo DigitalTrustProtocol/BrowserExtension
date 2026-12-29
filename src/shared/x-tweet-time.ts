@@ -26,27 +26,3 @@ export function readTweetCreatedAtMs(
     parseXTweetCreatedAtMs(tweet.created_at)
   )
 }
-
-/**
- * True when the candidate proof post is strictly newer than the stored one.
- * Prefer GraphQL `created_at` timestamps; fall back to numeric post id order
- * when a path (oEmbed / id-only) did not supply a date.
- */
-export function isNewerProofPost(
-  candidate: { postId: string; postedAt?: number },
-  stored: { postId: string; postedAt?: number },
-): boolean {
-  if (
-    candidate.postedAt !== undefined &&
-    stored.postedAt !== undefined &&
-    Number.isSafeInteger(candidate.postedAt) &&
-    Number.isSafeInteger(stored.postedAt)
-  ) {
-    return candidate.postedAt > stored.postedAt
-  }
-  try {
-    return BigInt(candidate.postId) > BigInt(stored.postId)
-  } catch {
-    return candidate.postId > stored.postId
-  }
-}

@@ -203,7 +203,7 @@ Linking is the normal path, not an extra. An unlinked person looks like a
 stranger to everyone on X, and their warnings carry no familiar face.
 
 1. Attention creates the key.
-2. You save the recovery phrase.
+2. You save the recovery file.
 3. You add the key to your X bio. Attention never edits your bio by itself.
 4. Attention confirms from the key's side when it sees the bio match. This is
    the self-bind, and it is on by default.
@@ -244,12 +244,12 @@ and distrust the account, and from the warning to those who trusted it earlier.
 | Binding panel: a clear mark when both sides confirm, a dialog to choose, and tabs for who confirmed what | Built |
 | Finding a Nostr user by name beyond the profiles stored on this machine | Not built. A pasted npub is looked up on your relays |
 | The setting for how strict to be, with a bio alone off | Built |
-| Sync fetches what a followed X account's key says | Not built. See [Known gaps](#known-gaps) |
+| Sync fetches what a followed X account's key says | Built |
 | Signed mark beside the name. Today it is the word "Verified" in the Connected row | Not built |
 | The word "signature" instead of "Nostr user" and "Binding" | Not built |
 | Disputed state. Today a tie reads as no connection | Not built |
 | Key details as a background page. Today it is an equal panel | Not built |
-| Linking as the normal onboarding path, with the notice before step 3 | Not built |
+| Linking as the normal onboarding path, with the notice before the bio step | Built, on the start panel and under My X accounts |
 | Warnings when the people you trust disagree | Partly built. [trust-warnings.md](trust-warnings.md) |
 
 Nothing here needs a new event kind. "No Nostr user" uses `v = "0"` on kind
@@ -257,24 +257,12 @@ Nothing here needs a new event kind. "No Nostr user" uses `v = "0"` on kind
 
 ## Known gaps
 
-### Live sync does not fetch a followed account's statements
+### A bio that was never seen is not known
 
-The walk follows a trusted X account to its key, but relay synchronization does
-not. In Live mode with the default sync, it asks for statements by the keys you
-trust directly, and not by the keys behind the X accounts you trust. So the walk
-arrives at the key and finds little or nothing it has said. The storage cleaner
-uses the same list, so it sees that key as outside your network.
-
-Demo mode is not affected, because its data is local. "Global" sync fetches
-everybody's statements, but the cleaner still uses the short list.
-
-This should be fixed next. Sync should follow the same setting as the walk.
-
-### A confirmation that was not fetched looks like a bio alone
-
-Sync asks relays for claims about at most 80 X accounts per run, those with a key
-in the bio first. An honest account beyond that limit is not followed until its
-key's claim arrives.
+Attention reads bios only from what X shows you, and never asks X itself. Someone
+who puts a key in their bio after you trusted them joins your network when X next
+shows you their bio. From then on their key is asked for its claim at every sync,
+and listened to while you are on X.
 
 ### Server mode
 

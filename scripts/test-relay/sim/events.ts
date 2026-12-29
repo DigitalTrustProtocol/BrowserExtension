@@ -1,7 +1,6 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { finalizeEvent, getPublicKey, type Event, type EventTemplate } from 'nostr-tools'
-import { buildKind10011Event } from '../../../src/lib/nostr/kind-10011.ts'
 import {
   buildKind37909Event,
   type SubjectHint,
@@ -149,15 +148,16 @@ export async function profileEvent(
   )
 }
 
+/** The persona's own claim on an X account (kind 37911). */
 export async function identityEvent(input: {
   author: SigningKey
-  handle: string
   twitterId: string
   createdAt: number
 }): Promise<Event> {
-  const template = buildKind10011Event({
-    handle: input.handle,
-    twitterId: input.twitterId,
+  const template = await buildKind37911Event({
+    subject: `user:id:${input.twitterId}`,
+    scope: 'x.com',
+    pubkey: getPublicKey(input.author.secret),
     createdAt: input.createdAt,
   })
   return signTemplate(template, input.author.secret)

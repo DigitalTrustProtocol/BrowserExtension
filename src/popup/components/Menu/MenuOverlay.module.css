@@ -6,13 +6,39 @@
   min-height: 0;
 }
 
-/* Animated section wrapper — key changes trigger remount + slide */
+/*
+ * Animated section wrapper — key changes trigger remount + slide.
+ * The one part that scrolls, for the menu and for every settings screen, so a screen
+ * needs no scrolling of its own. The padding keeps shadows and hover moves inside.
+ */
 .sectionContent {
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
+  margin: 0 -14px 0 -6px;
+  padding: 0 6px;
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
   animation: sectionSlideIn 0.2s ease-out both;
+}
+
+.sectionContent > * {
+  flex-shrink: 0;
+}
+
+/* Easier to see and to grab than the thin bars elsewhere. */
+.sectionContent::-webkit-scrollbar {
+  width: 8px;
+}
+
+.sectionContent::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--brand) 55%, transparent);
+  border-radius: 4px;
+}
+
+.sectionContent::-webkit-scrollbar-thumb:hover {
+  background: var(--brand);
 }
 
 @keyframes sectionSlideIn {
@@ -26,18 +52,15 @@
   flex-direction: column;
   gap: 4px;
   padding: 4px 2px;
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+  flex: 1 0 auto;
 }
 
-/* Menu items list — no overflow so shadows & hover transforms aren't clipped */
 .items {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  flex: 1;
-  padding: 4px 2px;
+  flex: 1 0 auto;
+  padding: 4px 0;
 }
 
 /* Footer area: language selector + about — always at the bottom */

@@ -24,8 +24,6 @@ statement about a subject counts. Wire format stays in the NIP drafts. The walk 
 - **Post** — addressable kind [`37914`](NIP-37914.md). A rating of an
   artifact. On X, `post:id:<digits>` and `s=x.com`. Never a hop. `"0"` is a
   rating; empty `score` Deletes.
-- Kind [`10011`](NIP-39.md) is a NIP-39 X identity claim. It confirms a bio
-  npub. It is not a trust hop.
 
 Product trust context for kind `37909` and kind `37910` is
 `rate:information`. Kind `37911` has no `c`. Kind `37914` omits `c`.
@@ -87,7 +85,7 @@ Relay synchronization and query traversal are bounded by depth, fan-out,
 authors, and event count. Data Synchronization settings choose interval
 frontier REQ/EOSE, heap-frontier live subscriptions, or Subscribe all
 (author-unfiltered live kinds `37909`, `37910`, `37911`, and `37914` — not
-an all-kinds firehose). Kind `10011` is not requested. Kind `37909` pulls
+an all-kinds firehose). Kind `37909` pulls
 are by author and do not send `#s`. Kind `37910`, `37911`, and `37914`
 pulls use `#s: ["x.com"]`. Continuous modes keep the service worker warm so
 live sockets and the Graph heap are not idled off between events; interval
@@ -103,33 +101,3 @@ addressable replacements should not be retained locally (see
 Per-relay cursors use an overlap window and advance after EOSE. Publishing
 is write-through to IndexedDB and a durable per-relay outbox before
 delivery is attempted.
-
-## Kind 10011 X identity linking
-
-[NIP-39](NIP-39.md) links the event author's Nostr key to an X account by
-numeric id. The handle can change, so it is not the account key. The id is
-`x_id:<numeric-id>` or `twitter_id:<numeric-id>` (same digits, either name).
-The value after the identity is the location hint `bio`:
-
-```json
-{
-  "kind": 10011,
-  "tags": [
-    ["i", "x_id:11348282", "bio"],
-    ["i", "twitter:nasa", "bio"]
-  ],
-  "content": ""
-}
-```
-
-`twitter_id:11348282` is the same account key. `bio` tells a reader the npub
-is in the X profile description. That description arrives with accounts
-already on a timeline. A post id in that slot is deprecated: retrieving the
-post is an active search, and Attention does not call the X API. When
-Attention updates this replaceable event, it removes prior X-provider tags
-and preserves unrelated provider tags and content. A rename updates
-`twitter:<handle>` and keeps the same id.
-
-The signature and the id tag are the claim. Attention does not fetch the X
-profile. The claim confirms a bio npub when both name the same key and X id.
-It does not open a trust hop.

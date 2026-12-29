@@ -18,7 +18,7 @@ mark accounts and posts they trust or distrust, optionally with a short human
 reason, and others see that evidence through their own web of trust. Each
 user roots the filter in their Nostr identity. Signed Signer, Avatar, and
 Post events travel on public relays. X is the bootstrap surface (stable
-avatar and post subjects, plus the identity link on each avatar and kind `10011`), and X is not
+avatar and post subjects, plus the identity link on each avatar), and X is not
 the authority.
 
 The backend is responsible for:
@@ -26,7 +26,6 @@ The backend is responsible for:
 - Nostr identity and signing;
 - relay synchronization and publishing;
 - stable X account and post identification;
-- kind `10011` verification;
 - kind `37909`, `37910`, `37911`, and `37914` validation and replacement;
 - durable local event storage;
 - construction and bounded traversal of a local Web-of-Trust (WoT) graph;
@@ -61,10 +60,8 @@ X is an untrusted and frequently changing host page.
   shapes and operation names are undocumented, so semantic DOM already on the
   page and unresolved states remain required fallbacks.
 - The extension does not fetch public X profile pages or call the X API.
-  A kind `10011` claim is taken from its tags. The npub is read from a bio
-  already present in a loaded timeline.
-- Linking an X account uses the bio, kind `10011`, and kind `37911`. Attention
-  does not open X's compose window to publish a proof post.
+  The npub is read from a bio already present in a loaded timeline.
+- Linking an X account uses the bio and kind `37911`. It never needs an X post.
 - The Nostr secret key never enters the content script or page context.
 - Signing, relay access, storage, identity verification, and graph computation
   run in the background service worker.
@@ -86,7 +83,6 @@ Attention uses these Nostr kinds:
 | Kind | Role |
 |------|------|
 | `0` | Signer display profile (name, picture, banner). Cached on `signers`. |
-| `10011` | NIP-39 X claim (`x_id` or `twitter_id`; handle is display). Not a hop. |
 | `37909` | Signer trust (`p`). Neutral, distrust, and Delete. A hop only when `delegate` is `"1"`. |
 | `37910` | Avatar trust (`i` + `s`). On X, `user:id` and `s=x.com`. |
 | `37911` | Avatar bind. Joins an avatar to a Signer. Not a hop. |
@@ -97,8 +93,7 @@ statement with further human clarification. They are not hops and are not
 part of `d`.
 
 See [NIP-37909.md](NIP-37909.md), [NIP-37910.md](NIP-37910.md),
-[NIP-37911.md](NIP-37911.md), [NIP-37914.md](NIP-37914.md), and
-[NIP-39.md](NIP-39.md). The subjects are in
+[NIP-37911.md](NIP-37911.md), and [NIP-37914.md](NIP-37914.md). The subjects are in
 [architecture.md § Digital Trust Protocol](architecture.md#digital-trust-protocol).
 
 ### 3.1 Nostr identity
@@ -176,8 +171,7 @@ post DOM normally contains the handle and post ID, and it does not contain the
 numeric user ID. Avatar asset IDs, React IDs, generated classes, and
 accessibility IDs are not account IDs. An intercepted `rest_id` is accepted
 only when it occurs in a recognized user object together with the matching
-username. A missing id stays unresolved. Kind `10011` does not create the
-avatar row.
+username. A missing id stays unresolved.
 
 ### 3.3 X posts
 
@@ -192,24 +186,16 @@ s = x.com
 Publishers omit `c`. A post rating is not a hop. The canonical link is
 `https://x.com/i/status/<postId>`.
 
-### 3.4 Operator binding and kind 10011
+### 3.4 Operator binding
 
 Local operator binding is 1 X → 1 Nostr. One Nostr key may bind many X
 accounts. The cap of 10 counts distinct `twitterId`s per browser profile.
-Settings **Nostr Keys** lists vault keys. Settings **Bindings** lists the
-operator's X accounts and the three setup steps: recovery phrase saved, the
-X bio contains this npub, and kind `10011` claims this X. That settings
+Settings **Nostr Keys** lists vault keys. Settings **My X accounts** lists the
+operator's X accounts and the two setup steps: recovery file saved, and the key
+in the X bio. When the bio names the key, the key confirms the account with a
+kind `37911` self-bind by itself, unless the user turned that off. That settings
 surface is the operator's own setup. The public Binding panel in
 [§ Binding panel](#binding-panel) is a different screen.
-
-Kind `10011` is specified in [NIP-39.md](NIP-39.md). Attention publishes a
-location hint of `bio`, not a post id. `twitter:<handle>` is optional display.
-A post id in the hint slot is deprecated. Publishing a replacement preserves
-unrelated provider tags and replaces the X tags for that account.
-
-Kind `10011` confirms the bio when the event author equals the bio npub and
-the id tag is that account. The event does not open a trust hop and does not
-create an avatar row by itself. The operator publishes it explicitly.
 
 ### 3.5 Identity link
 
@@ -252,8 +238,7 @@ default), or `bio` (all three). Anyone can write any key in a bio, so `bio` is
 off until the user picks it. It limits hops only. The panels still name the
 signer. Why: [binding-design.md](binding-design.md#how-strong-a-binding-is).
 
-Kind `10011` by that same key is an extra signed check on a verified binding.
-It does not choose the signer. The operator publishes, replaces, and clears
+The operator publishes, replaces, and clears
 their own kind `37911` from the Binding panel. On the operator's own avatar
 the default pubkey is the vault key.
 
@@ -555,7 +540,7 @@ needs is its own column, filled before insert:
 | `firstSeenAt` | Local bookkeeping. |
 
 Indexes: `id`, `kind`, `pubkey`, `created_at`, unique `addressKey`, `state`.
-Kind `0`, `10011`, `37909`, `37910`, `37911`, and `37914` all live here.
+Kind `0`, `37909`, `37910`, `37911`, and `37914` all live here.
 Kind `0` display fields are copied into `signers` at the same write.
 
 **`avatars`** replaces `xIdentities`. One row per X account, keyed by
@@ -564,7 +549,7 @@ badge, affiliation, `lastSeen`, `seenDays`. `identityLink` is the signer
 pubkey from the X bio (64 lowercase hex, empty when the bio has no npub).
 `identityLinkAt` is when that value was observed. See
 [§ 3.5](#35-identity-link) for replace, clear, and several npubs in one bio.
-Kind `37911` and kind `10011` stay in `nEvents`. There is no second binding
+Kind `37911` stays in `nEvents`. There is no second binding
 table.
 
 **`signers`** is the kind 0 display cache, keyed by pubkey: name, display
@@ -675,8 +660,8 @@ ignored. Parsing has strict byte, depth, object-count, and rate limits.
 - Ingest sanitized `rest_id` and username observations into `avatars`.
 - Keep one current `handle`, `displayName`, and icon per row.
 - Bump `lastSeen` on ingest. Set `updatedAt` only when row data changes.
-- Store the observed bio npub on the avatar row. Leave kind `37911` and kind
-  `10011` in `nEvents`.
+- Store the observed bio npub on the avatar row. Leave kind `37911`
+  in `nEvents`.
 - Look up avatars by `twitterId`. The handle column is mutable.
 
 ### 6.3 Event validator and reducer
@@ -684,8 +669,8 @@ ignored. Parsing has strict byte, depth, object-count, and rate limits.
 On the way in, before the row is written:
 
 - verify the Nostr id and signature;
-- enforce kind `37909`, `37910`, `37911`, `37914`, and supported kind `10011`
-  and kind `0` rules;
+- enforce kind `37909`, `37910`, `37911`, `37914`, and kind `0`
+  rules;
 - calculate and verify the deterministic `d` tag;
 - resolve addressable replacement by `created_at`, then lexical event id;
 - keep a Delete (empty `v` or empty `score`) or Neutral winner, and do not
@@ -708,9 +693,9 @@ Bootstrap:
 4. Follow kind `37909` hops (`v` is `"1"` and `delegated` is set) up to the
    configured bounds. Kind `37910` does not expand the pull.
 5. Pull kinds `37910`, `37911`, and `37914` for the same authors with
-   `#s: ["x.com"]`. Those pulls do not expand the frontier. Then repeat with the
-   newly discovered authors, nearest first.
-6. Kind `10011` is not part of this pull. Kind `0` is fetched for signer
+   `#s: ["x.com"]`. Trust in an X account leads to its key when the binding rules
+   accept it. Then repeat with the newly discovered authors, nearest first.
+6. Kind `0` is fetched for signer
    chrome, and it does not expand the frontier.
 
 Incremental synchronization:
@@ -915,7 +900,7 @@ origins and validates lengths, numeric ids, contexts, and Nostr identifiers.
   messages, protected-post bodies, or unrelated personalized timeline data.
 - Never modify X requests. The only response rewrite is the timeline JSON
   hide filter.
-- Kind `10011` and kind `37911` are explicit publishes. The bio edit assist
+- The own key's kind `37911` follows the bio the user saved. The bio edit assist
   shows a preview and waits for the user. Attention does not submit other X
   posts or account actions.
 - Verify the active X account before publishing a claim for that numeric id.

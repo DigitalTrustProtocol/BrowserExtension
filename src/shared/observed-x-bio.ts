@@ -11,8 +11,8 @@ import {
   isXNumericId,
   normalizeObservedHandle,
 } from './observed-x-identity'
-import { collectNpubsInText } from './proof-composer'
-import { readTweetCreatedAtMs } from './x-proof-time'
+import { collectNpubsInText } from './npub-text'
+import { readTweetCreatedAtMs } from './x-tweet-time'
 
 export const OBSERVED_X_BIO_SOURCE = 'attentionx-page-world' as const
 export const OBSERVED_X_BIO_MESSAGE = 'observed-x-bio-candidates' as const

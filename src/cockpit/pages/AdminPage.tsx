@@ -38,7 +38,7 @@ const SCENARIOS: Array<{
   {
     id: 'oneKeyBound',
     title: 'One key imported — bound to this X',
-    body: 'Never-lock vault with the hard-coded test seed (NIP-06 index 0). Soft-binds to the signed-in X id when known so Home can load. Does not write X bio or kind 10011.',
+    body: 'Never-lock vault with the hard-coded test seed (NIP-06 index 0). Soft-binds to the signed-in X id when known so Home can load. Does not write X bio or kind 37911.',
     showSeed: true,
   },
   {

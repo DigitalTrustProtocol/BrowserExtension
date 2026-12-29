@@ -53,7 +53,7 @@ export interface Account {
   boundTwitterId?: string | null
   /** Epoch ms when the last-touched binding changed. */
   boundUpdatedAt?: number | null
-  /** Per-X setup stamps (bio / 10011). Keyed by twitterId. */
+  /** Per-X setup stamps (bio / kind 37911). Keyed by twitterId. */
   xBindingMeta?: Record<string, XBindingMeta>
   /**
    * @deprecated Legacy single-slot Bio stamp. Migrated into xBindingMeta.
@@ -64,7 +64,7 @@ export interface Account {
    */
   bioMismatchNpub?: string | null
   /**
-   * @deprecated Legacy single-slot 10011 stamp. Migrated into xBindingMeta.
+   * @deprecated Legacy single-slot binding stamp. Migrated into xBindingMeta.
    */
   publishedBindingAt?: number | null
 }

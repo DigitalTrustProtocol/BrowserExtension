@@ -101,7 +101,7 @@ Passkeys improve the unlock story without replacing the need for a locker.
 - Private keys stay in the background service worker / vault handlers only.
 - Content scripts and page-world never receive secrets.
 - Advanced export (`nsec` / `ncryptsec` / seed) remains an explicit user action.
-- Kind `37909` / NIP-39 signing behavior does not change based on Easy vs Advanced.
+- Kind `37909` signing behavior does not change based on Easy vs Advanced.
 
 ## 5. Phase 1 — Use this browser account
 

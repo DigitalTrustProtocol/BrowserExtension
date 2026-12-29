@@ -141,8 +141,8 @@ describe('JustWorks copy', () => {
     'account.setupStepsAria',
     'account.stepRecoveryHelp',
     'account.stepBioHelp',
-    'account.statusKeyBinding',
-    'account.stepBindingHelp',
+    'account.stepConfirmHelp',
+    'account.statusAlmost',
     'account.stepDone',
     'account.bindingDetail',
   ] as const

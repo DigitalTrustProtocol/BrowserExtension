@@ -61,7 +61,8 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 | Kind 37914 ratings | [docs/NIP-37914.md](docs/NIP-37914.md) |
 | Trust vs rating (the two questions) | [docs/wot-questions.md](docs/wot-questions.md) |
 | Trust warnings (your circle disagrees with you; partly built) | [docs/trust-warnings.md](docs/trust-warnings.md) |
-| NIP-39 X identity linking | [docs/NIP-39.md](docs/NIP-39.md) |
+| X account and key: binding rules | [docs/binding-design.md](docs/binding-design.md) |
+| Problem reports, filtered by the trust network | [docs/problem-reports.md](docs/problem-reports.md) |
 | Protocol overview | [docs/nostr-protocol.md](docs/nostr-protocol.md) |
 | Doc index by topic | [docs/README.md](docs/README.md) |
 | X-ID data layers, selection, page cache | [docs/data-layers.md](docs/data-layers.md) |
@@ -72,8 +73,8 @@ Family means **this increment’s siblings**, not the rest of the product. If th
 src/background/   Service worker: signing, messaging, sync, graph orchestration
 src/content/      X DOM discovery, Shadow DOM panel (vanilla TS, not React)
 src/graph/        Bounded local trust graph and evidence queries (`trust/` is the heap and the only walk)
-src/identity/     Avatar identity link and kind 10011 confirmation
-src/lib/          Shared libraries (`nostr/` = kinds 37909/37910/37911/37914/10011)
+src/identity/     Avatar identity link and X identity rows
+src/lib/          Shared libraries (`nostr/` = kinds 37909/37910/37911/37914)
 src/page-world/   MAIN-world passive X JSON observer
 src/relay/        Relay sync cursors, outbox, retry
 src/shared/       Messaging contracts and shared types
@@ -100,7 +101,7 @@ Rules live in `.cursor/rules/`. Scoped rules load only when you edit matching fi
 |------|-------|---------|
 | `attentionx-architecture.mdc` | Always | Core architecture, privacy, and timeline CPU |
 | `reuse-before-add.mdc` | Always | Find the existing owner and extend it; name the gap before adding code |
-| `x-identity.mdc` | `src/identity/**`, `src/storage/**`, identity backend adapters | `avatars.identityLink`, kind `10011`, bio ingest |
+| `x-identity.mdc` | `src/identity/**`, `src/storage/**`, identity backend adapters | `avatars.identityLink`, bio ingest |
 | `content-page-world.mdc` | `src/content/**`, `src/page-world/**` | Shadow DOM panel, SPA scan, page↔content bridge |
 | `vault-nip07.mdc` | `src/vault/**`, `src/lib/nostr/nip07/**` | Key vault and in-extension signing |
 | `graph-wot.mdc` | `src/graph/**`, `src/relay/**` | Heap is runtime truth; GraphManager facade; the trust walk only (fix Trust in its folder; no compensation resolvers) |

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { rpc } from '@shared/rpc.ts'
 import { t } from '@lib/i18n.js'
 import {
@@ -7,8 +7,6 @@ import {
   type ExtensionResponse,
   type PublicExtensionState,
   type XBioEditPreview,
-  type XIdentityClearPreview,
-  type XIdentityClearResult,
   X_EDIT_PROFILE_URL,
 } from '../../../shared/contracts'
 import Button from '@components/Button/Button'
@@ -24,7 +22,7 @@ async function axRequest<T>(request: ExtensionRequest): Promise<T> {
   return response.data
 }
 
-type UnlinkStep = 'bio' | 'clear10011' | 'local' | 'done'
+type UnlinkStep = 'bio' | 'local' | 'done'
 
 interface UnlinkPanelProps {
   accountId: string
@@ -36,8 +34,8 @@ interface UnlinkPanelProps {
 }
 
 /**
- * Staged Unlink: clear kind 10011 → suggest Bio strip → clear local sides → unbind.
- * Publish clear-10011 happens while still bound (assert requires binding).
+ * Staged Unlink: suggest a bio without the key → withdraw the kind 37911
+ * self-bind while still bound → unbind.
  * Bio step never scrapes the content script — user removes npub on X manually.
  */
 export default function UnlinkPanel({
@@ -48,51 +46,16 @@ export default function UnlinkPanel({
   onDone,
   onCancel,
 }: UnlinkPanelProps) {
-  const [step, setStep] = useState<UnlinkStep>('clear10011')
+  const [step, setStep] = useState<UnlinkStep>('bio')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [clearPreview, setClearPreview] = useState<XIdentityClearPreview | null>(
-    null,
-  )
   const [copied, setCopied] = useState(false)
   const [activeNpub, setActiveNpub] = useState('')
   const [bioPreview, setBioPreview] = useState<XBioEditPreview | null>(null)
 
   const resolvedHandle = handle?.replace(/^@/, '') || ''
 
-  const loadClearPreview = useCallback(async () => {
-    if (!resolvedHandle) {
-      setStep('bio')
-      return
-    }
-    setBusy(true)
-    setError('')
-    try {
-      const result = await axRequest<
-        XIdentityClearPreview | { status: 'nothing-to-clear'; reason: string }
-      >({
-        type: 'PREPARE_X_IDENTITY_CLEAR',
-        version: BACKGROUND_API_VERSION,
-        handle: resolvedHandle,
-        twitterId,
-      })
-      if ('status' in result && result.status === 'nothing-to-clear') {
-        setClearPreview(null)
-        setStep('bio')
-        return
-      }
-      setClearPreview(result as XIdentityClearPreview)
-      setStep('clear10011')
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err))
-      setStep('bio')
-    } finally {
-      setBusy(false)
-    }
-  }, [resolvedHandle, twitterId])
-
-  const goBioStep = useCallback(() => {
-    setStep('bio')
+  useEffect(() => {
     void axRequest<PublicExtensionState>({
       type: 'GET_STATE',
     })
@@ -111,42 +74,6 @@ export default function UnlinkPanel({
       .then((preview) => setBioPreview(preview))
       .catch(() => setBioPreview(null))
   }, [resolvedHandle, twitterId])
-
-  useEffect(() => {
-    void loadClearPreview()
-  }, [loadClearPreview])
-
-  const publishClear = async () => {
-    if (!clearPreview || !resolvedHandle) return
-    setBusy(true)
-    setError('')
-    try {
-      const result = await axRequest<XIdentityClearResult>({
-        type: 'CONFIRM_X_IDENTITY_CLEAR',
-        version: BACKGROUND_API_VERSION,
-        handle: resolvedHandle,
-        twitterId,
-        existingEventId: clearPreview.existingEventId,
-      })
-      if (result.status === 'stale-preview') {
-        setClearPreview(result.preview)
-        setError(result.reason)
-        return
-      }
-      if (result.status === 'nothing-to-clear') {
-        setClearPreview(null)
-      }
-      goBioStep()
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  const skipClear = () => {
-    goBioStep()
-  }
 
   const copyNpubAndOpen = async () => {
     setBusy(true)
@@ -193,34 +120,6 @@ export default function UnlinkPanel({
       </SectionLabel>
       <SectionHint>{t('account.unlinkHint')}</SectionHint>
       {error ? <div className={styles.error}>{error}</div> : null}
-
-      {step === 'clear10011' && clearPreview ? (
-        <div className={styles.passwordSection}>
-          <SectionHint>{t('account.unlinkClear10011Hint')}</SectionHint>
-          <label className={styles.fieldLabel}>
-            Kind 10011 clear preview
-            <textarea
-              className={styles.fieldTextarea}
-              rows={5}
-              readOnly
-              value={JSON.stringify(clearPreview.eventPreview, null, 2)}
-            />
-          </label>
-          <div className={styles.confirmActions}>
-            <Button small disabled={busy} onClick={() => void publishClear()}>
-              {busy ? t('common.saving') : t('account.unlinkPublishClear')}
-            </Button>
-            <Button
-              small
-              variant="secondary"
-              disabled={busy}
-              onClick={skipClear}
-            >
-              {t('account.unlinkSkip')}
-            </Button>
-          </div>
-        </div>
-      ) : null}
 
       {step === 'bio' ? (
         <div className={styles.passwordSection}>
@@ -275,10 +174,6 @@ export default function UnlinkPanel({
             </Button>
           </div>
         </div>
-      ) : null}
-
-      {step === 'clear10011' && !clearPreview && busy ? (
-        <SectionHint>{t('common.loading')}</SectionHint>
       ) : null}
     </Card>
   )

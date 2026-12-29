@@ -33,12 +33,6 @@ import {
   type XPostChromeInput,
 } from '../shared/x-post-chrome'
 import {
-  createObservedXProofMessage,
-  extractXProofCandidateFromTweet,
-  MAX_X_PROOF_CANDIDATES_PER_MESSAGE,
-  type ObservedXProofCandidate,
-} from '../shared/observed-x-proof'
-import {
   createObservedXBioMessage,
   extractXBioCandidateFromTweet,
   extractXBioCandidateFromUser,
@@ -344,78 +338,6 @@ export function extractObservedXPosts(
   return [...posts.values()]
 }
 
-/** Extract loose NIP-39-ish proof candidates from allowlisted GraphQL tweets. */
-export function extractObservedXProofCandidates(
-  payload: unknown,
-  sourceOperation: string,
-  observedAt = Date.now(),
-): ObservedXProofCandidate[] {
-  if (!isAllowedXOperation(sourceOperation) || !Number.isSafeInteger(observedAt)) {
-    return []
-  }
-
-  const candidates = new Map<string, ObservedXProofCandidate>()
-  const stack: WalkItem[] = [{ value: payload, depth: 0, postIds: [] }]
-  let containers = 0
-
-  while (stack.length > 0 && containers < OBSERVER_LIMITS.maxContainers) {
-    const item = stack.pop()
-    if (!item || item.depth > OBSERVER_LIMITS.maxDepth) continue
-
-    if (Array.isArray(item.value)) {
-      containers += 1
-      const limit = Math.min(item.value.length, OBSERVER_LIMITS.maxArrayItems)
-      for (let index = limit - 1; index >= 0; index -= 1) {
-        if (stack.length >= OBSERVER_LIMITS.maxQueuedItems) break
-        stack.push({
-          value: item.value[index],
-          depth: item.depth + 1,
-          postIds: item.postIds,
-        })
-      }
-      continue
-    }
-
-    if (!isRecord(item.value)) continue
-    containers += 1
-
-    const currentPostId = readPostId(item.value)
-    if (currentPostId) {
-      const candidate = extractXProofCandidateFromTweet(
-        item.value,
-        observedAt,
-        readTweetText,
-        readTweetAuthor,
-      )
-      if (candidate) {
-        const previous = candidates.get(candidate.postId)
-        if (
-          !previous ||
-          candidate.observedAt >= previous.observedAt
-        ) {
-          candidates.set(candidate.postId, candidate)
-        }
-      }
-    }
-
-    const postIds = currentPostId ? [currentPostId] : item.postIds
-    const entries = prioritizeObjectEntries(item.value).slice(
-      0,
-      OBSERVER_LIMITS.maxKeysPerObject,
-    )
-    for (let index = entries.length - 1; index >= 0; index -= 1) {
-      if (stack.length >= OBSERVER_LIMITS.maxQueuedItems) break
-      stack.push({
-        value: entries[index]?.[1],
-        depth: item.depth + 1,
-        postIds,
-      })
-    }
-  }
-
-  return [...candidates.values()]
-}
-
 /** Extract Bio (primary X) npub candidates from allowlisted GraphQL tweets. */
 export function extractObservedXBioCandidates(
   payload: unknown,
@@ -606,7 +528,6 @@ export function installXIdentityObserver(
   const pagePort = ensurePageWorldPagePort(target)
   const pending = new Map<string, ObservedXIdentity>()
   const pendingPosts = new Map<string, XPostChromeInput>()
-  const pendingProofs = new Map<string, ObservedXProofCandidate>()
   const pendingBios = new Map<string, ObservedXBioCandidate>()
   let flushTimer: number | undefined
   let stopped = false
@@ -647,17 +568,6 @@ export function installXIdentityObserver(
       pagePort.post(createObservedXPostMessage(posts))
     }
 
-    if (pendingProofs.size > 0) {
-      const candidates = [...pendingProofs.values()].slice(
-        0,
-        MAX_X_PROOF_CANDIDATES_PER_MESSAGE,
-      )
-      for (const candidate of candidates) {
-        pendingProofs.delete(candidate.postId)
-      }
-      pagePort.post(createObservedXProofMessage(candidates))
-    }
-
     if (pendingBios.size > 0) {
       const candidates = [...pendingBios.values()].slice(
         0,
@@ -672,7 +582,6 @@ export function installXIdentityObserver(
     if (
       pending.size > 0 ||
       pendingPosts.size > 0 ||
-      pendingProofs.size > 0 ||
       pendingBios.size > 0
     ) {
       scheduleFlush()
@@ -717,22 +626,6 @@ export function installXIdentityObserver(
     scheduleFlush()
   }
 
-  const acceptProofs = (candidates: readonly ObservedXProofCandidate[]): void => {
-    for (const candidate of candidates) {
-      const previous = pendingProofs.get(candidate.postId)
-      if (
-        !previous &&
-        pendingProofs.size >= OBSERVER_LIMITS.maxPendingObservations
-      ) {
-        continue
-      }
-      if (!previous || candidate.observedAt >= previous.observedAt) {
-        pendingProofs.set(candidate.postId, candidate)
-      }
-    }
-    scheduleFlush()
-  }
-
   const acceptBios = (candidates: readonly ObservedXBioCandidate[]): void => {
     for (const candidate of candidates) {
       const previous = pendingBios.get(candidate.twitterId)
@@ -752,7 +645,6 @@ export function installXIdentityObserver(
   const acceptPayload = (payload: unknown, operation: string): void => {
     accept(extractObservedXIdentities(payload, operation))
     acceptPosts(extractObservedXPosts(payload, operation))
-    acceptProofs(extractObservedXProofCandidates(payload, operation))
     acceptBios(extractObservedXBioCandidates(payload, operation))
   }
 
@@ -910,7 +802,6 @@ export function installXIdentityObserver(
       if (xhrPrototype.send !== originalSend) xhrPrototype.send = originalSend
       pending.clear()
       pendingPosts.clear()
-      pendingProofs.clear()
       pendingBios.clear()
     },
   }

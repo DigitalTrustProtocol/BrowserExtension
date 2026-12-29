@@ -2,7 +2,7 @@
  * Local operator binding between vault Nostr accounts and X twitterIds.
  *
  * Cardinality: 1 X → 1 Nostr (keep); 1 Nostr → N X (allowed).
- * Separate from NIP-39 / xIdentities (protocol proof). This module only
+ * Separate from the public kind 37911 claim. This module only
  * manages vault + chrome.storage.local metadata and Sync binding index rules.
  *
  * @module accounts/x-binding

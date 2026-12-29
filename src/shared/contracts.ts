@@ -19,7 +19,8 @@ import type {
 import type { ViewerState } from './session-actor.ts'
 import type { ObservedXBioCandidate } from './observed-x-bio'
 import type { ObservedXIdentity } from './observed-x-identity'
-import type { ActiveXAccountReport } from './proof-composer'
+import type { ProblemStatus } from './problem-reports'
+import type { ActiveXAccountReport } from './x-account'
 import type {
   ResolveTimingSnapshot,
   ResolveTimingStored,
@@ -30,7 +31,6 @@ import { DEFAULT_RELAYS } from './default-relays'
 
 export type { ViewerState } from './session-actor.ts'
 export const BACKGROUND_API_VERSION = 1 as const
-export const NIP39_EVENT_KIND = 10011
 export const STORAGE_KEY = 'attentionx-state-v1'
 
 export { DEFAULT_RELAYS }
@@ -598,21 +598,8 @@ export type {
 
 export type {
   ActiveXAccountReport,
-  ProofComposerPreview,
-  ProofComposerSession,
   XBindingPublishResult,
-  XIdentityClearPreview,
-  XIdentityClearResult,
-  XIdentityPublishChange,
-  XIdentityPublishEventPreview,
-  XIdentityPublishPreview,
-  XIdentityPublishResult,
-  XIdentityPublishTwitterClaim,
-  XProofCheckResult,
-  XProofCheckSource,
-} from './proof-composer'
-
-export type { XIdentitySuggestFlags } from './x-identity-suggest'
+} from './x-account'
 
 export type {
   IngestSavedXBioResult,
@@ -793,19 +780,6 @@ export type ExtensionRequest =
       observations: ObservedXIdentity[]
     })
   | (VersionedRequest & {
-      /** Passive GraphQL proof candidates. Never a source for `identityLink`. */
-      type: 'REPORT_X_PROOF_CANDIDATES'
-      candidates: Array<{
-        twitterId: string
-        handle: string
-        postId: string
-        npub: string
-        fullText: string
-        postedAt?: number
-        observedAt: number
-      }>
-    })
-  | (VersionedRequest & {
       /**
        * Passive Bio (primary X) npub candidates from `legacy.description`.
        * Never carries raw bio text — only the extracted npubs and public
@@ -839,26 +813,6 @@ export type ExtensionRequest =
       type: 'GET_OPERATOR_X_BINDINGS'
     })
   | (VersionedRequest & {
-      type: 'CHECK_X_PROOF'
-      handle: string
-      twitterId: string
-      queryRelays?: boolean
-      /** Re-check relays even when a local X-proof row exists. */
-      forceRescan?: boolean
-    })
-  | (VersionedRequest & {
-      type: 'VERIFY_X_PROOF'
-      event: {
-        id: string
-        pubkey: string
-        kind: number
-        created_at: number
-        tags: string[][]
-        content: string
-        sig: string
-      }
-    })
-  | (VersionedRequest & {
       type: 'REPORT_ACTIVE_X_ACCOUNT'
       account: ActiveXAccountReport | null
     })
@@ -889,12 +843,6 @@ export type ExtensionRequest =
       twitterId: string
     })
   | (VersionedRequest & {
-      type: 'GET_X_IDENTITY_SUGGEST_FLAGS'
-      /** Optional when `xIdentities` already has a handle for this twitterId. */
-      handle?: string
-      twitterId: string
-    })
-  | (VersionedRequest & {
       type: 'PUBLISH_X_BINDING'
       /** Optional when `xIdentities` already has a handle for this twitterId. */
       handle?: string
@@ -912,18 +860,6 @@ export type ExtensionRequest =
       publishedBinding?: boolean
     })
   | (VersionedRequest & { type: 'MARK_MASTER_BACKUP_DONE' })
-  | (VersionedRequest & {
-      type: 'PREPARE_X_IDENTITY_CLEAR'
-      handle: string
-      twitterId: string
-    })
-  | (VersionedRequest & {
-      type: 'CONFIRM_X_IDENTITY_CLEAR'
-      handle: string
-      twitterId: string
-      /** Must match the previewed existing event id (or null). */
-      existingEventId: string | null
-    })
   | (VersionedRequest & {
       type: 'CLEAR_X_IDENTITY_SIDES'
       twitterId: string
@@ -1136,6 +1072,38 @@ export type ExtensionRequest =
   | (VersionedRequest & {
       type: 'SET_PUBLISH_DELAY'
       seconds: number
+    })
+  /** Answers `ProblemReportInfo`. */
+  | (VersionedRequest & { type: 'GET_PROBLEM_REPORT_INFO' })
+  | (VersionedRequest & {
+      type: 'SEND_PROBLEM_REPORT'
+      /** Everyone can read it. */
+      text: string
+      /** Add settings and relay status. */
+      details?: boolean
+    })
+  /** Answers `ProblemOverview`. */
+  | (VersionedRequest & {
+      type: 'GET_PROBLEMS'
+      /** Read the relay again, instead of what is in memory. */
+      refresh?: boolean
+      /** One more page of reports from people outside the network. */
+      older?: boolean
+      /** Look for the report whose id starts like this, however old it is. */
+      find?: string
+    })
+  /** Answers `ProblemThread`. */
+  | (VersionedRequest & { type: 'GET_PROBLEM_THREAD'; issueId: string })
+  | (VersionedRequest & {
+      type: 'COMMENT_ON_PROBLEM'
+      issueId: string
+      text: string
+    })
+  | (VersionedRequest & {
+      type: 'SET_PROBLEM_STATUS'
+      issueId: string
+      status: ProblemStatus
+      comment?: string
     })
   /** Answers `NetworkSizeState`. */
   | (VersionedRequest & { type: 'GET_NETWORK_SIZE' })

@@ -46,17 +46,13 @@
   </p>
   <p>
     Attention does not search X for posts, and it does not post, like, follow,
-    delete, or message on your behalf. A linking post is recorded only when
-    that post is already in a timeline or post page X loaded. Only a validated
-    match (post ID, handle, and proof text) is kept.
+    delete, or message on your behalf.
   </p>
   <p>
-    A kind 10011 claim is recorded from the handle and numeric ID already on
-    that signed event. Linking an X account is done by putting your Nostr
-    public key in the X bio. Attention does not fetch the X profile page, ask
-    X for the text of a proof post, or open X’s compose window to publish a
-    proof post. A linking post counts only when that post was already in a
-    timeline or post page X loaded.
+    Linking an X account is done by putting your Nostr public key in the X
+    bio. When Attention sees it there, your key publishes a signed
+    confirmation (kind 37911), unless you turned that off. Attention does not
+    fetch the X profile page and never needs an X post.
   </p>
   <p>On your device, Attention stores:</p>
   <ul>
@@ -64,7 +60,7 @@
     <li>Relay URLs, the interface language, and small settings</li>
     <li>A list of which public keys you have backed up</li>
     <li>Credential checksums used to recognize a login</li>
-    <li>Signed Nostr events you create or sync, including trust statements (kinds 37909 and 37910), binds between an X account and a key (37911), ratings (37914), and identity links (10011), plus indexes, sync cursors, X identity records, and pending relay delivery state</li>
+    <li>Signed Nostr events you create or sync, including trust statements (kinds 37909 and 37910), binds between an X account and a key (37911), and ratings (37914), plus indexes, sync cursors, X identity records, and pending relay delivery state</li>
   </ul>
   <p>
     The vault key is used only in the extension service worker. Attention signs
@@ -103,8 +99,17 @@
     <li>To remember which Nostr key is bound to which X account</li>
     <li>To sign and publish statements you choose to publish</li>
     <li>To sync those statements with the Nostr relays you configure</li>
-    <li>To verify NIP-39 proofs that link a Nostr key to an X account</li>
+    <li>To verify that a Nostr key and an X account belong together</li>
   </ul>
+
+  <h2>Problem reports</h2>
+  <p>
+    A problem report is sent only when you press Publish. Everyone can read it,
+    together with your key. It holds your text and, if you leave the box ticked,
+    version, browser, settings and relay status, which you can read first. A mark on
+    a report, such as "solved", is public in the same way. Both go to
+    relay.trust.dance only.
+  </p>
 
   <h2>Third-party services</h2>
   <p>Data leaves your device only in these cases:</p>

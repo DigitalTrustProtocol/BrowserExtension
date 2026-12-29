@@ -70,7 +70,7 @@ export interface GraphVizNode extends Omit<GraphSnapshotNode, 'kind'> {
   fy?: number
   /** X id without chrome, or unbound Nostr hop. */
   unidentifiedKind?: 'x-id' | 'external'
-  /** Bio npub matches this X id's kind 10011. */
+  /** The key in this X user's bio claims the account. */
   nostrConfirmed?: boolean
   /** Former vis ids after a bound pubkey hop is drawn as the existing `user:id` node. */
   collapsedFromIds?: GraphVisId[]

@@ -26,6 +26,7 @@ import { SectionLabel, SectionHint } from '@components/SectionLabel/SectionLabel
 import BindingPanel from './BindingPanel'
 import { ConnectedOnNostr, ConnectedOnX } from './ConnectedIdentity'
 import CurationActions from './CurationActions'
+import { NetworkSettlingNotice } from './NetworkSettlingNotice'
 import { SignerVolumeNotice } from './SignerVolumeNotice'
 import StatementScan from './StatementScan'
 import SubjectHeader from './SubjectHeader'
@@ -385,6 +386,7 @@ export default function SubjectNotes(props: {
           {t('panel.notesRebuilding')}
         </p>
       ) : null}
+      <NetworkSettlingNotice />
       {kind === 'signer' ? (
         <SignerVolumeNotice
           key={`volume:${subject.value}`}

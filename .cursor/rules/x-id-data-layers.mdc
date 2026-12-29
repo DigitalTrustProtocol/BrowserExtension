@@ -10,7 +10,7 @@ React avatar and post controls key by numeric X id (`twitterId` / `postId`) when
 
 An X id without chrome is an Unknown stub on the Avatar panel, with a user-initiated `https://x.com/i/user/<twitterId>` link. A pubkey with no resolved avatar is a Signer. Kind 0 name and picture are that Signer's chrome. Do not invent a `twitterId` for it, and do not draw kind 0 as an avatar's X chrome. Operator chrome is the **current signed-in X user** (`avatars` displayName / handle / iconPath). The Signer panel is where kind 0 is the identity. The header is not a Nostr switcher.
 
-Translate X id ↔ pubkey on the backend from the heap. `avatars.identityLink` is the verified list. When it is empty, the winner is the kind `37911` tally in [docs/binding-resolution.md](../../docs/binding-resolution.md). Kind `10011` confirms a verified pair and is not a hop. Miss → `undefined`. Pages do not call translation. Do not re-tally in GraphManager. The walk applies the list in `src/graph/trust/Bindings.ts`.
+Translate X id ↔ pubkey on the backend from the heap. `avatars.identityLink` is the verified list. When it is empty, the winner is the kind `37911` tally in [docs/binding-resolution.md](../../docs/binding-resolution.md). Miss → `undefined`. Pages do not call translation. Do not re-tally in GraphManager. The walk applies the list in `src/graph/trust/Bindings.ts`.
 
 Keep `SelectedSubject` and `GRAPH_FOCUS`. Graph clicks keep `OPEN_SIDE_PANEL`. An avatar click commits `user:id`. A signer click commits `p`. A post click commits `post:id`.
 

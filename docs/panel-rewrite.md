@@ -124,7 +124,7 @@ Avatar panel.
 
 There is no `QUERY_BINDING`. Settings
 [src/popup/components/Settings/BindingsSection.tsx](../src/popup/components/Settings/BindingsSection.tsx)
-is the operator setup (recovery, bio, kind `10011`). Kind `37911` self-bind is
+is the operator setup (recovery, bio). Kind `37911` self-bind is
 a worker side effect when the bio matches. It is not a panel control.
 
 [src/graph/trust/Bindings.ts](../src/graph/trust/Bindings.ts) `findSigner`
@@ -153,6 +153,6 @@ An avatar click opens the Avatar panel. A signer click opens the Signer panel.
 After the panels exist, cockpit event lists still print raw kind numbers for
 `37910` and `37911`.
 [src/cockpit/pages/EventsPage.tsx](../src/cockpit/pages/EventsPage.tsx) names
-`37909`, `37914`, and `10011` only.
+`37909` and `37914` only.
 [src/cockpit/pages/UsersPage.tsx](../src/cockpit/pages/UsersPage.tsx) is one row
 per X identity. A signer with no avatar does not appear there.

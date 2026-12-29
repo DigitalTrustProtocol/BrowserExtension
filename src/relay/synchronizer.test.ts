@@ -64,6 +64,7 @@ function event(input: {
 
 class MemoryEvents implements RelayEventRepository, GraphFrontierReader {
   readonly stored = new Map<string, Event>()
+  unconfirmed: (authors: readonly string[]) => string[] = () => []
 
   async ingestEvent(value: Event): Promise<EventIngestResult> {
     if (this.stored.has(value.id)) {
@@ -82,7 +83,7 @@ class MemoryEvents implements RelayEventRepository, GraphFrontierReader {
     limits: TrustNetworkLimits,
     nowSeconds: number,
   ) {
-    return walkTrustNetwork(roots, limits, {
+    const network = walkTrustNetwork(roots, limits, {
       trustedBy: (author) =>
         activePositivePubkeyEdges(
           this.by(author).filter((value) => value.kind === 37909),
@@ -90,6 +91,7 @@ class MemoryEvents implements RelayEventRepository, GraphFrontierReader {
         ),
       claimsBy: (author) => this.by(author).length,
     })
+    return { ...network, unconfirmed: this.unconfirmed(network.authors) }
   }
 }
 
@@ -575,6 +577,44 @@ describe('RelaySynchronizer', () => {
     })
     expect(result.authors).toEqual([childTwo, grandchild])
     expect(filters.flatMap((filter) => filter.authors)).not.toContain(childOne)
+  })
+
+  it('asks the key in a trusted bio for its claim, then goes on with the new people', async () => {
+    const binding: Event = {
+      ...claim(childTwo, 60),
+      id: '7'.repeat(64),
+      kind: 37911,
+      tags: [['d', VALID_D], ['i', 'user:id:7'], ['s', 'x.com'], ['p', childTwo], ['v', '1']],
+    }
+    const { client, filters } = relayWith([
+      claim(root, 50, childOne),
+      binding,
+      claim(childTwo, 50, grandchild),
+      claim(childOne, 50),
+    ])
+    const events = new MemoryEvents()
+    events.unconfirmed = () => (events.stored.has(binding.id) ? [] : [childTwo])
+    const walk = events.trustNetwork.bind(events)
+    // The claim makes the account a person the root trusts.
+    events.trustNetwork = (roots, limits, now) => {
+      if (events.stored.has(binding.id)) {
+        events.stored.set('link', claim(root, 1, childTwo))
+      }
+      return walk(roots, limits, now)
+    }
+    const { result } = await run(client, {}, { events })
+    expect(result.authors).toEqual([root, childOne, childTwo, grandchild])
+    const first = filters.find((filter) => filter.authors?.includes(childTwo))
+    expect(first).toMatchObject({ kinds: [37911], authors: [childTwo], '#s': ['x.com'] })
+    expect(result.complete).toBe(true)
+  })
+
+  it('asks a silent key once per run', async () => {
+    const { client, filters } = relayWith([claim(root, 50, childOne)])
+    const events = new MemoryEvents()
+    events.unconfirmed = () => [childTwo]
+    await run(client, {}, { events })
+    expect(filters.filter((filter) => filter.authors?.includes(childTwo))).toHaveLength(1)
   })
 
   it('leaves a relay alone for the rest of the run when it does not answer', async () => {

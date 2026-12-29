@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { buildId } from './build-id.ts'
 
 const alias = {
   '@shared': resolve(__dirname, 'src/shared'),
@@ -36,6 +37,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), restoreExtensionShell(outDir)],
     resolve: { alias },
+    define: { __BUILD_ID__: JSON.stringify(buildId()) },
     publicDir: 'public',
     build: {
       outDir,

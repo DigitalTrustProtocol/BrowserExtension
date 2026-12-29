@@ -232,7 +232,7 @@ export function emptyNEventColumns(): NEventColumns {
 }
 
 /**
- * Every `nEvents` column for this event. Kinds without a column (0, 10011)
+ * Every `nEvents` column for this event. A kind without a column (0)
  * and rows that do not reduce keep the empty defaults, which the heap skips.
  */
 export function fillEventRecordColumns(event: SignedNostrEvent): NEventColumns {

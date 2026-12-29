@@ -295,7 +295,7 @@ export default function NetworkSection() {
     setTimeout(() => setPublishResult(null), 3000);
   };
 
-  const inactive = listInactiveRelays(relays, storedInactive);
+  const inactive = listInactiveRelays(relays, storedInactive, undefined, DEFAULT_RELAYS);
 
   const renderRelay = (url: string, enabled: boolean) => {
     const health = relayHealth[url];
@@ -373,14 +373,14 @@ export default function NetworkSection() {
   };
 
   return (
-    <div className={`${styles.section} ${styles.networkSection}`}>
+    <div className={styles.section}>
       {appMode === 'server' ? (
         <p className={styles.modeWarning} role="status">
           {t('network.serverModeInactive')}
         </p>
       ) : null}
       <SectionLabel>{t('network.activeRelays')}</SectionLabel>
-      <div className={`${styles.relayList} ${styles.relayListActive}`}>
+      <div className={styles.relayList}>
         {relays.map((url) => renderRelay(url, true))}
       </div>
 
@@ -420,7 +420,7 @@ export default function NetworkSection() {
       {inactive.length === 0 ? (
         <p className={styles.hint}>{t('network.noInactiveRelays')}</p>
       ) : (
-        <div className={`${styles.relayList} ${styles.relayListInactive}`}>
+        <div className={styles.relayList}>
           {inactive.map((url) => renderRelay(url, false))}
         </div>
       )}

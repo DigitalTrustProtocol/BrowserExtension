@@ -23,6 +23,15 @@ describe('listInactiveRelays', () => {
     ).toEqual([custom])
     expect(listInactiveRelays(['wss://nos.lol'], [], catalog)).toEqual([])
   })
+
+  it('always offers a start relay that is not active', () => {
+    const start = ['wss://nos.lol']
+    expect(listInactiveRelays([custom], [], catalog, start)).toEqual(start)
+    expect(listInactiveRelays([custom, ...start], [], catalog, start)).toEqual([])
+    expect(
+      listInactiveRelays(['wss://other.example'], [custom], catalog, start),
+    ).toEqual([custom, ...start])
+  })
 })
 
 describe('forgetInactiveRelay', () => {

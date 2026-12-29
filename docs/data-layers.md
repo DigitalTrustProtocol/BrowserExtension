@@ -88,8 +88,8 @@ AttentionXBackend
   header is not a Nostr switcher. Settings **Nostr Keys** lists keys. Settings
   **Bindings** lists operator X pairing. The public Binding panel is specified
   **Bindings** lists operator X pairing. The public Binding panel is specified
-  in [design.md](design.md). Operator completeness (bio / kind 0 / 10011) is
-  the identity link on `avatars`, the `signers` row, and the kind `10011` event.
+  in [design.md](design.md). Operator completeness is the saved-keys list, the
+  identity link on `avatars`, and the kind `37911` self-bind.
 - **Selection:** keep [`SelectedSubject`](../src/shared/selected-subject.ts)
   and [`GRAPH_FOCUS`](../src/shared/graph-deeplink.ts). Do not dual-slot
   `{userId, postId}`.
@@ -116,8 +116,7 @@ npubForTwitterId(twitterId: string): Promise<string | undefined>
 twitterIdForNpub(npub: string): Promise<string | undefined>
 ```
 
-- Hex and bech32 normalize to the same lookup. Kind `10011` confirms a
-  verified pair and is not a hop.
+- Hex and bech32 normalize to the same lookup.
 - Miss → `undefined`. Never invent an X id for a signer that no avatar
   resolved to.
 - `GET_X_IDENTITY_DISPLAYS_FOR_PUBKEYS` stays for list chrome when an avatar

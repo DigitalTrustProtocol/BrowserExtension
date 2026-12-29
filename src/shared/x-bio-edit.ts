@@ -1,10 +1,10 @@
 /**
  * Popup "Update bio" helper: propose an X profile description that embeds the
  * active npub. Raw bio text is ephemeral (prepare response only) — never
- * persisted. See docs/NIP-39.md and x-identity.mdc.
+ * persisted. See docs/binding-design.md and x-identity.mdc.
  */
 
-import { collectNpubsInText } from './proof-composer'
+import { collectNpubsInText } from './npub-text'
 
 /** X profile bio character limit. */
 export const X_BIO_MAX_CHARS = 160

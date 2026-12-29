@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
+import { buildId } from './build-id.ts'
 
 /**
  * MV3 service workers that `import` hashed Rollup chunks fail Chrome
@@ -9,6 +10,7 @@ import { resolve } from 'node:path'
  */
 export default defineConfig(({ mode }) => ({
   publicDir: false,
+  define: { __BUILD_ID__: JSON.stringify(buildId()) },
   resolve: {
     alias: {
       '@shared': resolve(__dirname, 'src/shared'),

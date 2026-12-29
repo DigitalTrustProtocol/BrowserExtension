@@ -29,11 +29,10 @@ relays are untrusted.
   It discards raw payloads after use and forwards only validated
   public tuples. An `avatars` row stores the identity link: the signer pubkey
   read from the bio. A newer bio observation replaces an older one. Kind
-  `37911` and kind `10011` stay in `nEvents`.
+  `37911` stays in `nEvents`.
 - Account and post trust use stable numeric subjects. A mutable handle alone
   cannot be used to publish profile trust.
-- Linking an X account uses the bio workflow. Attention does not open X
-  compose to publish a proof post.
+- Linking an X account uses the bio workflow. It never needs an X post.
 - Trust results are subjective to the local Nostr root, context, and graph
   bounds. They are evidence summaries, not objective scores — a decentralized
   Community Report rooted in each user’s WoT, not a global platform ranking.
@@ -92,7 +91,6 @@ The service worker owns:
   ratings: building, validation, replacement reduction, Neutral (`v` or a
   real `score` of `0`), and Delete (empty `v` or empty `score`);
 - kind `37911` avatar binds: building, validation, and replacement;
-- kind `10011` parsing, merge, verification, and publication;
 - public X avatar chrome and the identity-link pubkey on `avatars`;
 - IndexedDB persistence and GraphManager load/apply into the Trust Graph heap;
 - relay queries, overlap cursors, provenance, bounded graph synchronization,
@@ -152,7 +150,7 @@ focused browsing tab is x.com / twitter.com with a known numeric signed-in
 
 ### Operator binding (X ↔ Nostr)
 
-Local **soft bind** (vault + Sync index, not NIP-39 / Identity Link):
+Local **soft bind** (vault + Sync index, not the identity link):
 
 - **1 X → 1 Nostr.** Each numeric `twitterId` has at most one bound vault
   pubkey. Auto-follow uses that.
@@ -171,25 +169,24 @@ Local **soft bind** (vault + Sync index, not NIP-39 / Identity Link):
   the [recovery file](recovery-file.md). Each key’s
   submenu is bound-X jump(s), **Profile (kind 0)**, and **Security**. Vault
   password / auto-lock live in that nested Security screen.
-- Settings **Bindings** lists known operator X users (vault bindings + the
+- Settings **My X accounts** (`BindingsSection`) lists known operator X users (vault bindings + the
   signed-in X — not the timeline `avatars` catalog)
   with X chrome. Each card has a Nostr dropdown, Bind, and a **missing
-  summary**. The per-X detail page has three independent setup steps: recovery
-  file saved, X bio contains this npub (public hint — anyone can put any
-  npub in a bio), and kind `10011` claims this X (signed proof of key
-  control). Kind `10011` publication uses the bound Nostr key plus the active
-  account's numeric X ID; it does not require Bio and does not create an X
-  post. Completeness is derived from vault backup state, the `avatars` bio
-  hint, and the kind `10011` event. The header avatar shows a check when all three
-  pass, otherwise a warning.
+  summary**. The per-X detail page has two setup steps: recovery file saved, and
+  the key in the X bio. A bio alone proves nothing, since anyone can put any key
+  in one. So the key answers with a kind `37911` self-bind as soon as the bio of
+  the user's own account is seen to name it (`#confirmOwnAccount`). The setting
+  "Confirm my X account automatically" turns that off; then step two has a button.
+  The header avatar shows a check when backup, bio, and self-bind are all there,
+  otherwise a warning.
 - Bind / change / unbind is per X. Unbind removes this twitterId only; other X
   on the same key remain.
 - Keys and bindings are not copied to Chrome Sync. The code for it
   (`xNostrBindings`, `easyAccountBlobs`) is dormant behind
   `GOOGLE_KEY_COPY_ENABLED`; see
   [recovery-file.md § Google copy](recovery-file.md#google-copy-off).
-- The identity link on `avatars` and kind `10011` stay separate from this
-  operator session binding. See
+- The identity link on `avatars` stays separate from this operator session
+  binding. See
   [design.md § Identity link](design.md#35-identity-link).
 
 ### Panel session machine
@@ -339,8 +336,7 @@ flowchart LR
   post -->|"evidence only"| walk
 ```
 
-Which npub is stored on an X identity row (bio, post proof, kind `37911`
-self-bind, kind `37909` fallback) is the identity-row source order in
+Which npub is stored on an X identity row (the X bio) is the identity-row source order in
 [x-identity.mdc](../.cursor/rules/x-identity.mdc). Those sources are not
 walk hops.
 
@@ -376,7 +372,7 @@ Product trust on kind `37909` and `37910` uses `c=rate:information`. Kind `37911
 
 **Relay sync**
 
-Kind `37909` pulls are by author and do not send `#s`. Kind `37910` and `37911` pulls use `#s: ["x.com"]` and do not expand hops. Kind `37914` pulls use `#s: ["x.com"]`. Kind `10011` is not requested.
+Kind `37909` pulls are by author and do not send `#s`. Kind `37910` and `37911` pulls use `#s: ["x.com"]` and do not expand hops. Kind `37914` pulls use `#s: ["x.com"]`.
 
 **Local graph**
 
@@ -392,17 +388,8 @@ needs scope in resolve without expanding graph slots, prefer treating scope as
 the **first segment of context** (resolver-side) rather than changing graph
 reduction. That path is **not** required now.
 
-NIP-39 X links use replaceable kind `10011` with matching `twitter:<handle>` and
-`twitter_id:<id>` tags. Kind `10011` is checked from its signature and
-claimed `twitter_id`. It confirms a bio npub when both name the same key and
-X id. It does not open a hop, and it does not replace the bio.
 The identity link lives on the `avatars` row: the signer pubkey from the bio.
-The kind `10011` event lives in `nEvents`. Attention does not auto-create
-`10011` when a bio npub is observed. The user publishes `10011` explicitly.
-Publishing merges the X tags into the current replacement event while
-preserving unrelated provider tags. A relay claim is stored from its
-signature and matching `twitter` / `twitter_id` tags. It confirms the avatar
-when the author equals the identity-link pubkey. The heap winner for that
+The heap winner for that
 avatar follows [design.md § Identity link](design.md#35-identity-link). See
 [§ Digital Trust Protocol](#digital-trust-protocol).
 
@@ -461,7 +448,7 @@ Principles:
 2. **No bulk Event → X fetches.** Do not issue GraphQL, oEmbed, or other X
    backend calls to decorate Application event lists or Graph nodes for unknown
    subjects. Do not start an X search. Linking uses the bio already on a loaded
-   profile, kind `10011`, and kind `37911`.
+   profile and kind `37911`.
 3. **`posts` is trust-gated.** Persist a post chrome row when the post was
    observed on X **and** local WoT evidence exists for `post:id:<digits>`
    (resolution not `none`, or a direct statement). A row with `prunedAt`
@@ -473,8 +460,7 @@ Principles:
    unvalidated GraphQL candidate. Rows may include a capped `headline`, author
    id/handle, optional GraphQL `role` (`root` / `reply` / `quote` / `repost`)
    and `parentPostId`. Omit `role` when classification is unknown. Delete rows
-   when trust evidence is gone. A row kept only because an older proof post
-   referenced it is retained data, not a product flow. Bare `post:id` from
+   when trust evidence is gone. Bare `post:id` from
    events is fine when chrome is missing.
 4. **Forward only small normalized fields** across the content boundary — never
    raw GraphQL bodies, cookies, or bearer tokens.
@@ -502,8 +488,8 @@ that X account’s `avatars` row (`displayName`, `@handle`, `iconPath` /
   the profile: leave nip05, lud16, and website in place. A shared key has one
   kind 0; syncing toward a second X overwrites a profile previously synced
   from the first.
-- Operator completeness (bio npub + kind 0 + kind `10011`) uses the identity
-  link on `avatars`, the kind 0 row, and the kind `10011` event. The AccountBar
+- Operator completeness (recovery file + bio key + kind `37911` self-bind) uses
+  the saved-keys list, the identity link on `avatars`, and the event. The AccountBar
   avatar shows a check when all three pass, and a warning otherwise. The click
   opens this X user’s Settings Bindings detail.
 - An X id without chrome is an Unknown stub on the Avatar panel. A pubkey
@@ -561,8 +547,7 @@ clients remain the archive for superseded events.
 Guidelines for contributors and AI assistants:
 
 1. **Addressable / replaceable slots keep one winner.** For kinds `37909`,
-   `37910`, `37911`, and `37914` (`kind:pubkey:d`), kind `0`, and kind `10011`
-   (`10011:pubkey:`), persist only the current winning event on the `nEvents`
+   `37910`, `37911`, and `37914` (`kind:pubkey:d`), and kind `0`, persist only the current winning event on the `nEvents`
    row (`addressKey`). When a newer replacement is accepted, delete the
    superseded event and related `relayObservations` / outbox rows.
 2. **Do not store losers for local history.** Local history of replaced
@@ -585,7 +570,7 @@ Guidelines for contributors and AI assistants:
    object. Persist paths omit them. Events are written from relay ingest or
    local publish, not from putting heap objects back. Demo loads
    `state === 'demo'`. Live loads kinds `37909`, `37910`, `37911`, and `37914`
-   except demo, plus kind `0` and kind `10011` on the same stream. Tombstones
+   except demo, plus kind `0` on the same stream. Tombstones
    (empty `v` or empty `score`) are applied as the slot winner. Ingest and
    publish apply the stored row into GraphManager without a Dexie rescan.
    Full `load()` runs on worker start, mode flip, or wipe. Kind `37911` rows
@@ -847,11 +832,13 @@ hitting degree. It is not a universal score.
 
 Relay synchronization starts from the configured local pubkey (the unlocked
 vault key, or the public local-account mirror when the vault is locked) and
-expands on active kind `37909` hops (`v` is `"1"` and `delegate` is `"1"`),
-and on X accounts aliased to a pubkey on the heap, which is only the operator's own.
-It does **not** yet expand through the pubkey of a trusted X account, so that
-key's own statements are not requested (see
-[binding-design.md § Known gaps](binding-design.md#known-gaps)).
+expands on active kind `37909` trust and, for kind `37910`, through the key of the
+trusted X account. That key is the one the trust walk goes to, under the same
+`bindingFollow` setting (`NetworkAccounts` in `src/graph/network-accounts.ts`):
+a bio alone puts nobody in the network by default. An account whose key becomes
+known only through people farther out joins at their distance. Each author has one
+vote about a person, so trust in an account does not follow a key the same author
+distrusts.
 
 **Who is in the network.** `walkTrustNetwork` (`src/relay/trust-network.ts`)
 decides, for pulls, live subscriptions, and the counts in the settings. It goes
@@ -860,8 +847,8 @@ most of those one step nearer come first, and the pubkey settles the rest. It
 stops at Max degree, or at one of two limits the user can set under Data
 Synchronization: people (2,000, from 100 to 5,000) and the claims those people
 made (50,000, from 1,000 to 250,000). The people the user trusts directly are
-never left out. The people the user distrusts are never in it, whoever else trusts
-them. `GET_NETWORK_SIZE` answers with the limits, what is in the
+never left out. The people the user distrusts, as a key or as an X account, are
+never in it, whoever else trusts them. `GET_NETWORK_SIZE` answers with the limits, what is in the
 network now, and which limit left people out.
 
 **Order of a pull.** All four kinds of the nearest people are read, 200 people
@@ -872,6 +859,21 @@ unless the user keeps everything from them
 ([trust-warnings.md](trust-warnings.md#someone-who-publishes-unusually-much)). One group beyond the direct contacts cannot add more than the room that is
 left (at least a tenth of the limit), so a flood stays small. A relay that does
 not answer is left alone until the next run.
+
+**A network settles in rounds.** People reveal people, and a claim about a key
+turns a trusted account into one more person. So a pull goes on until a round
+brings nobody new:
+
+1. read everyone in the network who has not been read;
+2. ask each key that only the bio of a trusted account names for its own kind
+   `37911`, and nothing else (`TrustNetwork.unconfirmed`). Asking the key, and not
+   everybody about the account, keeps strangers' claims out;
+3. once per pull, ask what anybody says about the X accounts on screen;
+4. read the other relays of the people read so far;
+5. walk again, and start over if there is anybody new.
+
+Until then trust results can change, and the panels say so (`settling` in
+`GET_NETWORK_SIZE`).
 
 **What is asked for again.** Each relay, kind, and author has a cursor. It
 advances after EOSE and an unsaturated final page; failures persist
@@ -896,8 +898,7 @@ Three mutually exclusive strategies live under Data Synchronization settings
   interval turns the connection off too. Stop ends a pull and holds the
   connection back only until the worker restarts or the next Sync now. The pull
   asks for kind `37909` by author without `#s`, and for kinds `37910`, `37911`,
-  and `37914` with `#s: ["x.com"]`. Only `37909` leads to more people. Capped
-  X-subject discovery comes last.
+  and `37914` with `#s: ["x.com"]`. See *A network settles in rounds*.
 - **Continuous frontier** (`frontier-continuous`) — live subscriptions for
   the current heap-resolved pubkey frontier, kept open after EOSE. While this
   mode is selected, a 30-second `chrome.alarms` keep-warm (`attentionx-live-sync`)
@@ -907,8 +908,7 @@ Three mutually exclusive strategies live under Data Synchronization settings
   worker under memory pressure; Attention then reconnects from durable cursors.
 - **Subscribe all** (`global-continuous`) — author-unfiltered live
   subscriptions for kinds `37909`, `37910`, `37911`, and `37914`. Kind
-  `37909` sends no `#s`. The other three use `#s: ["x.com"]`. Kind `10011`
-  is not requested. Kind `0` stays demand-driven. First enable starts at now
+  `37909` sends no `#s`. The other three use `#s: ["x.com"]`. Kind `0` stays demand-driven. First enable starts at now
   plus a small
   overlap, not full relay history. Uses the same keep-warm alarm as continuous
   frontier. The interval refresh dropdown applies only to interval frontier.
@@ -917,7 +917,11 @@ Three mutually exclusive strategies live under Data Synchronization settings
 network grows, both frontier modes ask once for what the new authors, and the
 people those authors trust, said earlier (`#followNewAuthors`), and then listen.
 Continuous mode does this at its start for everyone, since it may be the first
-that ever ran.
+that ever ran. New trust or distrust of a key or an account, a new kind `37911`, and
+a bio that names another key all start this, a second later, so that a row of
+clicks counts as one. Someone who left the network is no longer listened to. If they
+come back they are read again. The keys whose claim is still awaited are in the kind
+`37911` subscription only.
 
 **Other people's relays.** Every strategy also runs
 `RelaySynchronizer.syncAuthorSources` for the frontier authors: at the end of an
@@ -926,7 +930,7 @@ It asks the user's relays for kind `10002`. An author who writes to none of the 
 from their own list: at most 2 relays per author and 8 in total, `wss:` on public
 host names only, one attempt each. A failure there does not make the run partial.
 The socket is closed afterwards. These relays see the user's IP address and which
-authors are asked for. New hops found this way are followed in the next run.
+authors are asked for. New hops found this way are followed in the same run.
 Attention publishes the user's own kind `10002` only from the button in Network
 settings, because it replaces the list other Nostr apps use.
 The rules are in [NIP-37909](NIP-37909.md#finding-statements).

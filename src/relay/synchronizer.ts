@@ -116,6 +116,7 @@ export interface SynchronizeOptions {
   rootPubkeys: readonly string[]
   scope: string
   overlapSeconds: number
+  /** Accounts the user is looking at. */
   xUserIds?: readonly string[]
   limits?: GraphSyncLimits
   /** People whose claims were read before and are now followed live. */
@@ -358,102 +359,165 @@ export class RelaySynchronizer {
     const pulled = new Set(options.alreadyPulled)
     const authors: string[] = []
     let network = walk()
-    while (!options.signal?.aborted) {
-      const distance = network.levels.findIndex((level) =>
-        level.some((author) => !pulled.has(author)),
-      )
-      if (distance < 0) break
-      const group = network.levels[distance]!
-        .filter((author) => !pulled.has(author))
-        .slice(0, AUTHOR_SYNC_FILTER_BATCH)
-      for (const author of group) pulled.add(author)
-      authors.push(...group)
+    const readNetwork = async () => {
+      while (!options.signal?.aborted) {
+        const distance = network.levels.findIndex((level) =>
+          level.some((author) => !pulled.has(author)),
+        )
+        if (distance < 0) break
+        const group = network.levels[distance]!
+          .filter((author) => !pulled.has(author))
+          .slice(0, AUTHOR_SYNC_FILTER_BATCH)
+        for (const author of group) pulled.add(author)
+        authors.push(...group)
 
-      const storedBefore = eventsStored
-      const seenOutcomes = new Map<string, EventIngestResult>()
-      // Room for what these people may add. The walk leaves out people once the
-      // limit is reached; this stops a flood within one group. Those already in
-      // the network keep some room for what they say next.
-      const room = {
-        left:
-          distance <= 1
-            ? Number.POSITIVE_INFINITY
-            : Math.max(
-                limits.maxEvents - network.claims,
-                Math.ceil(limits.maxEvents / 10),
-              ),
+        const storedBefore = eventsStored
+        const seenOutcomes = new Map<string, EventIngestResult>()
+        // Room for what these people may add. The walk leaves out people once the
+        // limit is reached; this stops a flood within one group. Those already in
+        // the network keep some room for what they say next.
+        const room = {
+          left:
+            distance <= 1
+              ? Number.POSITIVE_INFINITY
+              : Math.max(
+                  limits.maxEvents - network.claims,
+                  Math.ceil(limits.maxEvents / 10),
+                ),
+        }
+        for (const kind of ['trust', 'avatar', 'binding', 'rating'] as const) {
+          const authorCounts = new Map<string, number>()
+          for (const relayUrl of relayUrls) {
+            if (silent.has(relayUrl)) continue
+            const outcomes = await this.syncAuthorsFromRelay({
+              relayUrl,
+              authors: group,
+              kind,
+              baseScope: options.scope,
+              overlapSeconds: options.overlapSeconds,
+              retryPolicy,
+              signal: options.signal,
+              seenOutcomes,
+              maxEvents: Number.POSITIVE_INFINITY,
+              room,
+              capFor: (author) =>
+                distance === 0 || options.keepAllAuthors?.has(author)
+                  ? Number.POSITIVE_INFINITY
+                  : NEWEST_PER_KIND,
+              authorCounts,
+              ...counters,
+            })
+            outcomes.forEach(note)
+          }
+        }
+        eventsProcessed += seenOutcomes.size
+        if (eventsStored > storedBefore) options.onProgress?.()
+        network = walk()
       }
-      for (const kind of ['trust', 'avatar', 'binding', 'rating'] as const) {
+    }
+
+    /*
+     * The bio of a trusted account names a key. Ask that key whether it claims
+     * the account: only then is it the same person. Asking the key and not
+     * everybody keeps out what strangers say about the account.
+     */
+    const askedToConfirm = new Set<string>()
+    const askUnconfirmed = async (): Promise<boolean> => {
+      const keys = network.unconfirmed.filter(
+        (key) => HEX_64.test(key) && !pulled.has(key) && !askedToConfirm.has(key),
+      )
+      if (keys.length === 0) return false
+      for (const batch of batchAuthors(keys, AUTHOR_SYNC_FILTER_BATCH)) {
+        const seenOutcomes = new Map<string, EventIngestResult>()
         const authorCounts = new Map<string, number>()
+        for (const key of batch) askedToConfirm.add(key)
         for (const relayUrl of relayUrls) {
-          if (silent.has(relayUrl)) continue
+          if (silent.has(relayUrl) || options.signal?.aborted) continue
           const outcomes = await this.syncAuthorsFromRelay({
             relayUrl,
-            authors: group,
-            kind,
+            authors: batch,
+            kind: 'binding',
             baseScope: options.scope,
             overlapSeconds: options.overlapSeconds,
             retryPolicy,
             signal: options.signal,
             seenOutcomes,
             maxEvents: Number.POSITIVE_INFINITY,
-            room,
-            capFor: (author) =>
-              distance === 0 || options.keepAllAuthors?.has(author)
-                ? Number.POSITIVE_INFINITY
-                : NEWEST_PER_KIND,
+            capFor: () => NEWEST_PER_KIND,
             authorCounts,
             ...counters,
           })
           outcomes.forEach(note)
         }
+        eventsProcessed += seenOutcomes.size
       }
-      eventsProcessed += seenOutcomes.size
-      if (eventsStored > storedBefore) options.onProgress?.()
+      network = walk()
+      return true
+    }
+
+    /** What anybody says about the accounts the user is looking at. */
+    const askAboutScreen = async (): Promise<void> => {
+      for (const relayUrl of relayUrls) {
+        if (silent.has(relayUrl)) continue
+        for (const batch of batchXTrustSubjectIds(options.xUserIds ?? [])) {
+          const outcome = await this.syncXSubjectsFromRelay({
+            relayUrl,
+            twitterIds: batch,
+            baseScope: options.scope,
+            overlapSeconds: options.overlapSeconds,
+            retryPolicy,
+            signal: options.signal,
+            seenOutcomes: discoverySeenOutcomes,
+            maxEvents: maxDiscoveryEvents,
+            ...counters,
+          })
+          note(outcome)
+          if (outcome.unanswered) break
+          if (
+            outcome.error === 'Relay synchronization reached maxDiscoveryEvents'
+          ) {
+            reasons.add('maxDiscoveryEvents')
+            return
+          }
+        }
+      }
+    }
+
+    /*
+     * The network is unsettled until a round brings nobody new. People reveal
+     * people, and a claim about a key turns a trusted account into one more.
+     */
+    const authorRelayQueries: RelayQueryOutcome[] = []
+    let screenAsked = false
+    let sourced = 0
+    while (!options.signal?.aborted) {
+      await readNetwork()
+      if (await askUnconfirmed()) continue
+      if (!screenAsked) {
+        screenAsked = true
+        await askAboutScreen()
+        network = walk()
+        continue
+      }
+      // Last, because these are relays the user did not choose.
+      if (sourced === authors.length) break
+      const sources = await this.syncAuthorSources({
+        authors: authors.slice(sourced),
+        relayUrls: relayUrls.filter((relayUrl) => !silent.has(relayUrl)),
+        ownRelayUrls: relayUrls,
+        keepAllAuthors: options.keepAllAuthors,
+        scope: options.scope,
+        overlapSeconds: options.overlapSeconds,
+        retryPolicy,
+        signal: options.signal,
+      })
+      sourced = authors.length
+      eventsStored += sources.eventsStored
+      queries.push(...sources.queries)
+      authorRelayQueries.push(...sources.authorRelayQueries)
       network = walk()
     }
     for (const reason of network.reasons) reasons.add(reason)
-
-    const answering = relayUrls.filter((relayUrl) => !silent.has(relayUrl))
-    const sources = await this.syncAuthorSources({
-      authors,
-      relayUrls: answering,
-      ownRelayUrls: relayUrls,
-      keepAllAuthors: options.keepAllAuthors,
-      scope: options.scope,
-      overlapSeconds: options.overlapSeconds,
-      retryPolicy,
-      signal: options.signal,
-    })
-    eventsStored += sources.eventsStored
-    queries.push(...sources.queries)
-
-    let stoppedByDiscoveryLimit = false
-    for (const relayUrl of answering) {
-      for (const batch of batchXTrustSubjectIds(options.xUserIds ?? [])) {
-        const outcome = await this.syncXSubjectsFromRelay({
-          relayUrl,
-          twitterIds: batch,
-          baseScope: options.scope,
-          overlapSeconds: options.overlapSeconds,
-          retryPolicy,
-          signal: options.signal,
-          seenOutcomes: discoverySeenOutcomes,
-          maxEvents: maxDiscoveryEvents,
-          ...counters,
-        })
-        note(outcome)
-        if (outcome.unanswered) break
-        if (
-          outcome.error === 'Relay synchronization reached maxDiscoveryEvents'
-        ) {
-          reasons.add('maxDiscoveryEvents')
-          stoppedByDiscoveryLimit = true
-          break
-        }
-      }
-      if (stoppedByDiscoveryLimit) break
-    }
 
     return {
       authors,
@@ -462,7 +526,7 @@ export class RelaySynchronizer {
       duplicates,
       rejected,
       queries,
-      authorRelayQueries: sources.authorRelayQueries,
+      authorRelayQueries,
       truncated: reasons.size > 0,
       truncationReasons: [...reasons],
       complete: queries.every((query) => query.completed || query.networkFull),

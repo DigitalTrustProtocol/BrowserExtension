@@ -186,14 +186,12 @@ async function bind(
   rest: string[],
 ): Promise<CommandResult> {
   const index = numberArg(rest[0] ?? '', 'persona index')
-  const handle = rest[1]
-  const twitterId = rest[2]
-  if (!handle || !twitterId) return { ok: false, lines: ['bind <persona> <handle> <twitterId>'] }
+  const twitterId = rest[1]
+  if (!twitterId) return { ok: false, lines: ['bind <persona> <twitterId>'] }
   const persona = host.world.personas[index]
   if (!persona) return { ok: false, lines: [`No persona ${index}`] }
   const event = await identityEvent({
     author: persona.key,
-    handle,
     twitterId,
     createdAt: nowSeconds(),
   })
@@ -328,8 +326,8 @@ async function play(
       ...spine.summary,
       spinePublished.lines[0] ?? '',
       identities.length === 0
-        ? 'no canonical handles, skipped kind 10011'
-        : `kind 10011 x${identities.length}`,
+        ? 'no canonical handles, skipped kind 37911'
+        : `kind 37911 x${identities.length}`,
       ...published.lines,
       'play started. play stop to end.',
     ],
@@ -647,7 +645,7 @@ keys operator a|b
 subjects
 subjects add user:<id>|post:<id>
 subjects import <file>
-bind <persona> <handle> <twitterId>
+bind <persona> <twitterId>
 graph
 root [a|b]
 bulk <count> [days]

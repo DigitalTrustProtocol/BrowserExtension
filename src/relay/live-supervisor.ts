@@ -73,6 +73,8 @@ export interface LiveSyncStartOptions {
   relayUrls: readonly string[]
   mode: LiveSyncMode
   authors?: readonly string[]
+  /** Keys whose claim on an account is awaited. Nothing else of theirs is read. */
+  awaited?: readonly string[]
   scope: string
   overlapSeconds: number
   signal?: AbortSignal
@@ -112,6 +114,11 @@ function frontierFilter(
   }
 }
 
+function sameMembers(left: readonly string[], right: readonly string[]): boolean {
+  const members = new Set(left)
+  return members.size === new Set(right).size && right.every((value) => members.has(value))
+}
+
 export class LiveSyncSupervisor {
   readonly #deps: LiveSyncSupervisorDependencies
   readonly #clock: Clock
@@ -130,6 +137,7 @@ export class LiveSyncSupervisor {
   /** Relay scopes with an event that could not be stored: the cursor stays. */
   readonly #unstored = new Set<string>()
   #authors: string[] = []
+  #awaited: string[] = []
   #options?: LiveSyncStartOptions
   #replaceTimer: ReturnType<typeof setTimeout> | undefined
   #started = false
@@ -153,6 +161,7 @@ export class LiveSyncSupervisor {
     this.stop()
     this.#options = options
     this.#authors = [...new Set(options.authors ?? [])]
+    this.#awaited = [...new Set(options.awaited ?? [])]
     this.#started = true
     this.#deps.onStatus?.('connecting')
     await this.#open(options.relayUrls)
@@ -200,17 +209,16 @@ export class LiveSyncSupervisor {
     this.#emitStatus()
   }
 
-  replaceAuthors(authors: readonly string[]): void {
+  replaceAuthors(
+    authors: readonly string[],
+    awaited: readonly string[] = [],
+  ): void {
     if (!this.#started || this.#options?.mode !== 'frontier') return
-    const next = [...new Set(authors)].sort()
-    const prev = [...this.#authors].sort()
-    if (
-      next.length === prev.length &&
-      next.every((value, index) => value === prev[index])
-    ) {
+    if (sameMembers(authors, this.#authors) && sameMembers(awaited, this.#awaited)) {
       return
     }
-    this.#authors = next
+    this.#authors = [...new Set(authors)].sort()
+    this.#awaited = [...new Set(awaited)].sort()
     if (this.#replaceTimer !== undefined) clearTimeout(this.#replaceTimer)
     this.#replaceTimer = setTimeout(() => {
       this.#replaceTimer = undefined
@@ -379,8 +387,12 @@ export class LiveSyncSupervisor {
         ),
       )
     }
-    for (const batch of liveAuthorGroups(this.#authors)) {
-      for (const kind of GLOBAL_SYNC_KINDS) {
+    for (const kind of GLOBAL_SYNC_KINDS) {
+      const authors =
+        kind === BINDING_STATEMENT_KIND
+          ? [...new Set([...this.#authors, ...this.#awaited])]
+          : this.#authors
+      for (const batch of liveAuthorGroups(authors)) {
         requests.push({
           filter: frontierFilter(kind, batch, since.get(kind)),
           scope: frontierKindSyncScope(options.scope, kind),

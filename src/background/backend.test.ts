@@ -29,7 +29,6 @@ import {
   deleteAttentionXDatabase,
   eventAddress,
 } from '../storage'
-import { buildKind10011Event } from '../lib/nostr/kind-10011'
 import { buildKind37909Event } from '../lib/nostr/kind-37909'
 import { buildKind37910Event } from '../lib/nostr/kind-37910'
 import { buildKind37911Event } from '../lib/nostr/kind-37911'
@@ -462,15 +461,6 @@ describe('AttentionXBackend integration', () => {
       }),
       secretKey,
     )
-    const identity = finalizeEvent(
-      buildKind10011Event({
-        handle: 'nasa',
-        twitterId: '11348282',
-        proofPostId: '456',
-        createdAt: 101,
-      }),
-      secretKey,
-    )
     const unsupported = finalizeEvent(
       { kind: 1, created_at: 99, content: '', tags: [] },
       secretKey,
@@ -478,7 +468,7 @@ describe('AttentionXBackend integration', () => {
     const settings = new MemorySettings({
       secretKeyHex: hex(secretKey),
       relays: ['wss://relay.example'],
-      cachedEvents: [unsupported, trust, identity, { ...trust, sig: '0'.repeat(128) }],
+      cachedEvents: [unsupported, trust, { ...trust, sig: '0'.repeat(128) }],
     })
     const storage = await repository('migration')
 
@@ -489,7 +479,6 @@ describe('AttentionXBackend integration', () => {
     })
 
     expect((await storage.getAllEvents()).map(({ kind }) => kind).sort()).toEqual([
-      10011,
       37914,
     ])
     expect(settings.value).toEqual({
@@ -1930,7 +1919,7 @@ describe('AttentionXBackend integration', () => {
     expect(globalCancelled).toMatchObject({ resolution: 'trusted' })
   })
 
-  it('persists observations and verifies NIP-39 before publishing identity', async () => {
+  it('persists observations and publishes the claim of the own key', async () => {
     const secretKey = generateSecretKey()
     const pubkey = getPublicKey(secretKey)
     const npub = nip19.npubEncode(pubkey)
@@ -1975,7 +1964,6 @@ describe('AttentionXBackend integration', () => {
     })
     await bindActiveVaultToX('11348282')
 
-    // Found proof must exist before publish can become verified.
     await storage.putAvatar({
       twitterId: '11348282',
       handle: 'nasa',
@@ -2001,58 +1989,6 @@ describe('AttentionXBackend integration', () => {
     expect(await storage.getAvatar('11348282')).toMatchObject({
       identityLink: pubkey.toLowerCase(),
     })
-    expect(await storage.getAvatar('11348282')).not.toHaveProperty('nip39PostId')
-  })
-
-  it('rebuilds tied kind-10011 winners and removes stale claims on restart', async () => {
-    const secretKey = generateSecretKey()
-    const pubkey = getPublicKey(secretKey)
-    const first = finalizeEvent(
-      buildKind10011Event({
-        handle: 'first',
-        twitterId: '111',
-        proofPostId: '1001',
-        createdAt: 50,
-      }),
-      secretKey,
-    )
-    const second = finalizeEvent(
-      buildKind10011Event({
-        handle: 'second',
-        twitterId: '222',
-        proofPostId: '1002',
-        createdAt: 50,
-      }),
-      secretKey,
-    )
-    const winner = first.id < second.id ? first : second
-    const loser = winner.id === first.id ? second : first
-    const loserIdentity = loser === first ? '111' : '222'
-    const storage = await repository('nip39-restart')
-    await storage.ingestEvent({ event: first })
-    await storage.ingestEvent({ event: second })
-    const npub = nip19.npubEncode(pubkey).toLowerCase()
-    await storage.putAvatar({
-      twitterId: loserIdentity,
-      handle: 'stale',
-      identityLink: pubkey.toLowerCase(),
-      identityLinkAt: 1,
-      createdAt: 1,
-      updatedAt: 1,
-      lastSeen: 1,
-    })
-
-    await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({ relays: ['wss://relay.example'] }),
-      relay: new FakeRelay(),
-      now: () => 100_000,
-    })
-
-    expect(await storage.getEventIdByAddressKey(`10011:${pubkey}:`)).toBe(
-      winner.id,
-    )
-    expect(await storage.getEvent(loser.id)).toBeUndefined()
   })
 
   it('rejects unknown runtime request types', async () => {
@@ -3658,6 +3594,141 @@ describe('AttentionXBackend integration', () => {
     await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
   })
 
+  describe('someone trusted as an X account before they had a key', () => {
+    const twitterId = '777'
+
+    async function setup(name: string) {
+      const me = generateSecretKey()
+      const bob = generateSecretKey()
+      const bobPubkey = getPublicKey(bob)
+      const claims: Event[] = []
+      const relay = new FakeRelay()
+      const matches = (filter: RelayQueryRequest['filter'], event: Event) =>
+        filter.kinds!.includes(event.kind) &&
+        (!filter.authors || filter.authors.includes(event.pubkey))
+      relay.query = async (request) => {
+        relay.filters.push(structuredClone(request.filter))
+        for (const event of claims) {
+          if (matches(request.filter, event)) await request.onEvent(event)
+        }
+      }
+      let open: Array<{
+        filter: RelayQueryRequest['filter']
+        onEvent: (event: Event) => void | Promise<void>
+      }> = []
+      const subscribe = relay.subscribe
+      relay.subscribe = (request) => {
+        const handle = subscribe(request)
+        open.push(request)
+        return {
+          close: () => {
+            open = open.filter((row) => row !== request)
+            handle.close()
+          },
+        }
+      }
+      const storage = await repository(name)
+      const backend = await AttentionXBackend.create({
+        repository: storage,
+        settingsStore: new MemorySettings({
+          secretKeyHex: hex(me),
+          relays: ['wss://relay.example'],
+          syncStrategy: 'frontier-continuous',
+        }),
+        relay,
+        now: () => 2_000_000,
+      })
+      const trust = (value: '1' | '-1') =>
+        backend.handleRequest({
+          type: 'PUBLISH_TRUST_STATEMENT',
+          version: 1,
+          subject: { type: 'i', value: `user:id:${twitterId}` },
+          value,
+        })
+      const sign = (template: Parameters<typeof finalizeEvent>[0]) =>
+        finalizeEvent(template, bob)
+      const binding = async () =>
+        sign(
+          await buildKind37911Event({
+            subject: `user:id:${twitterId}`,
+            scope: 'x.com',
+            pubkey: bobPubkey,
+            createdAt: 1_500,
+          }),
+        )
+      const rating = async () =>
+        sign(
+          await buildKind37914Event({
+            subject: { type: 'i', value: 'post:id:55' },
+            scopes: ['x.com'],
+            score: '80',
+            createdAt: 1_400,
+          }),
+        )
+      return {
+        backend, relay, storage, claims, bobPubkey, trust, binding, rating,
+        start: () => backend.handleRequest({ type: 'START_WOT_SYNC', version: 1 }),
+        stop: () => backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 }),
+        showBio: () =>
+          backend.handleRequest({
+            type: 'REPORT_X_BIO_CANDIDATES',
+            version: 1,
+            candidates: [
+              {
+                twitterId,
+                handle: 'bob',
+                npubCount: 1,
+                npub: nip19.npubEncode(bobPubkey),
+                observedAt: 2_000_000,
+              },
+            ],
+          }),
+        size: async () =>
+          (await backend.handleRequest({
+            type: 'GET_NETWORK_SIZE',
+            version: 1,
+          })) as { people: number; settling?: boolean },
+        listensTo: (kind: number) =>
+          open.some(
+            (row) =>
+              row.filter.kinds?.[0] === kind && row.filter.authors?.includes(bobPubkey),
+          ),
+        publish: async (event: Event) => {
+          claims.push(event)
+          for (const row of open) if (matches(row.filter, event)) await row.onEvent(event)
+        },
+      }
+    }
+
+    it('is read and followed once the key claims the account, and dropped on distrust', async () => {
+      const t = await setup('late-joiner')
+      await t.start()
+      await t.trust('1')
+      expect(await t.size()).toMatchObject({ people: 0 })
+      t.claims.push(await t.rating())
+
+      await t.showBio()
+      // The bio alone: only the claim is awaited, nothing else is read.
+      await vi.waitFor(() => expect(t.listensTo(37911)).toBe(true), { timeout: 5_000 })
+      expect(t.listensTo(37914)).toBe(false)
+      expect(await t.storage.getEventsByKind(37914)).toEqual([])
+
+      await t.publish(await t.binding())
+      await vi.waitFor(
+        async () => expect(await t.storage.getEventsByKind(37914)).toHaveLength(1),
+        { timeout: 5_000 },
+      )
+      await vi.waitFor(() => expect(t.listensTo(37914)).toBe(true), { timeout: 5_000 })
+      expect((await t.size()).people).toBe(1)
+      await vi.waitFor(async () => expect((await t.size()).settling).toBeUndefined())
+
+      await t.trust('-1')
+      expect((await t.size()).people).toBe(0)
+      await vi.waitFor(() => expect(t.listensTo(37914)).toBe(false), { timeout: 5_000 })
+      await t.stop()
+    }, 20_000)
+  })
+
   it('opens author-unfiltered global subscriptions for subscribe-all', async () => {
     const secretKey = generateSecretKey()
     const relay = new FakeRelay()
@@ -3698,9 +3769,6 @@ describe('AttentionXBackend integration', () => {
         expect.objectContaining({ kinds: [37909] }),
         expect.objectContaining({ kinds: [37914], '#s': ['x.com'] }),
       ]),
-    )
-    expect(relay.filters.some((filter) => filter.kinds?.[0] === 10011)).toBe(
-      false,
     )
     // Relay lists (kind 10002) are asked by author beside the subscriptions.
     expect(
@@ -3907,9 +3975,9 @@ describe('AttentionXBackend integration', () => {
     }
   })
 
-  it('publishes proofless kind 10011 from the active X ID without Bio evidence', async () => {
+  it('publishes the claim of the own key when asked, without a bio', async () => {
     const secretKey = generateSecretKey()
-    const storage = await repository('independent-10011-binding')
+    const storage = await repository('claim-without-bio')
     const backend = await AttentionXBackend.create({
       repository: storage,
       settingsStore: new MemorySettings({
@@ -3942,7 +4010,6 @@ describe('AttentionXBackend integration', () => {
     expect(result).toMatchObject({
       status: 'published',
     })
-    expect(result).not.toHaveProperty('proofPostId')
 
     const event = (await storage.getEventsByKind(37911))[0]
     expect(event?.tags).toEqual(
@@ -3951,12 +4018,6 @@ describe('AttentionXBackend integration', () => {
         ['s', 'x.com'],
         ['p', getPublicKey(secretKey)],
       ]),
-    )
-    expect(await storage.getAvatar('11348282')).not.toHaveProperty(
-      'nip39Npub',
-    )
-    expect(await storage.getAvatar('11348282')).not.toHaveProperty(
-      'nip39PostId',
     )
     expect((await storage.getAvatar('11348282'))?.identityLink).toBe('')
   })
@@ -4340,183 +4401,6 @@ describe('AttentionXBackend integration', () => {
     })
   })
 
-  it('checks local then relay kind-10011 before offering create proof', async () => {
-    const secretKey = generateSecretKey()
-    const pubkey = getPublicKey(secretKey)
-    const npub = nip19.npubEncode(pubkey)
-    const proofPostId = '2080659774136291424'
-    const event = finalizeEvent(
-      buildKind10011Event({
-        handle: 'nasa',
-        twitterId: '11348282',
-        proofPostId,
-        createdAt: 100,
-      }),
-      secretKey,
-    )
-    const storage = await repository('check-x-proof')
-    const relay = new FakeRelay()
-    relay.queryResults = [event]
-    const backend = await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        secretKeyHex: hex(secretKey),
-        relays: ['wss://relay.example'],
-      }),
-      relay,
-      now: () => 500_000,
-
-
-    })
-
-    await backend.handleRequest({
-      type: 'REPORT_ACTIVE_X_ACCOUNT',
-      version: 1,
-      account: {
-        handle: 'nasa',
-        twitterId: '11348282',
-        detectedAt: 1,
-      },
-    })
-
-    const missing = await backend.handleRequest({
-      type: 'CHECK_X_PROOF',
-      version: 1,
-      handle: 'nasa',
-      twitterId: '11348282',
-      queryRelays: false,
-    })
-    expect(missing).toMatchObject({ status: 'not_found' })
-
-    // A found post proof alone is already sufficient to verify.
-    await storage.putAvatar({
-      twitterId: '11348282',
-      handle: 'nasa',
-      identityLink: pubkey.toLowerCase(),
-      identityLinkAt: 1,
-      createdAt: 1,
-      updatedAt: 1,
-      lastSeen: 1,
-    })
-
-    const found = await backend.handleRequest({
-      type: 'CHECK_X_PROOF',
-      version: 1,
-      handle: 'nasa',
-      twitterId: '11348282',
-      queryRelays: true,
-    })
-    expect(found).toMatchObject({
-      status: 'verified',
-      proofPostId,
-      source: 'relay',
-    })
-    expect(await storage.getAvatar('11348282')).toMatchObject({
-      identityLink: pubkey.toLowerCase(),
-    })
-  })
-
-  it('records revalidated GraphQL proof posts in xPosts and preserves them', async () => {
-    const secretKey = generateSecretKey()
-    const proofSecret = generateSecretKey()
-    const proofNpub = nip19.npubEncode(getPublicKey(proofSecret))
-    const proofPostId = '2080659774136291424'
-    const storage = await repository('proof-post-chrome')
-    const backend = await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        secretKeyHex: hex(secretKey),
-        relays: ['wss://relay.example'],
-      }),
-      relay: new FakeRelay(),
-      now: () => 500_000,
-
-    })
-
-    const result = await backend.handleRequest({
-      type: 'REPORT_X_PROOF_CANDIDATES',
-      version: 1,
-      candidates: [
-        {
-          twitterId: '11348282',
-          handle: 'nasa',
-          postId: proofPostId,
-          npub: proofNpub,
-          fullText: `Linking my account to Nostr: ${proofNpub}`,
-          postedAt: 400_000,
-          observedAt: 400_001,
-        },
-      ],
-    })
-    expect(result).toEqual({ recorded: 1, skipped: 0 })
-    expect(await storage.getPost(proofPostId)).toMatchObject({
-      postId: proofPostId,
-      authorTwitterId: '11348282',
-      authorHandle: 'nasa',
-    })
-
-    await storage.putPost({
-      postId: '999999',
-      createdAt: 1,
-      updatedAt: 1,
-      lastSeen: 1,
-    })
-    await backend.handleRequest({
-      type: 'PUBLISH_RATING_STATEMENT',
-      version: 1,
-      subject: { type: 'i', value: 'post:id:123' },
-      score: '80',
-    })
-    await backend.handleRequest({
-      type: 'CANCEL_RATING_STATEMENT',
-      version: 1,
-      subject: { type: 'i', value: 'post:id:123' },
-    })
-
-    expect(await storage.getPost(proofPostId)).toBeUndefined()
-    expect(await storage.getPost('999999')).toBeUndefined()
-  })
-
-  it('fails fast when NIP-39 relays hang and returns not_found', async () => {
-    const secretKey = generateSecretKey()
-    const storage = await repository('check-x-proof-hang')
-    const relay = new FakeRelay()
-    relay.hangUntilAbort = true
-    const backend = await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        secretKeyHex: hex(secretKey),
-        relays: ['wss://relay.example'],
-      }),
-      relay,
-      now: () => 500_000,
-      nip39RelayRefreshMs: 40,
-
-    })
-
-    await backend.handleRequest({
-      type: 'REPORT_ACTIVE_X_ACCOUNT',
-      version: 1,
-      account: {
-        handle: 'nasa',
-        twitterId: '11348282',
-        detectedAt: 1,
-      },
-    })
-
-    const started = Date.now()
-    const result = await backend.handleRequest({
-      type: 'CHECK_X_PROOF',
-      version: 1,
-      handle: 'nasa',
-      twitterId: '11348282',
-      queryRelays: true,
-    })
-    expect(Date.now() - started).toBeLessThan(1_500)
-    expect(result).toMatchObject({ status: 'not_found' })
-    expect(relay.queryEventsCalls).toBe(1)
-  })
-
   it('keeps a resolved X numeric ID when the same handle is re-reported without one', async () => {
     const secretKey = generateSecretKey()
     const storage = await repository('active-x-no-downgrade')
@@ -4770,248 +4654,6 @@ describe('AttentionXBackend integration', () => {
     }
   })
 
-  it('does not search X for a linking post', async () => {
-    const secretKey = generateSecretKey()
-    const storage = await repository('check-x-proof-no-search')
-    const relay = new FakeRelay()
-    const chromeApi = (globalThis as { chrome: typeof chrome }).chrome
-    const originalSend = chromeApi.tabs.sendMessage
-    let searchCalls = 0
-    chromeApi.tabs.sendMessage = (async (
-      _tabId: number,
-      message: { type?: string },
-    ) => {
-      if (message?.type === 'SEARCH_PROOF_POST') searchCalls += 1
-      return {}
-    }) as unknown as typeof chrome.tabs.sendMessage
-    try {
-      const backend = await AttentionXBackend.create({
-        repository: storage,
-        settingsStore: new MemorySettings({
-          secretKeyHex: hex(secretKey),
-          relays: ['wss://relay.example'],
-        }),
-        relay,
-        now: () => 500_000,
-      })
-      await backend.handleRequest({
-        type: 'REPORT_ACTIVE_X_ACCOUNT',
-        version: 1,
-        account: { handle: 'keutmann', twitterId: '22551796', detectedAt: 1 },
-      })
-      const missing = await backend.handleRequest({
-        type: 'CHECK_X_PROOF',
-        version: 1,
-        handle: 'keutmann',
-        twitterId: '22551796',
-        queryRelays: false,
-      })
-      expect(missing).toMatchObject({ status: 'not_found' })
-      expect(searchCalls).toBe(0)
-      expect((await storage.getAvatar('22551796'))?.identityLink).toBe('')
-    } finally {
-      chromeApi.tabs.sendMessage = originalSend
-    }
-  })
-
-
-  it('stores kind 10011 alone without making it the hop', async () => {
-    const secretKey = generateSecretKey()
-    const pubkey = getPublicKey(secretKey)
-    const storage = await repository('nip39-does-not-write-xproof')
-    const relay = new FakeRelay()
-
-    const backend = await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        secretKeyHex: hex(secretKey),
-        relays: ['wss://relay.example'],
-      }),
-      relay,
-      now: () => 500_000,
-
-
-    })
-
-    await backend.handleRequest({
-      type: 'REPORT_ACTIVE_X_ACCOUNT',
-      version: 1,
-      account: {
-        handle: 'keutmann',
-        twitterId: '22551796',
-        detectedAt: 1,
-      },
-    })
-    await bindActiveVaultToX('22551796')
-
-    // Publish 10011 without a prior found X proof.
-    const published = await backend.handleRequest({
-      type: 'PUBLISH_X_BINDING',
-      version: 1,
-      handle: 'keutmann',
-      twitterId: '22551796',
-    })
-    expect(published).toMatchObject({
-      status: 'published',
-    })
-    const identityEvent = (await storage.getEventsByKind(37911))[0]!
-    await publishOutboxNow(backend, identityEvent.id)
-
-    const row = await storage.getAvatar('22551796')
-    expect(identityEvent.pubkey).toBe(pubkey)
-    expect(row).not.toHaveProperty('nip39Npub')
-    expect(row).not.toHaveProperty('nip39PostId')
-    expect(row?.identityLink).toBe('')
-  })
-
-  it('confirms the bio npub when that key’s stored 10011 names the X id', async () => {
-    const secretKey = generateSecretKey()
-    const pubkey = getPublicKey(secretKey)
-    const npub = nip19.npubEncode(pubkey).toLowerCase()
-    const storage = await repository('nip39-confirms-bio')
-    const event = finalizeEvent(
-      buildKind10011Event({
-        handle: 'keutmann',
-        twitterId: '22551796',
-        createdAt: 40,
-      }),
-      secretKey,
-    )
-    await storage.ingestEvent({ event, observedAt: 40 })
-    await storage.putAvatar({
-      twitterId: '22551796',
-      handle: 'keutmann',
-      identityLink: pubkey.toLowerCase(),
-      identityLinkAt: 10,
-      createdAt: 1,
-      updatedAt: 1,
-      lastSeen: 1,
-    })
-
-    await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        relays: ['wss://relay.example'],
-      }),
-      relay: new FakeRelay(),
-      now: () => 50_000,
-    })
-
-    expect(await storage.getAvatar('22551796')).toMatchObject({
-      identityLink: pubkey.toLowerCase(),
-      identityLinkAt: 10,
-    })
-  })
-
-  it('does not create an xIdentities row from a kind 10011 alone', async () => {
-    const secretKey = generateSecretKey()
-    const storage = await repository('nip39-does-not-create-row')
-    const event = finalizeEvent(
-      buildKind10011Event({
-        handle: 'keutmann',
-        twitterId: '22551796',
-        createdAt: 40,
-      }),
-      secretKey,
-    )
-    await storage.ingestEvent({ event, observedAt: 40 })
-
-    await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        relays: ['wss://relay.example'],
-      }),
-      relay: new FakeRelay(),
-      now: () => 50_000,
-    })
-
-    expect(await storage.getEvent(event.id)).toBeTruthy()
-    expect(await storage.getAvatar('22551796')).toBeUndefined()
-  })
-
-  it('does not invent a post proof from a check, and can still publish kind 10011', async () => {
-    const secretKey = generateSecretKey()
-    const pubkey = getPublicKey(secretKey)
-    const npub = nip19.npubEncode(pubkey)
-    const proofPostId = '2080659774136291424'
-    const storage = await repository('check-x-proof-page-stage')
-    const relay = new FakeRelay()
-    const chromeApi = (globalThis as { chrome: typeof chrome }).chrome
-    const originalQuery = chromeApi.tabs.query
-    const originalSend = chromeApi.tabs.sendMessage
-
-    chromeApi.tabs.query = (async () => [
-      { id: 7, url: 'https://x.com/home', status: 'complete' },
-    ]) as unknown as typeof chrome.tabs.query
-    chromeApi.tabs.sendMessage = (async (
-      _tabId: number,
-      message: { type?: string },
-    ) => {
-      if (message?.type === 'SEARCH_PROOF_POST') {
-        return {
-          postId: proofPostId,
-          fullText: `Linking my account to Nostr: ${npub}`,
-        }
-      }
-      return {}
-    }) as unknown as typeof chrome.tabs.sendMessage
-
-    try {
-      const backend = await AttentionXBackend.create({
-        repository: storage,
-        settingsStore: new MemorySettings({
-          secretKeyHex: hex(secretKey),
-          relays: ['wss://relay.example'],
-        }),
-        relay,
-        now: () => 500_000,
-
-
-      })
-
-      await backend.handleRequest({
-        type: 'REPORT_ACTIVE_X_ACCOUNT',
-        version: 1,
-        account: {
-          handle: 'nasa',
-          twitterId: '11348282',
-          detectedAt: 1,
-        },
-      })
-      await bindActiveVaultToX('11348282')
-
-      const staged = await backend.handleRequest({
-        type: 'CHECK_X_PROOF',
-        version: 1,
-        handle: 'nasa',
-        twitterId: '11348282',
-        queryRelays: true,
-      })
-      expect(staged).toMatchObject({ status: 'not_found' })
-      expect(relay.published).toHaveLength(0)
-      expect(await storage.getEventsByKind(37911)).toHaveLength(0)
-      expect((await storage.getAvatar('11348282'))?.identityLink).toBe('')
-
-      const published = await backend.handleRequest({
-        type: 'PUBLISH_X_BINDING',
-        version: 1,
-        handle: 'nasa',
-        twitterId: '11348282',
-      })
-      expect(published).toMatchObject({
-        status: 'published',
-      })
-      expect(relay.published).toHaveLength(0)
-      const identityEvent = (await storage.getEventsByKind(37911))[0]!
-      await publishOutboxNow(backend, identityEvent.id)
-      expect(relay.published.length).toBeGreaterThan(0)
-      expect(await storage.getEventsByKind(37911)).toHaveLength(1)
-    } finally {
-      chromeApi.tabs.query = originalQuery
-      chromeApi.tabs.sendMessage = originalSend
-    }
-  })
-
   it('does not search X when trusting an account', async () => {
     const secretKey = generateSecretKey()
     const otherSecret = generateSecretKey()
@@ -5122,52 +4764,6 @@ describe('AttentionXBackend integration', () => {
       chromeApi.tabs.query = originalQuery
       chromeApi.tabs.sendMessage = originalSend
     }
-  })
-
-  it('kind 10011 does not write identityLink', async () => {
-    const secretKey = generateSecretKey()
-    const pubkey = getPublicKey(secretKey)
-    const twitterId = '22551796'
-    const storage = await repository('sync-status-aligned-columns')
-
-    const backend = await AttentionXBackend.create({
-      repository: storage,
-      settingsStore: new MemorySettings({
-        secretKeyHex: hex(secretKey),
-        relays: ['wss://relay.example'],
-      }),
-      relay: new FakeRelay(),
-      now: () => 50_000,
-
-
-    })
-
-    await storage.putAvatar({
-      twitterId,
-      handle: 'keutmann',
-      identityLink: '',
-      createdAt: 1,
-      updatedAt: 2,
-      lastSeen: 2,
-    })
-    const event = finalizeEvent(
-      buildKind10011Event({
-        handle: 'keutmann',
-        twitterId,
-        createdAt: 40,
-      }),
-      secretKey,
-    )
-    await storage.ingestEvent({ event, observedAt: 40 })
-    await backend.handleRequest({
-      type: 'VERIFY_X_PROOF',
-      version: 1,
-      event,
-    })
-    expect(await storage.getAvatar(twitterId)).toMatchObject({
-      identityLink: '',
-    })
-    expect(pubkey).toBe(event.pubkey)
   })
 
   it(
@@ -6658,7 +6254,7 @@ describe('AttentionXBackend integration', () => {
     })
   })
 
-  it('syncs operator kind 0 and 10011 locally without blocking bindings reads', async () => {
+  it('syncs operator kind 0 locally without blocking bindings reads', async () => {
     const { account } = await accounts.generateNewAccount()
     if (!account.privkey) throw new Error('expected writable account')
     await vault.create('', {
@@ -6695,18 +6291,9 @@ describe('AttentionXBackend integration', () => {
       },
       stranger,
     )
-    const nip39 = finalizeEvent(
-      buildKind10011Event({
-        handle: 'alice',
-        twitterId: '42',
-        proofPostId: '99',
-        createdAt: 70,
-      }),
-      secret,
-    )
     const storage = await repository('operator-meta-sync')
     const relay = new FakeRelay()
-    relay.queryResults = [older, strangerEvent, newer, nip39]
+    relay.queryResults = [older, strangerEvent, newer]
     const sent: unknown[] = []
     vi.spyOn(chrome.runtime, 'sendMessage').mockImplementation((message) => {
       sent.push(message)
@@ -6731,7 +6318,7 @@ describe('AttentionXBackend integration', () => {
 
     await backend.requestOperatorMetadataSync([pubkey])
     expect(relay.queryEventFilters[0]).toMatchObject({
-      kinds: [0, 10011],
+      kinds: [0],
       authors: [pubkey],
     })
     expect(
@@ -6751,7 +6338,6 @@ describe('AttentionXBackend integration', () => {
       ),
     ).toBe(true)
     expect(await storage.getEvent(strangerEvent.id)).toBeUndefined()
-    expect(await storage.getEvent(nip39.id)).toBeTruthy()
     await forgetProfileMetadata([pubkey])
     vi.mocked(chrome.runtime.sendMessage).mockRestore()
   })
@@ -6901,7 +6487,7 @@ describe('AttentionXBackend integration', () => {
     vi.mocked(chrome.runtime.sendMessage).mockRestore()
   })
 
-  it('restamps Bio and 10011 when the new bound key already matches this X id', async () => {
+  it('restamps bio and claim when the new bound key already matches this X id', async () => {
     googleCopy.on = true
     const { account } = await accounts.generateNewAccount('Match')
     await vault.create('', {
@@ -8525,50 +8111,86 @@ describe('Avatar rows and bindings', () => {
     expect((await binding(backend, '44196397')).identityLink).toBe('')
   })
 
-  it('shows a published binding as verified at once and tells open pages', async () => {
-    const { backend, storage, secretKey, pubkey } = await liveBackend('bind-verified')
-    await signIn(backend, '42')
-    // An old kind 10011 for this X user is not the binding.
-    await storage.ingestEvent({
-      event: finalizeEvent(
-        buildKind10011Event({ handle: 'alice', twitterId: '42', createdAt: 100 }),
-        secretKey,
-      ),
-    })
-    await backend.handleRequest({
-      type: 'REPORT_X_BIO_CANDIDATES',
-      version: 1,
-      candidates: [
-        {
-          twitterId: '42',
-          handle: 'alice',
-          npubCount: 1,
-          npub: nip19.npubEncode(pubkey),
-          observedAt: 1_000_000_000,
-        },
-      ],
-    })
-    expect((await binding(backend, '42')).verified).toBe(false)
-
-    const publish = (force?: boolean) =>
+  describe('the own key confirms the own account', () => {
+    const report = (backend: AttentionXBackend, npub: string) =>
       backend.handleRequest({
-        type: 'PUBLISH_X_BINDING',
+        type: 'REPORT_X_BIO_CANDIDATES',
         version: 1,
-        handle: 'alice',
-        twitterId: '42',
-        ...(force ? { force } : {}),
+        candidates: [
+          {
+            twitterId: '42',
+            handle: 'alice',
+            npubCount: 1,
+            npub,
+            observedAt: 1_000_000_000,
+          },
+        ],
       })
-    let result: unknown
-    expect(
-      await graphUpdates(async () => {
-        result = await publish()
-      }),
-    ).toBe(1)
-    expect(result).toMatchObject({ status: 'published' })
-    expect((await binding(backend, '42')).verified).toBe(true)
-    expect(await publish()).toMatchObject({ status: 'already_published' })
-    expect(await publish(true)).toMatchObject({ status: 'published' })
-    expect(await storage.getEventsByKind(37911)).toHaveLength(1)
+
+    it('by itself when the bio names it, once, and tells open pages', async () => {
+      const { backend, storage, pubkey } = await liveBackend('bind-auto')
+      await signIn(backend, '42')
+      const npub = nip19.npubEncode(pubkey)
+      expect(await graphUpdates(() => report(backend, npub))).toBe(1)
+      expect((await binding(backend, '42')).verified).toBe(true)
+      const [claim] = await storage.getEventsByKind(37911)
+      expect(claim).toMatchObject({ pubkey, p: pubkey, i: 'user:id:42' })
+      expect(await graphUpdates(() => report(backend, npub))).toBe(0)
+      expect(await storage.getEventsByKind(37911)).toHaveLength(1)
+    })
+
+    it('not for another key in the bio', async () => {
+      const { backend, storage } = await liveBackend('bind-other')
+      await signIn(backend, '42')
+      await report(backend, nip19.npubEncode(getPublicKey(generateSecretKey())))
+      expect(await storage.getEventsByKind(37911)).toEqual([])
+    })
+
+    it('not after the user said that the account has no key', async () => {
+      const { backend, storage, pubkey } = await liveBackend('bind-none')
+      await signIn(backend, '42')
+      await backend.handleRequest({
+        type: 'PUBLISH_AVATAR_BIND',
+        version: 1,
+        twitterId: '42',
+        pubkey: '',
+        none: true,
+      })
+      await report(backend, nip19.npubEncode(pubkey))
+      const claims = await storage.getEventsByKind(37911)
+      expect(claims.map((claim) => claim.v)).toEqual(['0'])
+    })
+
+    it('only when asked, if the user turned that off', async () => {
+      const { backend, storage, pubkey } = await liveBackend('bind-manual')
+      await signIn(backend, '42')
+      await backend.handleRequest({
+        type: 'SET_AUTO_SELF_BIND',
+        version: 1,
+        enabled: false,
+      })
+      await report(backend, nip19.npubEncode(pubkey))
+      expect((await binding(backend, '42')).verified).toBe(false)
+      const publish = (force?: boolean) =>
+        backend.handleRequest({
+          type: 'PUBLISH_X_BINDING',
+          version: 1,
+          handle: 'alice',
+          twitterId: '42',
+          ...(force ? { force } : {}),
+        })
+      let result: unknown
+      expect(
+        await graphUpdates(async () => {
+          result = await publish()
+        }),
+      ).toBe(1)
+      expect(result).toMatchObject({ status: 'published' })
+      expect((await binding(backend, '42')).verified).toBe(true)
+      expect(await publish()).toMatchObject({ status: 'already_published' })
+      expect(await publish(true)).toMatchObject({ status: 'published' })
+      expect(await storage.getEventsByKind(37911)).toHaveLength(1)
+    })
   })
 
   it('tells open pages when a pair is confirmed', async () => {

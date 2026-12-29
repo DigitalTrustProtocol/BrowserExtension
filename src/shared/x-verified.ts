@@ -3,7 +3,7 @@ import {
   normalizeXProfileIconPath,
 } from './x-profile-display'
 
-/** X platform verification badge. Not NIP-39 `state` / `verifiedAt`. */
+/** X platform verification badge. */
 export type XVerifiedType = 'blue' | 'business' | 'government'
 
 /** Observation sentinel: GraphQL User had verification keys and is not badged. */

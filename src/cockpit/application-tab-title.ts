@@ -4,10 +4,12 @@ import {
   parseGraphPageUrl,
   type GraphPageMode,
 } from '../shared/graph-deeplink'
+import { isProblemsPage } from '../shared/problem-reports'
 
-export type ApplicationTabKind = GraphPageMode | 'application'
+export type ApplicationTabKind = GraphPageMode | 'application' | 'problems'
 
 export function applicationTabKindFromSearch(search: string): ApplicationTabKind {
+  if (isProblemsPage(search)) return 'problems'
   const link = parseGraphPageUrl(search)
   if (!isGraphDeepLink(link)) return 'application'
   return link.mode
@@ -27,6 +29,8 @@ function pageLabel(kind: ApplicationTabKind): string {
       return t('graph.mode.graph')
     case 'path':
       return t('graph.mode.path')
+    case 'problems':
+      return t('problems.title')
     case 'application':
       return t('settings.cockpit')
     default: {

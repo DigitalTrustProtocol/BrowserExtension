@@ -44,10 +44,6 @@ import { readEasyBlobsMap } from '../vault/easy-roaming.ts'
 import { isRecoverableKey } from '../accounts/unsaved-key.ts'
 import { markKeysSaved, readSavedKeys } from '../accounts/saved-keys.ts'
 import {
-  decideAlreadyProven,
-  generateNip39ProofText,
-  verifyNip39Proof,
-  type ProofVerificationResult,
 } from '../identity'
 import {
   fillXIdentityDisplayGaps,
@@ -118,7 +114,6 @@ import { STATEMENT_KINDS } from '../lib/nostr/statement-kinds'
 import {
   BACKGROUND_API_VERSION,
   DEFAULT_RELAYS,
-  NIP39_EVENT_KIND,
   STORAGE_KEY,
   type ActiveXAccountReport,
   type ExtensionRequest,
@@ -147,11 +142,7 @@ import {
   type UnboundSignerRow,
   type XIdentitiesState,
   type XIdentityListRow,
-  type XIdentityPublishResult,
-  type XIdentityClearPreview,
-  type XIdentityClearResult,
   type XBindingPublishResult,
-  type XIdentitySuggestFlags,
   type XIdentitySortDir,
   type XIdentitySortField,
   type XPostListRow,
@@ -159,7 +150,6 @@ import {
   type XPostsState,
   type XPostSortDir,
   type XPostSortField,
-  type XProofCheckResult,
   type QueryTrustBatchItem,
   type QueryTrustBatchResult,
   type QueryOutgoingTrustResult,
@@ -276,6 +266,11 @@ import {
   chromeForNeighborhoodNodes,
   twitterIdFromISubject,
 } from '../graph/chrome'
+import { ProblemReports } from './problem-reports'
+import { BUILD_LABEL } from '../shared/build-info'
+import { REPORT_RELAY, type ProblemPeople } from '../shared/problem-reports'
+import { removeLocalTestRelay } from './local-test-relay'
+import { listRelayHealth } from '../storage/relay-health-log'
 import {
   ResolverClient,
   ResolverUnavailable,
@@ -382,13 +377,9 @@ import { estimateJsonBytes } from '../shared/format/bytes'
 import { DAY_MS } from '../storage/seen-days'
 import {
   accountsMatch,
-  normalizeProofDestination,
-  type ProofDestinationAccount,
-} from '../shared/proof-composer'
-import {
-  MAX_X_PROOF_CANDIDATES_PER_MESSAGE,
-  sanitizeObservedXProofCandidate,
-} from '../shared/observed-x-proof'
+  normalizeXAccount,
+  type XAccount,
+} from '../shared/x-account'
 import {
   MAX_X_BIO_CANDIDATES_PER_MESSAGE,
   bioCandidateNpubs,
@@ -402,13 +393,6 @@ import {
   type IngestSavedXBioResult,
   type OpenXProfileEditResult,
 } from '../shared/x-bio-edit'
-import {
-  buildKind10011ClearEvent,
-  countPreservedKind10011Tags,
-  inspectExistingTwitterTags,
-  validateSignedKind10011Event,
-  validateKind10011TwitterIdentity,
-} from '../lib/nostr/kind-10011'
 import {
   buildKind37909D,
   buildKind37909Event,
@@ -451,6 +435,7 @@ import {
   isXProfileIconPath,
   normalizeXDisplayName,
   normalizeXProfileIconPath,
+  buildXProfileIconUrl,
 } from '../shared/x-profile-display'
 import { pickXVerifiedChrome } from '../shared/x-verified'
 import {
@@ -513,14 +498,24 @@ const ACTIVE_ACCOUNT_TTL_MS = 24 * 60 * 60_000
  * Sync asks again for that window, plus time for retries.
  */
 const WOT_OVERLAP_SECONDS = OUTBOX_HOLD_MAX_MS / 1_000 + 10 * 60
-const MAX_NIP39_EVENTS = 100
+const MAX_OPERATOR_METADATA_EVENTS = 100
 /** Fail fast on silent relays so CHECK can finish from local data. */
-const DEFAULT_NIP39_RELAY_REFRESH_MS = 1_500
+const DEFAULT_OPERATOR_METADATA_TIMEOUT_MS = 1_500
 const MAX_RELAYS = 20
 /** A pull that no relay answered is not repeated sooner while connected. */
 const PULL_RETRY_MS = 5 * 60_000
 /** Wait for more clicks before asking for the history of new authors. */
 const BACKFILL_DEBOUNCE_MS = 1_000
+/** A key asked only for its claim on an account, apart from people read in full. */
+const awaitedKey = (pubkey: string) => `claim:${pubkey}`
+
+function relayHost(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return 'unknown'
+  }
+}
 /** Start time and root of the last interval sync that reached a relay. */
 const LAST_SYNC_KEY = 'attentionxLastSync'
 /** The maintenance alarm may ring a little early. */
@@ -598,8 +593,8 @@ export interface AttentionXBackendDependencies {
   settingsStore: BackgroundSettingsStore
   relay: BackgroundRelayTransport
   now?: () => number
-  /** Override NIP-39 relay refresh budget (tests / tuning). */
-  nip39RelayRefreshMs?: number
+  /** Override the time budget for the user's own profiles (tests / tuning). */
+  operatorMetadataTimeoutMs?: number
   /** Defaults to `navigator.storage` when available. */
   storageManager?: BackendStorageManager
   /** Override pruned-post reload timing (tests). */
@@ -1128,7 +1123,8 @@ export class AttentionXBackend {
   readonly #settingsStore: BackgroundSettingsStore
   readonly #relay: BackgroundRelayTransport
   readonly #now: () => number
-  readonly #nip39RelayRefreshMs: number
+  readonly #operatorMetadataTimeoutMs: number
+  readonly #problemReports: ProblemReports
   readonly #storageManager: BackendStorageManager | undefined
   readonly #pruner: StoragePruner
   readonly #postReload: PostReloadQueue
@@ -1172,6 +1168,8 @@ export class AttentionXBackend {
   #pulledAuthors?: Set<string>
   #backfillTimer?: ReturnType<typeof setTimeout>
   #backfillRunning = false
+  /** New people are being read, so trust results may still change. */
+  #networkSettling = false
   #maintenance?: Promise<WotSyncStatus>
   #activeXAccount?: ActiveXAccountReport
   /** Impersonation overlay; pubkey is a SET_VIEWER snapshot. */
@@ -1193,7 +1191,7 @@ export class AttentionXBackend {
   /** Continuous demo growth. RAM queue; catch-up refills it after restart. */
   #demoGrow?: DemoWotGrower
   #demoGrowCatchUpDone = false
-  /** Operator kind 0 / 10011 pubkeys already requested this SW session. */
+  /** Operator kind 0 pubkeys already requested this SW session. */
   readonly #operatorMetadataSynced = new Set<string>()
 
   private constructor(
@@ -1210,8 +1208,8 @@ export class AttentionXBackend {
         onGraphPush: () => this.#onResolverGraph(),
       })
     this.#now = dependencies.now ?? Date.now
-    this.#nip39RelayRefreshMs =
-      dependencies.nip39RelayRefreshMs ?? DEFAULT_NIP39_RELAY_REFRESH_MS
+    this.#operatorMetadataTimeoutMs =
+      dependencies.operatorMetadataTimeoutMs ?? DEFAULT_OPERATOR_METADATA_TIMEOUT_MS
     this.#storageManager =
       dependencies.storageManager ?? globalThis.navigator?.storage
     this.#pruner = new StoragePruner({
@@ -1303,6 +1301,17 @@ export class AttentionXBackend {
     setKind0QueryEvents((relayUrls, filter, signal) =>
       this.#relay.queryEvents(relayUrls, filter, signal),
     )
+    this.#ctx.bindingFollow = () => this.#bindingFollow()
+    this.#problemReports = new ProblemReports({
+      relay: this.#relay,
+      reportRelay: REPORT_RELAY,
+      now: () => this.#now(),
+      secretKey: () =>
+        vault.isLocked() ? undefined : (vault.getPrivkey() ?? undefined),
+      reader: () => this.#problemReader(),
+      people: (pubkeys) => this.#problemPeople(pubkeys),
+      details: () => this.#problemDetails(),
+    })
     this.#synchronizer = new RelaySynchronizer({
       client: this.#relay,
       cursors: this.#syncRepository,
@@ -1355,8 +1364,9 @@ export class AttentionXBackend {
     // Network settings (sync.relays) are the user-facing source of truth.
     const band = followTrustBandFromStored(legacy)
     this.#settings = {
-      relays:
+      relays: await removeLocalTestRelay(
         syncRelays && syncRelays.length > 0 ? syncRelays : legacy.relays,
+      ),
       mode: legacy.mode ?? DEFAULT_APP_MODE,
       wotMaxDegree: clampWotMaxDegree(legacy.wotMaxDegree),
       followTrustRed: band.red,
@@ -1411,7 +1421,6 @@ export class AttentionXBackend {
     await this.#loadActiveXAccount()
     this.#syncDemoRootTwitterId()
     await this.#reloadGraph()
-    await this.#rebuildNip39Winners()
     await this.reconcileMaintenanceAlarm()
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return
@@ -1439,7 +1448,7 @@ export class AttentionXBackend {
   }
 
   /**
-   * Fire-and-forget operator kind 0 / 10011 pull. Never awaited by UI RPCs.
+   * Fire-and-forget operator kind 0 pull. Never awaited by UI RPCs.
    */
   requestOperatorMetadataSync(pubkeys?: readonly string[]): Promise<void> {
     return this.#syncOperatorMetadataFromRelays(pubkeys).catch(() => undefined)
@@ -1488,15 +1497,15 @@ export class AttentionXBackend {
     const controller = new AbortController()
     const timer = setTimeout(
       () => controller.abort(),
-      this.#nip39RelayRefreshMs,
+      this.#operatorMetadataTimeoutMs,
     )
     try {
       const relayEvents = await this.#relay.queryEvents(
         this.#settings.relays,
         {
-          kinds: [0, NIP39_EVENT_KIND],
+          kinds: [0],
           authors: needed,
-          limit: Math.min(MAX_NIP39_EVENTS, Math.max(needed.length * 4, 4)),
+          limit: Math.min(MAX_OPERATOR_METADATA_EVENTS, Math.max(needed.length * 4, 4)),
         },
         controller.signal,
       )
@@ -1504,8 +1513,6 @@ export class AttentionXBackend {
       for (const relayEvent of relayEvents) {
         if (relayEvent.kind === 0) {
           await this.#ingestOperatorKind0(relayEvent, allowed)
-        } else {
-          await this.#ingestSupportedEvent(relayEvent)
         }
       }
     } catch {
@@ -1786,16 +1793,6 @@ export class AttentionXBackend {
           }
           return { ingested: observations.length }
         }
-      case 'REPORT_X_PROOF_CANDIDATES':
-        assertVersion(request)
-        if (
-          !Array.isArray(request.candidates) ||
-          request.candidates.length === 0 ||
-          request.candidates.length > MAX_X_PROOF_CANDIDATES_PER_MESSAGE
-        ) {
-          throw new Error('Invalid X proof candidate batch')
-        }
-        return this.#ingestXProofCandidates(request.candidates)
       case 'REPORT_X_BIO_CANDIDATES':
         assertVersion(request)
         if (
@@ -1844,20 +1841,6 @@ export class AttentionXBackend {
       case 'GET_OPERATOR_X_BINDINGS':
         assertVersion(request)
         return this.#getOperatorXBindings()
-      case 'CHECK_X_PROOF':
-        assertVersion(request)
-        return this.#checkXProof(
-          requireString(request.handle, 'X handle', 16),
-          requireString(request.twitterId, 'X account ID', 24),
-          {
-            queryRelays: request.queryRelays !== false,
-            forceRescan: request.forceRescan === true,
-          },
-        )
-      case 'VERIFY_X_PROOF':
-        assertVersion(request)
-        if (!isEvent(request.event)) throw new Error('Invalid Nostr event')
-        return this.#verifyXProof(request.event)
       case 'REPORT_ACTIVE_X_ACCOUNT':
         assertVersion(request)
         return this.#reportActiveXAccount(request.account, {
@@ -1891,12 +1874,6 @@ export class AttentionXBackend {
           requireString(request.handle, 'X handle', 16),
           requireString(request.twitterId, 'X account ID', 24),
         )
-      case 'GET_X_IDENTITY_SUGGEST_FLAGS':
-        assertVersion(request)
-        return this.#getXIdentitySuggestFlags(
-          typeof request.handle === 'string' ? request.handle : undefined,
-          requireString(request.twitterId, 'X account ID', 24),
-        )
       case 'PUBLISH_X_BINDING':
         assertVersion(request)
         return this.#publishXBinding(
@@ -1906,7 +1883,7 @@ export class AttentionXBackend {
         )
       case 'MARK_X_BINDING_SETUP': {
         assertVersion(request)
-        const destination = normalizeProofDestination(
+        const destination = normalizeXAccount(
           requireString(request.handle, 'X handle', 16),
           requireString(request.twitterId, 'X account ID', 24),
         )
@@ -1923,26 +1900,6 @@ export class AttentionXBackend {
       case 'MARK_MASTER_BACKUP_DONE':
         assertVersion(request)
         return this.#markMasterBackupDone()
-      case 'PREPARE_X_IDENTITY_CLEAR':
-        assertVersion(request)
-        return this.#prepareXIdentityClear(
-          requireString(request.handle, 'X handle', 16),
-          requireString(request.twitterId, 'X account ID', 24),
-        )
-      case 'CONFIRM_X_IDENTITY_CLEAR':
-        assertVersion(request)
-        return this.#confirmXIdentityClear({
-          handle: requireString(request.handle, 'X handle', 16),
-          twitterId: requireString(request.twitterId, 'X account ID', 24),
-          existingEventId:
-            request.existingEventId === null
-              ? null
-              : requireString(
-                  request.existingEventId ?? '',
-                  'existingEventId',
-                  128,
-                ),
-        })
       case 'CLEAR_X_IDENTITY_SIDES':
         assertVersion(request)
         return this.#clearXIdentitySides(
@@ -2263,6 +2220,38 @@ export class AttentionXBackend {
         return this.#setPublishDelaySeconds(request.seconds).then(
           (seconds) => ({ seconds }),
         )
+      case 'GET_PROBLEM_REPORT_INFO':
+        assertVersion(request)
+        return this.#problemReports.info()
+      case 'SEND_PROBLEM_REPORT':
+        assertVersion(request)
+        return this.#problemReports
+          .publishIssue(request.text, request.details === true)
+          .then(() => ({ ok: true }))
+      case 'GET_PROBLEMS':
+        assertVersion(request)
+        return this.#problemReports.list({
+          refresh: request.refresh === true,
+          older: request.older === true,
+          ...(typeof request.find === 'string' ? { find: request.find } : {}),
+        })
+      case 'GET_PROBLEM_THREAD':
+        assertVersion(request)
+        return this.#problemReports.thread(requireString(request.issueId, 'issueId', 64))
+      case 'COMMENT_ON_PROBLEM':
+        assertVersion(request)
+        return this.#problemReports
+          .comment(requireString(request.issueId, 'issueId', 64), request.text)
+          .then(() => ({ ok: true }))
+      case 'SET_PROBLEM_STATUS':
+        assertVersion(request)
+        return this.#problemReports
+          .setStatus(
+            requireString(request.issueId, 'issueId', 64),
+            request.status,
+            request.comment,
+          )
+          .then(() => ({ ok: true }))
       case 'GET_NETWORK_SIZE':
         assertVersion(request)
         return this.#networkSizeState()
@@ -3562,7 +3551,6 @@ export class AttentionXBackend {
         return structuredClone(this.#syncStatus)
       }
       // Demo mode neither sends statements nor pulls them from relays.
-      // NIP-39 refresh still runs via identity/proof paths.
       if (this.#appMode() === 'demo') {
         return structuredClone(this.#syncStatus)
       }
@@ -3740,7 +3728,7 @@ export class AttentionXBackend {
     throw new Error(VIEWER_NO_IDENTITY_ERROR)
   }
 
-  /** Live identity / proof RPCs — never the Demo sentinel. */
+  /** Live identity RPCs — never the Demo sentinel. */
   #requireLiveOperatorPubkey(): string {
     if (this.#appMode() === 'demo') {
       throw new Error(VIEWER_NO_IDENTITY_ERROR)
@@ -5759,22 +5747,22 @@ export class AttentionXBackend {
     )
   }
 
+  /** What this key says about the key of this X account now. */
+  async #ownBinding(
+    twitterId: string,
+    pubkey: string,
+  ): Promise<EventRecord | undefined> {
+    const d = await buildKind37911D(
+      canonicalTwitterAccountSubject(twitterId),
+      X_TRUST_SCOPE,
+    )
+    return this.#ctx.repository.getEventByAddressKey(
+      eventAddress(BINDING_STATEMENT_KIND, pubkey, d),
+    )
+  }
+
   async #hasSelfBind(twitterId: string, pubkey: string): Promise<boolean> {
-    const subject = `user:id:${twitterId}`
-    const events = await this.#ctx.repository.getEventsByKind(BINDING_STATEMENT_KIND)
-    const newest = new Map<string, (typeof events)[number]>()
-    for (const event of events) {
-      if (event.i !== subject || event.s !== 'x.com') continue
-      if (event.pubkey !== pubkey) continue
-      const current = newest.get(event.addressKey)
-      if (!current || event.created_at >= current.created_at) {
-        newest.set(event.addressKey, event)
-      }
-    }
-    for (const event of newest.values()) {
-      if (event.p === pubkey) return true
-    }
-    return false
+    return (await this.#ownBinding(twitterId, pubkey))?.p === pubkey
   }
 
   /**
@@ -5843,6 +5831,25 @@ export class AttentionXBackend {
     this.#publishStateChange('trustGraph')
   }
 
+  /**
+   * The bio of the user's own X account names their key, so the key confirms
+   * the account. Without this others see a bio alone, which they do not follow.
+   * Someone who said that the account has no key keeps that answer.
+   */
+  async #confirmOwnAccount(twitterId: string, pubkey: string): Promise<void> {
+    if (this.#settings.autoSelfBind === false) return
+    if (this.#appMode() !== 'production') return
+    try {
+      const viewer = this.#viewer()
+      if (viewer.publish !== 'relay' || viewer.pubkey !== pubkey) return
+      const own = await this.#ownBinding(twitterId, pubkey)
+      if (own && (own.p === pubkey || own.v === NO_BINDING_VALUE)) return
+      await this.#publishSelfBind(twitterId, pubkey)
+    } catch (error: unknown) {
+      console.info('Attention could not confirm the X account', error)
+    }
+  }
+
   async #operatorBindingCompleteness(
     twitterId: string,
     pubkey: string | undefined,
@@ -5874,6 +5881,9 @@ export class AttentionXBackend {
     const pubkey = this.#boundPubkeyForTwitterId(tid)
     const identity = await this.#ctx.repository.getAvatar(tid)
     if (pubkey) {
+      if (identity?.identityLink === pubkey) {
+        await this.#confirmOwnAccount(tid, pubkey)
+      }
       await this.#alignOperatorBindingStamps(tid, pubkey, identity)
       try {
         await this.#followXBoundNostrAccount(tid)
@@ -5921,14 +5931,14 @@ export class AttentionXBackend {
             clearBioUpdated: true as const,
             clearBioMismatch: true as const,
           }
-    const nip39Patch = completeness.selfBindOk
+    const bindingPatch = completeness.selfBindOk
       ? { publishedBinding: true as const }
       : { clearPublishedBinding: true as const }
     await this.#markXBindingSetup({
       twitterId,
       pubkey,
       ...bioPatch,
-      ...nip39Patch,
+      ...bindingPatch,
     })
   }
 
@@ -5990,142 +6000,6 @@ export class AttentionXBackend {
         ...(active?.handle ? { handle: active.handle } : {}),
         ...(active?.iconPath ? { iconPath: active.iconPath } : {}),
       }),
-    }
-  }
-
-  async #checkXProof(
-    handle: string,
-    twitterId: string,
-    options: {
-      queryRelays: boolean
-      forceRescan?: boolean
-    },
-  ): Promise<XProofCheckResult> {
-    const destination = normalizeProofDestination(handle, twitterId)
-    let pubkey: string
-    let npub: string
-    try {
-      pubkey = this.#requireLiveOperatorPubkey()
-      npub = nip19.npubEncode(pubkey)
-    } catch (error) {
-      return {
-        status: 'missing_account',
-        reason:
-          error instanceof Error ? error.message : 'Nostr identity unavailable',
-      }
-    }
-    const proofText = generateNip39ProofText(npub)
-
-    // Latest kind 10011 for this Nostr key (local, then optional relay refresh)
-    // narrows which X account is currently claimed — it is not the binding store.
-    let current = await this.#currentNip39Event(pubkey)
-    let decision = await decideAlreadyProven(
-      {
-        expectedPubkey: pubkey,
-        expectedTwitterId: destination.twitterId,
-        currentEvent: current,
-      },
-      this.#proofDependencies(),
-    )
-    if (
-      decision.decision === 'already_proven' &&
-      decision.verification.state === 'verified' &&
-      current
-    ) {
-      if (await this.#recordVerifiedIdentity(decision.verification)) {
-        return {
-          status: 'verified',
-          handle: decision.verification.handle,
-          twitterId: decision.verification.twitterId,
-          ...(decision.verification.proofPostId
-            ? { proofPostId: decision.verification.proofPostId }
-            : {}),
-          npub,
-          source: 'local-event',
-        }
-      }
-    }
-
-    if (options.queryRelays) {
-      await this.#refreshNip39FromRelays(pubkey)
-      current = await this.#currentNip39Event(pubkey)
-      decision = await decideAlreadyProven(
-        {
-          expectedPubkey: pubkey,
-          expectedTwitterId: destination.twitterId,
-          currentEvent: current,
-        },
-        this.#proofDependencies(),
-      )
-      if (
-        decision.decision === 'already_proven' &&
-        decision.verification.state === 'verified' &&
-        current
-      ) {
-        if (
-          await this.#recordVerifiedIdentity(decision.verification)
-        ) {
-          return {
-            status: 'verified',
-            handle: decision.verification.handle,
-            twitterId: decision.verification.twitterId,
-            ...(decision.verification.proofPostId
-              ? { proofPostId: decision.verification.proofPostId }
-              : {}),
-            npub,
-            source: 'relay',
-          }
-        }
-      }
-    }
-
-    if (decision.decision === 'pending') {
-      return {
-        status: 'pending',
-        handle: destination.handle,
-        twitterId: destination.twitterId,
-        npub,
-        proofText,
-        reason:
-          decision.verification.state === 'pending'
-            ? decision.verification.reason
-            : 'pending',
-      }
-    }
-
-    return {
-      status: 'not_found',
-      handle: destination.handle,
-      twitterId: destination.twitterId,
-      npub,
-      proofText,
-    }
-  }
-
-  async #refreshNip39FromRelays(pubkey: string): Promise<void> {
-    if (this.#appMode() !== 'production') return
-    const controller = new AbortController()
-    const timer = setTimeout(
-      () => controller.abort(),
-      this.#nip39RelayRefreshMs,
-    )
-    try {
-      const relayEvents = await this.#relay.queryEvents(
-        this.#settings.relays,
-        {
-          kinds: [NIP39_EVENT_KIND],
-          authors: [pubkey],
-          limit: MAX_NIP39_EVENTS,
-        },
-        controller.signal,
-      )
-      for (const relayEvent of relayEvents) {
-        await this.#ingestSupportedEvent(relayEvent)
-      }
-    } catch {
-      // SimplePoolAdapter already records socket/query failures in IndexedDB.
-    } finally {
-      clearTimeout(timer)
     }
   }
 
@@ -6326,7 +6200,7 @@ export class AttentionXBackend {
     handle: string,
     twitterId: string,
   ): Promise<IngestSavedXBioResult> {
-    const destination = normalizeProofDestination(handle, twitterId)
+    const destination = normalizeXAccount(handle, twitterId)
     let tabMatch = false
     try {
       let active = await this.#loadActiveXAccount()
@@ -6420,10 +6294,10 @@ export class AttentionXBackend {
   }
 
   /**
-   * Resolve handle + twitterId for proof / suggest RPCs. Prefer the caller
+   * Resolve handle + twitterId for identity RPCs. Prefer the caller
    * handle; otherwise use `xIdentities.handle` for this twitterId.
    */
-  async #resolveProofDestination(
+  async #resolveXAccount(
     handle: string | undefined,
     twitterId: string,
   ): Promise<{ handle: string; twitterId: string }> {
@@ -6432,7 +6306,7 @@ export class AttentionXBackend {
     const fromCaller =
       typeof handle === 'string' ? normalizeObservedHandle(handle) : undefined
     if (fromCaller) {
-      return normalizeProofDestination(fromCaller, tid)
+      return normalizeXAccount(fromCaller, tid)
     }
     const identity = await this.#ctx.repository.getAvatar(tid)
     const fromRow =
@@ -6440,7 +6314,7 @@ export class AttentionXBackend {
         ? normalizeObservedHandle(identity.handle)
         : undefined
     if (fromRow) {
-      return normalizeProofDestination(fromRow, tid)
+      return normalizeXAccount(fromRow, tid)
     }
     const active = this.#activeXAccount
     if (
@@ -6448,7 +6322,7 @@ export class AttentionXBackend {
       typeof active.handle === 'string'
     ) {
       const fromActive = normalizeObservedHandle(active.handle)
-      if (fromActive) return normalizeProofDestination(fromActive, tid)
+      if (fromActive) return normalizeXAccount(fromActive, tid)
     }
     throw new Error(
       'X handle unknown for this account. Open that X profile once, then try again.',
@@ -6462,7 +6336,7 @@ export class AttentionXBackend {
     removeNpub = false,
     savedBioOnly = false,
   ): Promise<XBioEditPreview> {
-    const destination = normalizeProofDestination(handle, twitterId)
+    const destination = normalizeXAccount(handle, twitterId)
     let pubkey: string | undefined
     if (!vault.isLocked()) {
       const accounts = vault.listAccounts()
@@ -6639,108 +6513,22 @@ export class AttentionXBackend {
     await this.#applyModeActionChrome(this.#appMode())
   }
 
-  async #getXIdentitySuggestFlags(
-    handle: string | undefined,
-    twitterId: string,
-  ): Promise<XIdentitySuggestFlags> {
-    const tid = requireString(twitterId, 'X account ID', 24)
-    if (!isTwitterNumericId(tid)) throw new Error('Invalid X account ID')
-
-    let resolvedHandle: string | undefined
-    try {
-      const destination = await this.#resolveProofDestination(handle, twitterId)
-      resolvedHandle = destination.handle
-    } catch {
-      /* Handle may be unknown until the profile is observed once. */
-    }
-
-    let pubkey: string | undefined
-
-    // Prefer the vault account bound to this twitterId.
-    if (!vault.isLocked()) {
-      const accounts = vault.listAccounts()
-      const acct = accounts.find((a) => accountIsBoundTo(a, tid))
-      if (acct) pubkey = acct.pubkey
-    }
-
-    if (!pubkey) {
-      try {
-        const activePubkey = this.#requireLiveOperatorPubkey()
-        if (!vault.isLocked()) {
-          const accounts = vault.listAccounts()
-          const activeBound = accounts.find(
-            (a) =>
-              a.pubkey.toLowerCase() === activePubkey.toLowerCase() &&
-              accountIsBoundTo(a, tid),
-          )
-          if (activeBound) pubkey = activePubkey
-        } else {
-          pubkey = activePubkey
-        }
-      } catch {
-        /* Vault locked / no active signer */
-      }
-    }
-
-    try {
-      const sync = await readXNostrBindings()
-      const row = sync.byTwitterId[tid]
-      if (row && !pubkey) pubkey = row.pubkey
-    } catch {
-      /* Sync optional */
-    }
-
-    if (!pubkey) {
-      return {
-        hasBioNpubForActive: false,
-        hasMatching10011ForActive: false,
-        bioNpubMismatch: false,
-        ...(resolvedHandle ? { resolvedHandle } : {}),
-      }
-    }
-
-    const completeness = await this.#operatorBindingCompleteness(tid, pubkey)
-    const identity = await this.#ctx.repository.getAvatar(tid)
-    const otherBioNpub = completeness.bioMismatch
-      ? npubFromPubkey(identity?.identityLink)
-      : undefined
-    if (completeness.selfBindOk) {
-      void this.#markXBindingSetup({
-        twitterId: tid,
-        pubkey,
-        publishedBinding: true,
-      })
-    }
-    return {
-      hasBioNpubForActive: completeness.bioOk,
-      hasMatching10011ForActive: completeness.selfBindOk,
-      bioNpubMismatch: completeness.bioMismatch,
-      ...(otherBioNpub ? { otherBioNpub } : {}),
-      ...(resolvedHandle ? { resolvedHandle } : {}),
-    }
-  }
-
   /**
    * Publish the kind 37911 self-bind of this X account from its bound key.
-   * Bio is independent (a public npub hint, not proof) and is not required.
-   * This flow never needs or creates an X post.
+   * Normally `#confirmOwnAccount` does this by itself.
    */
   async #publishXBinding(
     handle: string | undefined,
     twitterId: string,
     force = false,
   ): Promise<XBindingPublishResult> {
-    const destination = await this.#resolveProofDestination(handle, twitterId)
+    const destination = await this.#resolveXAccount(handle, twitterId)
     await this.#requireMatchingActiveAccount(destination)
     this.#assertActiveNostrBoundToX()
 
     const pubkey = this.#requireLiveOperatorPubkey()
     const npub = nip19.npubEncode(pubkey)
 
-    const current = await this.#currentNip39Event(pubkey)
-    const existingClaim = current
-      ? inspectExistingTwitterTags(current.tags).claim
-      : undefined
     if (!force && (await this.#hasSelfBind(destination.twitterId, pubkey))) {
       await this.#markXBindingSetup({
         twitterId: destination.twitterId,
@@ -6749,21 +6537,13 @@ export class AttentionXBackend {
       })
       return {
         status: 'already_published',
-        ...(existingClaim?.twitterId === destination.twitterId &&
-        existingClaim.proofPostId
-          ? { proofPostId: existingClaim.proofPostId }
-          : {}),
         npub,
         handle: destination.handle,
         twitterId: destination.twitterId,
       }
     }
 
-    const published = await this.#signPersistAndPublishXIdentity({
-      handle: destination.handle,
-      twitterId: destination.twitterId,
-      npub,
-    })
+    const published = await this.#signAndPublishSelfBind(destination.twitterId)
 
     return {
       status: 'published',
@@ -7158,7 +6938,7 @@ export class AttentionXBackend {
   }
 
   async #requireMatchingActiveAccount(
-    destination: ProofDestinationAccount,
+    destination: XAccount,
   ): Promise<void> {
     let active = await this.#loadActiveXAccount()
     if (accountsMatch(active, destination)) return
@@ -7171,211 +6951,10 @@ export class AttentionXBackend {
     )
   }
 
-  async #verifyXProof(event: Event): Promise<ProofVerificationResult> {
-    const validation = validateKind10011TwitterIdentity(event)
-    if (!validation.valid) {
-      return { state: 'invalid', reason: validation.errors.join('; ') }
-    }
-    await this.#ingestSupportedEvent(event)
-    return verifyNip39Proof(event, this.#proofDependencies())
-  }
-
-
-  async #prepareXIdentityClear(
-    handle: string,
-    twitterId: string,
-  ): Promise<XIdentityClearPreview | { status: 'nothing-to-clear'; reason: string }> {
-    const destination = normalizeProofDestination(handle, twitterId)
-    await this.#requireMatchingActiveAccount(destination)
-    this.#assertActiveNostrBoundToX()
-    const pubkey = this.#requireLiveOperatorPubkey()
-    const npub = nip19.npubEncode(pubkey)
-    try {
-      await this.#refreshNip39FromRelays(pubkey)
-    } catch {
-      /* use cached */
-    }
-    const existing = await this.#currentNip39Event(pubkey)
-    const inspected = existing
-      ? inspectExistingTwitterTags(existing.tags)
-      : { rawTwitterTags: [], hasTwitterTags: false }
-    if (!inspected.hasTwitterTags) {
-      return {
-        status: 'nothing-to-clear',
-        reason: 'No Twitter claim on your current kind 10011 to remove.',
-      }
-    }
-    return this.#buildXIdentityClearPreview({
-      handle: destination.handle,
-      twitterId: destination.twitterId,
-      npub,
-      existing,
-    })
-  }
-
-  #buildXIdentityClearPreview(input: {
-    handle: string
-    twitterId: string
-    npub: string
-    existing: Event | undefined
-  }): XIdentityClearPreview {
-    const inspected = input.existing
-      ? inspectExistingTwitterTags(input.existing.tags)
-      : { rawTwitterTags: [], hasTwitterTags: false }
-    const createdAt = Math.max(
-      Math.floor(this.#now() / 1_000),
-      (input.existing?.created_at ?? -1) + 1,
-    )
-    const template = buildKind10011ClearEvent({
-      createdAt,
-      existingEvent: input.existing,
-    })
-    const preservedTagCount = countPreservedKind10011Tags(
-      input.existing?.tags ?? [],
-    )
-    return {
-      handle: input.handle,
-      twitterId: input.twitterId,
-      npub: input.npub,
-      existingEventId: input.existing?.id ?? null,
-      change: 'clear',
-      ...(inspected.claim
-        ? {
-            existingTwitter: {
-              handle: inspected.claim.handle,
-              twitterId: inspected.claim.twitterId,
-              ...(inspected.claim.proofPostId
-                ? { proofPostId: inspected.claim.proofPostId }
-                : {}),
-            },
-          }
-        : {}),
-      ...(inspected.hasTwitterTags && !inspected.claim
-        ? { existingTwitterTags: inspected.rawTwitterTags }
-        : {}),
-      preservedTagCount,
-      preservesContent: Boolean(input.existing?.content),
-      eventPreview: {
-        kind: 10011,
-        created_at: template.created_at,
-        content: template.content,
-        tags: template.tags.map((tag) => [...tag]),
-      },
-    }
-  }
-
-  async #confirmXIdentityClear(input: {
-    handle: string
-    twitterId: string
-    existingEventId: string | null
-  }): Promise<XIdentityClearResult> {
-    const destination = normalizeProofDestination(input.handle, input.twitterId)
-    await this.#requireMatchingActiveAccount(destination)
-    this.#assertActiveNostrBoundToX()
-
-    const pubkey = this.#requireLiveOperatorPubkey()
-    const npub = nip19.npubEncode(pubkey)
-    try {
-      await this.#refreshNip39FromRelays(pubkey)
-    } catch {
-      /* use cached */
-    }
-    const existing = await this.#currentNip39Event(pubkey)
-    const currentId = existing?.id ?? null
-    if (currentId !== input.existingEventId) {
-      const inspected = existing
-        ? inspectExistingTwitterTags(existing.tags)
-        : { hasTwitterTags: false }
-      if (!inspected.hasTwitterTags) {
-        return {
-          status: 'nothing-to-clear',
-          reason: 'No Twitter claim on your current kind 10011 to remove.',
-        }
-      }
-      return {
-        status: 'stale-preview',
-        reason:
-          'Your kind 10011 changed since the preview. Review the updated clear event before publishing.',
-        preview: this.#buildXIdentityClearPreview({
-          handle: destination.handle,
-          twitterId: destination.twitterId,
-          npub,
-          existing,
-        }),
-      }
-    }
-
-    const inspected = existing
-      ? inspectExistingTwitterTags(existing.tags)
-      : { hasTwitterTags: false }
-    if (!inspected.hasTwitterTags) {
-      return {
-        status: 'nothing-to-clear',
-        reason: 'No Twitter claim on your current kind 10011 to remove.',
-      }
-    }
-
-    const template = buildKind10011ClearEvent({
-      createdAt: Math.max(
-        Math.floor(this.#now() / 1_000),
-        (existing?.created_at ?? -1) + 1,
-      ),
-      existingEvent: existing,
-    })
-    const proofKey = this.#operatorSecretKey()
-    let event: Event
-    try {
-      event = finalizeEvent(template, proofKey)
-    } finally {
-      proofKey.fill(0)
-    }
-    const signed = validateSignedKind10011Event(event)
-    if (!signed.valid) {
-      throw new Error(signed.errors.join('; '))
-    }
-
-    await this.#ctx.repository.storeEventAndEnqueue(event, this.#settings.relays, {
-      now: this.#now(),
-      holdMs: this.#outboxHoldMs(),
-    })
-    await this.#markXBindingSetup({
-      twitterId: destination.twitterId,
-      pubkey,
-      clearPublishedBinding: true,
-    })
-
-    const heldUntil = this.#now() + this.#outboxHoldMs()
-    const delivery: PublishResult = {
-      eventId: event.id,
-      deliveredTo: 0,
-      attemptedRelays: 0,
-      deliveryStatus: 'pending',
-      heldUntil,
-    }
-    await this.#armOutboxAlarm()
-    this.#logPublishedEvent(event, delivery)
-
-    return {
-      status: 'published',
-      eventId: delivery.eventId,
-      deliveredTo: delivery.deliveredTo,
-      attemptedRelays: delivery.attemptedRelays,
-      deliveryStatus: delivery.deliveryStatus,
-      heldUntil,
-      handle: destination.handle,
-      twitterId: destination.twitterId,
-      npub,
-    }
-  }
-
-  async #signPersistAndPublishXIdentity(input: {
-    handle: string
-    twitterId: string
-    npub: string
-  }): Promise<Extract<XIdentityPublishResult, { status: 'published' }>> {
+  async #signAndPublishSelfBind(twitterId: string): Promise<PublishResult> {
     const proofKey = this.#operatorSecretKey()
     const selfPubkey = getPublicKey(proofKey)
-    const subject = canonicalTwitterAccountSubject(input.twitterId)
+    const subject = canonicalTwitterAccountSubject(twitterId)
     const template = await buildKind37911Event({
       subject,
       scope: X_TRUST_SCOPE,
@@ -7405,24 +6984,12 @@ export class AttentionXBackend {
     )
     this.#publishStateChange('trustGraph')
     await this.#markXBindingSetup({
-      twitterId: input.twitterId,
+      twitterId,
       pubkey: event.pubkey,
       publishedBinding: true,
     })
 
-    return {
-      status: 'published',
-      eventId: delivery.eventId,
-      deliveredTo: delivery.deliveredTo,
-      attemptedRelays: delivery.attemptedRelays,
-      deliveryStatus: delivery.deliveryStatus,
-      ...(delivery.heldUntil !== undefined
-        ? { heldUntil: delivery.heldUntil }
-        : {}),
-      handle: input.handle,
-      twitterId: input.twitterId,
-      npub: input.npub,
-    }
+    return delivery
   }
 
   #logExtensionActivity(entry: {
@@ -7471,88 +7038,6 @@ export class AttentionXBackend {
         : {}),
     })
     this.#publishStateChange('activity')
-  }
-
-  #proofDependencies() {
-    return {
-      verifyEvent: (event: Event) => verifyEvent(event),
-      toNpub: (pubkey: string) => nip19.npubEncode(pubkey),
-    }
-  }
-
-  /**
-   * Kind 10011 confirms the bio link already stored for this X account.
-   * It does not choose or write `identityLink`.
-   */
-  async #recordVerifiedIdentity(
-    verification: Extract<ProofVerificationResult, { state: 'verified' }>,
-  ): Promise<boolean> {
-    const pubkey = verification.nostrPubkey.trim().toLowerCase()
-    if (!/^[0-9a-f]{64}$/.test(pubkey)) return false
-    const existing = await this.#ctx.repository.getAvatar(verification.twitterId)
-    return existing?.identityLink === pubkey
-  }
-
-  async #recordXProofPostChrome(input: {
-    postId: string
-    twitterId: string
-    handle: string
-    observedAt: number
-  }): Promise<void> {
-    await this.#writeXPostChrome(
-      {
-        postId: input.postId,
-        authorTwitterId: input.twitterId,
-        authorHandle: input.handle,
-      },
-      input.observedAt,
-    )
-  }
-
-  /**
-   * Passive GraphQL proof candidates already present in a loaded response.
-   * Records post chrome only. Does not write `identityLink` and does not
-   * request another post from X.
-   */
-  async #ingestXProofCandidates(
-    rawCandidates: unknown[],
-  ): Promise<{ recorded: number; skipped: number }> {
-    let recorded = 0
-    let skipped = 0
-
-    for (const raw of rawCandidates) {
-      const candidate = sanitizeObservedXProofCandidate(raw)
-      if (!candidate) {
-        skipped += 1
-        continue
-      }
-      try {
-        npubDecode(candidate.npub)
-      } catch {
-        skipped += 1
-        continue
-      }
-
-      const before = await this.#ctx.repository.getPost(candidate.postId)
-      await this.#recordXProofPostChrome({
-        postId: candidate.postId,
-        twitterId: candidate.twitterId,
-        handle: candidate.handle,
-        observedAt: candidate.observedAt,
-      })
-      recorded += 1
-      if (
-        before?.authorTwitterId !== candidate.twitterId ||
-        before?.authorHandle !== candidate.handle
-      ) {
-        this.#logExtensionActivity({
-          method: 'xProofFound',
-          decision: 'found',
-          domain: 'x.com',
-        })
-      }
-    }
-    return { recorded, skipped }
   }
 
   /**
@@ -7633,6 +7118,7 @@ export class AttentionXBackend {
         : undefined
 
     if (next === 'match') {
+      await this.#confirmOwnAccount(tid, bound.pubkey)
       if (hadUpdated && !prevMismatch) return
       await this.#markXBindingSetup({
         twitterId: tid,
@@ -7671,91 +7157,11 @@ export class AttentionXBackend {
     this.#scheduleDemoGrowCatchUp()
   }
 
-  async #currentNip39Event(pubkey: string): Promise<Event | undefined> {
-    const winner = await this.#ctx.repository.getEventByAddressKey(
-      eventAddress(NIP39_EVENT_KIND, pubkey, ''),
-    )
-    if (winner) return winner
-    return (await this.#ctx.repository.getEventsByPubkey(pubkey))
-      .filter((event) => validateSignedKind10011Event(event).valid)
-      .sort(
-        (left, right) =>
-          right.created_at - left.created_at ||
-          left.id.localeCompare(right.id),
-      )[0]
-  }
-
-  async #ingestSupportedEvent(event: Event): Promise<boolean> {
-    if (STATEMENT_KINDS.includes(event.kind)) {
-      // Demo mode never stores live statements from relays / legacy import paths.
-      if (this.#appMode() !== 'production') return false
-      return (await this.#syncRepository.ingestEvent(event)) !== 'rejected'
-    }
-    if (event.kind !== NIP39_EVENT_KIND) return false
-    if (isFutureDated(event.created_at, Math.floor(this.#now() / 1_000))) {
-      return false
-    }
-    const validation = validateSignedKind10011Event(event)
-    if (!validation.valid) return false
-
-    const stored = await this.#ctx.repository.ingestEvent({
-      event,
-      observedAt: this.#now(),
-    })
-    if (stored.id === event.id) {
-      await this.#reconcileNip39Winner(event.pubkey, event)
-    }
-    return true
-  }
-
-  async #rebuildNip39Winners(): Promise<void> {
-    const events = (await this.#ctx.repository.getEventsByKind(NIP39_EVENT_KIND))
-      .filter((event) => validateSignedKind10011Event(event).valid)
-    const winners = new Map<string, Event>()
-    for (const event of events) {
-      const current = winners.get(event.pubkey)
-      if (
-        !current ||
-        event.created_at > current.created_at ||
-        (event.created_at === current.created_at && event.id < current.id)
-      ) {
-        winners.set(event.pubkey, event)
-      }
-    }
-
-    for (const [pubkey, winner] of winners) {
-      await this.#reconcileNip39Winner(pubkey, winner)
-    }
-  }
-
-  async #reconcileNip39Winner(
-    pubkey: string,
-    winner: Event | undefined,
-    options?: { selfClaimedTwitterId: string },
-  ): Promise<void> {
-    const npub = npubFromPubkey(pubkey)
-    if (!npub) return
-
-    const twitter = winner
-      ? validateKind10011TwitterIdentity(winner)
-      : undefined
-    const claimedTwitterId =
-      twitter?.valid === true ? twitter.identity.twitterId : undefined
-
-    if (!claimedTwitterId || !winner) return
-
-    if (options?.selfClaimedTwitterId !== claimedTwitterId) {
-      const verification = await verifyNip39Proof(
-        winner,
-        this.#proofDependencies(),
-      )
-      if (
-        verification.state === 'verified' &&
-        verification.twitterId === claimedTwitterId
-      ) {
-        await this.#recordVerifiedIdentity(verification)
-      }
-    }
+  async #ingestSupportedEvent(event: Event): Promise<void> {
+    if (!STATEMENT_KINDS.includes(event.kind)) return
+    // Demo mode never stores live statements from legacy import paths.
+    if (this.#appMode() !== 'production') return
+    await this.#syncRepository.ingestEvent(event)
   }
 
   #applyGraphRecord(record: EventRecord): void {
@@ -7763,9 +7169,8 @@ export class AttentionXBackend {
     this.#trustMemo.clear()
     this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
     // Trust adds people to follow. Distrust, and trust taken back, removes them.
-    if (record.kind === 37909) {
-      this.#notifyLiveFrontier()
-    }
+    // A claim about a key decides who a trusted X account is.
+    if (record.kind !== RATING_STATEMENT_KIND) this.#notifyLiveFrontier()
   }
 
   /**
@@ -7892,9 +7297,12 @@ export class AttentionXBackend {
         signal: controller.signal,
         // A large network takes minutes the first time. Show the nearest now.
         onProgress: () => {
-          if (this.#syncController === controller) {
-            this.#publishStateChange('trustGraph')
-          }
+          if (this.#syncController !== controller) return
+          const before = new Set(known)
+          this.#networkSettling ||= this.#frontierAuthors(rootPubkey).some(
+            (author) => !before.has(author),
+          )
+          this.#publishStateChange('trustGraph')
         },
       })
       this.#trustMemo.clear()
@@ -7936,6 +7344,7 @@ export class AttentionXBackend {
             error: errorMessage(error),
           }
     } finally {
+      this.#endSettling()
       // Counted from the end: a slow pull without an answer must not repeat.
       if (!controller.signal.aborted) {
         this.#lastPull = { root: rootPubkey, at: this.#now() }
@@ -7990,14 +7399,16 @@ export class AttentionXBackend {
       },
     })
     this.#liveSupervisor = supervisor
-    const authors =
+    const network =
       strategy === 'global-continuous'
-        ? []
-        : this.#ctx.graphManager.trustNetwork([rootPubkey], limits).authors
+        ? undefined
+        : this.#ctx.graphManager.trustNetwork([rootPubkey], limits)
+    const authors = network?.authors ?? []
     await supervisor.start({
       relayUrls: this.#settings.relays,
       mode: strategy === 'global-continuous' ? 'global' : 'frontier',
       authors,
+      ...(network ? { awaited: network.unconfirmed } : {}),
       scope: WOT_SCOPE,
       overlapSeconds,
       signal: controller.signal,
@@ -8060,10 +7471,6 @@ export class AttentionXBackend {
         )
       }
       return result
-    }
-    if (event.kind === NIP39_EVENT_KIND) {
-      const ok = await this.#ingestSupportedEvent(event)
-      return ok ? 'stored' : 'rejected'
     }
     return 'rejected'
   }
@@ -8511,6 +7918,12 @@ export class AttentionXBackend {
     }, BACKFILL_DEBOUNCE_MS)
   }
 
+  #endSettling(): void {
+    if (!this.#networkSettling) return
+    this.#networkSettling = false
+    this.#publishStateChange('trustGraph')
+  }
+
   #frontierAuthors(root: string): string[] {
     return this.#ctx.graphManager.trustNetwork([root], this.#networkLimits())
       .authors
@@ -8518,17 +7931,28 @@ export class AttentionXBackend {
 
   /**
    * A live subscription starts at now. So ask once for what a new author said
-   * before, and what the people that author trusts said, and then listen.
+   * before, and what the people that author trusts said, and then listen. The
+   * same for the key of a trusted account that has not claimed the account yet.
    */
   async #followNewAuthors(): Promise<void> {
     const root = await this.#readSyncRootPubkey()
     const controller = this.#syncController
     if (!root || !controller || !this.#liveSupervisor?.running) return
     if (this.#backfillRunning) return this.#notifyLiveFrontier()
-    const authors = this.#frontierAuthors(root)
-    this.#liveSupervisor.replaceAuthors(authors)
+    const { authors, unconfirmed } = this.#ctx.graphManager.trustNetwork(
+      [root],
+      this.#networkLimits(),
+    )
+    this.#liveSupervisor.replaceAuthors(authors, unconfirmed)
     const pulled = (this.#pulledAuthors ??= new Set())
-    if (authors.every((author) => pulled.has(author))) return
+    // Nobody listens to those who left. If they come back they are read again.
+    const listened = new Set([...authors, ...unconfirmed.map(awaitedKey)])
+    for (const author of pulled) {
+      if (!listened.has(author)) pulled.delete(author)
+    }
+    if ([...listened].every((author) => pulled.has(author))) return
+    this.#networkSettling = authors.some((author) => !pulled.has(author))
+    if (this.#networkSettling) this.#publishStateChange('trustGraph')
     this.#backfillRunning = true
     let answered = false
     try {
@@ -8545,9 +7969,11 @@ export class AttentionXBackend {
       answered = result.queries.some((query) => query.completed)
       if (controller.signal.aborted || !answered) return
       for (const author of result.authors) pulled.add(author)
+      for (const key of unconfirmed) pulled.add(awaitedKey(key))
       if (result.eventsStored > 0) this.#publishStateChange('trustGraph')
     } finally {
       this.#backfillRunning = false
+      this.#endSettling()
       // People found on the way, and clicks made meanwhile.
       if (answered) this.#notifyLiveFrontier()
     }
@@ -8673,6 +8099,101 @@ export class AttentionXBackend {
     }
   }
 
+  /** Whose problem reports the user sees: their own, and those of their network. */
+  async #problemReader(): Promise<{ own: string[]; network: string[] }> {
+    await this.#ensureGraphReady()
+    // A report is signed by a real key, also in Demo, where trust starts at another
+    // one. The network is the one the side panel shows.
+    const { accounts } = await readLocalAccounts()
+    const own = accounts
+      .filter((account) => account.readOnly !== true)
+      .map((account) => account.pubkey.trim().toLowerCase())
+    const root = this.#viewerState().pubkey ?? (await this.#readSyncRootPubkey())
+    return {
+      own,
+      network: root
+        ? this.#frontierAuthors(root).filter((pubkey) => pubkey !== root || own.includes(root))
+        : [],
+    }
+  }
+
+  /** A key that is linked to an X account is shown as that X user. */
+  async #problemPeople(pubkeys: readonly string[]): Promise<ProblemPeople> {
+    const displays = await this.#getXIdentityDisplaysForPubkeys(pubkeys)
+    return new Map(
+      pubkeys.map((pubkey) => {
+        const x = displays[pubkey]
+        const signer = this.#ctx.graphManager.signerDisplay(pubkey)
+        const name = signer?.displayName || signer?.name
+        const picture =
+          x?.iconPath && isXProfileIconPath(x.iconPath)
+            ? buildXProfileIconUrl(x.iconPath)
+            : undefined
+        return [
+          pubkey,
+          {
+            ...(name ? { name } : {}),
+            ...(x?.twitterId && (x.displayName || x.handle)
+              ? {
+                  account: {
+                    site: 'x' as const,
+                    id: x.twitterId,
+                    ...(x.displayName ? { name: x.displayName } : {}),
+                    ...(x.handle ? { handle: x.handle } : {}),
+                    ...(picture ? { picture } : {}),
+                  },
+                }
+              : {}),
+          },
+        ]
+      }),
+    )
+  }
+
+  /**
+   * For a problem report, which everyone can read: what helps to understand it, and
+   * nothing personal. Relays the user added are counted, not named.
+   */
+  async #problemDetails(): Promise<string> {
+    const size = await this.#networkSizeState()
+    const health = new Map(
+      (await listRelayHealth()).map((row) => [row.relayUrl, row] as const),
+    )
+    const waiting = (await this.#ctx.repository.listOutbox()).filter((row) =>
+      Object.values(row.relays).some((relay) => relay.status === 'pending'),
+    )
+    const twitterId = this.#activeXAccount?.twitterId
+    const bound = twitterId ? this.#boundPubkeyForTwitterId(twitterId) : undefined
+    const setup = twitterId
+      ? await this.#operatorBindingCompleteness(twitterId, bound)
+      : undefined
+    const status = this.#syncStatus
+    const added = this.#settings.relays.filter(
+      (url) => !DEFAULT_RELAYS.includes(url),
+    ).length
+    const yes = (value: boolean | undefined) => (value ? 'yes' : 'no')
+    return [
+      `Attention ${BUILD_LABEL}`,
+      `Browser: ${globalThis.navigator?.userAgent ?? 'unknown'}`,
+      `Mode: ${this.#appMode()}, locked: ${yes(vault.isLocked())}`,
+      `X account: signed in ${yes(Boolean(twitterId))}, key ${yes(setup?.bound)}, bio ${yes(setup?.bioOk)}, confirmed ${yes(setup?.selfBindOk)}`,
+      `Network: ${size.people} of ${size.peopleFound} people, ${size.claims} claims${size.limitedBy ? `, limited by ${size.limitedBy}` : ''}${size.settling ? ', still loading' : ''}`,
+      `Sync: ${this.#syncStrategy()}, every ${this.#syncIntervalMinutes()} min, ${status.state}`,
+      `Settings: ${this.#wotMaxDegree()} degrees, keys ${this.#bindingFollow()}, trust ${this.#followTrustBand().red}-${this.#followTrustBand().green}`,
+      `Waiting to be sent: ${waiting.length}`,
+      ...DEFAULT_RELAYS.map((url) => {
+        const row = health.get(url)
+        const state = !this.#settings.relays.includes(url)
+          ? 'turned off'
+          : !row
+            ? 'not used yet'
+            : `${row.status}, ${row.consecutiveFailures} failures`
+        return `Relay ${relayHost(url)}: ${state}`
+      }),
+      ...(added > 0 ? [`Relays added by the user: ${added}`] : []),
+    ].join('\n')
+  }
+
   async #networkSizeState(): Promise<NetworkSizeState> {
     const size = this.#networkSize()
     const root =
@@ -8689,6 +8210,7 @@ export class AttentionXBackend {
       people: network.authors.length - 1,
       peopleFound: network.peopleFound,
       claims: network.claims,
+      ...(this.#networkSettling ? { settling: true } : {}),
       ...(network.reasons.includes('maxTotalAuthors')
         ? { limitedBy: 'people' as const }
         : network.reasons.includes('maxEvents')
@@ -8894,6 +8416,7 @@ export class AttentionXBackend {
     this.#trustMemo.clear()
     this.#trustMemoVersion = 0
     this.#publishStateChange('trustGraph')
+    if (this.#appMode() === 'production') await this.#syncAfterSetting()
     return next
   }
 
@@ -10034,6 +9557,7 @@ export class AttentionXBackend {
     })
     if (!record) return 'skipped'
     if (linkChanged) {
+      this.#notifyLiveFrontier() // Their key can now be asked for its claim
       this.#publishStateChange('identity', {
         twitterId: record.twitterId,
         handle: record.handle,

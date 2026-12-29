@@ -27,13 +27,15 @@ export function isCatalogRelay(
 }
 
 /**
- * Custom relays the user turned off. Built-in catalog relays are omitted;
- * they are not kept on the inactive list.
+ * The relays to offer as turned off: those the user added, then every start relay
+ * (`defaults`) that is not active, so the user can always turn it on again. Other
+ * catalog relays are omitted; they are not kept on the inactive list.
  */
 export function listInactiveRelays(
   active: readonly string[],
   storedInactive: readonly string[],
   catalog: readonly string[] = RELAY_CATALOG,
+  defaults: readonly string[] = [],
 ): string[] {
   const activeSet = new Set(active)
   const catalogSet = new Set(catalog)
@@ -41,6 +43,11 @@ export function listInactiveRelays(
   const result: string[] = []
   for (const url of storedInactive) {
     if (activeSet.has(url) || catalogSet.has(url) || seen.has(url)) continue
+    seen.add(url)
+    result.push(url)
+  }
+  for (const url of defaults) {
+    if (activeSet.has(url) || seen.has(url)) continue
     seen.add(url)
     result.push(url)
   }

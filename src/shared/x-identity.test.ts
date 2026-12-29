@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buildNip39TwitterLinkTags,
   canonicalTwitterAccountClass,
   canonicalTwitterAccountSubject,
   canonicalTwitterPostClass,
@@ -145,24 +144,5 @@ describe('x-identity', () => {
       canonicalTwitterProfileUrl({ handle: 'nasa', twitterId: 'invalid' }),
     ).toThrow()
     expect(parseCanonicalTwitterSubject('user:id:abc')).toBeUndefined()
-  })
-
-  it('builds NIP-39 kind 10011 tags for handle and twitter_id', () => {
-    expect(
-      buildNip39TwitterLinkTags('NASA', '11348282', '2080659774136291424'),
-    ).toEqual([
-      ['i', 'twitter:nasa', '2080659774136291424', 'post:id:2080659774136291424'],
-      [
-        'i',
-        'twitter_id:11348282',
-        '2080659774136291424',
-        'post:id:2080659774136291424',
-      ],
-    ])
-  })
-
-  it('rejects invalid NIP-39 link values', () => {
-    expect(() => buildNip39TwitterLinkTags('NASA', 'abc', '123')).toThrow()
-    expect(() => buildNip39TwitterLinkTags('NASA', '123', 'proof')).toThrow()
   })
 })

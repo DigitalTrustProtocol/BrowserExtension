@@ -24,7 +24,7 @@ export interface XNostrBindingEntry {
   bioUpdatedAt?: number
   /** Other single npub observed in X bio (suggest-strip warning). */
   bioMismatchNpub?: string
-  /** Epoch ms — kind 10011 binding published for this pair. */
+  /** Epoch ms — kind 37911 binding published for this pair. */
   publishedBindingAt?: number
 }
 

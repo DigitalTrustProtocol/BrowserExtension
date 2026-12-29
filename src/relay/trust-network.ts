@@ -20,6 +20,11 @@ export interface TrustNetwork {
   peopleFound: number
   /** Limits that left people out. */
   reasons: TrustNetworkLimit[]
+  /**
+   * Keys that the bio of a trusted account names and that have not claimed it,
+   * nearest first. A bio alone puts nobody in the network; their claim does.
+   */
+  unconfirmed: string[]
 }
 
 export interface TrustNetworkSource {
@@ -27,6 +32,10 @@ export interface TrustNetworkSource {
   trustedBy(author: string): Iterable<string>
   /** Claims this author has made that are known here. */
   claimsBy(author: string): number
+  /** This author is in the network: what they say about keys counts from now on. */
+  meet?(author: string, depth: number): void
+  /** Keys of accounts trusted earlier, named by those met since the last call. */
+  woken?(): string[]
 }
 
 const PUBKEY_HEX = /^[0-9a-f]{64}$/
@@ -35,12 +44,13 @@ const PUBKEY_HEX = /^[0-9a-f]{64}$/
  * The people the roots reach through positive trust, nearest first. Within the
  * same distance, those trusted by most people one step nearer come first, and
  * the pubkey settles the rest, so the same claims always give the same network.
+ * An account whose key becomes known only farther out joins there.
  */
 export function walkTrustNetwork(
   roots: readonly string[],
   limits: TrustNetworkLimits,
   source: TrustNetworkSource,
-): TrustNetwork {
+): Omit<TrustNetwork, 'unconfirmed'> {
   const reasons: TrustNetworkLimit[] = []
   let current = [
     ...new Set(roots.map((root) => root.trim().toLowerCase())),
@@ -54,7 +64,33 @@ export function walkTrustNetwork(
   let people = 0
   let peopleFound = 0
 
+  const isFull = (): TrustNetworkLimit | undefined =>
+    people >= limits.maxTotalAuthors
+      ? 'maxTotalAuthors'
+      : claims >= limits.maxEvents
+        ? 'maxEvents'
+        : undefined
+  const include = (pubkey: string, level: string[]) => {
+    level.push(pubkey)
+    included.add(pubkey)
+    people += 1
+    claims += source.claimsBy(pubkey)
+  }
+
   for (let depth = 0; current.length > 0; depth += 1) {
+    // Those met here can name the key of an account trusted before, and that
+    // person can name the next one.
+    for (let met = 0; met < current.length; ) {
+      for (; met < current.length; met += 1) source.meet?.(current[met]!, depth)
+      for (const pubkey of source.woken?.() ?? []) {
+        if (included.has(pubkey)) continue
+        peopleFound += 1
+        const full = depth > 1 ? isFull() : undefined
+        if (full) reasons.push(full)
+        else include(pubkey, current)
+      }
+    }
+    if (reasons.length > 0) break
     const trusters = new Map<string, number>()
     for (const author of current) {
       for (const pubkey of source.trustedBy(author)) {
@@ -77,19 +113,18 @@ export function walkTrustNetwork(
     const next: string[] = []
     for (const pubkey of ranked) {
       if (depth > 0) {
-        if (people >= limits.maxTotalAuthors) reasons.push('maxTotalAuthors')
-        else if (claims >= limits.maxEvents) reasons.push('maxEvents')
-        if (reasons.length > 0) break
+        const full = isFull()
+        if (full) {
+          reasons.push(full)
+          break
+        }
       }
-      next.push(pubkey)
-      included.add(pubkey)
-      people += 1
-      claims += source.claimsBy(pubkey)
+      include(pubkey, next)
     }
     if (next.length > 0) levels.push(next)
     // Everyone further on is farther away than those just left out.
     if (reasons.length > 0) break
     current = next
   }
-  return { levels, authors: levels.flat(), claims, peopleFound, reasons }
+  return { levels, authors: levels.flat(), claims, peopleFound, reasons: [...new Set(reasons)] }
 }

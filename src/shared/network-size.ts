@@ -26,6 +26,8 @@ export interface NetworkSizeState extends NetworkSize {
   claims: number
   /** The limit that left people out. */
   limitedBy?: 'people' | 'claims'
+  /** Claims of new people are being read, and they may reveal more people. */
+  settling?: boolean
 }
 
 function within(

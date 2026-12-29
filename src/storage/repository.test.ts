@@ -87,7 +87,7 @@ function validEvent(
       created_at: options.createdAt ?? 100,
       tags:
         options.tags ??
-        (options.kind === 10011
+        (options.kind === 0
           ? []
           : [
               ['d', TEST_TRUST_D],
@@ -303,7 +303,7 @@ describe('AttentionXRepository events and identity records', () => {
       ],
     })
     const second = event('two', {
-      kind: 10011,
+      kind: 0,
       pubkey: 'bob',
       createdAt: 200,
     })
@@ -396,14 +396,14 @@ describe('AttentionXRepository events and identity records', () => {
     await repository.ingestEvent({ event: event('a'), firstSeenAt: 1 })
     await repository.ingestEvent({ event: event('b'), firstSeenAt: 1 })
     await repository.ingestEvent({
-      event: event('c', { kind: 10011, pubkey: 'carol' }),
+      event: event('c', { kind: 0, pubkey: 'carol' }),
       firstSeenAt: 1,
     })
     await repository.upsertPostChrome({ postId: 'old' }, now - 100 * day)
     await repository.upsertPostChrome({ postId: 'new' }, now - day)
 
     const stats = await repository.getStorageStats(now)
-    expect(stats.eventsByKind).toEqual({ '10011': 1, '37909': 2 })
+    expect(stats.eventsByKind).toEqual({ '0': 1, '37909': 2 })
     expect(stats.stores.nEvents).toBe(3)
     expect(stats.avgEventBytes).toBeGreaterThan(0)
     expect(stats.idleBuckets).toEqual([
@@ -667,7 +667,7 @@ describe('AttentionXRepository events and identity records', () => {
     })
   })
 
-  it('lists flat identities and clears or revokes nip39 bindings by npub', async () => {
+  it('lists flat identities and clears or revokes bindings by npub', async () => {
     const repository = await openRepository(databaseName('identity-flat'))
     const npubTarget =
       'npub1targetaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
@@ -940,7 +940,7 @@ describe('AttentionXRepository raw event portability', () => {
   it('rejects malformed, tampered, unsigned, and unsupported raw events', async () => {
     const repository = await openRepository(databaseName('invalid-import'))
     const valid = validEvent()
-    const validNip39 = validEvent({ kind: 10011, tags: [] })
+    const validProfile = validEvent({ kind: 0, tags: [] })
     const unsupported = validEvent({ kind: 1 })
     const tamperedHash = {
       ...valid,
@@ -959,7 +959,7 @@ describe('AttentionXRepository raw event portability', () => {
       exportedAt: 1000,
       events: [
         { ...valid, firstSeenAt: 10 },
-        { ...validNip39, firstSeenAt: 10 },
+        { ...validProfile, firstSeenAt: 10 },
         { ...tamperedHash, firstSeenAt: 11 },
         { ...invalidSignature, firstSeenAt: 12 },
         { ...unsupported, firstSeenAt: 13 },

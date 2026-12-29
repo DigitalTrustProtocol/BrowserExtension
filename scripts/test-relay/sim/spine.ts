@@ -116,7 +116,6 @@ export async function demoSpineEvents(
   events.push(
     await identityEvent({
       author: rootKey,
-      handle: rootUser.handle,
       twitterId: rootUser.id,
       createdAt: stamp,
     }),
@@ -128,7 +127,6 @@ export async function demoSpineEvents(
     events.push(
       await identityEvent({
         author: key,
-        handle: member.handle,
         twitterId: member.twitterId,
         createdAt: stamp,
       }),

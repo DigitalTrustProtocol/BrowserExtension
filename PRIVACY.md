@@ -27,7 +27,7 @@ never the raw cookie string. The service worker may also read the same `twid`
 cookie via `chrome.cookies` when the popup asks to ensure the active X account
 (so numeric ID resolution does not depend only on `document.cookie` timing).
 
-Relays receive Nostr filters for public kinds `0`, `10002`, `10011`, `37909`,
+Relays receive Nostr filters for public kinds `0`, `10002`, `37909`,
 `37910`, `37911`, and `37914`. These filters name Nostr public keys and can name
 X account and post IDs, so a relay operator can see what is looked up. Besides
 the configured relays, up to eight relays named by people in the user's network
@@ -68,11 +68,18 @@ picture uploads the user asks for. It does not offer `window.nostr` to websites.
 Lightning / WebLN payments are not implemented.
 
 The background does not fetch public X profile HTML and does not request
-`publish.twitter.com` oEmbed data. A linking post is recorded only from a
-post already present in a page X loaded. Active-account resolution uses
+`publish.twitter.com` oEmbed data. Active-account resolution uses
 the page `twid` cookie numeric ID (and local observations), not a profile page
 fetch. Linking an X account is done by putting the Nostr public key in the
-X bio. Attention does not open X's compose window to publish a proof post.
+X bio. When Attention sees it there, the user's key publishes a signed
+confirmation (kind `37911`), unless the user turned that off. It never needs an
+X post.
+
+A problem report is sent only when the user presses Publish. Everyone can read it,
+together with the user's key. It holds the user's text and, if they leave the box
+ticked, version, browser, settings, and relay status, which they can read first. A
+mark on a report, such as "solved", is public in the same way. Both go to
+relay.trust.dance only.
 
 Attention does not collect browsing history outside its declared X hosts and
 has no analytics. Apart from `relay.trust.dance`, it uses no remote server of

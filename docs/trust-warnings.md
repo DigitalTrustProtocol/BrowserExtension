@@ -232,9 +232,8 @@ The rule is `claimVolume` in [`signer-volume.ts`](../src/shared/signer-volume.ts
 It counts on your device, only in Live mode, and only when a panel asks. Nobody
 else learns about it.
 
-**Distrust of an X account does not stop the download yet.** The network for sync
-follows distrust of a key only
-([binding-design.md § Known gaps](binding-design.md#known-gaps)).
+**Distrust stops the download**, of a key and of an X account whose key is known.
+The people reached only through them leave the network too.
 
 ## Rejected
 

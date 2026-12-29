@@ -28,7 +28,6 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Attention `s` rules on x.com (Signer has no `s`; Avatar, bind, and ratings use `x.com`) | [architecture.md § Scope policy](architecture.md#scope-policy-attention-on-xcom) |
 | Decide how / whether trust events get free-text reasons | [design.md § Trust statement content](design.md#trust-statement-content-human-reasons) |
 | Manage held / queued relay publishes | Application Outbox tab (`?page=outbox`) |
-| Implement or review NIP-39 X identity proofs and kind `10011` | [NIP-39.md](NIP-39.md) |
 | See how Attention uses Nostr event kinds and tags | [nostr-protocol.md](nostr-protocol.md) |
 | Check whether new work will hitch the X timeline | [architecture.md § Timeline CPU](architecture.md#timeline-cpu-and-responsiveness-product-rule) |
 | Change the trust heap or the walk (only in `src/graph/trust`; no compensation resolvers) | [architecture.md § Trust graph heap](architecture.md#trust-graph-heap-runtime-source-of-truth) · [`src/graph/trust/README.md`](../src/graph/trust/README.md) |
@@ -66,8 +65,8 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [NIP-37914.md](NIP-37914.md) | Kind `37914` subject rating (wire format unchanged) |
 | [wot-questions.md](wot-questions.md) | Signer, Avatar, and Post: the three questions |
 | [trust-warnings.md](trust-warnings.md) | Trust warnings: when they show, how re-issuing clears them, limits. Partly built |
-| [NIP-39.md](NIP-39.md) | Kind `10011` X link: `bio` hint, deprecated post proof |
-| [nostr-protocol.md](nostr-protocol.md) | Project map of kinds `37909`, `37910`, `37911`, `37914`, and `10011` |
+| [problem-reports.md](problem-reports.md) | Reporting a problem, and how the trust network filters reports and marks |
+| [nostr-protocol.md](nostr-protocol.md) | Project map of kinds `37909`, `37910`, `37911`, and `37914` |
 | [data-layers.md](data-layers.md) | Avatar, Signer, and Post keys; selection bus; page cache; `s=x.com` on Avatar, bind, and ratings |
 | [x-page-chrome.md](x-page-chrome.md) | X.com hosts and mount slots. User mounts present the Avatar |
 | [demo-wot.md](demo-wot.md) | Demo mode WoT planner, author binding, chain degrees, chrome rules |

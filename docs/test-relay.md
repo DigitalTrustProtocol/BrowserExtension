@@ -1,8 +1,10 @@
 # Local Nostr test relay
 
+Everyday tests use the project's own relay, `ws://relay.trust.dance:7777`: the development build starts with it. This page is about a separate tool for cases that relay can't produce, such as a slow or failing relay.
+
 A localhost-only relay for load, publish, and live-event tests. It is not a public relay. It binds to `127.0.0.1` and does not authenticate clients.
 
-Network settings accept `ws://` and `wss://`, including IP addresses and localhost. Extension pages may connect to `ws:` and `http:` as well as `wss:` and `https:` so a local relay can be added and probed. Add `ws://127.0.0.1:7777` in the box between the active and inactive lists. Turn off the public relays if this process should be the only one the extension talks to.
+Network settings accept `ws://` and `wss://`, including IP addresses and localhost. Extension pages may connect to `ws:` and `http:` as well as `wss:` and `https:` so a local relay can be added and probed. Add `ws://127.0.0.1:7777` in the box between the active and inactive lists, and turn it off again after the test. Turn off the public relays if this process should be the only one the extension talks to.
 
 Use a **test key**. `keys operator a` prints an nsec. Do not import that key into a profile that also publishes to the public network.
 
@@ -38,7 +40,7 @@ keys operator a|b
 subjects
 subjects add user:<id>|post:<id>
 subjects import <file>
-bind <persona> <handle> <twitterId>
+bind <persona> <twitterId>
 graph
 root [a|b]
 bulk <count> [days]
@@ -64,7 +66,7 @@ Publish commands hit every running relay unless prefixed with `on <1-based index
 
 - `bulk` signs trust, rating, and profile events spread across `days`. The same seed, count, and persona count is cached under `.test-relay/cache`.
 - `stream` emits trust, ratings, profiles, and replacements, mostly from the hub personas. A rate below 10/s waits out each event. `stream 1` is one event per second.
-- `play` loads `scripts/data/x-identities.json` and `scripts/data/x-posts.json` (cockpit Users and Posts downloads; clear the page filter first). It replaces the demo subjects with those ids. The first events are the demo spine: You → Elon → SpaceX → Tesla → NASA, plus a few other direct trusts from You. You is signed with the `nsec` property on the Digital Trust Protocol row. Every other account gets a generated key. Elon is sent first. Then one kind 10011 per persona, then trickle, steady, pause, burst, fast, and flood. `play stop` ends it. A missing or empty posts file uses post `2104545486313247031`. Subscribe all does not request kind 10011; watch those with `received --kind 10011`.
+- `play` loads `scripts/data/x-identities.json` and `scripts/data/x-posts.json` (cockpit Users and Posts downloads; clear the page filter first). It replaces the demo subjects with those ids. The first events are the demo spine: You → Elon → SpaceX → Tesla → NASA, plus a few other direct trusts from You. You is signed with the `nsec` property on the Digital Trust Protocol row. Every other account gets a generated key. Elon is sent first. Then one kind 37911 self-bind per persona, then trickle, steady, pause, burst, fast, and flood. `play stop` ends it. A missing or empty posts file uses post `2104545486313247031`.
 - `churn` moves existing trust slots through trust, Neutral, distrust, and Delete.
 - `storm` publishes a burst.
 - `pathological` submits a bad signature, a non-`x.com` scope, a far-future `created_at`, an oversize event, a duplicate, and 250 events that share one `created_at`.

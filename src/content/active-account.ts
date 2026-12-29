@@ -2,7 +2,7 @@ import {
   isXNumericId,
   normalizeObservedHandle,
 } from '../shared/observed-x-identity'
-import type { ActiveXAccountReport } from '../shared/proof-composer'
+import type { ActiveXAccountReport } from '../shared/x-account'
 import {
   normalizeXDisplayName,
   normalizeXProfileIconPath,

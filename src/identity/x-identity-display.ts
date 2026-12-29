@@ -67,7 +67,7 @@ export function xIdentityDisplayFromRow(
 
 /**
  * Demo graph/panel check for the Elon → NASA spine only.
- * Live mode leaves `nostrConfirmed` as the real bio + kind 10011 match.
+ * Live mode leaves `nostrConfirmed` as the real bio + kind 37911 match.
  */
 export function withDemoChainNostrConfirmed(
   display: XIdentityDisplay,

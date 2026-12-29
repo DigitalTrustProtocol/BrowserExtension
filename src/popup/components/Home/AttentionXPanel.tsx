@@ -26,6 +26,7 @@ import { SectionLabel } from '@components/SectionLabel/SectionLabel'
 import { showsServerMode } from '../../../shared/app-mode'
 import { subscribeStateTopic } from '../../../shared/state-topics'
 import DemoSeeding from './DemoSeeding'
+import { NetworkSettlingNotice } from './NetworkSettlingNotice'
 import { SignerVolumeList } from './SignerVolumeNotice'
 import styles from './AttentionXPanel.module.css'
 
@@ -370,7 +371,12 @@ export default function AttentionXPanel(props: {
         </>
       )}
 
-      {appMode === 'production' ? <SignerVolumeList /> : null}
+      {appMode === 'production' ? (
+        <>
+          <NetworkSettlingNotice />
+          <SignerVolumeList />
+        </>
+      ) : null}
 
       {message ? <p className={styles.message}>{message}</p> : null}
     </Card>

@@ -6,6 +6,7 @@
 import { attachGraphChrome } from '../graph/chrome'
 import { Graph } from '../graph/trust/Graph'
 import { DEFAULT_APP_MODE, type AppMode } from '../shared/app-mode'
+import type { BindingFollow } from '../shared/wot-binding-follow'
 import type { AttentionXRepository } from '../storage'
 import { GraphManager } from './graphManager.ts'
 
@@ -15,6 +16,8 @@ export interface RuntimeContext {
   graphManager: GraphManager
   abortController: AbortController
   appMode: AppMode
+  /** The user's setting for which keys the walk follows. Default without it. */
+  bindingFollow?: () => BindingFollow
   /** Signed-in X id bound to the demo sentinel root. RAM-only. */
   demoRootTwitterId?: string
 }

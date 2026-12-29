@@ -178,10 +178,10 @@ export default function ServerSection() {
   }
 
   return (
-    <div className={`${styles.section} ${styles.networkSection}`}>
+    <div className={styles.section}>
       <SectionLabel>{t('server.title')}</SectionLabel>
       <p className={styles.hint}>{t('server.hint')}</p>
-      <div className={`${styles.relayList} ${styles.relayListActive}`} role="radiogroup" aria-label={t('server.title')}>
+      <div className={styles.relayList} role="radiogroup" aria-label={t('server.title')}>
         {servers.map((row) => {
           const active = row.url === selected
           const rowHealth = health[row.url]

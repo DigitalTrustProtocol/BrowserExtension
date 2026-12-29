@@ -159,26 +159,21 @@ describe('BindingsSection setup steps', () => {
     return onOpenDetail
   }
 
-  it('presents recovery, bio, and Nostr key binding as three explained steps', async () => {
+  it('explains two steps in plain words', async () => {
     await renderDetail()
 
     const steps = host.querySelectorAll('ol[aria-label] > li')
-    expect(steps).toHaveLength(3)
+    expect(steps).toHaveLength(2)
     expect(steps[0]?.textContent).toContain('Recovery file')
     expect(steps[0]?.textContent).toContain('Save recovery file')
     expect(steps[0]?.textContent).toContain('I have another backup')
-    expect(steps[1]?.textContent).toContain('Bio')
-    expect(steps[1]?.textContent).toContain('Add your npub')
-    expect(steps[1]?.textContent).toContain('public hint')
-    expect(steps[2]?.textContent).toContain('Nostr key binding')
-    expect(steps[2]?.textContent).toContain('kind 10011 event')
-    expect(steps[2]?.textContent).toContain('Bio is optional')
-    expect(steps[2]?.textContent).toContain('does not create an X post')
-    expect(buttonByText(host, 'Publish key binding').disabled).toBe(false)
-    expect(host.querySelectorAll('[aria-label="Missing"]')).toHaveLength(3)
+    expect(steps[1]?.textContent).toContain('Your key in your X bio')
+    expect(steps[1]?.textContent).toContain("can't see your trust and ratings")
+    expect(host.textContent).not.toMatch(/kind \d|npub|bind/i)
+    expect(host.querySelectorAll('[aria-label="Missing"]')).toHaveLength(2)
   })
 
-  it('marks every completed step with a check and done-state background', async () => {
+  it('marks both steps done when bio and key confirm each other', async () => {
     Object.assign(accountContext.operatorBindings[0]!.completeness, {
       bioOk: true,
       selfBindOk: true,
@@ -188,47 +183,43 @@ describe('BindingsSection setup steps', () => {
 
     await renderDetail()
 
-    expect(host.querySelectorAll('[aria-label="Completed"]')).toHaveLength(3)
+    expect(host.querySelectorAll('li.setupStepDone')).toHaveLength(2)
     expect(host.querySelectorAll('[aria-label="Missing"]')).toHaveLength(0)
-    expect(host.querySelectorAll('li.setupStepDone')).toHaveLength(3)
+    expect(host.textContent).toContain('Connected')
+    expect(host.textContent).not.toContain('Connect now')
   })
 
-  it('publishes kind 10011 without preparing or opening an X post', async () => {
-    const sendMessage = vi.fn(async (request: { type?: string }) => {
-      if (request.type === 'PUBLISH_X_BINDING') {
-        return {
-          ok: true,
-          version: BACKGROUND_API_VERSION,
-          data: {
-            status: 'published',
-            eventId: 'event-id',
-            proofPostId: '456',
-            npub: `npub1${'q'.repeat(58)}`,
-            handle: 'alex',
-            twitterId: '123',
-          },
-        }
-      }
-      throw new Error(`Unexpected request: ${request.type}`)
+  it('offers to confirm from the key when only that is left', async () => {
+    Object.assign(accountContext.operatorBindings[0]!.completeness, {
+      bioOk: true,
+      backupOk: true,
     })
+    const sendMessage = vi.fn(async (_request: { type?: string }) => ({
+      ok: true,
+      version: BACKGROUND_API_VERSION,
+      data: {
+        status: 'published',
+        npub: `npub1${'q'.repeat(58)}`,
+        handle: 'alex',
+        twitterId: '123',
+      },
+    }))
     chrome.runtime.sendMessage =
       sendMessage as unknown as typeof chrome.runtime.sendMessage
-    const createTab = vi.fn(async () => ({ id: 9 }))
-    chrome.tabs.create = createTab as unknown as typeof chrome.tabs.create
 
     await renderDetail()
+    expect(host.textContent).toContain('Almost done')
+    expect(host.querySelectorAll('li.setupStepDone')).toHaveLength(1)
     await act(async () => {
-      buttonByText(host, 'Publish key binding').click()
+      buttonByText(host, 'Connect now').click()
       await Promise.resolve()
       await Promise.resolve()
     })
 
-    expect(sendMessage).toHaveBeenCalledTimes(1)
-    expect(sendMessage.mock.calls[0]?.[0]).toMatchObject({
-      type: 'PUBLISH_X_BINDING',
-    })
-    expect(createTab).not.toHaveBeenCalled()
-    expect(host.textContent).toContain('Nostr key binding published')
+    expect(sendMessage.mock.calls.map(([request]) => request.type)).toEqual([
+      'PUBLISH_X_BINDING',
+    ])
+    expect(host.textContent).toContain('Your X account is connected')
   })
 
   it('opens binding detail from an explicit Detail button', async () => {

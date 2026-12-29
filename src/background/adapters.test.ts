@@ -25,7 +25,7 @@ const event: Event = {
   id: '1'.repeat(64),
   pubkey: '2'.repeat(64),
   created_at: 1,
-  kind: 10011,
+  kind: 37911,
   tags: [],
   content: '',
   sig: '3'.repeat(128),
@@ -69,7 +69,7 @@ describe('SimplePoolAdapter', () => {
     const adapter = new SimplePoolAdapter(pool as unknown as SimplePool)
     const query = adapter.queryEvents(
       ['wss://relay.example'],
-      { kinds: [10011], limit: 1 },
+      { kinds: [37911], limit: 1 },
     )
     pool.callbacks?.onevent(event)
     pool.callbacks?.oneose()
@@ -85,7 +85,7 @@ describe('SimplePoolAdapter', () => {
     const adapter = new SimplePoolAdapter(pool as unknown as SimplePool)
     const query = adapter.queryEvents(
       ['wss://relay.example'],
-      { kinds: [10011], limit: 1 },
+      { kinds: [37911], limit: 1 },
     )
     const rejection = expect(query).rejects.toThrow('timed out before EOSE')
 
@@ -99,7 +99,7 @@ describe('SimplePoolAdapter', () => {
     const adapter = new SimplePoolAdapter(pool as unknown as SimplePool)
     const query = adapter.queryEvents(
       ['wss://relay.example'],
-      { kinds: [10011], limit: 1 },
+      { kinds: [37911], limit: 1 },
     )
     pool.callbacks?.onevent(event)
     pool.callbacks?.onevent({ ...event, id: '4'.repeat(64) })

@@ -60,23 +60,23 @@ describe('playback statements', () => {
     }
   })
 
-  it('opens with one kind 10011 per persona for users that have a handle', async () => {
-    const world = new SimWorld('playback-10011', 3)
+  it('opens with one kind 37911 per persona for users that have a handle', async () => {
+    const world = new SimWorld('playback-37911', 3)
     world.replaceSubjects([
       { type: 'user', id: '44196397', handle: 'spacex' },
       { type: 'user', id: '12' },
     ])
     const events = await openingIdentityEvents(world, 1_700_000_000)
     expect(events).toHaveLength(3)
-    expect(events.every((event) => event.kind === 10011)).toBe(true)
+    expect(events.every((event) => event.kind === 37911)).toBe(true)
     const claims = events.map((event) =>
-      event.tags.find((tag) => tag[0] === 'i' && tag[1]?.startsWith('twitter_id:'))?.[1],
+      event.tags.find((tag) => tag[0] === 'i' && tag[1]?.startsWith('user:id:'))?.[1],
     )
-    expect(claims.filter((claim) => claim === 'twitter_id:44196397')).toHaveLength(3)
-    expect(claims.filter((claim) => claim === 'twitter_id:12')).toHaveLength(0)
+    expect(claims.filter((claim) => claim === 'user:id:44196397')).toHaveLength(3)
+    expect(claims.filter((claim) => claim === 'user:id:12')).toHaveLength(0)
   })
 
-  it('skips kind 10011 when no handle is usable', async () => {
+  it('skips kind 37911 when no handle is usable', async () => {
     const world = new SimWorld('playback-no-handle', 2)
     world.replaceSubjects([{ type: 'user', id: '12' }])
     expect(await openingIdentityEvents(world, 1_700_000_000)).toEqual([])

@@ -1,5 +1,5 @@
 ---
-description: avatars store, identity link, and kind 10011
+description: avatars store and identity link
 globs: src/identity/**,src/storage/**,src/background/backend.ts,src/background/backend.test.ts,src/background/adapters.ts,src/background/adapters.test.ts
 alwaysApply: false
 ---
@@ -18,20 +18,19 @@ Apply when editing avatar rows, bio ingest, or background handlers that read or 
 
 This column is the verified list. The walk applies the three cases in the design (`src/graph/trust/Bindings.ts`). Do not re-tally it in GraphManager or in `evaluateXIdentityRow`. Stream the column onto the heap as data.
 
-`postNpub`, `eventNpub`, and `proofSource` are not columns. A post proof is not a source. Kind `37909` is not a source. Kind `37911` stays in `nEvents`. Kind `10011` confirms a verified pair and does not choose the signer.
+`postNpub`, `eventNpub`, and `proofSource` are not columns. A post proof is not a source. Kind `37909` is not a source. Kind `37911` stays in `nEvents`.
 
 ## Discovery
 
 - Passive allowlisted GraphQL may emit bio candidates (`REPORT_X_BIO_CANDIDATES`). Bio writes go through the observer ingest path. A newer observation does not lose to an older one.
 - Do not request a post from X, and do not start an X search, to discover an npub. `REPORT_X_PROOF_CANDIDATES` does not write `identityLink`.
 - Forward only validated tuples — never raw bio text, GraphQL bodies, cookies, or bearer tokens — except the ephemeral `READ_ACTIVE_X_BIO` / `PREPARE_X_BIO_EDIT` path, which returns visible bio text to the popup only and must not persist it. `INGEST_SAVED_X_BIO` reads that saved description, classifies npubs, and writes `identityLink` through the same ingest path.
-- Primary linking CTA is **Update bio** (`PREPARE_X_BIO_EDIT` with `savedBioOnly`, `confirmReplace: true`): open the X profile, click Edit profile (`OPEN_X_PROFILE_EDIT`), suggest the bound `npub (nostr)` / bare npub within 160 chars from the saved description, and copy. Completion is the profile observer writing `identityLink`. Overlay **Check again** is a user kick (`INGEST_SAVED_X_BIO`) through that same ingest path. Do not auto-edit the X profile. Bio is not required before publishing kind `10011`.
-- Do not auto-create kind `10011` when a bio npub is observed. The user publishes it explicitly. Kind `10011` needs the bound Nostr key and the active X id.
+- Primary linking CTA is **Update bio** (`PREPARE_X_BIO_EDIT` with `savedBioOnly`, `confirmReplace: true`): open the X profile, click Edit profile (`OPEN_X_PROFILE_EDIT`), suggest the bound `npub (nostr)` / bare npub within 160 chars from the saved description, and copy. Completion is the profile observer writing `identityLink`. Overlay **Check again** is a user kick (`INGEST_SAVED_X_BIO`) through that same ingest path. Do not auto-edit the X profile.
+- When the bio of the user's own X account names its bound key, that key publishes its kind `37911` self-bind (`#confirmOwnAccount`), unless `autoSelfBind` is off or the user said the account has no key.
 
 ## Column ownership
 
 - Bio → `identityLink` / `identityLinkAt`
-- Kind `10011` → the event in `nEvents`, not a column on `avatars`
 - Kind `37911` → the event in `nEvents`
 - Observation chrome → `handle` / `displayName` / `iconPath` / `bannerPath` / `verifiedType` / `affiliationBadgePath` / `affiliationLabel`
 - After a bio or chrome write → broadcast `X_IDENTITY_UPDATED` when the row's identity link or chrome changed
@@ -40,5 +39,5 @@ This column is the verified list. The walk applies the three cases in the design
 
 - One `avatars` row per `twitterId`. See [docs/design.md § Database](../../docs/design.md#5-database). Development deletes the database on a Dexie version bump. There is no row migration.
 - `updatedAt` = row data changed; `lastSeen` = touch on ingest; `seenDays` = distinct UTC days observed.
-- Backend lookups of an avatar are by `twitterId`. NIP-39 claims still require both `twitter` and `twitter_id` tags. Revocation is a signed kind `10011` winner with those tags removed. See `docs/NIP-39.md` § Revocation.
+- Backend lookups of an avatar are by `twitterId`.
 - IndexedDB for identity. `chrome.storage` is settings and the vault.

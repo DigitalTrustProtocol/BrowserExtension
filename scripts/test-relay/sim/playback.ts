@@ -47,7 +47,7 @@ export function scheduleForRate(eventsPerSecond: number): TickSchedule {
   }
 }
 
-/** One kind 10011 per persona, round-robin over users that have a handle. */
+/** One kind 37911 self-bind per persona, round-robin over users that have a handle. */
 export async function openingIdentityEvents(
   world: SimWorld,
   createdAt: number,
@@ -61,7 +61,6 @@ export async function openingIdentityEvents(
     events.push(
       await identityEvent({
         author: persona.key,
-        handle: user.handle,
         twitterId: user.id,
         createdAt,
       }),

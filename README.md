@@ -19,7 +19,7 @@ may be rewritten so hidden posts never mount.
 Attention is a decentralized Community Report: signed trust and distrust of X
 accounts and posts, optional short human reasons, and explainable evidence
 through your local web of trust — Community Notes–style shared judgment without
-a platform-run scorer. Identities bind via verified NIP-39 proofs and stable
+a platform-run scorer. Identities bind when an X bio and a key confirm each other, on stable
 numeric IDs; edges are portable on Nostr, not locked to a central authority.
 
 ## Implemented proof-of-concept features
@@ -50,8 +50,8 @@ numeric IDs; edges are portable on Nostr, not locked to a central authority.
 - Performs bounded local Web-of-Trust synchronization and returns explainable
   evidence, paths, source event IDs, and truncation state—not an objective or
   universal score.
-- Verifies replaceable kind `10011` X identity events with `twitter` and
-  `twitter_id` tags, and reads the Nostr public key from an X bio.
+- Reads the Nostr public key from an X bio, and lets the user's own key confirm
+  their own X account.
 - Opens a local **Application data** cockpit from Settings that summarizes
   IndexedDB store counts, chrome.storage keys, identity, relays, and sync
   status, and shows the connection graph.
@@ -109,7 +109,7 @@ statements. The extension does not offer `window.nostr` to websites.
 src/background/  Service worker orchestration, signing, and messaging
 src/content/     X post discovery, identity bridge, and Shadow DOM interface
 src/graph/       Bounded local trust graph (`trust/` is the heap and the only walk)
-src/identity/    X identity resolution and NIP-39 proof verification
+src/identity/    X identity resolution
 src/lib/         Shared libraries (`nostr/` kinds, panel texts in `i18n.ts`)
 src/page-world/  Allowlisted passive X response observer
 src/popup/       Side panel (React)
@@ -123,8 +123,8 @@ docs/            Architecture and protocol notes
 
 See [AGENTS.md](AGENTS.md) for AI/contributor onboarding, [docs/README.md](docs/README.md)
 for the documentation index, [architecture](docs/architecture.md),
-[current Nostr protocol](docs/nostr-protocol.md), [NIP-39 X identity
-linking](docs/NIP-39.md), and the [kind 37909
+[current Nostr protocol](docs/nostr-protocol.md), [binding
+rules](docs/binding-design.md), and the [kind 37909
 specification](docs/NIP-37909.md) for design details and PoC limits.
 
 ## License

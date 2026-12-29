@@ -32,6 +32,7 @@ describe('applicationTabKindFromSearch', () => {
   it('uses Graph or Path only for Graph deep links', () => {
     expect(applicationTabKindFromSearch('')).toBe('application')
     expect(applicationTabKindFromSearch('?page=outbox')).toBe('application')
+    expect(applicationTabKindFromSearch('?page=problems')).toBe('problems')
     expect(applicationTabKindFromSearch('?mode=graph')).toBe('graph')
     expect(applicationTabKindFromSearch('?mode=path')).toBe('path')
   })

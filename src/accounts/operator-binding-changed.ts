@@ -1,5 +1,5 @@
 /**
- * Hook so vault bind/unbind can refresh operator Bio / 10011 completeness
+ * Hook so vault bind/unbind can refresh operator bio / kind 37911 completeness
  * without importing the backend module.
  */
 

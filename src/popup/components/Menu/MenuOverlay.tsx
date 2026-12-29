@@ -9,8 +9,9 @@ import {
   IconLink,
   IconLayers,
   IconSync,
+  IconInfo,
 } from '@assets';
-import { version as appVersion } from '../../../../package.json';
+import { BUILD_LABEL } from '@shared/build-info.ts';
 import browser from '@shared/browser.ts';
 import {
   BACKGROUND_API_VERSION,
@@ -37,6 +38,7 @@ import { menuPathEquals, parseMenuPath } from './menu-path.ts';
 import { useAccount } from '../../context/AccountContext';
 import { usePanelSession } from '../../context/PanelSessionContext';
 import { showsServerMode } from '../../../shared/app-mode.ts';
+import { PROBLEMS_PAGE } from '../../../shared/problem-reports.ts';
 import styles from './MenuOverlay.module.css';
 
 interface MenuOverlayProps {
@@ -135,6 +137,12 @@ export default function MenuOverlay({ visible, onClose, initialSection, onOpenWi
       desc: t('settings.cockpitDesc'),
       icon: <IconDatabase />,
     },
+    {
+      id: 'problems',
+      label: t('settings.problems'),
+      desc: t('settings.problemsDesc'),
+      icon: <IconInfo />,
+    },
   ];
 
   const sectionTitles: Record<string, string> = {
@@ -182,11 +190,12 @@ export default function MenuOverlay({ visible, onClose, initialSection, onOpenWi
   const handleClose = () => { setNavStack([]); onClose(); };
 
   const handleMenuItem = (id: string) => {
-    if (id === 'cockpit') {
+    if (id === 'cockpit' || id === 'problems') {
+      const page = browser.runtime.getURL('src/cockpit/index.html');
       void browser.runtime.sendMessage({
         type: 'OPEN_GRAPH_PAGE',
         version: BACKGROUND_API_VERSION,
-        url: browser.runtime.getURL('src/cockpit/index.html'),
+        url: id === 'problems' ? `${page}?page=${PROBLEMS_PAGE}` : page,
       });
       handleClose();
       return;
@@ -358,7 +367,7 @@ export default function MenuOverlay({ visible, onClose, initialSection, onOpenWi
           <div className={styles.aboutFooter}>
             <img src="/icons/icon-base.svg" className={styles.aboutLogo} alt="" />
             <span className={styles.aboutName}>Attention</span>
-            <span className={styles.aboutVersion}>v{appVersion}</span>
+            <span className={styles.aboutVersion}>v{BUILD_LABEL}</span>
           </div>
         </div>
       </div>

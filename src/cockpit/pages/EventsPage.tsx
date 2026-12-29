@@ -81,7 +81,6 @@ function kindLabel(kind: number): string {
   if (kind === 37910) return '37910 avatar trust'
   if (kind === 37911) return '37911 avatar bind'
   if (kind === 37914) return '37914 rating'
-  if (kind === 10011) return '10011 identity'
   return String(kind)
 }
 

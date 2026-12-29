@@ -35,6 +35,7 @@ import {
   executeSignerAvatarsQuery,
   executeSignerBindingsQuery,
 } from '../graph/binding-query'
+import { NetworkAccounts } from '../graph/network-accounts'
 import { executeTrustQuery, executeTrustQueryBatch } from '../graph/query'
 import { stepResolver } from '../graph/trust'
 import type {
@@ -67,6 +68,7 @@ import {
   type TrustNetworkLimits,
 } from '../relay/trust-network'
 import { RATE_INFORMATION_CONTEXT } from '../shared/trust-context'
+import { BINDING_FOLLOW_DEFAULT } from '../shared/wot-binding-follow'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { DEMO_EVENT_STATE } from '../storage'
 import type {
@@ -602,12 +604,8 @@ export class GraphManager {
     return this.#ctx.graph.edgesList[index] ?? undefined
   }
 
-  /**
-   * Active positive trust of one author, as pubkeys. A trusted X account counts
-   * as the pubkey it is bound to.
-   */
-  *#trustedBy(author: string, nowSeconds: number): Iterable<string> {
-    const seen = new Set<string>()
+  /** Active positive trust of one author in keys. */
+  *#trustedKeysOf(author: string, nowSeconds: number): Iterable<string> {
     const connections = this.#ctx.graph.out(author, {
       context: RATE_INFORMATION_CONTEXT,
       value: 1,
@@ -615,16 +613,17 @@ export class GraphManager {
       now: nowSeconds,
     })
     for (const conn of connections) {
-      const pubkey =
-        conn.subjectType === 'p'
-          ? conn.subject.toLowerCase()
-          : conn.subjectType === 'i'
-            ? this.#ctx.graph.iToP.get(conn.subject.toLowerCase())
-            : undefined
-      if (!pubkey || seen.has(pubkey) || !PUBKEY_HEX.test(pubkey)) continue
-      seen.add(pubkey)
-      yield pubkey
+      const pubkey = conn.subject.toLowerCase()
+      if (conn.subjectType === 'p' && PUBKEY_HEX.test(pubkey)) yield pubkey
     }
+  }
+
+  #networkAccounts(roots: readonly string[], nowSeconds: number): NetworkAccounts {
+    return new NetworkAccounts(this.#ctx.graph, roots, {
+      follow: this.#ctx.bindingFollow?.() ?? BINDING_FOLLOW_DEFAULT,
+      context: RATE_INFORMATION_CONTEXT,
+      now: nowSeconds,
+    })
   }
 
   /** Every trust, rating, and binding claim of one author on the heap. */
@@ -644,22 +643,39 @@ export class GraphManager {
     }
   }
 
-  /** The people one step nearer through whom these people are in the network. */
+  /** The person one step nearer through whom this person is in the network. */
   leadsTo(network: TrustNetwork, pubkey: string, nowSeconds: number): string | undefined {
     const distance = network.levels.findIndex((level) => level.includes(pubkey))
-    return network.levels[distance - 1]?.find((author) => {
-      for (const trusted of this.#trustedBy(author, nowSeconds)) {
-        if (trusted === pubkey) return true
+    const accounts = this.#networkAccounts(network.levels[0] ?? [], nowSeconds)
+    network.levels.slice(0, distance + 1).forEach((level, depth) => {
+      for (const author of level) accounts.meet(author, depth)
+    })
+    const trusts = (author: string): boolean => {
+      for (const key of this.#trustedKeysOf(author, nowSeconds)) {
+        if (key === pubkey) return true
+      }
+      for (const key of accounts.trustedBy(author)) {
+        if (key === pubkey) return true
       }
       return false
-    })
+    }
+    // An account whose key became known late was trusted from nearer by.
+    for (let level = distance - 1; level >= 0; level -= 1) {
+      const through = network.levels[level]!.find(trusts)
+      if (through) return through
+    }
+    return undefined
   }
 
-  /** Pubkeys that every one of these roots distrusts. */
-  #distrustedByAll(roots: readonly string[], nowSeconds: number): Set<string> {
+  /** Pubkeys that every one of these roots distrusts, also through an account. */
+  #distrustedByAll(
+    roots: readonly string[],
+    accounts: NetworkAccounts,
+    nowSeconds: number,
+  ): Set<string> {
     let shared: Set<string> | undefined
     for (const root of roots) {
-      const own = new Set<string>()
+      const own = new Set<string>(accounts.distrustedBy(root))
       for (const conn of this.#ctx.graph.out(root, {
         context: RATE_INFORMATION_CONTEXT,
         value: -1,
@@ -688,24 +704,40 @@ export class GraphManager {
 
   /**
    * The user's network: who relay sync follows, what live subscriptions listen
-   * to, and what the settings screen counts. Someone the user distrusts is not
-   * in it, whoever else trusts them.
+   * to, and what the settings screen counts. A trusted X account counts as the
+   * key the trust walk goes to. Someone the user distrusts is not in it, whoever
+   * else trusts them.
    */
   trustNetwork(
     roots: readonly string[],
     limits: TrustNetworkLimits,
     nowSeconds = Math.floor(Date.now() / 1_000),
   ): TrustNetwork {
-    const distrusted = this.#distrustedByAll(roots, nowSeconds)
-    return walkTrustNetwork(roots, limits, {
-      trustedBy: (author) =>
-        distrusted.size === 0
-          ? this.#trustedBy(author, nowSeconds)
-          : [...this.#trustedBy(author, nowSeconds)].filter(
-              (pubkey) => !distrusted.has(pubkey),
-            ),
-      claimsBy: (author) => this.#claimsBy(author),
-    })
+    let distrusted = this.#distrustedByAll(
+      roots,
+      this.#networkAccounts(roots, nowSeconds),
+      nowSeconds,
+    )
+    for (;;) {
+      const accounts = this.#networkAccounts(roots, nowSeconds)
+      const allowed = (pubkey: string) => !distrusted.has(pubkey)
+      const network = walkTrustNetwork(roots, limits, {
+        trustedBy: (author) => {
+          const keys = new Set(this.#trustedKeysOf(author, nowSeconds))
+          for (const key of accounts.trustedBy(author)) keys.add(key)
+          return [...keys].filter(allowed)
+        },
+        claimsBy: (author) => this.#claimsBy(author),
+        meet: (author, depth) => accounts.meet(author, depth),
+        woken: () => accounts.woken().filter(allowed),
+      })
+      // Only someone in the network may know whose account the user distrusts.
+      const late = this.#distrustedByAll(roots, accounts, nowSeconds)
+      if (!network.authors.some((author) => late.has(author) && allowed(author))) {
+        return { ...network, unconfirmed: accounts.unconfirmed().filter(allowed) }
+      }
+      distrusted = new Set([...distrusted, ...late])
+    }
   }
 
   /**

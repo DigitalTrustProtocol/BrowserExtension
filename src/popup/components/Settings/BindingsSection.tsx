@@ -67,7 +67,7 @@ function issueLabel(issue: BindingMissingIssue): string {
     case 'bio':
       return t('account.bindingMissingBio')
     case 'selfBind':
-      return t('account.bindingMissing10011')
+      return t('account.bindingMissingConfirm')
     case 'backup':
       return t('account.bindingMissingBackup')
     default: {
@@ -78,7 +78,10 @@ function issueLabel(issue: BindingMissingIssue): string {
 }
 
 function missingSummary(row: OperatorXBindingRow): string {
-  const issues = liveSetupIssues(row.completeness)
+  // The key can only confirm what the bio says.
+  const issues = liveSetupIssues(row.completeness).filter(
+    (issue) => issue !== 'selfBind' || row.completeness.bioOk,
+  )
   if (issues.length === 0) return t('account.bindingComplete')
   return t('account.bindingMissingSummary', {
     items: issues.map(issueLabel).join(', '),
@@ -317,33 +320,23 @@ export default function BindingsSection(props: {
     }
   }
 
-  const runPublish = async (twitterId: string, force: boolean) => {
+  const runPublish = async (twitterId: string) => {
     setPublishBusyTid(twitterId)
     setPublishMessageByTid((prev) => ({ ...prev, [twitterId]: '' }))
     try {
       const handle =
         activeXTwitterId === twitterId ? activeXHandle : undefined
-      const result = await axRequest<XBindingPublishResult>({
+      await axRequest<XBindingPublishResult>({
         type: 'PUBLISH_X_BINDING',
         version: BACKGROUND_API_VERSION,
         twitterId,
-        force,
         ...(handle ? { handle } : {}),
       })
-      switch (result.status) {
-        case 'published':
-        case 'already_published':
-          setPublishMessageByTid((prev) => ({
-            ...prev,
-            [twitterId]: t('account.bindingPublishDone'),
-          }))
-          await reloadOperatorBindings()
-          break
-        default: {
-          const _exhaustive: never = result
-          return _exhaustive
-        }
-      }
+      setPublishMessageByTid((prev) => ({
+        ...prev,
+        [twitterId]: t('account.bindingPublishDone'),
+      }))
+      await reloadOperatorBindings()
     } catch (error: unknown) {
       setPublishMessageByTid((prev) => ({
         ...prev,
@@ -463,20 +456,21 @@ export default function BindingsSection(props: {
 
   if (props.detailTwitterId) {
     const row = detailRow
-    const bioTone: ChipTone = row?.completeness.bioOk
+    const connected = Boolean(
+      row?.completeness.bioOk && row.completeness.selfBindOk,
+    )
+    const bioTone: ChipTone = connected
       ? 'ok'
-      : row?.completeness.bioMismatch
+      : row?.completeness.bioOk || row?.completeness.bioMismatch
         ? 'warn'
         : 'muted'
-    const bioChip = row?.completeness.bioOk
+    const bioChip = connected
       ? t('account.statusOk')
-      : row?.completeness.bioMismatch
-        ? t('account.statusMismatch')
-        : t('account.statusMissing')
-    const nipTone: ChipTone = row?.completeness.selfBindOk ? 'ok' : 'warn'
-    const nipChip = row?.completeness.selfBindOk
-      ? t('account.statusPublished')
-      : t('account.statusNotPublished')
+      : row?.completeness.bioOk
+        ? t('account.statusAlmost')
+        : row?.completeness.bioMismatch
+          ? t('account.statusMismatch')
+          : t('account.statusMissing')
     const backupTone: ChipTone = row?.completeness.backupOk ? 'ok' : 'warn'
     const backupChip = row?.completeness.backupOk
       ? t('account.backupDone')
@@ -555,7 +549,7 @@ export default function BindingsSection(props: {
                   </li>
                   <li
                     className={`${styles.setupStep}${
-                      row.completeness.bioOk
+                      connected
                         ? ` ${styles.setupStepDone}`
                         : ''
                     }`}
@@ -568,10 +562,14 @@ export default function BindingsSection(props: {
                         {t('account.statusBio')}
                       </span>
                       <StatusChip tone={bioTone} label={bioChip} />
-                      {row.completeness.bioOk ? <StepDoneCheck /> : <StepWarnIcon />}
+                      {connected ? <StepDoneCheck /> : <StepWarnIcon />}
                     </div>
                     <p className={styles.stepHelp}>
-                      {t('account.stepBioHelp')}
+                      {t(
+                        row.completeness.bioOk && !connected
+                          ? 'account.stepConfirmHelp'
+                          : 'account.stepBioHelp',
+                      )}
                     </p>
                     <div className={styles.stepActions}>
                       <Button
@@ -589,55 +587,26 @@ export default function BindingsSection(props: {
                       >
                         {t('account.updateBio')}
                       </Button>
-                    </div>
-                  </li>
-                  <li
-                    className={`${styles.setupStep}${
-                      row.completeness.selfBindOk
-                        ? ` ${styles.setupStepDone}`
-                        : ''
-                    }`}
-                  >
-                    <div className={styles.stepHeader}>
-                      <span className={styles.stepNumber} aria-hidden="true">
-                        3
-                      </span>
-                      <span className={styles.stepTitle}>
-                        {t('account.statusKeyBinding')}
-                      </span>
-                      <StatusChip tone={nipTone} label={nipChip} />
-                      {row.completeness.selfBindOk ? <StepDoneCheck /> : <StepWarnIcon />}
-                    </div>
-                    <p className={styles.stepHelp}>
-                      {t('account.stepBindingHelp')}
-                    </p>
-                    <div className={styles.stepActions}>
-                      <Button
-                        small
-                        variant="secondary"
-                        disabled={
-                          !vaultReady ||
-                          !row.signedIn ||
-                          publishBusyTid === row.twitterId
-                        }
-                        title={
-                          !row.signedIn
-                            ? t('account.needActiveXTab')
-                            : undefined
-                        }
-                        onClick={() =>
-                          void runPublish(
-                            row.twitterId,
-                            row.completeness.selfBindOk,
-                          )
-                        }
-                      >
-                        {publishBusyTid === row.twitterId
-                          ? t('account.bindingPublishing')
-                          : row.completeness.selfBindOk
-                            ? t('account.republishBinding')
-                            : t('account.publishBinding')}
-                      </Button>
+                      {row.completeness.bioOk && !connected ? (
+                        <Button
+                          small
+                          disabled={
+                            !vaultReady ||
+                            !row.signedIn ||
+                            publishBusyTid === row.twitterId
+                          }
+                          title={
+                            row.signedIn ? undefined : t('account.needActiveXTab')
+                          }
+                          onClick={() => void runPublish(row.twitterId)}
+                        >
+                          {t(
+                            publishBusyTid === row.twitterId
+                              ? 'account.bindingPublishing'
+                              : 'account.publishBinding',
+                          )}
+                        </Button>
+                      ) : null}
                     </div>
                     {publishMessageByTid[row.twitterId] ? (
                       <p className={styles.statusMessage} role="status">

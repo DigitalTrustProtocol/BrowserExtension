@@ -6,7 +6,7 @@
  * @module shared/active-x-session
  */
 
-import type { ActiveXAccountReport } from './proof-composer.ts'
+import type { ActiveXAccountReport } from './x-account.ts'
 import { isDigitsTwitterId } from '../accounts/x-binding.ts'
 
 export const ACTIVE_X_ACCOUNT_SESSION_KEY = 'attentionxActiveXAccount'

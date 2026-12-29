@@ -1,6 +1,6 @@
 /**
  * Content-side: forward passive GraphQL Bio (primary X) npub candidates to
- * the service worker. Mirrors `proof-candidate-bridge.ts`; only the
+ * the service worker. Only the
  * structured `{ twitterId, handle, npub, postId?, postCreatedAt? }` shape
  * crosses this boundary — never the raw bio text.
  */

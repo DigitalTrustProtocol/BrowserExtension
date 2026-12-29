@@ -79,7 +79,7 @@ payloads.
 - Sync and traversal are depth/fan-out/author/event bounded. Expansion follows active positive kind `37909` edges, and kind `37910` edges with `delegate` through the pubkey the avatar resolves to for the asker (traversal only; relay sync does not expand these yet).
 - `p` subjects are traversable. An avatar is traversable only as the pubkey the avatar resolves to for the asker. Post `i` subjects stay terminal evidence.
 - Advance relay cursors after EOSE with an overlap window; dedupe by event ID across relays.
-- Kind `37909` relay pulls are by author and do not send `#s`. Kind `37910` and `37911` pulls use `#s: ["x.com"]`. Kind `37914` pulls use `#s: ["x.com"]`. Kind `10011` is not requested.
+- Kind `37909` relay pulls are by author and do not send `#s`. Kind `37910` and `37911` pulls use `#s: ["x.com"]`. Kind `37914` pulls use `#s: ["x.com"]`.
 - Product Graph snapshot, neighborhood, and Path trust queries walk `c=rate:information`. Post rating overlays omit `c`. Traversal follows Trust (`1`) hops on kind `37909` when `delegate` is set, and on kind `37910` when `delegate` is set and the avatar resolves to a pubkey. Neutral (`0`) edges may be visualized.
 
 ## What not to use

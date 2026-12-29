@@ -82,7 +82,7 @@ export interface SyncCursorRecord {
 
 /**
  * `avatars`: one row per X account, keyed by `twitterId`. Display chrome plus
- * the signer pubkey read from the X bio. Kind 37911 and kind 10011 stay in
+ * the signer pubkey read from the X bio. Kind 37911 stays in
  * `nEvents`.
  */
 export interface AvatarRecord {
@@ -97,7 +97,6 @@ export interface AvatarRecord {
   bannerPath?: string
   /**
    * X platform verification badge (blue / business / government).
-   * Not NIP-39 `state` / `verifiedAt`.
    */
   verifiedType?: XVerifiedType
   /** One highlighted org-logo URL (same allowlist as `iconPath`). */

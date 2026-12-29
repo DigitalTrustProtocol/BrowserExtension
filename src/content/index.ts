@@ -16,7 +16,6 @@ import {
   type IdentityObservationBatch,
 } from './identity-bridge'
 import { ensurePageWorldContentPort } from './page-world-port'
-import { startProofCandidateBridge } from './proof-candidate-bridge'
 import { startBioCandidateBridge } from './bio-candidate-bridge'
 import { startProfileBioObserver, type ProfileBioObserver } from './profile-bio-observer'
 import { openProfileEditDialog, readXBioOf } from './read-x-bio'
@@ -627,7 +626,6 @@ function bootstrap(): void {
   for (const service of [
     identityBridge,
     startPostChromeBridge(),
-    startProofCandidateBridge(),
     startBioCandidateBridge(),
     profileBioObserver,
   ]) {

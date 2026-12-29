@@ -1,4 +1,3 @@
-export const NIP39_EVENT_KIND = 10011
 export const X_TRUST_SCOPE = 'x.com'
 /** Global scope. Applies in every app that queries `*`, including X. */
 export const GLOBAL_TRUST_SCOPE = '*'
@@ -164,17 +163,6 @@ export function canonicalTwitterPostUrl(postId: string): string {
   return `https://x.com/i/web/status/${requireTwitterNumericId(postId, 'postId')}`
 }
 
-export function canonicalNip39TwitterProofHint(proofPostId: string): string {
-  return `post:id:${requireTwitterNumericId(proofPostId, 'proofPostId')}`
-}
-
-export function isCanonicalNip39TwitterProofHint(
-  hint: string | undefined,
-  proofPostId: string,
-): boolean {
-  return isTwitterNumericId(proofPostId) && hint === `post:id:${proofPostId}`
-}
-
 export function parseCanonicalTwitterSubject(
   subject: string,
 ):
@@ -218,35 +206,4 @@ export function isXRatingStatement(tags: readonly (readonly string[])[]): boolea
 /** True for an X account or post id. */
 export function isXIdentitySubject(subject: string): boolean {
   return parseCanonicalTwitterSubject(subject) !== undefined
-}
-
-export function buildNip39TwitterLinkTags(
-  handle: string,
-  twitterId: string,
-  proofTweetId?: string,
-): string[][] {
-  const normalizedHandle = requireTwitterHandle(handle)
-  requireTwitterNumericId(twitterId, 'twitterId')
-  if (proofTweetId === undefined) {
-    return [
-      ['i', `twitter:${normalizedHandle}`],
-      ['i', `twitter_id:${twitterId}`],
-    ]
-  }
-
-  requireTwitterNumericId(proofTweetId, 'proofTweetId')
-  return [
-    [
-      'i',
-      `twitter:${normalizedHandle}`,
-      proofTweetId,
-      canonicalNip39TwitterProofHint(proofTweetId),
-    ],
-    [
-      'i',
-      `twitter_id:${twitterId}`,
-      proofTweetId,
-      canonicalNip39TwitterProofHint(proofTweetId),
-    ],
-  ]
 }

@@ -209,7 +209,7 @@ export default function UserEventsPage({
           {!linked && !busy ? (
             <p className={styles.muted}>
               No linked Nostr pubkey for this X user yet. Events appear here
-              when Bio, post, NIP-39, or trust-hint npub is set.
+              when the bio, a binding, or a trust hint names a key.
             </p>
           ) : null}
 
@@ -283,9 +283,7 @@ export default function UserEventsPage({
                           ? '37911 avatar bind'
                           : row.kind === 37914
                             ? '37914 rating'
-                            : row.kind === 10011
-                              ? '10011 identity'
-                              : row.kind}
+                            : row.kind}
                   </div>
                   <div className={styles.userCell} role="cell">
                     {trustLabel(row)}

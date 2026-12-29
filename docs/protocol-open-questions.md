@@ -195,8 +195,6 @@ No decision is needed before the first community:
 - The 75% limit, the order of the binding rules and the trust walk.
 - Warnings, wording, screens, onboarding and the default accounts.
 - The list of labels.
-- The X claim in the Nostr profile (kind `10011`). Each owner's app can publish
-  it again in another form. The binding, kind `37911`, is the one that counts.
 - Private subjects, such as an email address. A hash of an address can be
   guessed, so this needs its own design. It can be added as a new name.
 

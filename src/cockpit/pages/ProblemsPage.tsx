@@ -47,7 +47,8 @@ import styles from './ProblemsPage.module.css'
 
 /** A longer list has the page buttons below it as well. */
 const SHORT_LIST = 8
-const TRUST_UPDATE_DELAY_MS = 400
+/** The first change of trust shows at once. Those that follow it wait so long. */
+const TRUST_UPDATE_PAUSE_MS = 400
 /** So long after the last key a search starts. */
 const TYPING_DELAY_MS = 400
 
@@ -304,13 +305,20 @@ export default function ProblemsPage() {
   // The user trusts or distrusts somebody in the side panel: the list follows.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
+    let again = false
+    const follow = () => {
+      again = false
+      setTrustVersion((value) => value + 1)
+      void latestLoad.current()
+      timer = setTimeout(() => {
+        timer = undefined
+        if (again) follow()
+      }, TRUST_UPDATE_PAUSE_MS)
+    }
     const onMessage = (message: unknown) => {
       if (!isTrustGraphUpdatedMessage(message)) return
-      clearTimeout(timer)
-      timer = setTimeout(() => {
-        setTrustVersion((value) => value + 1)
-        void latestLoad.current()
-      }, TRUST_UPDATE_DELAY_MS)
+      if (timer === undefined) follow()
+      else again = true
     }
     chrome.runtime.onMessage.addListener(onMessage)
     return () => {

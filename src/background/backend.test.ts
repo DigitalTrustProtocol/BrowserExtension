@@ -1528,7 +1528,8 @@ describe('AttentionXBackend integration', () => {
       settingsStore: new MemorySettings({
         secretKeyHex: hex(secretKey),
         relays: ['wss://relay.example'],
-        timelineRefreshSeconds: 1,
+        // Only for what others send. The user's own clicks do not wait for it.
+        timelineRefreshSeconds: 60,
       }),
       relay: new FakeRelay(),
       now: () => 200_000,
@@ -1589,9 +1590,9 @@ describe('AttentionXBackend integration', () => {
 
       await vi.waitFor(
         () => {
-          expect(count(tabMessages, 'TRUST_GRAPH_UPDATED')).toBe(1)
+          expect(count(tabMessages, 'TRUST_GRAPH_UPDATED')).toBe(5)
         },
-        { timeout: 2_500 },
+        { timeout: 500 },
       )
       expect(count(runtimeMessages, 'TRUST_GRAPH_UPDATED')).toBeGreaterThanOrEqual(
         4,

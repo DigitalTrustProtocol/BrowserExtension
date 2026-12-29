@@ -2974,7 +2974,7 @@ export class AttentionXBackend {
       if (restored) this.#applyGraphRecord(restored)
       this.#trustMemo.clear()
       this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
-      this.#publishStateChange('trustGraph')
+      this.#publishOwnChange()
       this.#publishStateChange('activity')
     }
     return { deleted }
@@ -3843,7 +3843,7 @@ export class AttentionXBackend {
     this.#trustMemo.clear()
     this.#trustMemoVersion = 0
     this.#publishStateChange('viewer', this.#viewerState())
-    this.#publishStateChange('trustGraph')
+    this.#publishOwnChange()
   }
 
   async #setViewer(twitterId: string | null): Promise<ViewerState> {
@@ -4120,7 +4120,7 @@ export class AttentionXBackend {
       )
     }
     await this.#syncXPostRowAfterTrustPublish(input.subject, input.value)
-    this.#publishStateChange('trustGraph')
+    this.#publishOwnChange()
     return result!
   }
 
@@ -5161,7 +5161,7 @@ export class AttentionXBackend {
       score === '',
     )
     await this.#syncXPostRowAfterRatingPublish(input.subject, score)
-    this.#publishStateChange('trustGraph', {
+    this.#publishOwnChange({
       scope: 'ratings',
       subject: input.subject,
     })
@@ -5860,7 +5860,7 @@ export class AttentionXBackend {
     })
     const event = this.#assembleViewerEvent(template, viewer)
     await this.#commitAddressableEvent(event, viewer.publish)
-    this.#publishStateChange('trustGraph')
+    this.#publishOwnChange()
   }
 
   /**
@@ -7014,7 +7014,7 @@ export class AttentionXBackend {
       event,
       this.#appMode() === 'server' ? 'server' : 'relay',
     )
-    this.#publishStateChange('trustGraph')
+    this.#publishOwnChange()
     await this.#markXBindingSetup({
       twitterId,
       pubkey: event.pubkey,
@@ -9563,21 +9563,33 @@ export class AttentionXBackend {
     if (payload?.scope === 'ratings') this.#trustGraphTabRatings = true
     else this.#trustGraphTabFull = true
     if (this.#trustGraphTabTimer !== undefined) return
-    this.#trustGraphTabTimer = setTimeout(() => {
-      this.#trustGraphTabTimer = undefined
-      const full = this.#trustGraphTabFull
-      const ratings = this.#trustGraphTabRatings
-      this.#trustGraphTabFull = false
-      this.#trustGraphTabRatings = false
-      if (!full && !ratings) return
-      this.#sendToXTabs({
-        ...stateTopicMessage(
-          'trustGraph',
-          full ? undefined : { scope: 'ratings' },
-        ),
-        forPage: true,
-      })
-    }, this.#timelineRefreshSeconds() * 1000)
+    this.#trustGraphTabTimer = setTimeout(
+      () => this.#flushTrustGraphTab(),
+      this.#timelineRefreshSeconds() * 1000,
+    )
+  }
+
+  #flushTrustGraphTab(): void {
+    clearTimeout(this.#trustGraphTabTimer)
+    this.#trustGraphTabTimer = undefined
+    const full = this.#trustGraphTabFull
+    const ratings = this.#trustGraphTabRatings
+    this.#trustGraphTabFull = false
+    this.#trustGraphTabRatings = false
+    if (!full && !ratings) return
+    this.#sendToXTabs({
+      ...stateTopicMessage('trustGraph', full ? undefined : { scope: 'ratings' }),
+      forPage: true,
+    })
+  }
+
+  /**
+   * The user did this, so every screen shows it at once. The pause of the timeline is
+   * for what others send, and the publish delay is only for the relays.
+   */
+  #publishOwnChange(payload?: StateTopicPayloads['trustGraph']): void {
+    this.#publishStateChange('trustGraph', payload)
+    this.#flushTrustGraphTab()
   }
 
   #sendToXTabs(message: unknown): void {

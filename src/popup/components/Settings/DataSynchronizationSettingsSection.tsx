@@ -34,6 +34,7 @@ import {
   TIMELINE_REFRESH_MAX_SECONDS,
   TIMELINE_REFRESH_MIN_SECONDS,
 } from '../../../shared/timeline-refresh'
+import NetworkSizeControls from './NetworkSizeControls'
 import StorageRetentionControls from './StorageRetentionControls'
 import styles from './Settings.module.css'
 
@@ -487,6 +488,18 @@ export default function DataSynchronizationSettingsSection() {
           aria-label={t('settings.dataSync.autoSelfBind')}
         />
       </div>
+
+      {strategy === 'global-continuous' ? null : (
+        <NetworkSizeControls
+          syncing={active}
+          syncState={syncStatus.state}
+          onSyncStarted={() => {
+            void refreshStatus().then((status) => {
+              if (status && isLiveState(status)) startPoll()
+            })
+          }}
+        />
+      )}
 
       <StorageRetentionControls />
 

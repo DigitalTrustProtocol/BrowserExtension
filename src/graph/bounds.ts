@@ -18,7 +18,6 @@ export const RESOLVE_MAX_DEPTH_HARD_CAP = WOT_MAX_DEGREE_HARD_CAP
  */
 export const DEFAULT_GRAPH_BOUNDS: Readonly<GraphBounds> = Object.freeze({
   maxDepth: WOT_MAX_DEGREE_DEFAULT,
-  maxAuthorsPerLevel: 250,
   maxTotalAuthors: 1_000,
   maxEvents: 5_000,
 })
@@ -53,11 +52,6 @@ export function normalizeBounds(
 ): GraphBounds {
   return {
     maxDepth: bound('maxDepth', bounds.maxDepth, DEFAULT_GRAPH_BOUNDS.maxDepth),
-    maxAuthorsPerLevel: bound(
-      'maxAuthorsPerLevel',
-      bounds.maxAuthorsPerLevel,
-      DEFAULT_GRAPH_BOUNDS.maxAuthorsPerLevel,
-    ),
     maxTotalAuthors: bound(
       'maxTotalAuthors',
       bounds.maxTotalAuthors,

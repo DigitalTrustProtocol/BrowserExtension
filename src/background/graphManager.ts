@@ -60,6 +60,11 @@ import type {
   XIdentityDisplay,
   XPostDisplay,
 } from '../shared/contracts'
+import {
+  walkTrustNetwork,
+  type TrustNetwork,
+  type TrustNetworkLimits,
+} from '../relay/trust-network'
 import { RATE_INFORMATION_CONTEXT } from '../shared/trust-context'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { DEMO_EVENT_STATE } from '../storage'
@@ -597,114 +602,71 @@ export class GraphManager {
   }
 
   /**
-   * Positive, active, heap-resolved pubkey hops from these authors, including
-   * verified `user:id` aliases bound onto a pubkey node.
+   * Active positive trust of one author, as pubkeys. A trusted X account counts
+   * as the pubkey it is bound to.
    */
-  positiveChildren(
-    authors: readonly string[],
-    nowSeconds: number,
-  ): string[] {
-    const out = new Set<string>()
-    const opts = {
+  *#trustedBy(author: string, nowSeconds: number): Iterable<string> {
+    const seen = new Set<string>()
+    const connections = this.#ctx.graph.out(author, {
       context: RATE_INFORMATION_CONTEXT,
-      value: 1 as const,
+      value: 1,
       includeInactive: false,
       now: nowSeconds,
+    })
+    for (const conn of connections) {
+      const pubkey =
+        conn.subjectType === 'p'
+          ? conn.subject.toLowerCase()
+          : conn.subjectType === 'i'
+            ? this.#ctx.graph.iToP.get(conn.subject.toLowerCase())
+            : undefined
+      if (!pubkey || seen.has(pubkey) || !PUBKEY_HEX.test(pubkey)) continue
+      seen.add(pubkey)
+      yield pubkey
     }
-    for (const author of authors) {
-      const hex = author.trim().toLowerCase()
-      if (!PUBKEY_HEX.test(hex)) continue
-      for (const conn of this.#ctx.graph.out(hex, opts)) {
-        if (conn.subjectType === 'p' && PUBKEY_HEX.test(conn.subject)) {
-          out.add(conn.subject.toLowerCase())
-          continue
-        }
-        if (conn.subjectType !== 'i') continue
-        const bound = this.#ctx.graph.iToP.get(conn.subject.toLowerCase())
-        if (bound && PUBKEY_HEX.test(bound)) out.add(bound)
-      }
-    }
-    return [...out].sort()
   }
 
-  authorsFromRoots(
-    roots: readonly string[],
-    nowSeconds: number,
-    limits: {
-      maxDepth: number
-      maxAuthorsPerLevel: number
-      maxTotalAuthors: number
-    },
-  ): { authors: string[]; reasons: string[] } {
-    return this.positiveAuthorFrontier(roots, limits, nowSeconds)
+  /** Trust, rating, and binding claims of one author on the heap. */
+  #claimsBy(author: string): number {
+    const node = this.#ctx.graph.getNode(author)
+    if (!node) return 0
+    let count = node.bindings?.size ?? 0
+    for (const peers of node.outbound.values()) {
+      for (const edges of peers.values()) count += edges.length
+    }
+    return count
   }
 
-  positiveAuthorFrontier(
+  /**
+   * The user's network: who relay sync follows, what live subscriptions listen
+   * to, and what the settings screen counts.
+   */
+  trustNetwork(
     roots: readonly string[],
-    limits: {
-      maxDepth: number
-      maxAuthorsPerLevel: number
-      maxTotalAuthors: number
-    },
+    limits: TrustNetworkLimits,
     nowSeconds = Math.floor(Date.now() / 1_000),
-  ): { authors: string[]; reasons: string[] } {
-    const reasons = new Set<string>()
-    let current = [
-      ...new Set(
-        roots
-          .map((root) => root.trim().toLowerCase())
-          .filter((root) => PUBKEY_HEX.test(root)),
-      ),
-    ].sort()
-    if (current.length > limits.maxAuthorsPerLevel) {
-      current = current.slice(0, limits.maxAuthorsPerLevel)
-      reasons.add('maxAuthorsPerLevel')
-    }
-    if (current.length > limits.maxTotalAuthors) {
-      current = current.slice(0, limits.maxTotalAuthors)
-      reasons.add('maxTotalAuthors')
-    }
-    const discovered = new Set(current)
-    for (let depth = 0; depth <= limits.maxDepth; depth += 1) {
-      const children = this.positiveChildren(current, nowSeconds).filter(
-        (pubkey) => !discovered.has(pubkey),
-      )
-      if (depth === limits.maxDepth) {
-        if (children.length > 0) reasons.add('maxDepth')
-        break
-      }
-      let next = children
-      if (next.length > limits.maxAuthorsPerLevel) {
-        next = next.slice(0, limits.maxAuthorsPerLevel)
-        reasons.add('maxAuthorsPerLevel')
-      }
-      const remaining = limits.maxTotalAuthors - discovered.size
-      if (next.length > remaining) {
-        next = next.slice(0, Math.max(0, remaining))
-        reasons.add('maxTotalAuthors')
-      }
-      for (const pubkey of next) discovered.add(pubkey)
-      current = next
-      if (current.length === 0) break
-    }
-    return { authors: [...discovered], reasons: [...reasons] }
+  ): TrustNetwork {
+    return walkTrustNetwork(roots, limits, {
+      trustedBy: (author) => this.#trustedBy(author, nowSeconds),
+      claimsBy: (author) => this.#claimsBy(author),
+    })
   }
 
   /**
    * Every author the roots reach through positive trust within `maxDepth`
-   * hops, roots included. The sync frontier walk with its fan-out caps lifted.
+   * hops, roots included: `trustNetwork` without a limit on its size.
    */
   reachableAuthors(
     roots: readonly string[],
     maxDepth: number,
     nowSeconds = Math.floor(Date.now() / 1_000),
   ): Set<string> {
-    const { authors } = this.positiveAuthorFrontier(
+    const { authors } = this.trustNetwork(
       roots,
       {
         maxDepth,
-        maxAuthorsPerLevel: Number.POSITIVE_INFINITY,
         maxTotalAuthors: Number.POSITIVE_INFINITY,
+        maxEvents: Number.POSITIVE_INFINITY,
       },
       nowSeconds,
     )

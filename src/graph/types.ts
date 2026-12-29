@@ -258,11 +258,9 @@ export interface ResolveBounds {
  */
 export interface GraphBounds {
   maxDepth: number
-  /** Maximum newly reached pubkey authors at any depth after the root. */
-  maxAuthorsPerLevel: number
-  /** Maximum distinct authors, including the root. */
+  /** Maximum authors besides the root. Those it trusts directly always count in. */
   maxTotalAuthors: number
-  /** Maximum distinct source events retained by one sync. */
+  /** Maximum claims made by those authors. */
   maxEvents: number
 }
 

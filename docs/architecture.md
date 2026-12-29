@@ -619,8 +619,8 @@ are prunable:
   from **any** local key (vault accounts, the local account mirror, and X
   bindings), held locally at least 30 days (`firstSeenAt`). Such an author
   cannot change any score for those roots. The walk is
-  `GraphManager.reachableAuthors`: the sync frontier walk
-  (`positiveAuthorFrontier`) with fan-out caps lifted. Other users'
+  `GraphManager.reachableAuthors`: the sync walk (`trustNetwork`) without a
+  limit on its size. Other users'
   perspectives (viewer overlay) may lose data; that is the accepted line.
   With no local keys, nothing is pruned.
 
@@ -635,7 +635,7 @@ Deletes go through `deleteEvents` and `GraphManager.removeRecord` together.
 
 **Refill rules.** Pruning a user's events also deletes that author's
 per-author sync cursors, so if they come back into reach, sync fetches them
-in full. Post events would otherwise return on the daily full refresh, so
+in full. Post events would otherwise return on the weekly full read, so
 `RepositorySyncAdapter` drops events for `prunedAt` posts until the post is
 seen on X again. Under *Subscribe all*, new events from pruned authors keep
 arriving live and are pruned again after 30 days. `estimate()` can lag
@@ -667,7 +667,7 @@ after 15 s. Each batch:
 `prunedAt` in IndexedDB is the retry marker: a failed, truncated, or
 interrupted reload (including a worker restart mid-fetch) leaves it set, and
 the post reloads again the next time it is on screen after the backoff. The
-daily full refresh is not a fallback: it only re-pulls frontier authors under
+weekly full read is not a fallback: it only re-pulls frontier authors under
 per-author caps, so old statements about a post rarely come back that way.
 When a batch ends it publishes `trustGraph`; content's `invalidateAll`
 re-queries and the star's spinner — labelled "Rebuilding web of trust for
@@ -849,12 +849,37 @@ expands on active kind `37909` hops (`v` is `"1"` and `delegate` is `"1"`),
 and on X accounts aliased to a pubkey on the heap, which is only the operator's own.
 It does **not** yet expand through the pubkey of a trusted X account, so that
 key's own statements are not requested (see
-[binding-design.md § Known gaps](binding-design.md#known-gaps)). Depth, fan-out,
-total authors, and event counts are bounded. Each relay/scope cursor advances after EOSE
-and an unsaturated final page; failures persist retry/backoff and remain
-partial. The next query uses a 15-minute overlap window (the longest
-publish delay a user can set, 5 minutes, plus 10 minutes for retries); event IDs deduplicate overlap
-and multi-relay results.
+[binding-design.md § Known gaps](binding-design.md#known-gaps)).
+
+**Who is in the network.** `walkTrustNetwork` (`src/relay/trust-network.ts`)
+decides, for pulls, live subscriptions, and the counts in the settings. It goes
+out from the user one hop at a time. Within one distance, the people trusted by
+most of those one step nearer come first, and the pubkey settles the rest. It
+stops at Max degree, or at one of two limits the user can set under Data
+Synchronization: people (2,000, from 100 to 5,000) and the claims those people
+made (50,000, from 1,000 to 250,000). The people the user trusts directly are
+never left out. `GET_NETWORK_SIZE` answers with the limits, what is in the
+network now, and which limit left people out.
+
+**Order of a pull.** All four kinds of the nearest people are read, 200 people
+at a time, before anyone farther away. The network is walked again after each
+group, since what they say decides who comes next, and open pages are told to
+refresh. One person gives at most 2,000 claims of a kind per run, newest first,
+and one group beyond the direct contacts cannot add more than the room that is
+left (at least a tenth of the limit), so a flood stays small. A relay that does
+not answer is left alone until the next run.
+
+**What is asked for again.** Each relay, kind, and author has a cursor. It
+advances after EOSE and an unsaturated final page; failures persist
+retry/backoff and remain partial. A page under 100 claims is the last one, since
+some relays give no more than 100 at a time. The next query starts at the newest
+of two times: the author's last claim minus a 15-minute overlap (the longest
+publish delay a user can set, 5 minutes, plus 10 minutes for retries), or two
+days before the last complete answer. Without the second, one author who has
+been quiet for a year would make the whole group reach back a year. New authors
+are asked for apart from known ones. Everything of an author is read again once
+a week, on a day that depends on the pubkey. Event IDs deduplicate overlap and
+multi-relay results.
 
 Three mutually exclusive strategies live under Data Synchronization settings
 (relay URLs stay in Network):
@@ -866,11 +891,9 @@ Three mutually exclusive strategies live under Data Synchronization settings
   after X was last on screen, and then only the interval is left. Pausing the
   interval turns the connection off too. Stop ends a pull and holds the
   connection back only until the worker restarts or the next Sync now. The pull
-  is a correctness-first REQ/EOSE
-  BFS of kind `37909` (by author, no `#s`), then frozen-author kind `37910`
-  and kind `37911` with `#s: ["x.com"]` (these do not expand the frontier),
-  then frozen-author kind `37914` with `#s: ["x.com"]`, then capped per-batch
-  X-subject discovery.
+  asks for kind `37909` by author without `#s`, and for kinds `37910`, `37911`,
+  and `37914` with `#s: ["x.com"]`. Only `37909` leads to more people. Capped
+  X-subject discovery comes last.
 - **Continuous frontier** (`frontier-continuous`) — live subscriptions for
   the current heap-resolved pubkey frontier, kept open after EOSE. While this
   mode is selected, a 30-second `chrome.alarms` keep-warm (`attentionx-live-sync`)
@@ -889,6 +912,8 @@ Three mutually exclusive strategies live under Data Synchronization settings
 **New people.** A live subscription starts at about now. When the trusted
 network grows, both frontier modes ask once for what the new authors, and the
 people those authors trust, said earlier (`#followNewAuthors`), and then listen.
+Continuous mode does this at its start for everyone, since it may be the first
+that ever ran.
 
 **Other people's relays.** Every strategy also runs
 `RelaySynchronizer.syncAuthorSources` for the frontier authors: at the end of an

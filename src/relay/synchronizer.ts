@@ -8,10 +8,11 @@ import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { RELAY_LIST_KIND } from '../lib/nostr/kind-10002'
 import { planAuthorRelays } from './author-relays'
+import { TRUST_STATEMENT_KIND } from './graph'
 import {
-  activePositivePubkeyEdges,
-  TRUST_STATEMENT_KIND,
-} from './graph'
+  NETWORK_CLAIMS_DEFAULT,
+  NETWORK_PEOPLE_DEFAULT,
+} from '../shared/network-size'
 import {
   AUTHOR_SYNC_FILTER_BATCH,
   batchAuthors,
@@ -22,6 +23,8 @@ import {
   buildAuthorsTrustSyncFilter,
   buildXAccountTrustDiscoveryFilter,
   buildXPostSubjectFilter,
+  SAME_SECOND_PAGE_SIZE,
+  SMALLEST_RELAY_PAGE,
   SYNC_PAGE_SIZE,
   xSubjectBatchSyncScope,
 } from './filters'
@@ -30,6 +33,7 @@ import {
   DEFAULT_RETRY_POLICY,
   retryDelayMs,
 } from './retry'
+import type { TrustNetworkLimit, TrustNetworkLimits } from './trust-network'
 import {
   systemClock,
   type Clock,
@@ -46,10 +50,25 @@ import {
 } from './types'
 
 const HEX_64 = /^[0-9a-f]{64}$/
-const FULL_REFRESH_INTERVAL_MS = 24 * 60 * 60 * 1_000
-const MAX_PAGES = 20
+const DAY_MS = 24 * 60 * 60 * 1_000
+/** X accounts are asked for in full once a day, people once a week. */
+const X_REFRESH_INTERVAL_MS = DAY_MS
+const AUTHOR_REFRESH_INTERVAL_MS = 7 * DAY_MS
+/**
+ * After a complete answer only what is newer is asked for. A claim may reach a
+ * relay later than its own date says; up to this much later it is still found.
+ */
+const LATE_ARRIVAL_SECONDS = 2 * 24 * 60 * 60
+/** Stops a relay that never comes to an end. Budgets end a normal query. */
+const MAX_PAGES = 1_000
+/**
+ * Claims of one kind taken from one person in one run, newest first. One person
+ * with endless claims must not use up the room of everybody else.
+ */
+const MAX_EVENTS_PER_AUTHOR = 2_000
 /** Events of one kind taken from one relay that only another person listed. */
 const MAX_AUTHOR_RELAY_EVENTS = 1_000
+const MAX_AUTHOR_RELAY_EVENTS_EACH = 50
 /** A stranger's relay gets one try. The next run asks again. */
 const AUTHOR_RELAY_RETRY: RetryPolicy = {
   ...DEFAULT_RETRY_POLICY,
@@ -71,23 +90,15 @@ const EVENT_KIND: Readonly<Record<AuthorSyncKind, number>> = {
   relayList: RELAY_LIST_KIND,
 }
 
-export interface GraphSyncLimits {
-  maxDepth: number
-  maxAuthorsPerLevel: number
-  maxTotalAuthors: number
-  maxEvents: number
-  /** Separate budget for kind 37914 so ratings cannot starve trust BFS. */
-  maxRatingEvents?: number
+export interface GraphSyncLimits extends TrustNetworkLimits {
   /** Independent budget for `#i=user:id` discovery. */
   maxDiscoveryEvents?: number
 }
 
 export const DEFAULT_GRAPH_SYNC_LIMITS: GraphSyncLimits = {
   maxDepth: 2,
-  maxAuthorsPerLevel: 50,
-  maxTotalAuthors: 150,
-  maxEvents: 2_000,
-  maxRatingEvents: 2_000,
+  maxTotalAuthors: NETWORK_PEOPLE_DEFAULT,
+  maxEvents: NETWORK_CLAIMS_DEFAULT,
   maxDiscoveryEvents: 400,
 }
 
@@ -95,7 +106,7 @@ export interface RelaySynchronizerDependencies {
   client: RelayQueryClient & Pick<RelaySubscribeClient, 'releaseRelay'>
   cursors: SyncCursorRepository
   events: RelayEventRepository
-  frontier?: GraphFrontierReader
+  frontier: GraphFrontierReader
   onProvenance?: (observation: RelayProvenance) => void | Promise<void>
   onRetry?: (notice: RetryNotice) => void | Promise<void>
   clock?: Clock
@@ -109,6 +120,10 @@ export interface SynchronizeOptions {
   overlapSeconds: number
   xUserIds?: readonly string[]
   limits?: GraphSyncLimits
+  /** People whose claims were read before and are now followed live. */
+  alreadyPulled?: ReadonlySet<string>
+  /** After each group of people that brought something new. */
+  onProgress?: () => void
   retryPolicy?: RetryPolicy
   signal?: AbortSignal
 }
@@ -120,6 +135,10 @@ export interface RelayQueryOutcome {
   attempts: number
   completed: boolean
   error?: string
+  /** The relay gave no complete answer in any attempt. */
+  unanswered?: boolean
+  /** The network is as large as the user allows. Nothing went wrong. */
+  networkFull?: boolean
 }
 
 export interface AuthorSourcesResult {
@@ -130,13 +149,7 @@ export interface AuthorSourcesResult {
   authorRelayQueries: RelayQueryOutcome[]
 }
 
-export type SyncTruncationReason =
-  | 'maxDepth'
-  | 'maxAuthorsPerLevel'
-  | 'maxTotalAuthors'
-  | 'maxEvents'
-  | 'maxRatingEvents'
-  | 'maxDiscoveryEvents'
+export type SyncTruncationReason = TrustNetworkLimit | 'maxDiscoveryEvents'
 
 export interface SynchronizeResult {
   authors: string[]
@@ -159,13 +172,6 @@ class EventLimitReachedError extends Error {
   }
 }
 
-class RatingEventLimitReachedError extends Error {
-  constructor() {
-    super('Relay synchronization reached maxRatingEvents')
-    this.name = 'RatingEventLimitReachedError'
-  }
-}
-
 class DiscoveryEventLimitReachedError extends Error {
   constructor() {
     super('Relay synchronization reached maxDiscoveryEvents')
@@ -177,21 +183,56 @@ function assertLimits(limits: GraphSyncLimits): void {
   if (
     !Number.isInteger(limits.maxDepth) ||
     limits.maxDepth < 0 ||
-    !Number.isInteger(limits.maxAuthorsPerLevel) ||
-    limits.maxAuthorsPerLevel < 1 ||
     !Number.isInteger(limits.maxTotalAuthors) ||
     limits.maxTotalAuthors < 1 ||
     !Number.isInteger(limits.maxEvents) ||
     limits.maxEvents < 1 ||
-    (limits.maxRatingEvents !== undefined &&
-      (!Number.isInteger(limits.maxRatingEvents) ||
-        limits.maxRatingEvents < 1)) ||
     (limits.maxDiscoveryEvents !== undefined &&
       (!Number.isInteger(limits.maxDiscoveryEvents) ||
         limits.maxDiscoveryEvents < 1))
   ) {
     throw new Error('Invalid graph synchronization limits')
   }
+}
+
+/** Claims that may still be stored. Shared by the questions about one group. */
+interface ClaimRoom {
+  left: number
+}
+
+interface AuthorCursor {
+  author: string
+  scope: string
+  previous: SyncCursor | undefined
+  /** Undefined reads everything. */
+  since: number | undefined
+}
+
+function lastSeenSince(
+  cursor: SyncCursor,
+  overlapSeconds: number,
+  nowSeconds: number,
+): number {
+  return Math.max(
+    0,
+    Math.min(cursor.lastSeenCreatedAt, nowSeconds) - overlapSeconds,
+  )
+}
+
+/**
+ * From when to ask for one person's claims. The last complete answer counts,
+ * not only their last claim: one question covers many people, and the one who
+ * has been quiet longest would make it reach back that far for everybody.
+ */
+export function authorSince(
+  cursor: SyncCursor,
+  overlapSeconds: number,
+  nowSeconds: number,
+): number {
+  return Math.max(
+    lastSeenSince(cursor, overlapSeconds, nowSeconds),
+    Math.floor(cursor.lastEoseAt / 1_000) - LATE_ARRIVAL_SECONDS,
+  )
 }
 
 function errorMessage(error: unknown): string {
@@ -274,47 +315,12 @@ export class RelaySynchronizer {
 
     const reasons = new Set<SyncTruncationReason>()
     const nowSeconds = Math.floor(this.clock.now() / 1_000)
-    const seeded = this.dependencies.frontier?.authorsFromRoots(
-      requestedRoots,
-      nowSeconds,
-      {
-        maxDepth: limits.maxDepth,
-        maxAuthorsPerLevel: limits.maxAuthorsPerLevel,
-        maxTotalAuthors: limits.maxTotalAuthors,
-      },
-    )
-    let currentLevel =
-      seeded?.authors && seeded.authors.length > 0
-        ? [...seeded.authors]
-        : [...requestedRoots]
-    for (const reason of seeded?.reasons ?? []) {
-      if (
-        reason === 'maxDepth' ||
-        reason === 'maxAuthorsPerLevel' ||
-        reason === 'maxTotalAuthors'
-      ) {
-        reasons.add(reason)
-      }
-    }
-    if (currentLevel.length > limits.maxAuthorsPerLevel) {
-      currentLevel = currentLevel.slice(0, limits.maxAuthorsPerLevel)
-      reasons.add('maxAuthorsPerLevel')
-    }
-    if (currentLevel.length > limits.maxTotalAuthors) {
-      currentLevel = currentLevel.slice(0, limits.maxTotalAuthors)
-      reasons.add('maxTotalAuthors')
-    }
-
-    const discovered = new Set(currentLevel)
-    const seenOutcomes = new Map<string, EventIngestResult>()
-    const ratingSeenOutcomes = new Map<string, EventIngestResult>()
     const discoverySeenOutcomes = new Map<string, EventIngestResult>()
     const queries: RelayQueryOutcome[] = []
+    let eventsProcessed = 0
     let eventsStored = 0
     let duplicates = 0
     let rejected = 0
-    let stoppedByEventLimit = false
-    let stoppedByRatingEventLimit = false
     const counters = {
       onStored: () => {
         eventsStored += 1
@@ -326,202 +332,137 @@ export class RelaySynchronizer {
         rejected += 1
       },
     }
-    const maxRatingEvents =
-      limits.maxRatingEvents ??
-      DEFAULT_GRAPH_SYNC_LIMITS.maxRatingEvents ??
-      2_000
     const maxDiscoveryEvents =
       limits.maxDiscoveryEvents ??
       DEFAULT_GRAPH_SYNC_LIMITS.maxDiscoveryEvents ??
       400
-    const perAuthorCap = Math.max(
-      20,
-      Math.floor(limits.maxEvents / Math.max(1, limits.maxTotalAuthors)),
-    )
-    const authorCounts = new Map<string, number>()
+    // A relay that does not answer is left alone until the next run. Asking it
+    // again for every group of people would hold up the relays that do.
+    const silent = new Set<string>()
+    const note = (outcome: RelayQueryOutcome) => {
+      queries.push(outcome)
+      if (outcome.unanswered) silent.add(outcome.relayUrl)
+    }
 
-    const fetchTrustLevel = async (authors: readonly string[]) => {
-      for (const relayUrl of relayUrls) {
-        for (const batch of batchAuthors(authors, AUTHOR_SYNC_FILTER_BATCH)) {
-          const outcome = await this.syncAuthorBatchFromRelay({
+    /*
+     * Nearest first: every claim of the people at one distance is read before
+     * anyone farther away. What they say decides who comes next, so the network
+     * is walked again after each group.
+     */
+    const walk = () =>
+      this.dependencies.frontier.trustNetwork(
+        requestedRoots,
+        limits,
+        nowSeconds,
+      )
+    const pulled = new Set(options.alreadyPulled)
+    const authors: string[] = []
+    let network = walk()
+    while (!options.signal?.aborted) {
+      const distance = network.levels.findIndex((level) =>
+        level.some((author) => !pulled.has(author)),
+      )
+      if (distance < 0) break
+      const group = network.levels[distance]!
+        .filter((author) => !pulled.has(author))
+        .slice(0, AUTHOR_SYNC_FILTER_BATCH)
+      for (const author of group) pulled.add(author)
+      authors.push(...group)
+
+      const storedBefore = eventsStored
+      const seenOutcomes = new Map<string, EventIngestResult>()
+      // Room for what these people may add. The walk leaves out people once the
+      // limit is reached; this stops a flood within one group. Those already in
+      // the network keep some room for what they say next.
+      const room = {
+        left:
+          distance <= 1
+            ? Number.POSITIVE_INFINITY
+            : Math.max(
+                limits.maxEvents - network.claims,
+                Math.ceil(limits.maxEvents / 10),
+              ),
+      }
+      for (const kind of ['trust', 'avatar', 'binding', 'rating'] as const) {
+        const authorCounts = new Map<string, number>()
+        for (const relayUrl of relayUrls) {
+          if (silent.has(relayUrl)) continue
+          const outcomes = await this.syncAuthorsFromRelay({
             relayUrl,
-            authors: batch,
-            kind: 'trust',
+            authors: group,
+            kind,
             baseScope: options.scope,
             overlapSeconds: options.overlapSeconds,
             retryPolicy,
             signal: options.signal,
             seenOutcomes,
-            maxEvents: limits.maxEvents,
-            perAuthorCap,
+            maxEvents: Number.POSITIVE_INFINITY,
+            room,
+            perAuthorCap:
+              distance === 0 ? Number.POSITIVE_INFINITY : MAX_EVENTS_PER_AUTHOR,
             authorCounts,
             ...counters,
           })
-          queries.push(outcome)
-          if (outcome.error === 'Relay synchronization reached maxEvents') {
-            reasons.add('maxEvents')
-            stoppedByEventLimit = true
-            return
-          }
-        }
-        if (stoppedByEventLimit) return
-      }
-    }
-
-    await fetchTrustLevel(currentLevel)
-
-    for (
-      let depth = 0;
-      depth <= limits.maxDepth && currentLevel.length > 0 && !stoppedByEventLimit;
-      depth += 1
-    ) {
-      const nextCandidates = await this.nextHopAuthors(
-        currentLevel,
-        discovered,
-        nowSeconds,
-      )
-      if (depth === limits.maxDepth) {
-        if (nextCandidates.length > 0) reasons.add('maxDepth')
-        break
-      }
-      let nextLevel = nextCandidates
-      if (nextLevel.length > limits.maxAuthorsPerLevel) {
-        nextLevel = nextLevel.slice(0, limits.maxAuthorsPerLevel)
-        reasons.add('maxAuthorsPerLevel')
-      }
-      const remainingAuthors = limits.maxTotalAuthors - discovered.size
-      if (nextLevel.length > remainingAuthors) {
-        nextLevel = nextLevel.slice(0, Math.max(0, remainingAuthors))
-        reasons.add('maxTotalAuthors')
-      }
-      for (const pubkey of nextLevel) discovered.add(pubkey)
-      currentLevel = nextLevel
-      if (currentLevel.length === 0) break
-      await fetchTrustLevel(currentLevel)
-    }
-
-    const frozenAuthors = [...discovered]
-    if (!stoppedByEventLimit) {
-      for (const kind of ['avatar', 'binding'] as const) {
-        for (const relayUrl of relayUrls) {
-          for (const batch of batchAuthors(
-            frozenAuthors,
-            AUTHOR_SYNC_FILTER_BATCH,
-          )) {
-            const outcome = await this.syncAuthorBatchFromRelay({
-              relayUrl,
-              authors: batch,
-              kind,
-              baseScope: options.scope,
-              overlapSeconds: options.overlapSeconds,
-              retryPolicy,
-              signal: options.signal,
-              seenOutcomes: new Map(),
-              maxEvents: maxRatingEvents,
-              perAuthorCap,
-              authorCounts: new Map(),
-              ...counters,
-            })
-            queries.push(outcome)
-          }
+          outcomes.forEach(note)
         }
       }
-      for (const relayUrl of relayUrls) {
-        for (const batch of batchAuthors(
-          frozenAuthors,
-          AUTHOR_SYNC_FILTER_BATCH,
-        )) {
-          if (stoppedByRatingEventLimit) break
-          const outcome = await this.syncAuthorBatchFromRelay({
-            relayUrl,
-            authors: batch,
-            kind: 'rating',
-            baseScope: options.scope,
-            overlapSeconds: options.overlapSeconds,
-            retryPolicy,
-            signal: options.signal,
-            seenOutcomes: ratingSeenOutcomes,
-            maxEvents: maxRatingEvents,
-            perAuthorCap,
-            authorCounts: new Map(),
-            ...counters,
-          })
-          queries.push(outcome)
-          if (
-            outcome.error ===
-            'Relay synchronization reached maxRatingEvents'
-          ) {
-            reasons.add('maxRatingEvents')
-            stoppedByRatingEventLimit = true
-          }
-        }
-      }
+      eventsProcessed += seenOutcomes.size
+      if (eventsStored > storedBefore) options.onProgress?.()
+      network = walk()
     }
+    for (const reason of network.reasons) reasons.add(reason)
 
-    let authorRelayQueries: RelayQueryOutcome[] = []
-    if (!stoppedByEventLimit) {
-      const sources = await this.syncAuthorSources({
-        authors: frozenAuthors,
-        relayUrls,
-        scope: options.scope,
-        overlapSeconds: options.overlapSeconds,
-        retryPolicy,
-        signal: options.signal,
-      })
-      eventsStored += sources.eventsStored
-      queries.push(...sources.queries)
-      authorRelayQueries = sources.authorRelayQueries
-    }
+    const answering = relayUrls.filter((relayUrl) => !silent.has(relayUrl))
+    const sources = await this.syncAuthorSources({
+      authors,
+      relayUrls: answering,
+      ownRelayUrls: relayUrls,
+      scope: options.scope,
+      overlapSeconds: options.overlapSeconds,
+      retryPolicy,
+      signal: options.signal,
+    })
+    eventsStored += sources.eventsStored
+    queries.push(...sources.queries)
 
     let stoppedByDiscoveryLimit = false
-    if (!stoppedByEventLimit) {
-      for (const relayUrl of relayUrls) {
-        for (const batch of batchXTrustSubjectIds(options.xUserIds ?? [])) {
-          const outcome = await this.syncXSubjectsFromRelay({
-            relayUrl,
-            twitterIds: batch,
-            baseScope: options.scope,
-            overlapSeconds: options.overlapSeconds,
-            retryPolicy,
-            signal: options.signal,
-            seenOutcomes: discoverySeenOutcomes,
-            maxEvents: maxDiscoveryEvents,
-            ...counters,
-          })
-          queries.push(outcome)
-          if (
-            outcome.error ===
-            'Relay synchronization reached maxDiscoveryEvents'
-          ) {
-            reasons.add('maxDiscoveryEvents')
-            stoppedByDiscoveryLimit = true
-            break
-          }
+    for (const relayUrl of answering) {
+      for (const batch of batchXTrustSubjectIds(options.xUserIds ?? [])) {
+        const outcome = await this.syncXSubjectsFromRelay({
+          relayUrl,
+          twitterIds: batch,
+          baseScope: options.scope,
+          overlapSeconds: options.overlapSeconds,
+          retryPolicy,
+          signal: options.signal,
+          seenOutcomes: discoverySeenOutcomes,
+          maxEvents: maxDiscoveryEvents,
+          ...counters,
+        })
+        note(outcome)
+        if (outcome.unanswered) break
+        if (
+          outcome.error === 'Relay synchronization reached maxDiscoveryEvents'
+        ) {
+          reasons.add('maxDiscoveryEvents')
+          stoppedByDiscoveryLimit = true
+          break
         }
-        if (stoppedByDiscoveryLimit) break
       }
+      if (stoppedByDiscoveryLimit) break
     }
 
-    const complete =
-      queries.every((query) => query.completed) &&
-      !stoppedByEventLimit &&
-      !stoppedByRatingEventLimit &&
-      !stoppedByDiscoveryLimit
-
     return {
-      authors: frozenAuthors,
-      eventsProcessed:
-        seenOutcomes.size +
-        ratingSeenOutcomes.size +
-        discoverySeenOutcomes.size,
+      authors,
+      eventsProcessed: eventsProcessed + discoverySeenOutcomes.size,
       eventsStored,
       duplicates,
       rejected,
       queries,
-      authorRelayQueries,
+      authorRelayQueries: sources.authorRelayQueries,
       truncated: reasons.size > 0,
       truncationReasons: [...reasons],
-      complete,
+      complete: queries.every((query) => query.completed || query.networkFull),
     }
   }
 
@@ -533,7 +474,10 @@ export class RelaySynchronizer {
    */
   async syncAuthorSources(options: {
     authors: readonly string[]
+    /** The user's relays to ask for relay lists. */
     relayUrls: readonly string[]
+    /** All of the user's relays, when some of them are not asked now. */
+    ownRelayUrls?: readonly string[]
     scope: string
     overlapSeconds: number
     retryPolicy?: RetryPolicy
@@ -556,7 +500,7 @@ export class RelaySynchronizer {
       const outcomes: RelayQueryOutcome[] = []
       for (const batch of batchAuthors(authors, AUTHOR_SYNC_FILTER_BATCH)) {
         if (options.signal?.aborted) break
-        const outcome = await this.syncAuthorBatchFromRelay({
+        const answers = await this.syncAuthorsFromRelay({
           relayUrl,
           authors: batch,
           kind,
@@ -565,21 +509,25 @@ export class RelaySynchronizer {
           retryPolicy,
           signal: options.signal,
           seenOutcomes: new Map(),
-          maxEvents: MAX_AUTHOR_RELAY_EVENTS,
+          maxEvents: Math.max(
+            MAX_AUTHOR_RELAY_EVENTS,
+            batch.length * MAX_AUTHOR_RELAY_EVENTS_EACH,
+          ),
           onStored: () => {
             result.eventsStored += 1
           },
           onDuplicate: () => {},
           onRejected: () => {},
         })
-        outcomes.push(outcome)
-        if (!outcome.completed) break
+        outcomes.push(...answers)
+        if (answers.some((outcome) => !outcome.completed)) break
       }
       return outcomes
     }
 
-    const ownRelays = unique(options.relayUrls.filter(Boolean))
-    for (const relayUrl of ownRelays) {
+    const asked = unique(options.relayUrls.filter(Boolean))
+    const ownRelays = unique([...(options.ownRelayUrls ?? []), ...asked])
+    for (const relayUrl of asked) {
       result.queries.push(
         ...(await pull(
           relayUrl,
@@ -680,30 +628,46 @@ export class RelaySynchronizer {
     return { eventsStored, queries, complete }
   }
 
-  private async nextHopAuthors(
-    currentLevel: readonly string[],
-    discovered: ReadonlySet<string>,
-    nowSeconds: number,
-  ): Promise<string[]> {
-    if (this.dependencies.frontier) {
-      return this.dependencies.frontier
-        .positiveChildren(currentLevel, nowSeconds)
-        .filter((pubkey) => !discovered.has(pubkey))
+  /**
+   * One kind by these people from one relay. Those who are due for a full read
+   * are asked for apart from the rest: one new person in a question would
+   * otherwise fetch everything of the others again.
+   */
+  private async syncAuthorsFromRelay(
+    input: Omit<
+      Parameters<RelaySynchronizer['syncAuthorBatchFromRelay']>[0],
+      'cursors'
+    >,
+  ): Promise<RelayQueryOutcome[]> {
+    const scopes = input.authors.map(
+      (author) =>
+        `${input.baseScope}:kind:${EVENT_KIND[input.kind]}:author:${author}`,
+    )
+    const cursors = await this.dependencies.cursors.getCursors(
+      input.relayUrl,
+      scopes,
+    )
+    const full: AuthorCursor[] = []
+    const newer: AuthorCursor[] = []
+    input.authors.forEach((author, index) => {
+      const previous = cursors[index]
+      const since = this.sinceForAuthor(author, previous, input.overlapSeconds)
+      const row = { author, scope: scopes[index]!, previous, since }
+      if (since === undefined) full.push(row)
+      else newer.push(row)
+    })
+    const outcomes: RelayQueryOutcome[] = []
+    for (const rows of [full, newer]) {
+      if (rows.length === 0) continue
+      const outcome = await this.syncAuthorBatchFromRelay({
+        ...input,
+        authors: rows.map((row) => row.author),
+        cursors: rows,
+      })
+      outcomes.push(outcome)
+      if (outcome.unanswered) break
     }
-    const next = new Set<string>()
-    for (const author of currentLevel) {
-      const authorEvents = await this.dependencies.events.listEventsByAuthor(
-        author,
-        TRUST_STATEMENT_KIND,
-      )
-      for (const pubkey of activePositivePubkeyEdges(
-        authorEvents,
-        nowSeconds,
-      )) {
-        if (!discovered.has(pubkey)) next.add(pubkey)
-      }
-    }
-    return [...next].sort()
+    return outcomes
   }
 
   private async syncAuthorBatchFromRelay(input: {
@@ -716,41 +680,29 @@ export class RelaySynchronizer {
     signal?: AbortSignal
     seenOutcomes: Map<string, EventIngestResult>
     maxEvents: number
+    room?: ClaimRoom
     perAuthorCap?: number
     authorCounts?: Map<string, number>
+    cursors: AuthorCursor[]
     onStored: () => void
     onDuplicate: () => void
     onRejected: () => void
   }): Promise<RelayQueryOutcome> {
     const authors = [...input.authors].sort()
     const expectedKind = EVENT_KIND[input.kind]
-    const scope =
+    const scope = `${input.baseScope}:kind:${expectedKind}:${
       authors.length === 1
-        ? `${input.baseScope}:kind:${expectedKind}:author:${authors[0]}`
-        : `${input.baseScope}:kind:${expectedKind}:authors:${authors.join(',')}`
-    const perAuthorScopes = authors.map(
-      (author) => `${input.baseScope}:kind:${expectedKind}:author:${author}`,
-    )
-    const cursors = await Promise.all(
-      perAuthorScopes.map((authorScope) =>
-        this.dependencies.cursors.getCursor(input.relayUrl, authorScope),
-      ),
-    )
-    const sinces = cursors.map((cursor) =>
-      this.sinceFromCursor(cursor, input.overlapSeconds),
-    )
-    const since =
-      sinces.every((value) => value === undefined)
-        ? undefined
-        : Math.min(
-            ...sinces.map((value) => value ?? 0),
-          )
+        ? `author:${authors[0]}`
+        : `authors:${authors.length}`
+    }`
+    const sinces = input.cursors.map((row) => row.since)
+    const since = sinces.includes(undefined)
+      ? undefined
+      : Math.min(...(sinces as number[]))
     const authorSet = new Set(authors)
-    const limitError =
-      input.kind === 'rating'
-        ? () => new RatingEventLimitReachedError()
-        : () => new EventLimitReachedError()
-    const authorLabel = authors.length === 1 ? authors[0]! : authors.join(',')
+    const authorLabel =
+      authors.length === 1 ? authors[0]! : `${authors.length} authors`
+    const { perAuthorCap = Number.POSITIVE_INFINITY, authorCounts } = input
 
     return this.queryPaged({
       relayUrl: input.relayUrl,
@@ -760,16 +712,21 @@ export class RelaySynchronizer {
       signal: input.signal,
       seenOutcomes: input.seenOutcomes,
       maxEvents: input.maxEvents,
-      buildFilter: (pageSince, until, limit) => ({
-        ...buildAuthorKindFilter(input.kind, authors, pageSince, until),
-        limit,
-      }),
+      room: input.room,
+      buildFilter: (pageSince, until, limit) => {
+        // Someone who reached the cap is left out of the pages that follow.
+        const open = authors.filter(
+          (author) => (authorCounts?.get(author) ?? 0) < perAuthorCap,
+        )
+        return open.length === 0
+          ? undefined
+          : {
+              ...buildAuthorKindFilter(input.kind, open, pageSince, until),
+              limit,
+            }
+      },
       since,
-      perAuthorCursors: authors.map((author, index) => ({
-        author,
-        scope: perAuthorScopes[index]!,
-        previous: cursors[index],
-      })),
+      perAuthorCursors: input.cursors,
       accept: (event) => {
         if (event.kind !== expectedKind) return false
         if (!authorSet.has(event.pubkey)) return false
@@ -781,9 +738,9 @@ export class RelaySynchronizer {
         }
         return true
       },
-      perAuthorCap: input.perAuthorCap,
-      authorCounts: input.authorCounts,
-      limitError,
+      perAuthorCap,
+      authorCounts,
+      limitError: () => new EventLimitReachedError(),
       onStored: input.onStored,
       onDuplicate: input.onDuplicate,
       onRejected: input.onRejected,
@@ -844,16 +801,34 @@ export class RelaySynchronizer {
     overlapSeconds: number,
   ): number | undefined {
     if (cursor === undefined) return undefined
-    return Math.floor(cursor.lastEoseAt / FULL_REFRESH_INTERVAL_MS) ===
-      Math.floor(this.clock.now() / FULL_REFRESH_INTERVAL_MS)
-      ? Math.max(
-          0,
-          Math.min(
-            cursor.lastSeenCreatedAt,
-            Math.floor(this.clock.now() / 1_000),
-          ) - overlapSeconds,
+    return Math.floor(cursor.lastEoseAt / X_REFRESH_INTERVAL_MS) ===
+      Math.floor(this.clock.now() / X_REFRESH_INTERVAL_MS)
+      ? lastSeenSince(
+          cursor,
+          overlapSeconds,
+          Math.floor(this.clock.now() / 1_000),
         )
       : undefined
+  }
+
+  /**
+   * Undefined asks for everything: the first time, and then once a week. The
+   * day differs per person, so a network is not fetched again all at once.
+   */
+  private sinceForAuthor(
+    author: string,
+    cursor: SyncCursor | undefined,
+    overlapSeconds: number,
+  ): number | undefined {
+    if (!cursor?.lastEoseAt) return undefined
+    const now = this.clock.now()
+    const offset =
+      (Number.parseInt(author.slice(0, 8), 16) / 2 ** 32) *
+      AUTHOR_REFRESH_INTERVAL_MS
+    const week = (at: number) =>
+      Math.floor((at + offset) / AUTHOR_REFRESH_INTERVAL_MS)
+    if (week(cursor.lastEoseAt) !== week(now)) return undefined
+    return authorSince(cursor, overlapSeconds, Math.floor(now / 1_000))
   }
 
   private async queryPaged(input: {
@@ -864,7 +839,13 @@ export class RelaySynchronizer {
     signal?: AbortSignal
     seenOutcomes: Map<string, EventIngestResult>
     maxEvents: number
-    buildFilter: (since: number | undefined, until: number | undefined, limit: number) => Filter
+    room?: ClaimRoom
+    /** Undefined when there is nobody left to ask about. */
+    buildFilter: (
+      since: number | undefined,
+      until: number | undefined,
+      limit: number,
+    ) => Filter | undefined
     since: number | undefined
     perAuthorCursors: Array<{
       author: string
@@ -888,16 +869,22 @@ export class RelaySynchronizer {
       try {
         let until: number | undefined
         let unsaturated = false
-        let stalled = false
+        let fullPage = SMALLEST_RELAY_PAGE
+        let pageSize = SYNC_PAGE_SIZE
         for (let page = 0; page < MAX_PAGES; page += 1) {
           const remaining = input.maxEvents - input.seenOutcomes.size
           if (remaining < 1) throw input.limitError()
-          const pageLimit = Math.min(SYNC_PAGE_SIZE, remaining)
+          const pageLimit = Math.min(pageSize, remaining)
+          const filter = input.buildFilter(input.since, until, pageLimit)
+          if (!filter) {
+            unsaturated = true
+            break
+          }
           let pageCount = 0
           let minCreated: number | undefined
           await this.dependencies.client.query({
             relayUrl: input.relayUrl,
-            filter: input.buildFilter(input.since, until, pageLimit),
+            filter,
             signal: input.signal,
             onEvent: async (event: Event) => {
               pageCount += 1
@@ -908,32 +895,40 @@ export class RelaySynchronizer {
               await this.ingestPagedEvent(event, input, maxSeenByAuthor)
             },
           })
-          if (pageCount < pageLimit) {
+          // A relay may give fewer than asked for and still hold more.
+          if (pageCount < Math.min(pageLimit, fullPage)) {
             unsaturated = true
             break
           }
+          fullPage = Math.max(fullPage, pageCount)
           if (minCreated === undefined) {
             unsaturated = true
             break
           }
           if (until !== undefined && minCreated >= until) {
-            stalled = true
-            break
+            // More claims from one second than fit on a page. Ask once for as
+            // many as the relay gives, then go on with what is older.
+            if (pageSize === SYNC_PAGE_SIZE) {
+              pageSize = SAME_SECOND_PAGE_SIZE
+              continue
+            }
+            minCreated -= 1
           }
           until = minCreated
+          pageSize = SYNC_PAGE_SIZE
         }
 
         if (unsaturated) {
           const now = this.clock.now()
-          for (const row of input.perAuthorCursors) {
-            await this.dependencies.cursors.setCursor({
+          await this.dependencies.cursors.setCursors(
+            input.perAuthorCursors.map((row) => ({
               relayUrl: input.relayUrl,
               scope: row.scope,
               lastSeenCreatedAt: maxSeenByAuthor.get(row.author) ?? 0,
               lastEoseAt: now,
               retry: { attempts: 0 },
-            })
-          }
+            })),
+          )
           return {
             relayUrl: input.relayUrl,
             author: input.authorLabel,
@@ -947,7 +942,7 @@ export class RelaySynchronizer {
           input.relayUrl,
           input.perAuthorCursors,
           attempt,
-          stalled ? 'page stall' : 'saturated',
+          'saturated',
         )
         return {
           relayUrl: input.relayUrl,
@@ -955,17 +950,17 @@ export class RelaySynchronizer {
           scope: input.scope,
           attempts: attempt,
           completed: false,
-          error: stalled
-            ? 'Relay page stalled on identical created_at'
-            : 'Relay query saturated before EOSE',
+          error: 'Relay query saturated before EOSE',
         }
       } catch (error) {
         if (
           error instanceof EventLimitReachedError ||
-          error instanceof RatingEventLimitReachedError ||
           error instanceof DiscoveryEventLimitReachedError ||
           attempt >= input.retryPolicy.maxAttempts
         ) {
+          const limited =
+            error instanceof EventLimitReachedError ||
+            error instanceof DiscoveryEventLimitReachedError
           await this.persistRetry(
             input.relayUrl,
             input.perAuthorCursors,
@@ -979,6 +974,10 @@ export class RelaySynchronizer {
             attempts: attempt,
             completed: false,
             error: errorMessage(error),
+            ...(limited ? {} : { unanswered: true }),
+            ...(error instanceof EventLimitReachedError && input.room
+              ? { networkFull: true }
+              : {}),
           }
         }
         const delayMs = retryDelayMs(
@@ -1039,6 +1038,7 @@ export class RelaySynchronizer {
       relayUrl: string
       seenOutcomes: Map<string, EventIngestResult>
       maxEvents: number
+      room?: ClaimRoom
       accept: (event: Event) => boolean
       perAuthorCap?: number
       authorCounts?: Map<string, number>
@@ -1053,7 +1053,10 @@ export class RelaySynchronizer {
     if (ingestResult !== undefined) {
       input.onDuplicate()
     } else {
-      if (input.seenOutcomes.size >= input.maxEvents) {
+      if (
+        input.seenOutcomes.size >= input.maxEvents ||
+        (input.room !== undefined && input.room.left < 1)
+      ) {
         throw input.limitError()
       }
       const authorCount = input.authorCounts?.get(event.pubkey) ?? 0
@@ -1068,11 +1071,10 @@ export class RelaySynchronizer {
         ingestResult = await this.dependencies.events.ingestEvent(event)
       }
       input.seenOutcomes.set(event.id, ingestResult)
+      input.authorCounts?.set(event.pubkey, authorCount + 1)
       if (ingestResult === 'stored') {
         input.onStored()
-        if (input.authorCounts) {
-          input.authorCounts.set(event.pubkey, authorCount + 1)
-        }
+        if (input.room) input.room.left -= 1
       } else if (ingestResult === 'duplicate') {
         input.onDuplicate()
       } else {
@@ -1100,8 +1102,8 @@ export class RelaySynchronizer {
     lastError: string,
   ): Promise<void> {
     const now = this.clock.now()
-    for (const row of rows) {
-      await this.dependencies.cursors.setCursor({
+    await this.dependencies.cursors.setCursors(
+      rows.map((row) => ({
         relayUrl,
         scope: row.scope,
         lastSeenCreatedAt: row.previous?.lastSeenCreatedAt ?? 0,
@@ -1111,7 +1113,7 @@ export class RelaySynchronizer {
           nextRetryAt: now,
           lastError,
         },
-      })
-    }
+      })),
+    )
   }
 }

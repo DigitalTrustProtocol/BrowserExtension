@@ -1,5 +1,6 @@
 import type { BindingFollow } from '../shared/wot-binding-follow'
 import type { AppMode } from '../shared/app-mode'
+import type { NetworkSize } from '../shared/network-size'
 import { normalizeRelayList } from '../shared/relay-list'
 import type { StorageRetentionSettings } from '../shared/storage-retention'
 import type { SyncStrategy } from '../shared/sync-strategy'
@@ -49,6 +50,7 @@ export interface ExportedSettings {
   syncIntervalMinutes?: number
   timelineRefreshSeconds?: number
   publishDelaySeconds?: number
+  networkSize?: NetworkSize
   wotAutoLower?: boolean
   syncStrategy?: SyncStrategy
   externalProfilesEnabled?: boolean
@@ -99,6 +101,7 @@ interface SettingsSource {
   syncIntervalMinutes?: number
   timelineRefreshSeconds?: number
   publishDelaySeconds?: number
+  networkSize?: NetworkSize
   wotAutoLower?: boolean
   syncStrategy?: SyncStrategy
   externalProfilesEnabled?: boolean
@@ -189,6 +192,9 @@ export function exportedSettings(
       : {}),
     ...(settings.publishDelaySeconds !== undefined
       ? { publishDelaySeconds: settings.publishDelaySeconds }
+      : {}),
+    ...(settings.networkSize !== undefined
+      ? { networkSize: { ...settings.networkSize } }
       : {}),
     ...(settings.wotAutoLower !== undefined
       ? { wotAutoLower: settings.wotAutoLower }

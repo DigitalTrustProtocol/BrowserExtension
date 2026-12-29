@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { BACKGROUND_API_VERSION } from '../../../shared/contracts'
+import type { NetworkSizeState } from '../../../shared/network-size'
 
 vi.mock('@lib/i18n.js', () => ({
   t: (key: string, params?: Record<string, string | number>) =>
@@ -45,6 +46,7 @@ type MockState = {
   strategy: string
   enabled: boolean
   status: { state: string; error?: string; finishedAt?: number; result?: { eventsStored: number } }
+  network: NetworkSizeState
   failInterval?: boolean
   failStrategy?: boolean
 }
@@ -55,6 +57,7 @@ const state: MockState = {
   strategy: 'frontier-interval',
   enabled: true,
   status: { state: 'idle' },
+  network: { maxPeople: 0, maxClaims: 0, people: 0, peopleFound: 0, claims: 0 },
 }
 
 describe('DataSynchronizationSettingsSection', () => {
@@ -67,6 +70,14 @@ describe('DataSynchronizationSettingsSection', () => {
     state.strategy = 'frontier-interval'
     state.enabled = true
     state.status = { state: 'idle' }
+    state.network = {
+      maxPeople: 2000,
+      maxClaims: 50000,
+      people: 149,
+      peopleFound: 1000,
+      claims: 380,
+      limitedBy: 'people',
+    }
     state.failInterval = false
     state.failStrategy = false
     host = document.createElement('div')
@@ -78,6 +89,7 @@ describe('DataSynchronizationSettingsSection', () => {
       strategy?: string
       enabled?: boolean
       seconds?: number
+      size?: { maxPeople: number; maxClaims: number }
     }) => {
       switch (request.type) {
         case 'GET_WOT_SYNC_INTERVAL':
@@ -109,6 +121,19 @@ describe('DataSynchronizationSettingsSection', () => {
             ok: true,
             version: BACKGROUND_API_VERSION,
             data: { seconds: 3 },
+          }
+        case 'SET_NETWORK_SIZE':
+          Object.assign(state.network, request.size)
+          return {
+            ok: true,
+            version: BACKGROUND_API_VERSION,
+            data: { ...state.network },
+          }
+        case 'GET_NETWORK_SIZE':
+          return {
+            ok: true,
+            version: BACKGROUND_API_VERSION,
+            data: { ...state.network },
           }
         case 'GET_TIMELINE_REFRESH':
           return {
@@ -266,6 +291,39 @@ describe('DataSynchronizationSettingsSection', () => {
       host.querySelector('[aria-label="settings.dataSync.refresh"]'),
     ).toBeNull()
     expect(host.textContent).toContain('settings.dataSync.strategy.continuousHint')
+  })
+
+  it('tells what the limits left out, and saves a new limit', async () => {
+    state.mode = 'production'
+    await renderSection()
+    expect(host.textContent).toContain(
+      `settings.dataSync.networkSize.limitedByPeople:{"people":"149","claims":"380","found":"${(1000).toLocaleString()}"}`,
+    )
+    const input = host.querySelector<HTMLInputElement>(
+      '[aria-label="settings.dataSync.networkSize.people"]',
+    )!
+    expect(input.value).toBe('2000')
+    state.network = { ...state.network, people: 999, limitedBy: undefined }
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(
+        input,
+        '3000',
+      )
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await act(async () => {
+      input.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    })
+    expect(state.network).toMatchObject({ maxPeople: 3000, maxClaims: 50000 })
+    expect(host.textContent).toContain(
+      'settings.dataSync.networkSize.all:{"people":"999","claims":"380"}',
+    )
+  })
+
+  it('has no size to set when it listens to everyone', async () => {
+    state.strategy = 'global-continuous'
+    await renderSection()
+    expect(host.textContent).not.toContain('settings.dataSync.networkSize')
   })
 
   it('rolls interval changes back when save fails', async () => {

@@ -495,6 +495,7 @@ describe('AttentionXBackend integration', () => {
       relays: ['wss://relay.example'],
       mode: 'production',
       publishDelaySeconds: 3,
+      networkSize: { maxPeople: 2_000, maxClaims: 50_000 },
       wotMaxDegree: 4,
       followTrustRed: 25,
       followTrustGreen: 75,
@@ -2464,7 +2465,6 @@ describe('AttentionXBackend integration', () => {
       version: 1,
       limits: {
         maxDepth: 0,
-        maxAuthorsPerLevel: 1,
         maxTotalAuthors: 1,
         maxEvents: 10,
       },
@@ -2523,7 +2523,6 @@ describe('AttentionXBackend integration', () => {
       version: 1,
       limits: {
         maxDepth: 0,
-        maxAuthorsPerLevel: 1,
         maxTotalAuthors: 1,
         maxEvents: 10,
       },
@@ -2596,7 +2595,6 @@ describe('AttentionXBackend integration', () => {
         version: 1,
         limits: {
           maxDepth: 0,
-          maxAuthorsPerLevel: 1,
           maxTotalAuthors: 1,
           maxEvents: 10,
         },
@@ -2658,7 +2656,6 @@ describe('AttentionXBackend integration', () => {
         version: 1,
         limits: {
           maxDepth: 0,
-          maxAuthorsPerLevel: 1,
           maxTotalAuthors: 1,
           maxEvents: 10,
         },
@@ -2721,7 +2718,6 @@ describe('AttentionXBackend integration', () => {
         version: 1,
         limits: {
           maxDepth: 0,
-          maxAuthorsPerLevel: 1,
           maxTotalAuthors: 1,
           maxEvents: 10,
         },
@@ -3542,7 +3538,6 @@ describe('AttentionXBackend integration', () => {
         version: 1,
         limits: {
           maxDepth: 0,
-          maxAuthorsPerLevel: 1,
           maxTotalAuthors: 1,
           maxEvents: 10,
         },
@@ -3619,6 +3614,46 @@ describe('AttentionXBackend integration', () => {
     expect(
       await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 }),
     ).toMatchObject({ state: 'stopped' })
+  })
+
+  it('reads what known people said earlier when continuous is the first to run', async () => {
+    const secretKey = generateSecretKey()
+    const friendKey = generateSecretKey()
+    const storage = await repository('sync-live-first')
+    await storage.ingestEvent({
+      event: finalizeEvent(
+        await buildKind37909Event({
+          pubkey: getPublicKey(friendKey),
+          value: '1',
+          delegate: true,
+          context: 'rate:information',
+          content: '',
+          createdAt: 10,
+        }),
+        secretKey,
+      ),
+    })
+    const relay = new FakeRelay()
+    const backend = await AttentionXBackend.create({
+      repository: storage,
+      settingsStore: new MemorySettings({
+        secretKeyHex: hex(secretKey),
+        relays: ['wss://relay.example'],
+        syncStrategy: 'frontier-continuous',
+      }),
+      relay,
+      now: () => 400_000,
+    })
+    await backend.handleRequest({ type: 'START_WOT_SYNC', version: 1 })
+    await vi.waitFor(
+      () =>
+        expect(relay.filters).toContainEqual({
+          ...buildAuthorTrustSyncFilter(getPublicKey(friendKey)),
+          limit: 200,
+        }),
+      { timeout: 3_000 },
+    )
+    await backend.handleRequest({ type: 'STOP_WOT_SYNC', version: 1 })
   })
 
   it('opens author-unfiltered global subscriptions for subscribe-all', async () => {
@@ -6020,7 +6055,6 @@ describe('AttentionXBackend integration', () => {
         version: 1,
         limits: {
           maxDepth: 0,
-          maxAuthorsPerLevel: 1,
           maxTotalAuthors: 1,
           maxEvents: 10,
         },
@@ -7660,6 +7694,72 @@ describe('Outbox delivery', () => {
     clock.now += HOLD_MS + 1
     await backend.runMaintenance()
     expect(relay.published.map((event) => event.id)).toEqual([withdrawal])
+  })
+
+  it('keeps the network within the size the user sets, and tells what is left out', async () => {
+    const secretKey = generateSecretKey()
+    const friendKey = generateSecretKey()
+    const trust = async (key: Uint8Array, pubkey: string) =>
+      finalizeEvent(
+        await buildKind37909Event({
+          pubkey,
+          value: '1',
+          delegate: true,
+          context: 'rate:information',
+          content: '',
+          createdAt: 10,
+        }),
+        key,
+      )
+    const storage = await repository('network-size')
+    await storage.ingestEvent({
+      event: await trust(secretKey, getPublicKey(friendKey)),
+    })
+    for (let index = 0; index < 150; index += 1) {
+      await storage.ingestEvent({
+        event: await trust(friendKey, getPublicKey(generateSecretKey())),
+      })
+    }
+    const settings = new MemorySettings({
+      secretKeyHex: hex(secretKey),
+      relays: ['wss://relay.example'],
+    })
+    const relay = new FakeRelay()
+    const backend = await AttentionXBackend.create({
+      repository: storage,
+      settingsStore: settings,
+      relay,
+      now: () => 400_000,
+    })
+    const all = { people: 151, peopleFound: 151, claims: 151 }
+    expect(
+      await backend.handleRequest({ type: 'GET_NETWORK_SIZE', version: 1 }),
+    ).toEqual({ maxPeople: 2_000, maxClaims: 50_000, ...all })
+
+    const set = (size: { maxPeople: number; maxClaims: number }) =>
+      backend.handleRequest({ type: 'SET_NETWORK_SIZE', version: 1, size })
+    expect(await set({ maxPeople: 5, maxClaims: 9_999_999 })).toEqual({
+      maxPeople: 100,
+      maxClaims: 250_000,
+      people: 100,
+      peopleFound: 151,
+      claims: 151,
+      limitedBy: 'people',
+    })
+    expect(settings.value).toMatchObject({
+      networkSize: { maxPeople: 100, maxClaims: 250_000 },
+    })
+    // The change starts a sync, and that keeps to the new size.
+    await vi.waitFor(async () => {
+      expect(
+        await backend.handleRequest({ type: 'GET_WOT_SYNC_STATUS', version: 1 }),
+      ).toMatchObject({
+        state: 'complete',
+        result: { truncationReasons: ['maxTotalAuthors'] },
+      })
+    })
+    const asked = new Set(relay.filters.flatMap((filter) => filter.authors ?? []))
+    expect(asked.size).toBe(101)
   })
 
   it('waits 3 seconds unless the user sets another time', async () => {

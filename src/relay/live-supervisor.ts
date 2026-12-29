@@ -5,16 +5,16 @@ import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { X_TRUST_SCOPE } from '../shared/x-identity'
 import { TRUST_STATEMENT_KIND } from './graph'
 import {
-  AUTHOR_SYNC_FILTER_BATCH,
-  batchAuthors,
   buildAuthorsRatingSyncFilter,
   buildAuthorsScopedKindSyncFilter,
   buildAuthorsTrustSyncFilter,
   buildGlobalKindSyncFilter,
   frontierKindSyncScope,
   globalKindSyncScope,
+  liveAuthorGroups,
 } from './filters'
 import { retryDelayMs } from './retry'
+import { authorSince } from './synchronizer'
 import {
   type Clock,
   type EventIngestResult,
@@ -379,7 +379,7 @@ export class LiveSyncSupervisor {
         ),
       )
     }
-    for (const batch of batchAuthors(this.#authors, AUTHOR_SYNC_FILTER_BATCH)) {
+    for (const batch of liveAuthorGroups(this.#authors)) {
       for (const kind of GLOBAL_SYNC_KINDS) {
         requests.push({
           filter: frontierFilter(kind, batch, since.get(kind)),
@@ -431,14 +431,10 @@ export class LiveSyncSupervisor {
     if (scopes.length === 0) return Math.max(0, nowSeconds - overlap)
     let min = nowSeconds
     let found = false
-    for (const scope of scopes) {
-      const cursor = await this.#deps.cursors.getCursor(relayUrl, scope)
+    for (const cursor of await this.#deps.cursors.getCursors(relayUrl, scopes)) {
       if (!cursor) continue
       found = true
-      min = Math.min(
-        min,
-        this.#sinceCursor(cursor.lastSeenCreatedAt, overlap, nowSeconds),
-      )
+      min = Math.min(min, authorSince(cursor, overlap, nowSeconds))
     }
     return found ? min : Math.max(0, nowSeconds - overlap)
   }

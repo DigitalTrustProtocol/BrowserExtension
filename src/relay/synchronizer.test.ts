@@ -1,19 +1,22 @@
-import type { Event } from 'nostr-tools'
+import type { Event, Filter } from 'nostr-tools'
 import { describe, expect, it, vi } from 'vitest'
 import { activePositivePubkeyEdges } from './graph'
 import {
   authorSyncScope,
   RelaySynchronizer,
   type GraphSyncLimits,
+  type RelaySynchronizerDependencies,
 } from './synchronizer'
 import {
   buildAuthorRatingSyncFilter,
   buildAuthorTrustSyncFilter,
   buildXAccountTrustDiscoveryFilter,
 } from './filters'
+import { walkTrustNetwork, type TrustNetworkLimits } from './trust-network'
 import type {
   Clock,
   EventIngestResult,
+  GraphFrontierReader,
   RelayEventRepository,
   RelayQueryClient,
   SyncCursor,
@@ -59,7 +62,7 @@ function event(input: {
   }
 }
 
-class MemoryEvents implements RelayEventRepository {
+class MemoryEvents implements RelayEventRepository, GraphFrontierReader {
   readonly stored = new Map<string, Event>()
 
   async ingestEvent(value: Event): Promise<EventIngestResult> {
@@ -70,13 +73,23 @@ class MemoryEvents implements RelayEventRepository {
     return 'stored'
   }
 
-  async listEventsByAuthor(
-    author: string,
-    kind: number,
-  ): Promise<readonly Event[]> {
-    return [...this.stored.values()].filter(
-      (value) => value.pubkey === author && value.kind === kind,
-    )
+  by(author: string): Event[] {
+    return [...this.stored.values()].filter((value) => value.pubkey === author)
+  }
+
+  trustNetwork(
+    roots: readonly string[],
+    limits: TrustNetworkLimits,
+    nowSeconds: number,
+  ) {
+    return walkTrustNetwork(roots, limits, {
+      trustedBy: (author) =>
+        activePositivePubkeyEdges(
+          this.by(author).filter((value) => value.kind === 37909),
+          nowSeconds,
+        ),
+      claimsBy: (author) => this.by(author).length,
+    })
   }
 }
 
@@ -92,11 +105,29 @@ class MemoryCursors implements SyncCursorRepository {
   ): Promise<SyncCursor | undefined> {
     return this.values.get(`${relayUrl}|${scope}`)
   }
+
+  async getCursors(relayUrl: string, scopes: readonly string[]) {
+    return scopes.map((scope) => this.values.get(`${relayUrl}|${scope}`))
+  }
+
+  async setCursors(cursors: readonly SyncCursor[]) {
+    for (const cursor of cursors) await this.setCursor(cursor)
+  }
+}
+
+function synchronizer(
+  dependencies: Omit<RelaySynchronizerDependencies, 'frontier' | 'events'> & {
+    events: MemoryEvents
+  },
+): RelaySynchronizer {
+  return new RelaySynchronizer({
+    ...dependencies,
+    frontier: dependencies.events,
+  })
 }
 
 const oneAuthorLimits: GraphSyncLimits = {
   maxDepth: 0,
-  maxAuthorsPerLevel: 10,
   maxTotalAuthors: 10,
   maxEvents: 20,
 }
@@ -117,13 +148,13 @@ describe('RelaySynchronizer', () => {
         if (request.filter.kinds?.[0] !== 37909) return
         expect(request.filter).toEqual({
           ...buildAuthorTrustSyncFilter(root, 90),
-          limit: 20,
+          limit: 200,
         })
         await request.onEvent(incoming)
       }),
     }
 
-    await new RelaySynchronizer({
+    await synchronizer({
       client,
       cursors,
       events: new MemoryEvents(),
@@ -151,8 +182,8 @@ describe('RelaySynchronizer', () => {
       lastSeenCreatedAt: 100,
       lastEoseAt: 1,
     })
-    const nextDayClock: Clock = {
-      now: () => 24 * 60 * 60 * 1_000 + 1,
+    const nextWeekClock: Clock = {
+      now: () => 7 * 24 * 60 * 60 * 1_000 + 1,
       sleep: async () => undefined,
     }
     const client: RelayQueryClient = {
@@ -161,11 +192,11 @@ describe('RelaySynchronizer', () => {
       }),
     }
 
-    await new RelaySynchronizer({
+    await synchronizer({
       client,
       cursors,
       events: new MemoryEvents(),
-      clock: nextDayClock,
+      clock: nextWeekClock,
     }).synchronize({
       relayUrls: [relay],
       rootPubkeys: [root],
@@ -175,7 +206,7 @@ describe('RelaySynchronizer', () => {
     })
 
     expect(cursors.values.get(`${relay}|${scope}`)?.lastEoseAt).toBe(
-      nextDayClock.now(),
+      nextWeekClock.now(),
     )
   })
 
@@ -196,7 +227,7 @@ describe('RelaySynchronizer', () => {
       },
     }
 
-    const result = await new RelaySynchronizer({
+    const result = await synchronizer({
       client,
       cursors,
       events: new MemoryEvents(),
@@ -240,7 +271,7 @@ describe('RelaySynchronizer', () => {
       },
     }
 
-    const result = await new RelaySynchronizer({
+    const result = await synchronizer({
       client,
       cursors: new MemoryCursors(),
       events,
@@ -263,7 +294,7 @@ describe('RelaySynchronizer', () => {
     expect(provenance).toHaveBeenCalledTimes(2)
   })
 
-  it('follows only bounded active positive edges and reports truncation', async () => {
+  it('follows only active positive edges as far as the limits allow', async () => {
     const byAuthor = new Map<string, Event[]>([
       [
         root,
@@ -298,18 +329,16 @@ describe('RelaySynchronizer', () => {
     const client: RelayQueryClient = {
       query: async (request) => {
         if (request.filter.kinds?.[0] !== 37909) return
-        const author = request.filter.authors?.[0]
-        if (!author) {
-          throw new Error('missing author filter')
-        }
-        queriedAuthors.push(author)
-        for (const value of byAuthor.get(author) ?? []) {
-          await request.onEvent(value)
+        for (const author of request.filter.authors ?? []) {
+          queriedAuthors.push(author)
+          for (const value of byAuthor.get(author) ?? []) {
+            await request.onEvent(value)
+          }
         }
       },
     }
 
-    const result = await new RelaySynchronizer({
+    const result = await synchronizer({
       client,
       cursors: new MemoryCursors(),
       events: new MemoryEvents(),
@@ -321,52 +350,248 @@ describe('RelaySynchronizer', () => {
       overlapSeconds: 10,
       limits: {
         maxDepth: 1,
-        maxAuthorsPerLevel: 1,
-        maxTotalAuthors: 3,
+        maxTotalAuthors: 1,
         maxEvents: 20,
       },
     })
 
-    expect(queriedAuthors).toEqual([root, childOne])
-    expect(result.authors).toEqual([root, childOne])
+    // Both are trusted directly, so a limit of one does not leave one out.
+    expect(queriedAuthors).toEqual([root, childOne, childTwo])
+    expect(result.authors).toEqual([root, childOne, childTwo])
     expect(result.truncated).toBe(true)
-    expect(result.truncationReasons).toEqual(
-      expect.arrayContaining(['maxAuthorsPerLevel', 'maxDepth']),
+    expect(result.truncationReasons).toEqual(['maxDepth'])
+  })
+
+  /** A relay that holds these claims and answers filters like a real one. */
+  function relayWith(claims: readonly Event[], mostPerAnswer = 500) {
+    const newestFirst = [...claims].sort((a, b) => b.created_at - a.created_at)
+    const filters: Filter[] = []
+    const client: RelayQueryClient = {
+      query: async ({ filter, onEvent }) => {
+        filters.push(filter)
+        const answer = newestFirst
+          .filter(
+            (claim) =>
+              filter.kinds?.includes(claim.kind) &&
+              filter.authors?.includes(claim.pubkey) &&
+              claim.created_at >= (filter.since ?? 0) &&
+              claim.created_at <= (filter.until ?? Infinity),
+          )
+          .slice(0, Math.min(filter.limit ?? Infinity, mostPerAnswer))
+        for (const claim of answer) await onEvent(claim)
+      },
+    }
+    return { client, filters }
+  }
+
+  const person = (index: number) => index.toString(16).padStart(64, '0')
+  let serial = 0
+  const claim = (author: string, createdAt: number, target?: string): Event => {
+    serial += 1
+    const id = serial.toString(16).padStart(64, '0')
+    return {
+      ...event({ id: '1', author, createdAt, target, d: id }),
+      id,
+    }
+  }
+  const people = (from: number, count: number) =>
+    Array.from({ length: count }, (_, index) => person(from + index))
+
+  const run = (
+    client: RelayQueryClient,
+    limits: Partial<GraphSyncLimits>,
+    given: {
+      events?: MemoryEvents
+      cursors?: MemoryCursors
+      clock?: Clock
+      relayUrls?: string[]
+      alreadyPulled?: ReadonlySet<string>
+      onProgress?: () => void
+    } = {},
+  ) => {
+    const events = given.events ?? new MemoryEvents()
+    return synchronizer({
+      client,
+      cursors: given.cursors ?? new MemoryCursors(),
+      events,
+      clock: given.clock ?? clock,
+    })
+      .synchronize({
+        relayUrls: given.relayUrls ?? [relay],
+        rootPubkeys: [root],
+        scope: 'trust',
+        overlapSeconds: 10,
+        limits: { maxDepth: 3, maxTotalAuthors: 100, maxEvents: 10_000, ...limits },
+        alreadyPulled: given.alreadyPulled,
+        onProgress: given.onProgress,
+        retryPolicy: {
+          maxAttempts: 1,
+          initialDelayMs: 0,
+          maxDelayMs: 0,
+          multiplier: 1,
+          jitterRatio: 0,
+        },
+      })
+      .then((result) => ({ result, events }))
+  }
+
+  it('reads everyone the user trusts directly, then the best known of the rest', async () => {
+    const direct = people(1_000, 300)
+    const far = people(1, 50)
+    const { client } = relayWith([
+      ...direct.map((target) => claim(root, 50, target)),
+      // Everyone far away is trusted by one, the last three of them by more.
+      ...far.map((target) => claim(direct[0]!, 50, target)),
+      ...far.slice(-3).map((target) => claim(direct[1]!, 50, target)),
+    ])
+    const { result } = await run(client, { maxTotalAuthors: 302 })
+    const read = new Set(result.authors)
+    expect(direct.every((pubkey) => read.has(pubkey))).toBe(true)
+    expect(result.authors.slice(-2)).toEqual(far.slice(-3, -1))
+    expect(result.authors).toHaveLength(303)
+    expect(result.truncationReasons).toEqual(['maxTotalAuthors'])
+    expect(result.complete).toBe(true)
+  })
+
+  it('reads everything the nearer people say before it asks about anyone farther', async () => {
+    const { client, filters } = relayWith([
+      claim(root, 50, childOne),
+      claim(childOne, 50, grandchild),
+    ])
+    await run(client, {})
+    expect(
+      filters
+        .filter((filter) => filter.kinds?.[0] !== 10002)
+        .map((filter) => [filter.kinds?.[0], filter.authors?.[0]]),
+    ).toEqual(
+      [root, childOne, grandchild].flatMap((author) =>
+        [37909, 37910, 37911, 37914].map((kind) => [kind, author]),
+      ),
     )
   })
 
-  it('stops at maxEvents without checkpointing an incomplete query', async () => {
+  it('stops adding people when their claims reach the limit', async () => {
+    const far = people(1, 400)
+    const { client } = relayWith([
+      claim(root, 50, childOne),
+      ...far.map((target) => claim(childOne, 50, target)),
+      ...far.flatMap((author) => [claim(author, 51), claim(author, 52)]),
+    ])
     const cursors = new MemoryCursors()
-    const client: RelayQueryClient = {
-      query: async (request) => {
-        if (request.filter.kinds?.[0] !== 37909) return
-        await request.onEvent(event({ id: '7', createdAt: 100 }))
-        await request.onEvent(event({ id: '8', createdAt: 101 }))
-      },
+    const events = new MemoryEvents()
+    const limits = { maxTotalAuthors: 1_000, maxEvents: 600 }
+    const first = await run(client, limits, { cursors, events })
+    expect(first.result.truncationReasons).toEqual(['maxEvents'])
+    expect(first.result.complete).toBe(true)
+    // 401 claims by the user and one friend, and room for about 200 more.
+    expect(events.stored.size).toBe(600)
+    const again = await run(client, limits, { cursors, events })
+    expect(events.stored.size).toBeLessThanOrEqual(660)
+    // The second group of 200 is never asked for: the first fills the limit.
+    expect(again.result.authors.length).toBeLessThanOrEqual(202)
+  })
+
+  it('does not let one person use up the room of the others', async () => {
+    const flood = person(1)
+    const { client } = relayWith([
+      claim(root, 50, flood),
+      claim(root, 50, person(2)),
+      ...Array.from({ length: 2_600 }, (_, index) => claim(flood, 1_000 + index)),
+      claim(person(2), 60),
+    ])
+    const { events } = await run(client, {})
+    expect(events.by(flood).length).toBe(2_000)
+    expect(events.by(person(2))).toHaveLength(1)
+  })
+
+  it('reads all of a relay that gives fewer claims than it was asked for', async () => {
+    const claims = Array.from({ length: 350 }, (_, index) => claim(root, 1_000 + index))
+    const { client } = relayWith(claims, 100)
+    const { result, events } = await run(client, { maxDepth: 0 })
+    expect(events.stored.size).toBe(350)
+    expect(result.complete).toBe(true)
+  })
+
+  it('goes past a second with more claims than a page or an answer holds', async () => {
+    const busy = person(1)
+    const { client } = relayWith([
+      claim(root, 50, busy),
+      claim(root, 50, person(2)),
+      ...Array.from({ length: 700 }, () => claim(busy, 1_000)),
+      claim(person(2), 60),
+    ])
+    const { result, events } = await run(client, {})
+    // 500 is the most this relay gives in one answer.
+    expect(events.by(busy)).toHaveLength(500)
+    expect(events.by(person(2))).toHaveLength(1)
+    expect(result.complete).toBe(true)
+  })
+
+  it('asks only for new claims once everything is read, and a newcomer apart', async () => {
+    const day = 24 * 60 * 60
+    const now = 1_000 * day
+    const cursors = new MemoryCursors()
+    const events = new MemoryEvents()
+    const claims = [
+      claim(root, now - 10, childOne),
+      // Quiet for years: must not make the question reach back that far.
+      claim(childOne, 100),
+      claim(childTwo, 100),
+    ]
+    const at = (seconds: number): Clock => ({ ...clock, now: () => seconds * 1_000 })
+    await run(relayWith(claims).client, {}, { cursors, events, clock: at(now) })
+    claims.push(claim(root, now + 5, childTwo))
+    const { client, filters } = relayWith(claims)
+    const { result } = await run(client, {}, { cursors, events, clock: at(now + 60) })
+    expect(result.eventsStored).toBe(2)
+    const trust = filters
+      .filter((filter) => filter.kinds?.[0] === 37909)
+      .map(({ authors, since }) => ({ authors, since }))
+    expect(trust).toEqual([
+      { authors: [root], since: now - 20 },
+      { authors: [childTwo], since: undefined },
+      { authors: [childOne], since: now - 2 * day },
+    ])
+  })
+
+  it('reads a new person who joins people it knows, without reading those again', async () => {
+    const { client, filters } = relayWith([
+      claim(root, 50, childOne),
+      claim(root, 50, childTwo),
+      claim(childTwo, 50, grandchild),
+    ])
+    const events = new MemoryEvents()
+    for (const target of [childOne, childTwo]) {
+      await events.ingestEvent(claim(root, 50, target))
     }
-
-    const result = await new RelaySynchronizer({
-      client,
-      cursors,
-      events: new MemoryEvents(),
-      clock,
-    }).synchronize({
-      relayUrls: [relay],
-      rootPubkeys: [root],
-      scope: 'trust',
-      overlapSeconds: 10,
-      limits: { ...oneAuthorLimits, maxEvents: 1 },
+    const { result } = await run(client, {}, {
+      events,
+      alreadyPulled: new Set([root, childOne]),
     })
+    expect(result.authors).toEqual([childTwo, grandchild])
+    expect(filters.flatMap((filter) => filter.authors)).not.toContain(childOne)
+  })
 
-    expect(result.truncationReasons).toContain('maxEvents')
-    expect(result.eventsProcessed).toBe(1)
-    expect(cursors.setCursor).toHaveBeenCalledWith(
-      expect.objectContaining({
-        retry: expect.objectContaining({ attempts: 1 }),
-      }),
+  it('leaves a relay alone for the rest of the run when it does not answer', async () => {
+    const dead = 'wss://dead.example'
+    const { client } = relayWith([claim(root, 50, childOne), claim(childOne, 50, childTwo)])
+    const asked: string[] = []
+    const onProgress = vi.fn()
+    const { result } = await run(
+      {
+        query: async (request) => {
+          asked.push(request.relayUrl)
+          if (request.relayUrl === dead) throw new Error('offline')
+          await client.query(request)
+        },
+      },
+      {},
+      { relayUrls: [dead, relay], onProgress },
     )
-    expect(cursors.values.get(`${relay}|${authorSyncScope('trust', root)}`)
-      ?.lastSeenCreatedAt).toBe(0)
+    expect(asked.filter((url) => url === dead)).toHaveLength(1)
+    expect(result.authors).toEqual([root, childOne, childTwo])
+    expect(result.complete).toBe(false)
+    expect(onProgress).toHaveBeenCalledTimes(2)
   })
 
   it('refreshes post subjects without since, cursors, or ineligible scopes', async () => {
@@ -404,7 +629,7 @@ describe('RelaySynchronizer', () => {
       }),
     }
 
-    const result = await new RelaySynchronizer({
+    const result = await synchronizer({
       client,
       cursors,
       events,
@@ -416,7 +641,7 @@ describe('RelaySynchronizer', () => {
     expect([...events.stored.keys()]).toEqual([rating.id])
     expect(cursors.setCursor).not.toHaveBeenCalled()
 
-    const capped = await new RelaySynchronizer({
+    const capped = await synchronizer({
       client,
       cursors,
       events: new MemoryEvents(),
@@ -430,7 +655,7 @@ describe('RelaySynchronizer', () => {
       query: vi.fn(async () => undefined),
     }
 
-    await new RelaySynchronizer({
+    await synchronizer({
       client,
       cursors: new MemoryCursors(),
       events: new MemoryEvents(),
@@ -554,7 +779,7 @@ describe('activePositivePubkeyEdges', () => {
         }
       },
     }
-    const result = await new RelaySynchronizer({
+    const result = await synchronizer({
       client,
       cursors: new MemoryCursors(),
       events,

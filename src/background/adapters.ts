@@ -301,7 +301,7 @@ export class RepositorySyncAdapter
       /**
        * True for subjects whose events were pruned for storage (skeleton
        * `xPosts` rows). Their events are dropped until the post is seen again,
-       * so the daily full refresh does not refill what was pruned.
+       * so a full refresh does not refill what was pruned.
        */
       isPrunedSubject?: (subject: string) => boolean
     },
@@ -320,27 +320,42 @@ export class RepositorySyncAdapter
     relayUrl: string,
     scope: string,
   ): Promise<SyncCursor | undefined> {
-    const cursor = await this.#repository.getSyncCursor(relayUrl, scope)
-    return cursor
-      ? {
-          relayUrl,
-          scope,
-          lastSeenCreatedAt: cursor.lastSeenCreatedAt,
-          lastEoseAt: cursor.lastEoseAt ?? 0,
-          retry: cursor.retry,
-        }
-      : undefined
+    return (await this.getCursors(relayUrl, [scope]))[0]
   }
 
   async setCursor(cursor: SyncCursor): Promise<void> {
-    await this.#repository.putSyncCursor({
-      relayUrl: cursor.relayUrl,
-      scopeHash: cursor.scope,
-      lastSeenCreatedAt: cursor.lastSeenCreatedAt,
-      lastEoseAt: cursor.lastEoseAt,
-      retry: cursor.retry ?? { attempts: 0 },
-      updatedAt: cursor.lastEoseAt || Date.now(),
-    })
+    await this.setCursors([cursor])
+  }
+
+  async getCursors(
+    relayUrl: string,
+    scopes: readonly string[],
+  ): Promise<Array<SyncCursor | undefined>> {
+    const rows = await this.#repository.getSyncCursors(relayUrl, scopes)
+    return rows.map((cursor, index) =>
+      cursor
+        ? {
+            relayUrl,
+            scope: scopes[index]!,
+            lastSeenCreatedAt: cursor.lastSeenCreatedAt,
+            lastEoseAt: cursor.lastEoseAt ?? 0,
+            retry: cursor.retry,
+          }
+        : undefined,
+    )
+  }
+
+  async setCursors(cursors: readonly SyncCursor[]): Promise<void> {
+    await this.#repository.putSyncCursors(
+      cursors.map((cursor) => ({
+        relayUrl: cursor.relayUrl,
+        scopeHash: cursor.scope,
+        lastSeenCreatedAt: cursor.lastSeenCreatedAt,
+        lastEoseAt: cursor.lastEoseAt,
+        retry: cursor.retry ?? { attempts: 0 },
+        updatedAt: cursor.lastEoseAt || Date.now(),
+      })),
+    )
   }
 
   async ingestEvent(event: Event): Promise<EventIngestResult> {
@@ -379,15 +394,6 @@ export class RepositorySyncAdapter
   ): Promise<ReadonlyMap<string, readonly string[]>> {
     const lists = await this.#repository.getRelayLists(authors)
     return new Map(lists.map((row) => [row.pubkey, writeRelaysFromList(row)]))
-  }
-
-  async listEventsByAuthor(
-    author: string,
-    kind: number,
-  ): Promise<readonly Event[]> {
-    return (await this.#repository.getEventsByPubkey(author)).filter(
-      (event) => event.kind === kind,
-    )
   }
 }
 

@@ -9,6 +9,7 @@ import type {
   TrustQueryResult,
 } from '../graph'
 import type { AppMode } from './app-mode'
+import type { NetworkSize } from './network-size'
 import type { SyncStrategy } from './sync-strategy'
 import type {
   StorageBudgetStatus,
@@ -1135,6 +1136,9 @@ export type ExtensionRequest =
       type: 'SET_PUBLISH_DELAY'
       seconds: number
     })
+  /** Answers `NetworkSizeState`. */
+  | (VersionedRequest & { type: 'GET_NETWORK_SIZE' })
+  | (VersionedRequest & { type: 'SET_NETWORK_SIZE'; size: NetworkSize })
   | (VersionedRequest & { type: 'GET_SYNC_STRATEGY' })
   | (VersionedRequest & {
       type: 'SET_SYNC_STRATEGY'

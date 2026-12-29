@@ -23,6 +23,14 @@ class MemoryCursors implements SyncCursorRepository {
   async setCursor(cursor: SyncCursor) {
     this.values.set(`${cursor.relayUrl}|${cursor.scope}`, cursor)
   }
+
+  async getCursors(relayUrl: string, scopes: readonly string[]) {
+    return scopes.map((scope) => this.values.get(`${relayUrl}|${scope}`))
+  }
+
+  async setCursors(cursors: readonly SyncCursor[]) {
+    for (const cursor of cursors) await this.setCursor(cursor)
+  }
 }
 
 function makeClient(onSubscribe?: (request: RelaySubscribeRequest) => void) {
@@ -342,7 +350,7 @@ describe('LiveSyncSupervisor', () => {
     await supervisor.start({
       relayUrls: [relay],
       mode: 'frontier',
-      authors: Array.from({ length: 21 }, (_, index) =>
+      authors: Array.from({ length: 201 }, (_, index) =>
         index.toString(16).padStart(64, '0'),
       ),
       scope: 'attentionx-wot-v1',
@@ -356,6 +364,64 @@ describe('LiveSyncSupervisor', () => {
     expect(cursors.values.size).toBe(0)
     trust[1]!.onEose?.()
     await vi.waitFor(() => expect(cursors.values.size).toBe(1))
+    supervisor.stop()
+  })
+
+  it('keeps a large network within the subscriptions a relay accepts', async () => {
+    const { client, subs } = makeClient()
+    const authors = Array.from({ length: 5_000 }, (_, index) =>
+      index.toString(16).padStart(64, '0'),
+    )
+    const supervisor = new LiveSyncSupervisor({
+      client: { query: async () => undefined, ...client },
+      cursors: new MemoryCursors(),
+      ingest: async () => 'stored',
+      clock: { now: () => 1_000_000, sleep: async () => undefined },
+    })
+    await supervisor.start({
+      relayUrls: [relay],
+      mode: 'frontier',
+      authors,
+      scope: 'attentionx-wot-v1',
+      overlapSeconds: 10,
+    })
+    expect(subs).toHaveLength(16)
+    expect(new Set(subs.flatMap((sub) => sub.filter.authors))).toEqual(
+      new Set(authors),
+    )
+    supervisor.stop()
+  })
+
+  it('does not reach back to the last claim of whoever was quiet longest', async () => {
+    const cursors = new MemoryCursors()
+    const now = 100 * 24 * 60 * 60
+    for (const [pubkey, lastSeenCreatedAt] of [
+      [author, 1_000],
+      ['b'.repeat(64), now - 60],
+    ] as const) {
+      await cursors.setCursor({
+        relayUrl: relay,
+        scope: `attentionx-wot-v1:kind:37909:author:${pubkey}`,
+        lastSeenCreatedAt,
+        lastEoseAt: now * 1_000,
+      })
+    }
+    const { client, subs } = makeClient()
+    const supervisor = new LiveSyncSupervisor({
+      client: { query: async () => undefined, ...client },
+      cursors,
+      ingest: async () => 'stored',
+      clock: { now: () => now * 1_000, sleep: async () => undefined },
+    })
+    await supervisor.start({
+      relayUrls: [relay],
+      mode: 'frontier',
+      authors: [author, 'b'.repeat(64)],
+      scope: 'attentionx-wot-v1',
+      overlapSeconds: 10,
+    })
+    const trust = subs.find((sub) => sub.filter.kinds?.[0] === 37909)
+    expect(trust?.filter.since).toBe(now - 2 * 24 * 60 * 60)
     supervisor.stop()
   })
 

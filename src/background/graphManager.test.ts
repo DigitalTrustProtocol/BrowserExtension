@@ -646,16 +646,18 @@ describe('GraphManager person bind (one heap index)', () => {
     ctx.graphManager.applyRecord(await repository.ingestEvent({ event: hop }))
     ctx.graphManager.bindTwitterIdentity('777', boundPubkey)
 
-    expect(ctx.graphManager.positiveChildren([rootPubkey], 20)).toEqual([
-      boundPubkey,
-    ])
     expect(
-      ctx.graphManager.authorsFromRoots([rootPubkey], 20, {
-        maxDepth: 1,
-        maxAuthorsPerLevel: 10,
-        maxTotalAuthors: 10,
-      }).authors,
-    ).toEqual(expect.arrayContaining([rootPubkey, boundPubkey]))
+      ctx.graphManager.trustNetwork(
+        [rootPubkey],
+        { maxDepth: 1, maxTotalAuthors: 10, maxEvents: 10 },
+        20,
+      ),
+    ).toMatchObject({
+      levels: [[rootPubkey], [boundPubkey]],
+      claims: 1,
+      peopleFound: 1,
+      reasons: [],
+    })
     expect(ctx.graphManager.referencedTwitterIds()).toContain('777')
     repository.close()
   })

@@ -1,4 +1,5 @@
 import type { Event, Filter } from 'nostr-tools'
+import type { TrustNetwork, TrustNetworkLimits } from './trust-network'
 
 export interface RelayQueryRequest {
   relayUrl: string
@@ -40,19 +41,12 @@ export class RelayUnreachableError extends Error {
 }
 
 export interface GraphFrontierReader {
-  positiveChildren(
-    authors: readonly string[],
-    nowSeconds: number,
-  ): string[]
-  authorsFromRoots(
+  /** The people the roots reach through the claims held now, nearest first. */
+  trustNetwork(
     roots: readonly string[],
+    limits: TrustNetworkLimits,
     nowSeconds: number,
-    limits: {
-      maxDepth: number
-      maxAuthorsPerLevel: number
-      maxTotalAuthors: number
-    },
-  ): { authors: string[]; reasons: string[] }
+  ): TrustNetwork
 }
 
 export interface SyncCursorRetry {
@@ -72,6 +66,12 @@ export interface SyncCursor {
 export interface SyncCursorRepository {
   getCursor(relayUrl: string, scope: string): Promise<SyncCursor | undefined>
   setCursor(cursor: SyncCursor): Promise<void>
+  /** Same order as `scopes`. A sync reads and writes thousands of these. */
+  getCursors(
+    relayUrl: string,
+    scopes: readonly string[],
+  ): Promise<Array<SyncCursor | undefined>>
+  setCursors(cursors: readonly SyncCursor[]): Promise<void>
 }
 
 export type EventIngestResult = 'stored' | 'duplicate' | 'rejected'
@@ -82,7 +82,6 @@ export interface RelayEventRepository {
    * `rejected`; an ID already in durable storage returns `duplicate`.
    */
   ingestEvent(event: Event): Promise<EventIngestResult>
-  listEventsByAuthor(author: string, kind: number): Promise<readonly Event[]>
   /**
    * Public relays each author writes to, from their stored kind 10002. Authors
    * without a list are left out. Absent means relay lists are not used.

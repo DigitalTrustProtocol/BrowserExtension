@@ -816,6 +816,28 @@ export class AttentionXRepository {
     return this.db.syncCursors.get(syncCursorKey(relayUrl, scopeHash))
   }
 
+  async putSyncCursors(
+    cursors: readonly Omit<SyncCursorRecord, 'key'>[],
+  ): Promise<void> {
+    await this.db.syncCursors.bulkPut(
+      cursors.map((cursor) => ({
+        ...cursor,
+        retry: { ...cursor.retry },
+        key: syncCursorKey(cursor.relayUrl, cursor.scopeHash),
+      })),
+    )
+  }
+
+  /** Same order as `scopeHashes`. */
+  async getSyncCursors(
+    relayUrl: string,
+    scopeHashes: readonly string[],
+  ): Promise<Array<SyncCursorRecord | undefined>> {
+    return this.db.syncCursors.bulkGet(
+      scopeHashes.map((scopeHash) => syncCursorKey(relayUrl, scopeHash)),
+    )
+  }
+
   async getSyncCursorsForRelay(
     relayUrl: string,
   ): Promise<SyncCursorRecord[]> {

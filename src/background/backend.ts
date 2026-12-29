@@ -96,6 +96,7 @@ import {
   type RelayQueryClient,
   type RelaySubscribeClient,
   type SynchronizeResult,
+  type TrustNetworkLimits,
 } from '../relay'
 import {
   AttentionXRepository,
@@ -243,6 +244,11 @@ import {
 } from '../shared/app-mode'
 import { isXShowing } from './x-showing.ts'
 import { normalizePublishDelaySeconds } from '../shared/publish-delay.ts'
+import {
+  normalizeNetworkSize,
+  type NetworkSize,
+  type NetworkSizeState,
+} from '../shared/network-size.ts'
 import {
   OPERATOR_LIFECYCLE_KEY,
   operatorLifecycleFromUnknown,
@@ -541,6 +547,8 @@ export interface StoredBackgroundSettings {
   timelineRefreshSeconds?: number
   /** Seconds a new statement waits before relays get it. */
   publishDelaySeconds?: number
+  /** How many people and claims relay sync keeps. */
+  networkSize?: NetworkSize
   /** Auto-lower max degree when a cold resolve is slow. Default true. */
   wotAutoLower?: boolean
   /** Relay sync strategy. Missing values migrate to interval frontier. */
@@ -702,6 +710,7 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
     publishDelaySeconds: normalizePublishDelaySeconds(
       stored.publishDelaySeconds,
     ),
+    networkSize: normalizeNetworkSize(stored.networkSize),
     wotAutoLower: stored.wotAutoLower !== false,
     graphServerUrl: graphServers.selected,
     graphServerCustom: graphServers.custom,
@@ -751,10 +760,8 @@ function syncLimits(bounds?: Partial<GraphBounds>): GraphSyncLimits {
     }
   }
     if (
-      limits.maxAuthorsPerLevel < 1 ||
       limits.maxTotalAuthors < 1 ||
-      limits.maxEvents < 1 ||
-      (limits.maxRatingEvents !== undefined && limits.maxRatingEvents < 1)
+      limits.maxEvents < 1
     ) {
       throw new Error('WoT synchronization bounds must be positive')
     }
@@ -1352,6 +1359,7 @@ export class AttentionXBackend {
       publishDelaySeconds: normalizePublishDelaySeconds(
         legacy.publishDelaySeconds,
       ),
+      networkSize: normalizeNetworkSize(legacy.networkSize),
       wotAutoLower: legacy.wotAutoLower !== false,
       graphServerUrl: legacy.graphServerUrl,
       graphServerCustom: legacy.graphServerCustom,
@@ -2242,6 +2250,12 @@ export class AttentionXBackend {
         return this.#setPublishDelaySeconds(request.seconds).then(
           (seconds) => ({ seconds }),
         )
+      case 'GET_NETWORK_SIZE':
+        assertVersion(request)
+        return this.#networkSizeState()
+      case 'SET_NETWORK_SIZE':
+        assertVersion(request)
+        return this.#setNetworkSize(request.size)
       case 'GET_SYNC_STRATEGY':
         assertVersion(request)
         return { strategy: this.#syncStrategy() }
@@ -3663,6 +3677,7 @@ export class AttentionXBackend {
       syncIntervalMinutes: this.#syncIntervalMinutes(),
       timelineRefreshSeconds: this.#timelineRefreshSeconds(),
       publishDelaySeconds: this.#publishDelaySeconds(),
+      networkSize: this.#networkSize(),
       wotAutoLower: this.#wotAutoLowerEnabled(),
       autoSelfBind: this.#settings.autoSelfBind !== false,
       graphServerUrl: this.#graphServers().selected,
@@ -7764,10 +7779,7 @@ export class AttentionXBackend {
       throw new Error('overlapSeconds must be non-negative')
     }
     const strategy = this.#syncStrategy()
-    const limits = syncLimits({
-      maxDepth: this.#wotMaxDegree(),
-      ...bounds,
-    })
+    const limits = syncLimits({ ...this.#networkLimits(), ...bounds })
     const controller = new AbortController()
     const startedAt = this.#now()
     this.#syncController = controller
@@ -7856,6 +7868,12 @@ export class AttentionXBackend {
         xUserIds,
         limits,
         signal: controller.signal,
+        // A large network takes minutes the first time. Show the nearest now.
+        onProgress: () => {
+          if (this.#syncController === controller) {
+            this.#publishStateChange('trustGraph')
+          }
+        },
       })
       this.#trustMemo.clear()
       this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
@@ -7953,14 +7971,7 @@ export class AttentionXBackend {
     const authors =
       strategy === 'global-continuous'
         ? []
-        : this.#ctx.graphManager.positiveAuthorFrontier(
-            [rootPubkey],
-            {
-              maxDepth: limits.maxDepth,
-              maxAuthorsPerLevel: limits.maxAuthorsPerLevel,
-              maxTotalAuthors: limits.maxTotalAuthors,
-            },
-          ).authors
+        : this.#ctx.graphManager.trustNetwork([rootPubkey], limits).authors
     await supervisor.start({
       relayUrls: this.#settings.relays,
       mode: strategy === 'global-continuous' ? 'global' : 'frontier',
@@ -7975,7 +7986,11 @@ export class AttentionXBackend {
     }
     if (!this.#isSyncBusy()) return
     if (strategy !== 'global-continuous') {
-      this.#pulledAuthors ??= new Set(authors)
+      // An automatic connection follows a pull. A continuous one may be the
+      // first thing that ever ran, so it reads what it does not have yet.
+      this.#pulledAuthors ??= new Set(
+        strategy === 'frontier-interval' ? authors : [],
+      )
       this.#notifyLiveFrontier()
     }
     // The pull before an automatic connection did this already.
@@ -7994,13 +8009,8 @@ export class AttentionXBackend {
     try {
       const root = await this.#readSyncRootPubkey()
       if (!root) return
-      const { authors } = this.#ctx.graphManager.positiveAuthorFrontier([root], {
-        maxDepth: this.#wotMaxDegree(),
-        maxAuthorsPerLevel: DEFAULT_GRAPH_SYNC_LIMITS.maxAuthorsPerLevel,
-        maxTotalAuthors: DEFAULT_GRAPH_SYNC_LIMITS.maxTotalAuthors,
-      })
       const result = await this.#synchronizer.syncAuthorSources({
-        authors,
+        authors: this.#frontierAuthors(root),
         relayUrls: this.#settings.relays,
         scope: WOT_SCOPE,
         overlapSeconds: WOT_OVERLAP_SECONDS,
@@ -8479,11 +8489,8 @@ export class AttentionXBackend {
   }
 
   #frontierAuthors(root: string): string[] {
-    return this.#ctx.graphManager.positiveAuthorFrontier([root], {
-      maxDepth: this.#wotMaxDegree(),
-      maxAuthorsPerLevel: DEFAULT_GRAPH_SYNC_LIMITS.maxAuthorsPerLevel,
-      maxTotalAuthors: DEFAULT_GRAPH_SYNC_LIMITS.maxTotalAuthors,
-    }).authors
+    return this.#ctx.graphManager.trustNetwork([root], this.#networkLimits())
+      .authors
   }
 
   /**
@@ -8495,19 +8502,20 @@ export class AttentionXBackend {
     const controller = this.#syncController
     if (!root || !controller || !this.#liveSupervisor?.running) return
     if (this.#backfillRunning) return this.#notifyLiveFrontier()
-    this.#liveSupervisor.replaceAuthors(this.#frontierAuthors(root))
+    const authors = this.#frontierAuthors(root)
+    this.#liveSupervisor.replaceAuthors(authors)
     const pulled = (this.#pulledAuthors ??= new Set())
-    const added = this.#frontierAuthors(root).filter((row) => !pulled.has(row))
-    if (added.length === 0) return
+    if (authors.every((author) => pulled.has(author))) return
     this.#backfillRunning = true
     let answered = false
     try {
       const result = await this.#synchronizer.synchronize({
         relayUrls: this.#settings.relays,
-        rootPubkeys: added,
+        rootPubkeys: [root],
+        alreadyPulled: pulled,
         scope: WOT_SCOPE,
         overlapSeconds: WOT_OVERLAP_SECONDS,
-        limits: syncLimits({ maxDepth: Math.max(1, this.#wotMaxDegree() - 1) }),
+        limits: syncLimits(this.#networkLimits()),
         signal: controller.signal,
       })
       answered = result.queries.some((query) => query.completed)
@@ -8626,6 +8634,63 @@ export class AttentionXBackend {
 
   #publishDelaySeconds(): number {
     return normalizePublishDelaySeconds(this.#settings.publishDelaySeconds)
+  }
+
+  #networkSize(): NetworkSize {
+    return normalizeNetworkSize(this.#settings.networkSize)
+  }
+
+  #networkLimits(): TrustNetworkLimits {
+    const { maxPeople, maxClaims } = this.#networkSize()
+    return {
+      maxDepth: this.#wotMaxDegree(),
+      maxTotalAuthors: maxPeople,
+      maxEvents: maxClaims,
+    }
+  }
+
+  async #networkSizeState(): Promise<NetworkSizeState> {
+    const size = this.#networkSize()
+    const root =
+      this.#appMode() === 'production'
+        ? await this.#readSyncRootPubkey()
+        : undefined
+    if (!root) return { ...size, people: 0, peopleFound: 0, claims: 0 }
+    const network = this.#ctx.graphManager.trustNetwork(
+      [root],
+      this.#networkLimits(),
+    )
+    return {
+      ...size,
+      people: network.authors.length - 1,
+      peopleFound: network.peopleFound,
+      claims: network.claims,
+      ...(network.reasons.includes('maxTotalAuthors')
+        ? { limitedBy: 'people' as const }
+        : network.reasons.includes('maxEvents')
+          ? { limitedBy: 'claims' as const }
+          : {}),
+    }
+  }
+
+  async #setNetworkSize(value: NetworkSize): Promise<NetworkSizeState> {
+    const previous = this.#networkSize()
+    const next = normalizeNetworkSize({ ...previous, ...value })
+    if (
+      next.maxPeople !== previous.maxPeople ||
+      next.maxClaims !== previous.maxClaims
+    ) {
+      this.#settings.networkSize = next
+      await this.#persistSettings()
+      if (this.#liveSupervisor?.running) this.#notifyLiveFrontier()
+      else if (
+        this.#syncIntervalMinutes() !== WOT_SYNC_INTERVAL_PAUSED_MINUTES &&
+        (await this.#readSyncRootPubkey())
+      ) {
+        this.#startSync()
+      }
+    }
+    return this.#networkSizeState()
   }
 
   #outboxHoldMs(): number {

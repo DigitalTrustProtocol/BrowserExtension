@@ -9,11 +9,26 @@ import { TRUST_STATEMENT_KIND } from './graph'
 /** Default batch size for `#i` subject filters (relay limits vary). */
 export const X_TRUST_SUBJECT_FILTER_BATCH = 20
 
-/** Authors per REQ — stay under typical relay filter limits. */
-export const AUTHOR_SYNC_FILTER_BATCH = 20
+/** Authors per REQ. Public relays accept more than 1,000. */
+export const AUTHOR_SYNC_FILTER_BATCH = 200
+
+/**
+ * Author groups in live subscriptions. Each takes one subscription per kind,
+ * and some relays accept 20 in all.
+ */
+const LIVE_AUTHOR_GROUPS = 4
 
 /** Page size for `until` pagination of saturated REQs. */
 export const SYNC_PAGE_SIZE = 200
+
+/** For one second with more claims than a page. Relays give what they allow. */
+export const SAME_SECOND_PAGE_SIZE = 5_000
+
+/**
+ * The least a relay gives when it holds more. Some give 100 however many are
+ * asked for, so a page of that size is not known to be the last.
+ */
+export const SMALLEST_RELAY_PAGE = 100
 
 /**
  * Pull kind `37909` events authored by one pubkey.
@@ -222,6 +237,16 @@ export function batchAuthors(
   batchSize = AUTHOR_SYNC_FILTER_BATCH,
 ): string[][] {
   return batchValues(uniqueHexAuthors(authors), batchSize)
+}
+
+export function liveAuthorGroups(authors: readonly string[]): string[][] {
+  return batchAuthors(
+    authors,
+    Math.max(
+      AUTHOR_SYNC_FILTER_BATCH,
+      Math.ceil(authors.length / LIVE_AUTHOR_GROUPS),
+    ),
+  )
 }
 
 export function xSubjectSyncScope(baseScope: string): string {

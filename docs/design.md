@@ -707,9 +707,9 @@ Bootstrap:
 3. Validate, fill columns, and store the events.
 4. Follow kind `37909` hops (`v` is `"1"` and `delegated` is set) up to the
    configured bounds. Kind `37910` does not expand the pull.
-5. Query newly discovered authors and repeat. Then pull kind `37910` and kind
-   `37911` for the frozen authors with `#s: ["x.com"]`. Those pulls do not
-   expand the frontier. Then pull kind `37914` with `#s: ["x.com"]`.
+5. Pull kinds `37910`, `37911`, and `37914` for the same authors with
+   `#s: ["x.com"]`. Those pulls do not expand the frontier. Then repeat with the
+   newly discovered authors, nearest first.
 6. Kind `10011` is not part of this pull. Kind `0` is fetched for signer
    chrome, and it does not expand the frontier.
 
@@ -717,7 +717,8 @@ Incremental synchronization:
 
 - Store a cursor per relay and query scope.
 - Use `since = lastSeenCreatedAt - overlapSeconds` to avoid missing events
-  that share a timestamp or arrive late.
+  that share a timestamp or arrive late, but reach back no more than two days
+  before the last complete answer.
 - Deduplicate by event ID.
 - Advance a cursor only after end-of-stored-events (EOSE).
 - Periodically re-query current addressable slots to detect replacements.
@@ -725,15 +726,15 @@ Incremental synchronization:
 - Absence from one relay is not deletion and it is not distrust.
 
 ```ts
-interface GraphLimits {
+interface TrustNetworkLimits {
   maxDepth: number
-  maxAuthorsPerLevel: number
   maxTotalAuthors: number
   maxEvents: number
 }
 ```
 
-Defaults stay conservative.
+The user sets the last two. People the user trusts directly always count in. See
+[architecture.md § Local WoT and synchronization](architecture.md#local-wot-and-synchronization).
 
 ### 6.5 In-memory graph
 
@@ -761,7 +762,7 @@ Edge and statement rules:
   omitted `c`; of one author's statements about an avatar and its key, the newest
   is used;
 - expired or not-yet-active newest events contribute nothing;
-- path depth, fan-out, authors, and total events are capped;
+- path depth, authors, and total events are capped;
 - every result retains source event IDs, and path format retains the path view.
 
 The service worker rebuilds the heap from the streams after startup. A write

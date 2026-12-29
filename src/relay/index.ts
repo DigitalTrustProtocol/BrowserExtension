@@ -2,6 +2,11 @@ export {
   activePositivePubkeyEdges,
   TRUST_STATEMENT_KIND,
 } from './graph'
+export {
+  walkTrustNetwork,
+  type TrustNetwork,
+  type TrustNetworkLimits,
+} from './trust-network'
 export { planAuthorRelays, type AuthorRelay } from './author-relays'
 export {
   AUTHOR_SYNC_FILTER_BATCH,

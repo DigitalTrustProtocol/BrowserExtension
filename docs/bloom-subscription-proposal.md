@@ -16,6 +16,9 @@ The fingerprint is a **Bloom filter**. It answers "surely not in it" or "very
 probably in it". It never misses someone who is in it. Now and then it lets a
 stranger through, and the extension throws that claim away.
 
+A small group does not need this. It is here so that the way to grow is known before it
+is needed: see [Growing to a million users](#growing-to-a-million-users).
+
 ## Why the author is enough
 
 Trust, ratings, and bindings count only when someone in your network made them. So
@@ -127,6 +130,86 @@ knows.
 A relay should set a largest size, and refuse a fingerprint that is nearly full of ones,
 since that asks for everything.
 
+## Ratings on demand
+
+This second use may matter even more than the first.
+
+Most claims will probably be ratings of posts, and you will never see most of those posts. Today the
+extension downloads all ratings by everyone in the network. With a fingerprint it can ask
+about what is in front of you instead:
+
+> Here are the 20 posts on my screen. Has anyone in this fingerprint rated them?
+
+```text
+["REQ", "screen", {
+  "kinds": [37914],
+  "#i": ["post:id:123", "post:id:456"],
+  "authors_bloom": "..."
+}]
+```
+
+| | Trust and bindings | Ratings |
+| --- | --- | --- |
+| How many | Few, and they change slowly | Many |
+| How long they matter | Long | Until the post is forgotten |
+| What to do | Keep all of them. They *are* the network | Fetch when a post is on screen, and keep for a while |
+
+**Why this needs the fingerprint.** Asking for one post by its number is possible today, and
+the extension does so for a post it has cleaned up. But a popular post could have 100,000
+ratings by strangers, and all of them would come. With the fingerprint only those of your
+own people do.
+
+**The price is privacy.** The relay sees which posts are on your screen, and when. That is
+more than it learns today. So it should be a setting, with downloading everything as the
+other choice, and the privacy policy has to say it. Asking a few seconds later, for several
+posts together, hides a little. It does not hide much.
+
+**It must not slow down X.** The answer comes a moment after the post. The page shows the
+post first and adds the rating later, as it does now.
+
+**The relay has more to do for popular posts.** It has to test everyone who rated the post.
+Remembering who rates what, or answering the newest first with a limit, keeps that small.
+
+## Growing to a million users
+
+**The work for one user depends on the size of their own network, not on the size of the
+whole system.** With ten thousand users or ten million, there are still about 2,000 people
+around each one. That is why a decentralized web of trust can grow at all.
+
+This is a calculation, not a test. It takes the worst case: 1 million users, all online,
+each making 10 claims a day of about 1 KB, with 2,000 people in each network.
+
+| | Load | |
+| --- | --- | --- |
+| New claims in all | about 120 a second | Easy |
+| Matching them with 1 million fingerprints | about 10 processor cores | Fine, and much less when each author is tested once |
+| Memory for the fingerprints | about 7 GB | Fine |
+| Sending claims to everyone | about 2 Gbit a second, 20 TB a day | Too much for one relay |
+| **Claims received by one user** | **20,000 a day** | **The weak point** |
+
+**Sending** is solved with more relays. Each takes all new claims, which is little, and
+serves a share of the users. Relays can already pass claims on to each other.
+
+**Receiving** is the real limit, and no relay can change it. With 20,000 claims a day,
+today's limit of 50,000 claims is full after two and a half days. Then people farther away
+drop out of the network, although nothing is wrong with them. Ratings on demand solve this
+if most claims are ratings, which is likely but has to be measured.
+
+| What gets too much | Answer | Where it stands |
+| --- | --- | --- |
+| Matching claims with users | The fingerprint | This proposal |
+| Claims for one user | Ratings on demand | This proposal |
+| Sending for one relay | More relays, each with a share of the users | Possible with Nostr today |
+| One person with endless claims | Limits on the relay, a notice, and distrust | Built: [trust-warnings.md](trust-warnings.md#someone-who-publishes-unusually-much) |
+| The first download | A relay that knows the graph, or a server of your own | Described below |
+| A weak device | A server on your behalf | Described below |
+
+None of this needs a center that everybody must trust.
+
+**What is missing is proof.** The numbers come from one small speed test and a calculation.
+A simulated relay with 100,000 subscribers would show whether they hold, without any change
+to the extension.
+
 ## A server on your behalf
 
 A phone may not manage the full picture. Then a server that you run, or trust, keeps it
@@ -155,7 +238,8 @@ others. If it does get in, the extension drops the claim anyway.
 - **The first download.** It still goes step by step, because each step shows who comes
   next.
 - **Checking and storing.** In the test with 50,000 claims this took nearly all of the
-  80 to 95 seconds. It is the user's own machine, and no relay changes that.
+  80 to 95 seconds. It is the user's own machine, and no relay changes that. Ratings on
+  demand leave less to check and store.
 
 With 2,000 people or fewer, today's way is good enough. The gain comes with larger
 networks, many users, and devices that are often offline.
@@ -212,10 +296,11 @@ Wait for the live test with today's limits, and measure:
 1. How large do networks get?
 2. How much is sent to and from relays, and how much of that is lists of names?
 3. How long does it take to catch up after a day offline?
+4. How many of the claims are ratings, and how many of those are ever shown?
 
 Build this when networks come near 5,000 people, when the relay gets busy, or when a
-phone version is wanted. If the first download is the real problem, faster checking and
-storing comes first.
+phone version is wanted. Start with ratings on demand if most ratings are never shown.
+If the first download is the real problem, faster checking and storing comes first.
 
 ## Open questions
 
@@ -223,7 +308,9 @@ storing comes first.
    other changes?
 2. Should the extension offer networks above 5,000 people once this works? Memory and
    start-up time then set the limit.
-3. Should ratings and trust have separate fingerprints? A user may want ratings only from
-   near people, but trust from farther away.
+3. Should ratings have a fingerprint of their own? A user may want ratings only from near
+   people, but trust from farther away. Ratings on demand make this easy.
 4. Is the Personal Server the right place for the full picture, and what does it share with
    the phone besides the fingerprint?
+5. Are ratings on demand worth the loss of privacy? And which of the two should be the
+   standard for a new user?

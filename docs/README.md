@@ -72,7 +72,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | [x-page-chrome.md](x-page-chrome.md) | X.com hosts and mount slots. User mounts present the Avatar |
 | [demo-wot.md](demo-wot.md) | Demo mode WoT planner, author binding, chain degrees, chrome rules |
 | [test-relay.md](test-relay.md) | Local Nostr test relay for load, publish, and live-event tests |
-| [network-relay-proposal.md](network-relay-proposal.md) | An idea, not built: a relay that sends a user's whole network in one answer |
+| [bloom-subscription-proposal.md](bloom-subscription-proposal.md) | An idea, not built: subscribe to a whole network with a small fingerprint (Bloom filter) |
 | [chrome-web-store.md](chrome-web-store.md) | Store listing long description to paste into the dashboard |
 
 ## Related project files

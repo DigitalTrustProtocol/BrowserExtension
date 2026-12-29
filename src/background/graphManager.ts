@@ -22,6 +22,7 @@ import {
   verifiedTwitterIdForPubkey,
 } from '../graph/chrome'
 import { edgeSubject } from '../graph/trust/Edge'
+import { eachPeerEdge } from '../graph/trust/Node'
 import {
   neighborhoodFromHeap,
   type NeighborhoodOptions,
@@ -626,6 +627,54 @@ export class GraphManager {
     }
   }
 
+  /** Every trust, rating, and binding claim of one author on the heap. */
+  *claimsOf(author: string): Iterable<EventRecord> {
+    const { graph } = this.#ctx
+    const node = graph.getNode(author)
+    if (!node) return
+    for (const peers of node.outbound.values()) {
+      for (const [, index] of eachPeerEdge(peers)) {
+        const edge = graph.edgesList[index]
+        if (edge) yield edge
+      }
+    }
+    for (const index of node.bindings ?? []) {
+      const binding = graph.bindingsList[index]
+      if (binding) yield binding as unknown as EventRecord
+    }
+  }
+
+  /** The people one step nearer through whom these people are in the network. */
+  leadsTo(network: TrustNetwork, pubkey: string, nowSeconds: number): string | undefined {
+    const distance = network.levels.findIndex((level) => level.includes(pubkey))
+    return network.levels[distance - 1]?.find((author) => {
+      for (const trusted of this.#trustedBy(author, nowSeconds)) {
+        if (trusted === pubkey) return true
+      }
+      return false
+    })
+  }
+
+  /** Pubkeys that every one of these roots distrusts. */
+  #distrustedByAll(roots: readonly string[], nowSeconds: number): Set<string> {
+    let shared: Set<string> | undefined
+    for (const root of roots) {
+      const own = new Set<string>()
+      for (const conn of this.#ctx.graph.out(root, {
+        context: RATE_INFORMATION_CONTEXT,
+        value: -1,
+        includeInactive: false,
+        now: nowSeconds,
+      })) {
+        if (conn.subjectType === 'p') own.add(conn.subject.toLowerCase())
+      }
+      shared = shared
+        ? new Set([...shared].filter((pubkey) => own.has(pubkey)))
+        : own
+    }
+    return shared ?? new Set()
+  }
+
   /** Trust, rating, and binding claims of one author on the heap. */
   #claimsBy(author: string): number {
     const node = this.#ctx.graph.getNode(author)
@@ -639,15 +688,22 @@ export class GraphManager {
 
   /**
    * The user's network: who relay sync follows, what live subscriptions listen
-   * to, and what the settings screen counts.
+   * to, and what the settings screen counts. Someone the user distrusts is not
+   * in it, whoever else trusts them.
    */
   trustNetwork(
     roots: readonly string[],
     limits: TrustNetworkLimits,
     nowSeconds = Math.floor(Date.now() / 1_000),
   ): TrustNetwork {
+    const distrusted = this.#distrustedByAll(roots, nowSeconds)
     return walkTrustNetwork(roots, limits, {
-      trustedBy: (author) => this.#trustedBy(author, nowSeconds),
+      trustedBy: (author) =>
+        distrusted.size === 0
+          ? this.#trustedBy(author, nowSeconds)
+          : [...this.#trustedBy(author, nowSeconds)].filter(
+              (pubkey) => !distrusted.has(pubkey),
+            ),
       claimsBy: (author) => this.#claimsBy(author),
     })
   }

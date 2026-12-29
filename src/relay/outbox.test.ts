@@ -368,6 +368,72 @@ describe('DurableOutboxPublisher', () => {
     expect(await publisher.retryDue()).toEqual([])
   })
 
+  it('keeps a statement when the relay says to try again later', async () => {
+    let now = 1_000
+    const repository = new MemoryOutbox()
+    const publish = vi.fn(async (): Promise<void> => {
+      throw new Error('rate-limited: at most 20000 claims a day from one key')
+    })
+    const publisher = new DurableOutboxPublisher({
+      repository,
+      client: { publish },
+      clock: { now: () => now, sleep: async () => undefined },
+    })
+    const ids = ['1', '2', '3'].map((id) => id.repeat(64))
+    for (const id of ids) {
+      await publisher.enqueue({ ...signedEvent(), id }, ['wss://one.example'])
+    }
+    for (let run = 1; run <= 30; run += 1) {
+      await publisher.retryDue()
+      // Asked once per run, not once per statement.
+      expect(publish).toHaveBeenCalledTimes(run)
+      const states = ids.map(
+        (id) => repository.entries.get(id)!.relays['wss://one.example']!,
+      )
+      for (const state of states) {
+        expect(state).toMatchObject({
+          status: 'retrying',
+          attempts: 0,
+          lastError: 'rate-limited: at most 20000 claims a day from one key',
+        })
+      }
+      now = Math.max(...states.map((state) => state.nextAttemptAt))
+    }
+    publish.mockResolvedValue(undefined)
+    expect((await publisher.retryDue()).map((row) => row.status)).toEqual([
+      'complete',
+      'complete',
+      'complete',
+    ])
+  })
+
+  it('gives a relay with an error of its own a day', async () => {
+    let now = 1_000
+    const repository = new MemoryOutbox()
+    const publisher = new DurableOutboxPublisher({
+      repository,
+      client: {
+        publish: async () => {
+          throw new Error('error: the content check is not available')
+        },
+      },
+      clock: { now: () => now, sleep: async () => undefined },
+    })
+    const event = signedEvent()
+    await publisher.enqueue(event, ['wss://one.example'])
+    const state = () => repository.entries.get(event.id)!.relays['wss://one.example']!
+    for (; now < 20 * 60 * 60_000; now = state().nextAttemptAt) {
+      await publisher.flush(event.id)
+      expect(state()).toMatchObject({ status: 'retrying', attempts: 0 })
+    }
+    now += 24 * 60 * 60_000
+    for (let run = 0; run < 3; run += 1) {
+      await publisher.flush(event.id)
+      now += 60_000
+    }
+    expect(state().status).toBe('exhausted')
+  })
+
   it('still exhausts a relay that keeps refusing', async () => {
     let now = 1_000
     const repository = new MemoryOutbox()

@@ -10,6 +10,7 @@ import type {
 } from '../graph'
 import type { AppMode } from './app-mode'
 import type { NetworkSize } from './network-size'
+import type { SignerVolumeKeep } from './signer-volume'
 import type { SyncStrategy } from './sync-strategy'
 import type {
   StorageBudgetStatus,
@@ -1139,6 +1140,13 @@ export type ExtensionRequest =
   /** Answers `NetworkSizeState`. */
   | (VersionedRequest & { type: 'GET_NETWORK_SIZE' })
   | (VersionedRequest & { type: 'SET_NETWORK_SIZE'; size: NetworkSize })
+  /** Answers `SignerVolume[]`: who publishes unusually much, or one person. */
+  | (VersionedRequest & { type: 'GET_SIGNER_VOLUMES'; pubkey?: string })
+  | (VersionedRequest & {
+      type: 'SET_SIGNER_VOLUME'
+      pubkey: string
+      keep: SignerVolumeKeep
+    })
   | (VersionedRequest & { type: 'GET_SYNC_STRATEGY' })
   | (VersionedRequest & {
       type: 'SET_SYNC_STRATEGY'

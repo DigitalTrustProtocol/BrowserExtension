@@ -21,8 +21,11 @@ const LIVE_AUTHOR_GROUPS = 4
 /** Page size for `until` pagination of saturated REQs. */
 export const SYNC_PAGE_SIZE = 200
 
-/** For one second with more claims than a page. Relays give what they allow. */
-export const SAME_SECOND_PAGE_SIZE = 5_000
+/**
+ * For one second with more claims than a page. Most relays give 500 at most, and
+ * what is left of that second cannot be asked for.
+ */
+export const SAME_SECOND_PAGE_SIZE = 500
 
 /**
  * The least a relay gives when it holds more. Some give 100 however many are

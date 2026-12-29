@@ -104,8 +104,10 @@ The service worker owns:
 startup. Maintenance retries due outbox entries and starts bounded incremental
 WoT synchronization when a local identity is configured. A worker start inside
 the chosen interval does not start another full sync. Demo mode neither syncs
-nor sends: entries wait until Live. Only an answer from a relay uses up one of
-its attempts; an unreachable relay is tried again after 5 to 60 minutes. While
+nor sends: entries wait until Live. Only a refusal of the statement uses up one
+of a relay's attempts. A relay that cannot be reached, that answers
+`rate-limited:`, or that answers `error:` within the first day is tried again
+after 5 to 60 minutes. While
 an entry is held, it keeps the statement it replaced (`replaced`), so Remove
 puts that statement back. The manifest includes
 the `alarms` permission. The `sidePanel` permission and
@@ -858,14 +860,16 @@ most of those one step nearer come first, and the pubkey settles the rest. It
 stops at Max degree, or at one of two limits the user can set under Data
 Synchronization: people (2,000, from 100 to 5,000) and the claims those people
 made (50,000, from 1,000 to 250,000). The people the user trusts directly are
-never left out. `GET_NETWORK_SIZE` answers with the limits, what is in the
+never left out. The people the user distrusts are never in it, whoever else trusts
+them. `GET_NETWORK_SIZE` answers with the limits, what is in the
 network now, and which limit left people out.
 
 **Order of a pull.** All four kinds of the nearest people are read, 200 people
 at a time, before anyone farther away. The network is walked again after each
 group, since what they say decides who comes next, and open pages are told to
 refresh. One person gives at most 2,000 claims of a kind per run, newest first,
-and one group beyond the direct contacts cannot add more than the room that is
+unless the user keeps everything from them
+([trust-warnings.md](trust-warnings.md#someone-who-publishes-unusually-much)). One group beyond the direct contacts cannot add more than the room that is
 left (at least a tenth of the limit), so a flood stays small. A relay that does
 not answer is left alone until the next run.
 

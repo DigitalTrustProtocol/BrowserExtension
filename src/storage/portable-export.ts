@@ -1,6 +1,7 @@
 import type { BindingFollow } from '../shared/wot-binding-follow'
 import type { AppMode } from '../shared/app-mode'
 import type { NetworkSize } from '../shared/network-size'
+import type { SignerVolumeChoices } from '../shared/signer-volume'
 import { normalizeRelayList } from '../shared/relay-list'
 import type { StorageRetentionSettings } from '../shared/storage-retention'
 import type { SyncStrategy } from '../shared/sync-strategy'
@@ -51,6 +52,7 @@ export interface ExportedSettings {
   timelineRefreshSeconds?: number
   publishDelaySeconds?: number
   networkSize?: NetworkSize
+  signerVolume?: SignerVolumeChoices
   wotAutoLower?: boolean
   syncStrategy?: SyncStrategy
   externalProfilesEnabled?: boolean
@@ -102,6 +104,7 @@ interface SettingsSource {
   timelineRefreshSeconds?: number
   publishDelaySeconds?: number
   networkSize?: NetworkSize
+  signerVolume?: SignerVolumeChoices
   wotAutoLower?: boolean
   syncStrategy?: SyncStrategy
   externalProfilesEnabled?: boolean
@@ -195,6 +198,9 @@ export function exportedSettings(
       : {}),
     ...(settings.networkSize !== undefined
       ? { networkSize: { ...settings.networkSize } }
+      : {}),
+    ...(settings.signerVolume !== undefined
+      ? { signerVolume: structuredClone(settings.signerVolume) }
       : {}),
     ...(settings.wotAutoLower !== undefined
       ? { wotAutoLower: settings.wotAutoLower }

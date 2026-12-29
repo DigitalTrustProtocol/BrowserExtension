@@ -13,6 +13,7 @@ import {
   NETWORK_CLAIMS_DEFAULT,
   NETWORK_PEOPLE_DEFAULT,
 } from '../shared/network-size'
+import { NEWEST_PER_KIND } from '../shared/signer-volume'
 import {
   AUTHOR_SYNC_FILTER_BATCH,
   batchAuthors,
@@ -61,14 +62,11 @@ const AUTHOR_REFRESH_INTERVAL_MS = 7 * DAY_MS
 const LATE_ARRIVAL_SECONDS = 2 * 24 * 60 * 60
 /** Stops a relay that never comes to an end. Budgets end a normal query. */
 const MAX_PAGES = 1_000
-/**
- * Claims of one kind taken from one person in one run, newest first. One person
- * with endless claims must not use up the room of everybody else.
- */
-const MAX_EVENTS_PER_AUTHOR = 2_000
 /** Events of one kind taken from one relay that only another person listed. */
 const MAX_AUTHOR_RELAY_EVENTS = 1_000
 const MAX_AUTHOR_RELAY_EVENTS_EACH = 50
+/** More for someone whose claims the user wants to keep in full. */
+const MAX_AUTHOR_RELAY_EVENTS_KEEP_ALL = 20_000
 /** A stranger's relay gets one try. The next run asks again. */
 const AUTHOR_RELAY_RETRY: RetryPolicy = {
   ...DEFAULT_RETRY_POLICY,
@@ -122,6 +120,8 @@ export interface SynchronizeOptions {
   limits?: GraphSyncLimits
   /** People whose claims were read before and are now followed live. */
   alreadyPulled?: ReadonlySet<string>
+  /** People whose claims are read without a limit per kind. */
+  keepAllAuthors?: ReadonlySet<string>
   /** After each group of people that brought something new. */
   onProgress?: () => void
   retryPolicy?: RetryPolicy
@@ -398,8 +398,10 @@ export class RelaySynchronizer {
             seenOutcomes,
             maxEvents: Number.POSITIVE_INFINITY,
             room,
-            perAuthorCap:
-              distance === 0 ? Number.POSITIVE_INFINITY : MAX_EVENTS_PER_AUTHOR,
+            capFor: (author) =>
+              distance === 0 || options.keepAllAuthors?.has(author)
+                ? Number.POSITIVE_INFINITY
+                : NEWEST_PER_KIND,
             authorCounts,
             ...counters,
           })
@@ -417,6 +419,7 @@ export class RelaySynchronizer {
       authors,
       relayUrls: answering,
       ownRelayUrls: relayUrls,
+      keepAllAuthors: options.keepAllAuthors,
       scope: options.scope,
       overlapSeconds: options.overlapSeconds,
       retryPolicy,
@@ -478,6 +481,7 @@ export class RelaySynchronizer {
     relayUrls: readonly string[]
     /** All of the user's relays, when some of them are not asked now. */
     ownRelayUrls?: readonly string[]
+    keepAllAuthors?: ReadonlySet<string>
     scope: string
     overlapSeconds: number
     retryPolicy?: RetryPolicy
@@ -512,6 +516,8 @@ export class RelaySynchronizer {
           maxEvents: Math.max(
             MAX_AUTHOR_RELAY_EVENTS,
             batch.length * MAX_AUTHOR_RELAY_EVENTS_EACH,
+            batch.filter((author) => options.keepAllAuthors?.has(author)).length *
+              MAX_AUTHOR_RELAY_EVENTS_KEEP_ALL,
           ),
           onStored: () => {
             result.eventsStored += 1
@@ -681,7 +687,7 @@ export class RelaySynchronizer {
     seenOutcomes: Map<string, EventIngestResult>
     maxEvents: number
     room?: ClaimRoom
-    perAuthorCap?: number
+    capFor?: (author: string) => number
     authorCounts?: Map<string, number>
     cursors: AuthorCursor[]
     onStored: () => void
@@ -702,7 +708,7 @@ export class RelaySynchronizer {
     const authorSet = new Set(authors)
     const authorLabel =
       authors.length === 1 ? authors[0]! : `${authors.length} authors`
-    const { perAuthorCap = Number.POSITIVE_INFINITY, authorCounts } = input
+    const { capFor, authorCounts } = input
 
     return this.queryPaged({
       relayUrl: input.relayUrl,
@@ -716,7 +722,8 @@ export class RelaySynchronizer {
       buildFilter: (pageSince, until, limit) => {
         // Someone who reached the cap is left out of the pages that follow.
         const open = authors.filter(
-          (author) => (authorCounts?.get(author) ?? 0) < perAuthorCap,
+          (author) =>
+            !capFor || (authorCounts?.get(author) ?? 0) < capFor(author),
         )
         return open.length === 0
           ? undefined
@@ -738,7 +745,7 @@ export class RelaySynchronizer {
         }
         return true
       },
-      perAuthorCap,
+      capFor,
       authorCounts,
       limitError: () => new EventLimitReachedError(),
       onStored: input.onStored,
@@ -853,7 +860,7 @@ export class RelaySynchronizer {
       previous: SyncCursor | undefined
     }>
     accept: (event: Event) => boolean
-    perAuthorCap?: number
+    capFor?: (author: string) => number
     authorCounts?: Map<string, number>
     limitError: () => Error
     onStored: () => void
@@ -1040,7 +1047,7 @@ export class RelaySynchronizer {
       maxEvents: number
       room?: ClaimRoom
       accept: (event: Event) => boolean
-      perAuthorCap?: number
+      capFor?: (author: string) => number
       authorCounts?: Map<string, number>
       limitError: () => Error
       onStored: () => void
@@ -1061,8 +1068,8 @@ export class RelaySynchronizer {
       }
       const authorCount = input.authorCounts?.get(event.pubkey) ?? 0
       if (
-        input.perAuthorCap !== undefined &&
-        authorCount >= input.perAuthorCap
+        input.capFor !== undefined &&
+        authorCount >= input.capFor(event.pubkey)
       ) {
         ingestResult = 'rejected'
       } else if (!input.accept(event)) {

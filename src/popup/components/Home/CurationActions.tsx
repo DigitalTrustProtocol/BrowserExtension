@@ -395,6 +395,8 @@ export default function CurationActions(props: {
   rating: RatingQueryResult | null
   onChanged: () => void
   onOpenSigner: (pubkey: string) => void
+  /** Each new number opens the trust dialog. */
+  openTrustRequest?: number
 }) {
   const { panel, subject, trust, rating, onChanged } = props
   const nostrUser = panel === 'avatar' ? trust?.resolvedSigner : undefined
@@ -754,6 +756,13 @@ export default function CurationActions(props: {
     setNote(intent === 'retract' ? '' : storedNote)
     setOverlayOpen(true)
   }
+  const openRequest = props.openTrustRequest ?? 0
+  const handledRequest = useRef(openRequest)
+  useEffect(() => {
+    if (openRequest === handledRequest.current) return
+    handledRequest.current = openRequest
+    openTrustOverlay('publish')
+  })
   const closeTrustOverlay = (): void => {
     setOverlayOpen(false)
   }

@@ -185,6 +185,57 @@ as new. This is a known choice: they did look again.
   unnoticed as new. It still appears in the statement list.
 - **It takes people.** In a very small network, 2 people may never react.
 
+## Someone who publishes unusually much
+
+A second kind of notice, about a person in your network and not about your
+statement:
+
+> **Publishes unusually much**
+> At least 2,000 claims in one day. Attention keeps the newest 2,000 of each kind. Older
+> ones may be missing. In your network through Alice.
+> *Keep everything · Only the newest · Distrust*
+
+**Many claims are not wrong in themselves.** Someone may publish a whole
+database at once, and it may be the best data you have. A relay or an app cannot
+tell that from spam. A person can. So the notice states a fact, never says
+"spam", and never changes a score.
+
+It shows when one of these is true:
+
+- **A busy day** in the last 30 days: 1,000 claims or more, by the dates on them.
+  Dates come from the author, so the day the claims **arrived** counts too. The
+  day a person was first read does not, since that brings everything they ever
+  wrote.
+- **A kind at the limit.** Sync takes the newest 2,000 of each kind from one
+  person, so that nobody uses up the room of everyone else
+  ([architecture.md § Local WoT](architecture.md#local-wot-and-synchronization)).
+  Hidden must never mean secret, so the notice says it.
+
+| You choose | What happens |
+| --- | --- |
+| **Keep everything** | The limit no longer applies to this person, and they are read again from the start. Their claims still count towards the size of your network |
+| **Only the newest** | Nothing changes. You know, and it is fine |
+| **Distrust** | Opens the trust dialog. Attention stops fetching from them, also when people you trust still trust them. Your distrust is public, so it helps those who trust you |
+
+An answer can be changed in the same place. The notice returns only when a day is
+more than twice as busy as the one you answered about, for example when a key is
+stolen.
+
+| Place | What |
+| --- | --- |
+| Nostr user panel | The notice and the choices |
+| X user panel | The notice, for the key that belongs to the account. It leads to the Nostr user panel |
+| Start panel | Up to three people you have not answered about |
+| Notifications, badges, sounds, timeline | **Never** |
+
+The rule is `claimVolume` in [`signer-volume.ts`](../src/shared/signer-volume.ts).
+It counts on your device, only in Live mode, and only when a panel asks. Nobody
+else learns about it.
+
+**Distrust of an X account does not stop the download yet.** The network for sync
+follows distrust of a key only
+([binding-design.md § Known gaps](binding-design.md#known-gaps)).
+
 ## Rejected
 
 | Idea | Why not |

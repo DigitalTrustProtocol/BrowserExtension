@@ -243,7 +243,16 @@ import {
   type AppMode,
 } from '../shared/app-mode'
 import { isXShowing } from './x-showing.ts'
+import { truncateNpub } from '../shared/format/text.ts'
 import { normalizePublishDelaySeconds } from '../shared/publish-delay.ts'
+import {
+  asksAboutVolume,
+  claimVolume,
+  normalizeSignerVolumeChoices,
+  type SignerVolume,
+  type SignerVolumeChoices,
+  type SignerVolumeKeep,
+} from '../shared/signer-volume.ts'
 import {
   normalizeNetworkSize,
   type NetworkSize,
@@ -549,6 +558,8 @@ export interface StoredBackgroundSettings {
   publishDelaySeconds?: number
   /** How many people and claims relay sync keeps. */
   networkSize?: NetworkSize
+  /** What to keep from people who publish unusually much, by pubkey. */
+  signerVolume?: SignerVolumeChoices
   /** Auto-lower max degree when a cold resolve is slow. Default true. */
   wotAutoLower?: boolean
   /** Relay sync strategy. Missing values migrate to interval frontier. */
@@ -711,6 +722,7 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
       stored.publishDelaySeconds,
     ),
     networkSize: normalizeNetworkSize(stored.networkSize),
+    signerVolume: normalizeSignerVolumeChoices(stored.signerVolume),
     wotAutoLower: stored.wotAutoLower !== false,
     graphServerUrl: graphServers.selected,
     graphServerCustom: graphServers.custom,
@@ -1360,6 +1372,7 @@ export class AttentionXBackend {
         legacy.publishDelaySeconds,
       ),
       networkSize: normalizeNetworkSize(legacy.networkSize),
+      signerVolume: normalizeSignerVolumeChoices(legacy.signerVolume),
       wotAutoLower: legacy.wotAutoLower !== false,
       graphServerUrl: legacy.graphServerUrl,
       graphServerCustom: legacy.graphServerCustom,
@@ -2256,6 +2269,12 @@ export class AttentionXBackend {
       case 'SET_NETWORK_SIZE':
         assertVersion(request)
         return this.#setNetworkSize(request.size)
+      case 'GET_SIGNER_VOLUMES':
+        assertVersion(request)
+        return this.#signerVolumes(request.pubkey?.toLowerCase())
+      case 'SET_SIGNER_VOLUME':
+        assertVersion(request)
+        return this.#setSignerVolume(request.pubkey.toLowerCase(), request.keep)
       case 'GET_SYNC_STRATEGY':
         assertVersion(request)
         return { strategy: this.#syncStrategy() }
@@ -3678,6 +3697,7 @@ export class AttentionXBackend {
       timelineRefreshSeconds: this.#timelineRefreshSeconds(),
       publishDelaySeconds: this.#publishDelaySeconds(),
       networkSize: this.#networkSize(),
+      signerVolume: this.#signerVolumeChoices(),
       wotAutoLower: this.#wotAutoLowerEnabled(),
       autoSelfBind: this.#settings.autoSelfBind !== false,
       graphServerUrl: this.#graphServers().selected,
@@ -7742,7 +7762,8 @@ export class AttentionXBackend {
     if (!this.#ctx.graphManager.applyRecord(record)) return
     this.#trustMemo.clear()
     this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
-    if (record.kind === 37909 && record.v === '1') {
+    // Trust adds people to follow. Distrust, and trust taken back, removes them.
+    if (record.kind === 37909) {
       this.#notifyLiveFrontier()
     }
   }
@@ -7867,6 +7888,7 @@ export class AttentionXBackend {
         overlapSeconds,
         xUserIds,
         limits,
+        keepAllAuthors: this.#keepAllAuthors(),
         signal: controller.signal,
         // A large network takes minutes the first time. Show the nearest now.
         onProgress: () => {
@@ -8011,6 +8033,7 @@ export class AttentionXBackend {
       if (!root) return
       const result = await this.#synchronizer.syncAuthorSources({
         authors: this.#frontierAuthors(root),
+        keepAllAuthors: this.#keepAllAuthors(),
         relayUrls: this.#settings.relays,
         scope: WOT_SCOPE,
         overlapSeconds: WOT_OVERLAP_SECONDS,
@@ -8513,6 +8536,7 @@ export class AttentionXBackend {
         relayUrls: this.#settings.relays,
         rootPubkeys: [root],
         alreadyPulled: pulled,
+        keepAllAuthors: this.#keepAllAuthors(),
         scope: WOT_SCOPE,
         overlapSeconds: WOT_OVERLAP_SECONDS,
         limits: syncLimits(this.#networkLimits()),
@@ -8682,15 +8706,109 @@ export class AttentionXBackend {
     ) {
       this.#settings.networkSize = next
       await this.#persistSettings()
-      if (this.#liveSupervisor?.running) this.#notifyLiveFrontier()
-      else if (
-        this.#syncIntervalMinutes() !== WOT_SYNC_INTERVAL_PAUSED_MINUTES &&
-        (await this.#readSyncRootPubkey())
-      ) {
-        this.#startSync()
-      }
+      await this.#syncAfterSetting()
     }
     return this.#networkSizeState()
+  }
+
+  /** A setting changed what to fetch. */
+  async #syncAfterSetting(): Promise<void> {
+    if (this.#liveSupervisor?.running) this.#notifyLiveFrontier()
+    else if (
+      this.#syncIntervalMinutes() !== WOT_SYNC_INTERVAL_PAUSED_MINUTES &&
+      (await this.#readSyncRootPubkey())
+    ) {
+      this.#startSync()
+    }
+  }
+
+  #signerVolumeChoices(): SignerVolumeChoices {
+    return normalizeSignerVolumeChoices(this.#settings.signerVolume)
+  }
+
+  #keepAllAuthors(): Set<string> {
+    return new Set(
+      Object.entries(this.#signerVolumeChoices())
+        .filter(([, choice]) => choice.keep === 'all')
+        .map(([pubkey]) => pubkey),
+    )
+  }
+
+  #signerName(pubkey: string): string {
+    const graph = this.#ctx.graphManager
+    const twitterId = graph.twitterIdForPubkey(pubkey)
+    const x = twitterId ? graph.identityDisplay(twitterId) : undefined
+    const signer = graph.signerDisplay(pubkey)
+    return (
+      x?.displayName ||
+      (x?.handle ? `@${x.handle}` : '') ||
+      signer?.displayName ||
+      signer?.name ||
+      truncateNpub(pubkey)
+    )
+  }
+
+  /**
+   * People in the network who publish unusually much. With `pubkey`, that
+   * person only, also when the user has answered already.
+   */
+  async #signerVolumes(only?: string): Promise<SignerVolume[]> {
+    if (this.#appMode() !== 'production') return []
+    const root = await this.#readSyncRootPubkey()
+    if (!root) return []
+    const now = this.#now()
+    const nowSeconds = Math.floor(now / 1_000)
+    const graph = this.#ctx.graphManager
+    const network = graph.trustNetwork([root], this.#networkLimits(), nowSeconds)
+    const choices = this.#signerVolumeChoices()
+    const out: SignerVolume[] = []
+    for (const pubkey of network.authors) {
+      if (pubkey === root || (only !== undefined && pubkey !== only)) continue
+      const volume = claimVolume(graph.claimsOf(pubkey), now)
+      const choice = choices[pubkey]
+      const ask = asksAboutVolume(volume, choice)
+      if (!ask && !(only !== undefined && choice)) continue
+      const through = graph.leadsTo(network, pubkey, nowSeconds)
+      out.push({
+        ...volume,
+        pubkey,
+        name: this.#signerName(pubkey),
+        ...(through && through !== root
+          ? { through: this.#signerName(through) }
+          : {}),
+        ...(choice ? { keep: choice.keep } : {}),
+        ask,
+      })
+    }
+    return out.sort((left, right) => right.claims - left.claims)
+  }
+
+  async #setSignerVolume(
+    pubkey: string,
+    keep: SignerVolumeKeep,
+  ): Promise<SignerVolume[]> {
+    const choices = this.#signerVolumeChoices()
+    const before = choices[pubkey]?.keep
+    const { inOneDay } = claimVolume(
+      this.#ctx.graphManager.claimsOf(pubkey),
+      this.#now(),
+    )
+    const next = normalizeSignerVolumeChoices({
+      ...choices,
+      [pubkey]: { keep, inOneDay },
+    })
+    if (!next[pubkey] || (keep !== 'all' && keep !== 'newest')) {
+      throw new Error('Invalid choice')
+    }
+    this.#settings.signerVolume = next
+    await this.#persistSettings()
+    if (keep === 'all' && before !== 'all') {
+      // What was left out is older than the cursors.
+      await this.#ctx.repository.deleteSyncCursorsForAuthors(new Set([pubkey]))
+      this.#pulledAuthors?.delete(pubkey)
+      await this.#syncAfterSetting()
+    }
+    return this.#signerVolumes(pubkey)
   }
 
   #outboxHoldMs(): number {

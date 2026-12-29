@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto'
+import { truncateNpub } from '../shared/format/text.ts'
 import { emitTabRemoved, setChromeQueriedTabs } from './test-chrome-mock'
 import './test-setup'
 import {
@@ -496,6 +497,7 @@ describe('AttentionXBackend integration', () => {
       mode: 'production',
       publishDelaySeconds: 3,
       networkSize: { maxPeople: 2_000, maxClaims: 50_000 },
+      signerVolume: {},
       wotMaxDegree: 4,
       followTrustRed: 25,
       followTrustGreen: 75,
@@ -7760,6 +7762,107 @@ describe('Outbox delivery', () => {
     })
     const asked = new Set(relay.filters.flatMap((filter) => filter.authors ?? []))
     expect(asked.size).toBe(101)
+  })
+
+  it('tells who publishes unusually much, and follows what the user answers', async () => {
+    const DAY = 24 * 60 * 60
+    const now = 20_000 * DAY + 100
+    const [me, bob, alice, carol] = [0, 1, 2, 3].map(() => generateSecretKey()) as [
+      Uint8Array, Uint8Array, Uint8Array, Uint8Array,
+    ]
+    const bobKey = getPublicKey(bob)
+    const trust = async (key: Uint8Array, who: Uint8Array, createdAt = 10) =>
+      finalizeEvent(
+        await buildKind37909Event({
+          pubkey: getPublicKey(who),
+          value: '1',
+          delegate: true,
+          context: 'rate:information',
+          content: '',
+          createdAt,
+        }),
+        key,
+      )
+    const storage = await repository('signer-volume')
+    // Alice leads to Bob. Bob then trusts 1,000 people in a day, Carol only a few.
+    const known = [await trust(me, alice), await trust(me, carol), await trust(alice, bob)]
+    for (let index = 0; index < 1_000; index += 1) {
+      known.push(await trust(bob, generateSecretKey(), now - 50))
+    }
+    for (let index = 0; index < 5; index += 1) {
+      known.push(await trust(carol, generateSecretKey(), now - 50))
+    }
+    for (const event of known) {
+      await storage.ingestEvent({ event, firstSeenAt: now * 1_000 })
+    }
+    const cursor = {
+      relayUrl: 'wss://relay.example',
+      scopeHash: `attentionx-wot-v1:kind:37914:author:${bobKey}`,
+      lastSeenCreatedAt: 5,
+      lastEoseAt: now * 1_000,
+      retry: { attempts: 0 },
+      updatedAt: 1,
+    }
+    await storage.putSyncCursor(cursor)
+    const settings = new MemorySettings({
+      secretKeyHex: hex(me),
+      relays: ['wss://relay.example'],
+      syncIntervalMinutes: 0,
+    })
+    const backend = await AttentionXBackend.create({
+      repository: storage,
+      settingsStore: settings,
+      relay: new FakeRelay(),
+      now: () => now * 1_000,
+    })
+    const volumes = (pubkey?: string) =>
+      backend.handleRequest({
+        type: 'GET_SIGNER_VOLUMES',
+        version: 1,
+        ...(pubkey ? { pubkey } : {}),
+      })
+    const found = {
+      pubkey: bobKey,
+      claims: 1_000,
+      inOneDay: 1_000,
+      basis: 'dated',
+      atLimit: false,
+      through: truncateNpub(getPublicKey(alice)),
+      name: truncateNpub(bobKey),
+      ask: true,
+    }
+    expect(await volumes()).toEqual([found])
+    expect(await volumes(getPublicKey(carol))).toEqual([])
+
+    // Keeping everything reads Bob again from the start.
+    expect(
+      await backend.handleRequest({
+        type: 'SET_SIGNER_VOLUME',
+        version: 1,
+        pubkey: bobKey,
+        keep: 'all',
+      }),
+    ).toEqual([{ ...found, keep: 'all', ask: false }])
+    expect(
+      await storage.getSyncCursor(cursor.relayUrl, cursor.scopeHash),
+    ).toBeUndefined()
+    expect(settings.value).toMatchObject({
+      signerVolume: { [bobKey]: { keep: 'all', inOneDay: 1_000 } },
+    })
+    expect(await volumes()).toEqual([])
+
+    // Alice still trusts Bob. The user's distrust counts for the user.
+    const size = () =>
+      backend.handleRequest({ type: 'GET_NETWORK_SIZE', version: 1 })
+    expect(await size()).toMatchObject({ people: 1_008 })
+    await backend.handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: { type: 'p', value: bobKey },
+      value: '-1',
+    })
+    expect(await size()).toMatchObject({ people: 7 })
+    expect(await volumes(bobKey)).toEqual([])
   })
 
   it('waits 3 seconds unless the user sets another time', async () => {

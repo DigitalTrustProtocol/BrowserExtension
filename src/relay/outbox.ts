@@ -89,8 +89,20 @@ export interface OutboxPublishResult {
 const UNREACHABLE_RETRY_MIN_MS = 5 * 60 * 1000
 const UNREACHABLE_RETRY_MAX_MS = 60 * 60 * 1000
 
+/** An `error:` that lasts longer than this is taken as a refusal. */
+const RELAY_ERROR_PATIENCE_MS = 24 * 60 * 60 * 1000
+
+/**
+ * The relay answered, but not about the statement: it has had enough for now
+ * (`rate-limited:` in NIP-01), or something of its own does not work (`error:`).
+ */
+function saysTryLater(message: string, waitedMs: number): boolean {
+  if (message.startsWith('rate-limited:')) return true
+  return message.startsWith('error:') && waitedMs < RELAY_ERROR_PATIENCE_MS
+}
+
 /** Wait as long as the statement already waited, between 5 and 60 minutes. */
-function unreachableRetryDelayMs(waitedMs: number): number {
+function laterRetryDelayMs(waitedMs: number): number {
   return Math.min(
     UNREACHABLE_RETRY_MAX_MS,
     Math.max(UNREACHABLE_RETRY_MIN_MS, waitedMs),
@@ -197,9 +209,9 @@ export class DurableOutboxPublisher {
         limit,
       )
       const results: OutboxPublishResult[] = []
-      const unreachable = new Set<string>()
+      const unavailable = new Map<string, string>()
       for (const entry of entries) {
-        results.push(await this.#flushUnlocked(entry.eventId, unreachable))
+        results.push(await this.#flushUnlocked(entry.eventId, unavailable))
       }
       return results
     })
@@ -215,12 +227,13 @@ export class DurableOutboxPublisher {
   }
 
   /**
-   * `unreachable` collects relays that gave no answer in this run, so one dead
-   * relay costs one connection attempt and not one per statement.
+   * `unavailable` collects relays that gave no answer in this run, or said to
+   * try later, with what they said. So such a relay is asked once and not once
+   * per statement.
    */
   async #flushUnlocked(
     eventId: string,
-    unreachable = new Set<string>(),
+    unavailable = new Map<string, string>(),
   ): Promise<OutboxPublishResult> {
     const stored = await this.dependencies.repository.get(eventId)
     if (!stored) {
@@ -247,9 +260,8 @@ export class DurableOutboxPublisher {
 
       attemptedThisRun.push(relayUrl)
       try {
-        if (unreachable.has(relayUrl)) {
-          throw new RelayUnreachableError('Relay unreachable')
-        }
+        const reason = unavailable.get(relayUrl)
+        if (reason !== undefined) throw new RelayUnreachableError(reason)
         await this.dependencies.client.publish(relayUrl, stored.event)
         const deliveredAt = this.clock.now()
         await this.dependencies.repository.complete(
@@ -266,9 +278,13 @@ export class DurableOutboxPublisher {
         )
       } catch (error) {
         const failedAt = this.clock.now()
-        if (error instanceof RelayUnreachableError) {
-          unreachable.add(relayUrl)
-          // Only an answer from the relay uses up an attempt.
+        const waitedMs = failedAt - stored.createdAt
+        if (
+          error instanceof RelayUnreachableError ||
+          saysTryLater(errorMessage(error), waitedMs)
+        ) {
+          unavailable.set(relayUrl, errorMessage(error))
+          // Only a refusal of the statement itself uses up an attempt.
           await this.dependencies.repository.complete(
             eventId,
             relayUrl,
@@ -278,8 +294,7 @@ export class DurableOutboxPublisher {
               attempts: claimed.attempts - 1,
               lastAttemptAt: claimed.lastAttemptAt ?? now,
               lastError: errorMessage(error),
-              nextAttemptAt:
-                failedAt + unreachableRetryDelayMs(failedAt - stored.createdAt),
+              nextAttemptAt: failedAt + laterRetryDelayMs(waitedMs),
             },
           )
           continue

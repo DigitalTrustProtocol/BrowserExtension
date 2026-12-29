@@ -26,6 +26,7 @@ import { SectionLabel, SectionHint } from '@components/SectionLabel/SectionLabel
 import BindingPanel from './BindingPanel'
 import { ConnectedOnNostr, ConnectedOnX } from './ConnectedIdentity'
 import CurationActions from './CurationActions'
+import { SignerVolumeNotice } from './SignerVolumeNotice'
 import StatementScan from './StatementScan'
 import SubjectHeader from './SubjectHeader'
 import { impersonateControlState } from './impersonateControl'
@@ -225,6 +226,8 @@ export default function SubjectNotes(props: {
     setBindingFocus(null)
   }, [subject?.type, subject?.value])
 
+  const [trustRequest, setTrustRequest] = useState(0)
+
   useEffect(() => {
     getPageEntityStore().prefetchSelection(props.selected)
   }, [props.selected])
@@ -382,8 +385,25 @@ export default function SubjectNotes(props: {
           {t('panel.notesRebuilding')}
         </p>
       ) : null}
+      {kind === 'signer' ? (
+        <SignerVolumeNotice
+          key={`volume:${subject.value}`}
+          pubkey={subject.value}
+          onDistrust={() => setTrustRequest((count) => count + 1)}
+        />
+      ) : null}
+      {kind === 'avatar' && trust?.resolvedSigner ? (
+        <SignerVolumeNotice
+          key={`volume:${trust.resolvedSigner}`}
+          pubkey={trust.resolvedSigner}
+          onOpen={() =>
+            selectSubject({ type: 'p', value: trust.resolvedSigner! })
+          }
+        />
+      ) : null}
       <CurationActions
         key={`${subject.type}:${subject.value}`}
+        openTrustRequest={trustRequest}
         panel={kind}
         subject={subject}
         trust={kind === 'post' ? null : trust}

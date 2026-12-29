@@ -406,6 +406,7 @@ describe('RelaySynchronizer', () => {
       clock?: Clock
       relayUrls?: string[]
       alreadyPulled?: ReadonlySet<string>
+      keepAllAuthors?: ReadonlySet<string>
       onProgress?: () => void
     } = {},
   ) => {
@@ -423,6 +424,7 @@ describe('RelaySynchronizer', () => {
         overlapSeconds: 10,
         limits: { maxDepth: 3, maxTotalAuthors: 100, maxEvents: 10_000, ...limits },
         alreadyPulled: given.alreadyPulled,
+        keepAllAuthors: given.keepAllAuthors,
         onProgress: given.onProgress,
         retryPolicy: {
           maxAttempts: 1,
@@ -502,6 +504,9 @@ describe('RelaySynchronizer', () => {
     const { events } = await run(client, {})
     expect(events.by(flood).length).toBe(2_000)
     expect(events.by(person(2))).toHaveLength(1)
+    // Unless the user wants all of it.
+    const all = await run(client, {}, { keepAllAuthors: new Set([flood]) })
+    expect(all.events.by(flood)).toHaveLength(2_600)
   })
 
   it('reads all of a relay that gives fewer claims than it was asked for', async () => {

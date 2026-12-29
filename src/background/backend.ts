@@ -1333,6 +1333,7 @@ export class AttentionXBackend {
         vault.isLocked() ? undefined : (vault.getPrivkey() ?? undefined),
       reader: () => this.#problemReader(),
       people: (pubkeys) => this.#problemPeople(pubkeys),
+      distrusted: (pubkeys) => this.#problemDistrusted(pubkeys),
       names: (pubkeys) => this.#problemNames(pubkeys),
       details: () => this.#problemDetails(),
     })
@@ -8131,7 +8132,7 @@ export class AttentionXBackend {
   }
 
   /** Whose problem reports the user sees: their own, and those of their network. */
-  async #problemReader(): Promise<{ own: string[]; network: string[] }> {
+  async #problemReader(): Promise<{ demo: boolean; own: string[]; network: string[] }> {
     await this.#ensureGraphReady()
     // A report is signed by a real key, also in Demo, where trust starts at another
     // one. The network is the one the side panel shows.
@@ -8139,8 +8140,14 @@ export class AttentionXBackend {
     const own = accounts
       .filter((account) => account.readOnly !== true)
       .map((account) => account.pubkey.trim().toLowerCase())
+    const judged = this.#demoJudged()
+    if (judged) {
+      const network = [...judged].flatMap(([pubkey, is]) => (is === 'trusted' ? [pubkey] : []))
+      return { demo: true, own, network }
+    }
     const root = this.#viewerState().pubkey ?? (await this.#readSyncRootPubkey())
     return {
+      demo: false,
       own,
       network: root
         ? this.#frontierAuthors(root).filter((pubkey) => pubkey !== root || own.includes(root))
@@ -8148,14 +8155,34 @@ export class AttentionXBackend {
     }
   }
 
+  /**
+   * In Demo: whom the user trusts and distrusts there. The reports are real, so the
+   * invented trust must not decide about them. All of that is about X accounts and
+   * invented keys. What the user says about a person who has a key is about the key.
+   */
+  #demoJudged(): Map<string, 'trusted' | 'distrusted'> | undefined {
+    if (this.#appMode() !== 'demo') return undefined
+    const judged = new Map<string, 'trusted' | 'distrusted'>()
+    const root = this.#viewerState().pubkey
+    if (!root) return judged
+    for (const record of this.#ctx.graphManager.outgoingUserRecords(new Set([root]))) {
+      if (record.kind !== 37909 || record.pubkey !== root) continue
+      if (record.v === '1') judged.set(record.p, 'trusted')
+      if (record.v === '-1') judged.set(record.p, 'distrusted')
+    }
+    return judged
+  }
+
   /** A key that is linked to an X account is shown as that X user. */
   async #problemPeople(pubkeys: readonly string[]): Promise<ProblemPeople> {
     const displays = await this.#getXIdentityDisplaysForPubkeys(pubkeys)
+    const demo = this.#demoJudged()
     return new Map(
       pubkeys.map((pubkey) => {
         const x = displays[pubkey]
         const signer = this.#ctx.graphManager.signerDisplay(pubkey)
         const name = signer?.displayName || signer?.name
+        const judged = demo?.get(pubkey)
         const picture =
           x?.iconPath && isXProfileIconPath(x.iconPath)
             ? buildXProfileIconUrl(x.iconPath)
@@ -8164,6 +8191,7 @@ export class AttentionXBackend {
           pubkey,
           {
             ...(name ? { name } : {}),
+            ...(judged ? { judged } : {}),
             ...(x?.twitterId && (x.displayName || x.handle)
               ? {
                   account: {
@@ -8179,6 +8207,47 @@ export class AttentionXBackend {
         ]
       }),
     )
+  }
+
+  /**
+   * The answer the page shows next to a name: about the linked account if there is one,
+   * else about the key. When nobody said anything about the account, the key counts.
+   */
+  async #problemDistrusted(pubkeys: readonly string[]): Promise<Set<string>> {
+    const distrusted = new Set<string>()
+    const judged = this.#demoJudged()
+    if (judged) {
+      return new Set(pubkeys.filter((pubkey) => judged.get(pubkey) === 'distrusted'))
+    }
+    if (pubkeys.length === 0 || !this.#viewerState().pubkey) return distrusted
+    const people = await this.#problemPeople(pubkeys)
+    const ask = async (subjects: readonly (readonly [string, TrustSubject])[]) => {
+      const answers: Record<string, TrustQueryResult> = {}
+      for (let at = 0; at < subjects.length; at += MAX_TRUST_BATCH_ITEMS) {
+        const items = subjects
+          .slice(at, at + MAX_TRUST_BATCH_ITEMS)
+          .map(([key, subject]) => ({ key, subject }))
+        Object.assign(answers, (await this.#queryTrustBatch(items)).results)
+      }
+      return answers
+    }
+    const key = (pubkey: string) => [pubkey, { type: 'p', value: pubkey }] as const
+    const linked = pubkeys.flatMap((pubkey) => {
+      const account = people.get(pubkey)?.account
+      return account
+        ? [[pubkey, { type: 'i', value: `user:id:${account.id}` }] as const]
+        : []
+    })
+    const accounts = await ask(linked)
+    const keys = await ask(
+      pubkeys
+        .filter((pubkey) => (accounts[pubkey]?.resolution ?? 'none') === 'none')
+        .map(key),
+    )
+    for (const [pubkey, answer] of [...Object.entries(accounts), ...Object.entries(keys)]) {
+      if (answer.resolution === 'distrusted') distrusted.add(pubkey)
+    }
+    return distrusted
   }
 
   /** For a search by name. The names stay in the local database, like all others. */

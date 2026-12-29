@@ -51,6 +51,8 @@ const TRUST_UPDATE_DELAY_MS = 400
 /** So long after the last key a search starts. */
 const TYPING_DELAY_MS = 400
 
+const NOBODY: readonly ProblemPerson[] = []
+
 type Query = Omit<ProblemQuery, 'offset'>
 
 async function request<T>(message: ExtensionRequest): Promise<T> {
@@ -99,9 +101,12 @@ function accountSite(account: ProblemAccount): { icon: React.ReactNode; subject:
   }
 }
 
-/** Whom the reader trusts or distrusts: the account if there is one, else the key. */
-const subjectOf = ({ pubkey, account }: ProblemPerson): TrustSubject =>
-  account ? accountSite(account).subject : { type: 'p', value: pubkey }
+/**
+ * Whom the reader trusts or distrusts: the account if there is one, else the key. In
+ * Demo always the key, as the trust there is about accounts, and most of it is invented.
+ */
+const subjectOf = ({ pubkey, account }: ProblemPerson, demo: boolean): TrustSubject =>
+  account && !demo ? accountSite(account).subject : { type: 'p', value: pubkey }
 
 /** The names and pictures the relays have for these people. */
 function useProfiles(pubkeys: readonly string[]): Record<string, GraphProfileDisplay> {
@@ -134,7 +139,7 @@ function useTrust(
   version: number,
 ): Record<string, TrustQueryResult> {
   const [trust, setTrust] = useState<Record<string, TrustQueryResult>>({})
-  const subjects = new Map(people.map((person) => [person.pubkey, subjectOf(person)]))
+  const subjects = new Map(people.map((person) => [person.pubkey, subjectOf(person, false)]))
   const key = JSON.stringify([...subjects].sort(([left], [right]) => (left < right ? -1 : 1)))
   useEffect(() => {
     const wanted = JSON.parse(key) as [string, TrustSubject][]
@@ -156,12 +161,30 @@ function useTrust(
 function Person(props: {
   person: ProblemPerson
   mine: boolean
+  demo: boolean
   name: string
   picture?: string | undefined
   trust?: TrustQueryResult | undefined
 }) {
-  const { person, name, trust } = props
-  const { account } = person
+  const { person, name } = props
+  const { account, judged } = person
+  const trust = props.demo
+    ? {
+        resolution: judged ?? 'none',
+        text: t(
+          judged === 'trusted'
+            ? 'content.card.trustedByYou'
+            : judged
+              ? 'content.card.distrustedByYou'
+              : 'content.card.noConnection',
+        ),
+      }
+    : props.trust && {
+        resolution: props.trust.resolution,
+        text: formatTrustScore(trustScoreSummaryFromQuery(props.trust), t, {
+          empty: 'noConnection',
+        }),
+      }
   const look = `${styles.avatar} ${account ? styles.accountAvatar : ''}`
   return (
     <span className={styles.person}>
@@ -177,7 +200,7 @@ function Person(props: {
         className={styles.name}
         title={t('problems.openPerson', { name })}
         onClick={() =>
-          void openSidePanel({ subject: subjectOf(person) }).catch(() => undefined)
+          void openSidePanel({ subject: subjectOf(person, props.demo) }).catch(() => undefined)
         }
       >
         {name}
@@ -192,9 +215,7 @@ function Person(props: {
         <span className={styles.trust}>{t('problems.you')}</span>
       ) : trust ? (
         <span className={styles.trust} data-trust={trust.resolution}>
-          {formatTrustScore(trustScoreSummaryFromQuery(trust), t, {
-            empty: 'noConnection',
-          })}
+          {trust.text}
         </span>
       ) : null}
     </span>
@@ -352,7 +373,8 @@ export default function ProblemsPage() {
     name ??
     profiles[pubkey]?.name ??
     truncateNpub(pubkey)
-  const trust = useTrust(shownPeople, trustVersion)
+  const demo = overview?.demo === true
+  const trust = useTrust(demo ? NOBODY : shownPeople, trustVersion)
 
   const more = overview?.more === true
   const back = overview?.back
@@ -372,6 +394,7 @@ export default function ProblemsPage() {
     <Person
       person={value}
       mine={overview?.own.includes(value.pubkey) === true}
+      demo={demo}
       name={nameOf(value)}
       picture={value.account ? value.account.picture : profiles[value.pubkey]?.picture}
       trust={trust[value.pubkey]}
@@ -443,6 +466,7 @@ export default function ProblemsPage() {
         </div>
       </header>
 
+      {demo ? <p className={styles.demo}>{t('problems.demoNotice')}</p> : null}
       {error ? (
         <p className={page.error} role="alert">
           {error}
@@ -484,6 +508,7 @@ export default function ProblemsPage() {
             >
               <option value="network">{t('problems.fromNetwork')}</option>
               <option value="mine">{t('problems.fromMine')}</option>
+              <option value="undistrusted">{t('problems.fromUndistrusted')}</option>
               <option value="everyone">{t('problems.fromEveryone')}</option>
             </select>
             <select
@@ -507,7 +532,7 @@ export default function ProblemsPage() {
               <button
                 type="button"
                 className={styles.link}
-                onClick={() => setFromFirst('everyone')}
+                onClick={() => setFromFirst('undistrusted')}
               >
                 {t('problems.showHidden')}
               </button>
@@ -586,6 +611,7 @@ export default function ProblemsPage() {
               key={open.id}
               issue={open}
               entries={entries}
+              from={from}
               person={person}
               canMark={info?.canPublish === true}
               onSaid={async () => {
@@ -635,6 +661,8 @@ function Entry({ entry, person }: { entry: ProblemEntry; person: RenderPerson })
 function IssueDetail(props: {
   issue: ProblemIssue
   entries: readonly ProblemEntry[] | undefined
+  /** The comments follow the same choice as the list. */
+  from: Query['from']
   person: RenderPerson
   canMark: boolean
   onSaid: () => Promise<void>
@@ -645,7 +673,11 @@ function IssueDetail(props: {
   const [error, setError] = useState('')
   const [everyone, setEveryone] = useState(false)
   const { written, details } = splitProblemText(issue.text)
-  const shown = entries?.filter((entry) => everyone || entry.counts) ?? []
+  const heard = (entry: ProblemEntry) => {
+    if (everyone || entry.counts || props.from === 'everyone') return true
+    return props.from === 'undistrusted' && !entry.distrusted
+  }
+  const shown = entries?.filter(heard) ?? []
   const others = (entries?.length ?? 0) - shown.length
 
   /** A comment, or a change of status with what is written as its comment. */
@@ -706,7 +738,10 @@ function IssueDetail(props: {
       )}
       {others > 0 ? (
         <p className={styles.muted}>
-          {t('problems.hidden', { count: others })}{' '}
+          {t(
+            props.from === 'undistrusted' ? 'problems.hiddenDistrusted' : 'problems.hidden',
+            { count: others },
+          )}{' '}
           <button type="button" className={styles.link} onClick={() => setEveryone(true)}>
             {t('problems.showHidden')}
           </button>

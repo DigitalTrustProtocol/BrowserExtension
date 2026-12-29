@@ -67,6 +67,7 @@ beforeEach(() => {
   similar = []
   info = { details: 'DETAILS', build: '1.2.3', canPublish: true }
   overview = {
+    demo: false,
     own: ['mine'],
     people: 2,
     more: false,
@@ -85,8 +86,8 @@ beforeEach(() => {
   listeners = []
   resolution = 'none'
   entries = [
-    { id: 'e1', by: { pubkey: 'x', name: 'Bob' }, at: 1, text: 'Fixed in 0.1.1', status: 'solved', counts: true },
-    { id: 'e2', by: { pubkey: 'y', name: 'Spam' }, at: 2, text: 'Buy my coins', counts: false },
+    { id: 'e1', by: { pubkey: 'x', name: 'Bob' }, at: 1, text: 'Fixed in 0.1.1', status: 'solved', counts: true, distrusted: false },
+    { id: 'e2', by: { pubkey: 'y', name: 'Spam' }, at: 2, text: 'Buy my coins', counts: false, distrusted: true },
   ]
   chrome.runtime.onMessage.addListener = ((listener: (message: unknown) => void) => {
     listeners.push(listener)
@@ -156,6 +157,7 @@ const pick = (label: string, value: string) =>
 
 it('shows open problems of the network, and says what is hidden', async () => {
   await show()
+  expect(host.textContent).not.toContain('problems.demoNotice')
   expect(rows()).toEqual(['mine', 'friend'])
   expect(host.textContent).toContain('problems.othersHidden')
   await click(button('problems.showHidden'))
@@ -174,6 +176,36 @@ it('filters by person, state, and words', async () => {
   await pick('problems.show', 'all')
   await type('input[type=search]', 'friend more')
   expect(rows()).toEqual(['friend'])
+})
+
+it('hides comments by the same choice as the list', async () => {
+  entries.push({ id: 'e3', by: { pubkey: 'z' }, at: 3, text: 'New here', counts: false, distrusted: false })
+  await show()
+  await click(subject(1))
+  const text = () => host.querySelector('article')!.textContent
+  expect(text()).toContain('problems.hidden 2')
+  await pick('problems.from', 'undistrusted')
+  expect(asked.at(-1)).toMatchObject({ from: 'undistrusted' })
+  expect(text()).toContain('New here')
+  expect(text()).not.toContain('Buy my coins')
+  expect(text()).toContain('problems.hiddenDistrusted 1')
+  await pick('problems.from', 'everyone')
+  expect(text()).toContain('Buy my coins')
+})
+
+it('says in Demo that reports are real, and shows only what the user said there', async () => {
+  overview.demo = true
+  resolution = 'distrusted'
+  const account = { site: 'x', id: '42', name: 'Fred Friend' } as const
+  overview.issues[1] = issue('friend', { author: { pubkey: 'friend', account, judged: 'trusted' } })
+  await show()
+  await pick('problems.from', 'everyone')
+  expect(host.textContent).toContain('problems.demoNotice')
+  expect(row(1).textContent).toContain('content.card.trustedByYou')
+  expect(row(2).textContent).toContain('content.card.noConnection')
+  expect(host.textContent).not.toContain('content.resolution.distrusted')
+  await click(name(1))
+  expect(sent[0]).toMatchObject({ subject: { type: 'p', value: 'friend' } })
 })
 
 it('says so when the user trusts nobody yet', async () => {
@@ -242,7 +274,7 @@ it('sends a comment without a change of status, and shows it', async () => {
   await click(subject(1))
   expect(button('problems.comment')?.disabled).toBe(true)
   await fill('article textarea', 'I see this too')
-  entries = [...entries, { id: 'e3', by: { pubkey: 'mine' }, at: 3, text: 'I see this too', counts: true }]
+  entries = [...entries, { id: 'e3', by: { pubkey: 'mine' }, at: 3, text: 'I see this too', counts: true, distrusted: false }]
   await click(button('problems.comment'))
   expect(sent).toEqual([
     expect.objectContaining({

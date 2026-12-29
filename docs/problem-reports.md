@@ -38,6 +38,7 @@ starts, and nothing is written to the local database, except names, as everywher
 | --- | --- |
 | opens the page | all reports of the reader and their network, and their marks. From 2,000 on only what a page needs |
 | chooses Everyone | the newest 20, and their marks |
+| chooses Everyone except distrusted | the same. The relay does not know whom the reader distrusts, so their reports are read and left out |
 | goes to an older page there | the next 20, then 40, up to 500 at a time, if more are needed |
 | goes back, or chooses a filter again | nothing: it is in memory until Refresh, or until the background stops |
 | searches words or a name | in Everyone, 500 reports at a time until ten match. It stops after 2,000, says how far it came, and goes on when asked. Names that are not known here are asked for as well |
@@ -60,8 +61,14 @@ for by key.
 
 A change of trust starts the list again.
 
+**Everyone except distrusted** (`undistrusted`) is for finding new people: it leaves out
+only those whom the reader or their network distrusts, by the same answer as the page
+shows next to a name. Trust is asked again for each list, so one Distrust in the side
+panel removes everything that person wrote. Known problems that are suggested never come
+from them. The comments on a report follow the same choice as the list.
+
 The page shows a report with everything said about it: comments and changes of status,
-oldest first (`GET_PROBLEM_THREAD`). What comes from outside the network is hidden, with
+oldest first (`GET_PROBLEM_THREAD`). What the choice leaves out is hidden, with
 a count. The author of the report is always heard.
 
 ## The id
@@ -76,8 +83,15 @@ about them, as `QUERY_TRUST_BATCH` answers it. A key that is linked to an X acco
 the same binding rules as everywhere else, is shown as that X user (`ProblemAccount`).
 Another site, such as YouTube, is a new `site` there, with its icon and subject in
 `accountSite` of the page. The name opens that person in the side panel. After Trust or Distrust there, the list follows by itself (`trustGraph` topic).
-In Demo that trust stays on the device, and the friends of a trusted person are not
-loaded.
+
+## Demo
+
+The reports in Demo are the real ones, and what the user publishes there is public, with
+their real key. The page says so. Trust given in Demo stays on the device, and most of
+the trust there is invented. So on this page only what the user said about a key counts,
+one step and no further: for the network, for the distrusted, and for the text next to a
+name (`#demoJudged` in the backend). A name opens the key in the side panel, not the
+linked account.
 
 While somebody writes a report, `similarIssues` suggests known ones with the same words
 (`GET_SIMILAR_PROBLEMS`).

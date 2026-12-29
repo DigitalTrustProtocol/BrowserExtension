@@ -61,6 +61,7 @@ interface Reader {
 /** What was read from the relay for one trust network. It is in memory only. */
 interface Read extends Reader {
   key: string
+  demo: boolean
   streams: Map<ProblemFrom, EventStream>
   /** Reports that were asked for by their full id. */
   single: Map<string, Event>
@@ -93,9 +94,15 @@ export interface ProblemReportPorts {
    * All keys of the user, and everybody in their trust network. The network can
    * start at another key than the one that signs: in Demo it does.
    */
-  reader(): Promise<{ own: readonly string[]; network: readonly string[] }>
+  reader(): Promise<{
+    demo: boolean
+    own: readonly string[]
+    network: readonly string[]
+  }>
   /** Names and linked accounts, as far as they are known here. */
   people(pubkeys: readonly string[]): Promise<ProblemPeople>
+  /** Those of them whom the user or their network distrusts. */
+  distrusted(pubkeys: readonly string[]): Promise<ReadonlySet<string>>
   /** Names the relays have. Asked for only when the user searches. */
   names(pubkeys: readonly string[]): Promise<ReadonlyMap<string, string>>
   details(): Promise<string>
@@ -159,7 +166,8 @@ export class ProblemReports {
           return stream.events
         }),
       )
-      const found = similarIssues(text, this.#reduce(read, events.flat(), new Map()))
+      const heard = await this.#undistrusted(read, events.flat())
+      const found = similarIssues(text, this.#reduce(read, heard, new Map()))
       const ids = new Set(found.map((issue) => issue.id))
       const wanted = [...new Map(events.flat().map((event) => [event.id, event])).values()]
         .filter((event) => ids.has(event.id))
@@ -193,6 +201,7 @@ export class ProblemReports {
         })
     const page = found.events.slice(offset, offset + PROBLEMS_PER_PAGE)
     return {
+      demo: read.demo,
       own: [...read.own],
       issues: this.#reduce(read, page, await this.#people(page)),
       people: [...read.network].filter((pubkey) => !read.own.has(pubkey)).length,
@@ -211,7 +220,7 @@ export class ProblemReports {
     const stream = this.#stream(read, input.from)
     // Few people write reports, so those of the network are read completely. Only what
     // everybody can write may be a flood, and stays on the relay as long as possible.
-    const strangers = input.from === 'everyone'
+    const strangers = input.from === 'everyone' || input.from === 'undistrusted'
     const matches: Event[] = []
     const start = stream.events.length
     let otherStatus = 0
@@ -222,7 +231,9 @@ export class ProblemReports {
       while (at < stream.events.length && !(strangers && matches.length >= input.wanted)) {
         const part = stream.events.slice(at, at + REPORTS_PER_QUERY)
         at += part.length
-        const events = await this.#withWords(read, part, input.words)
+        // Asked each time, as trust can change while the reports stay in memory.
+        const heard = input.from === 'undistrusted' ? await this.#undistrusted(read, part) : part
+        const events = await this.#withWords(read, heard, input.words)
         await this.#readMarks(read, events)
         const status = new Map(
           this.#reduce(read, events, new Map()).map((issue) => [issue.id, issue.status]),
@@ -247,6 +258,17 @@ export class ProblemReports {
       await stream.more(step)
       step = Math.min(step * 2, QUERY_LIMIT)
     }
+  }
+
+  async #undistrusted(read: Read, events: readonly Event[]): Promise<Event[]> {
+    const distrusted = await this.#distrusted(read, events)
+    return events.filter((event) => !distrusted.has(event.pubkey))
+  }
+
+  /** The user's own keys are never among them. */
+  #distrusted(read: Read, events: readonly Event[]): Promise<ReadonlySet<string>> {
+    const authors = new Set(events.map((event) => event.pubkey))
+    return this.#ports.distrusted([...authors].filter((pubkey) => !read.own.has(pubkey)))
   }
 
   async #withWords(
@@ -326,6 +348,7 @@ export class ProblemReports {
         own: read.own,
         network: read.network,
         people,
+        distrusted: await this.#distrusted(read, events),
         nowSeconds: this.#nowSeconds(),
       }),
     }
@@ -333,11 +356,12 @@ export class ProblemReports {
 
   /** What was read so far. A change of trust starts again. */
   async #reading(): Promise<Read> {
-    const { own, network } = await this.#ports.reader()
-    const key = [own, network].map((keys) => [...keys].sort().join()).join('|')
+    const { demo, own, network } = await this.#ports.reader()
+    const key = [[String(demo)], own, network].map((keys) => [...keys].sort().join()).join('|')
     if (this.#read?.key !== key) {
       this.#read = {
         key,
+        demo,
         own: new Set(own),
         network: new Set(network),
         streams: new Map(),
@@ -350,7 +374,9 @@ export class ProblemReports {
     return this.#read
   }
 
-  #stream(read: Read, from: ProblemFrom): EventStream {
+  #stream(read: Read, whose: ProblemFrom): EventStream {
+    // The relay does not know whom the reader distrusts.
+    const from = whose === 'undistrusted' ? 'everyone' : whose
     const known = read.streams.get(from)
     if (known) return known
     const authors = from === 'mine' ? [...read.own] : [...new Set([...read.own, ...read.network])]

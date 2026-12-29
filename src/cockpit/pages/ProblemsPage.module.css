@@ -366,6 +366,19 @@
   color: var(--error);
 }
 
+.demo {
+  max-width: 1080px;
+  box-sizing: border-box;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--warning, #b45309);
+  border-radius: 10px;
+  background: var(--bg-surface);
+  color: var(--text-heading);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
 .notice {
   max-width: 1080px;
   margin: 0 0 16px;

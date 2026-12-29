@@ -58,6 +58,8 @@ export interface ProblemPerson {
   name?: string
   /** Shown instead of the key when it is linked. */
   account?: ProblemAccount
+  /** In Demo only: what the user said about them there. The rest of Demo is invented. */
+  judged?: 'trusted' | 'distrusted'
 }
 
 export type ProblemPeople = ReadonlyMap<string, Omit<ProblemPerson, 'pubkey'>>
@@ -91,6 +93,8 @@ export interface ProblemEntry {
   status?: ProblemStatus
   /** From the reader, the author of the report, or somebody the reader trusts. */
   counts: boolean
+  /** From somebody whom the reader or their network distrusts. */
+  distrusted: boolean
 }
 
 export interface ProblemThread {
@@ -100,9 +104,12 @@ export interface ProblemThread {
 }
 
 export const PROBLEMS_PER_PAGE = 10
-export const PROBLEM_FROM = ['network', 'mine', 'everyone'] as const
+export const PROBLEM_FROM = ['network', 'mine', 'undistrusted', 'everyone'] as const
 export const PROBLEM_SHOW = ['open', 'done', 'all'] as const
-/** Whose reports: `network` is the reader and the people in their trust network. */
+/**
+ * Whose reports: `network` is the reader and the people in their trust network,
+ * `undistrusted` is everyone but those whom the reader or that network distrusts.
+ */
 export type ProblemFrom = (typeof PROBLEM_FROM)[number]
 export type ProblemShow = (typeof PROBLEM_SHOW)[number]
 
@@ -117,6 +124,8 @@ export interface ProblemQuery {
 
 /** One page of the list. */
 export interface ProblemOverview {
+  /** Trust is practice only. The reports, and what is published, are real. */
+  demo: boolean
   /** The reader's own keys. */
   own: string[]
   /** At most `PROBLEMS_PER_PAGE`, newest first. */
@@ -236,7 +245,7 @@ export function reduceIssues(
 export function reduceThread(
   issue: Pick<ReportEvent, 'id' | 'pubkey'>,
   events: readonly ReportEvent[],
-  input: Reader,
+  input: Reader & { distrusted: ReadonlySet<string> },
 ): ProblemEntry[] {
   const entries = new Map<string, ProblemEntry>()
   for (const event of events) {
@@ -256,6 +265,7 @@ export function reduceThread(
         input.own.has(event.pubkey) ||
         event.pubkey === issue.pubkey ||
         input.network.has(event.pubkey),
+      distrusted: input.distrusted.has(event.pubkey),
     })
   }
   return [...entries.values()].sort(

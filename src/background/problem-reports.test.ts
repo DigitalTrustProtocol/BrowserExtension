@@ -50,6 +50,7 @@ function setup() {
     key: Uint8Array | undefined,
     trusts: Uint8Array[] = [],
     others: Uint8Array[] = [],
+    distrusts: Uint8Array[] = [],
   ) =>
     new ProblemReports({
       relay,
@@ -57,11 +58,14 @@ function setup() {
       now: () => now * 1_000,
       secretKey: () => (key ? new Uint8Array(key) : undefined),
       reader: async () => ({
+        demo: false,
         own: [...(key ? [key] : []), ...others].map(getPublicKey),
         network: trusts.map(getPublicKey),
       }),
       people: async (pubkeys) =>
         new Map(pubkeys.map((pubkey) => [pubkey, { name: `name of ${pubkey.slice(0, 4)}` }])),
+      distrusted: async (pubkeys) =>
+        new Set(distrusts.map(getPublicKey).filter((pubkey) => pubkeys.includes(pubkey))),
       names: async (pubkeys) =>
         new Map(pubkeys.map((pubkey) => [pubkey, pubkey === getPublicKey(bob) ? 'Bob Builder' : ''])),
       details: async () => DETAILS,
@@ -397,6 +401,31 @@ describe('reading', () => {
     }
     expect(times).toEqual(Array.from({ length: 230 }, (_, index) => START - index))
   }, 20_000)
+
+  it('shows new people, and nobody who is distrusted', async () => {
+    const { events, asked, person, later } = setup()
+    await person(bob).publishIssue('The slider is gone for Bob', false)
+    later()
+    await person(anna).publishIssue('Written by Anna here', false)
+    flood(events, 300)
+    await person(stranger).comment(events[0]!.id, 'Buy my coins')
+    const distrusts: Uint8Array[] = []
+    const reader = person(anna, [], [], distrusts)
+    const query = { from: 'undistrusted', show: 'all' } as const
+    expect(await reader.list(query)).toMatchObject({ more: true, issues: { length: 10 } })
+    // Own reports stay, whatever anybody says.
+    distrusts.push(stranger, anna)
+    expect(await subjects(reader, query)).toEqual(['Written by Anna here', 'The slider is gone for Bob'])
+    expect((await reader.thread(events[0]!.id)).entries).toMatchObject([{ distrusted: true }])
+    expect((await reader.similar('Report number and slider gone')).map((issue) => issue.subject)).toEqual([
+      'The slider is gone for Bob',
+    ])
+    // After a change of mind the reports are still here. Only their marks were not read.
+    asked.length = 0
+    distrusts.length = 0
+    expect(await reader.list(query)).toMatchObject({ more: true })
+    expect(asked.filter((filter) => filter.kinds!.includes(ISSUE_KIND))).toEqual([])
+  })
 
   it('goes on until enough have the status, and counts the others', async () => {
     const { events, person } = setup()

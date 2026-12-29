@@ -1,128 +1,69 @@
 import type { TrustTone } from '../types'
 import { t } from '../i18n'
 import { X_FONT } from './icons'
-import { TONE_COLORS } from './signals'
+import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
 
-/** Matches X timeline author display name typography. */
-const X_HEADLINE_FONT = `
-  font-family: ${X_FONT};
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 20px;
-  letter-spacing: normal;
-  font-style: normal;
-  -webkit-font-smoothing: antialiased;
-`
+type ScoreSize = 'hero' | 'row' | 'rail'
 
-/**
- * Timeline headline: 1px smaller than X name (15→14) and line-box capped
- * so inline insert does not grow the author row.
- */
-const X_HEADLINE_COMPACT_FONT = `
-  font-family: ${X_FONT};
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 16px;
-  letter-spacing: normal;
-  font-style: normal;
-  -webkit-font-smoothing: antialiased;
-`
+/** The pill is lower than X's line (20px in lists, 24px on a profile), so nothing of X moves. */
+const SIZES: Record<ScoreSize, { height: number; font: number; padding: number; margin: number }> = {
+  hero: { height: 20, font: 13, padding: 10, margin: 0 },
+  row: { height: 18, font: 12, padding: 8, margin: 6 },
+  rail: { height: 16, font: 11, padding: 6, margin: 4 },
+}
 
-function scoreStyle(compact: boolean, rail: boolean): string {
-  const font = compact ? X_HEADLINE_COMPACT_FONT : X_HEADLINE_FONT
-  const railFont = `
-  font-family: ${X_FONT};
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 16px;
-  letter-spacing: normal;
-  font-style: normal;
-  -webkit-font-smoothing: antialiased;
-`
-  const usedFont = rail ? railFont : font
-  const marginStart = rail ? '4px' : compact ? '3px' : '6px'
+function scoreStyle(size: ScoreSize): string {
+  const { height, font, padding, margin } = SIZES[size]
   return `
   :host {
     display: inline-flex;
     align-items: center;
     flex: 0 0 auto;
     text-decoration: none;
-    ${usedFont}
   }
   .score {
-    margin: 0 0 0 ${marginStart};
-    padding: 0;
-    border: 0;
-    background: transparent;
-    ${usedFont}
-    ${compact || rail
-      ? 'display: inline-flex; align-items: center; appearance: none; height: 14px; line-height: 1;'
-      : ''}
-    white-space: nowrap;
-    color: inherit;
-    opacity: .72;
+    ${trustPillStyle()}
+    appearance: none;
+    height: ${height}px;
+    margin: 0 0 0 ${margin}px;
+    padding: 0 ${padding}px;
+    font-family: ${X_FONT};
+    font-size: ${font}px;
+    font-style: normal;
+    line-height: 1;
     cursor: pointer;
-    text-decoration: none;
+    -webkit-font-smoothing: antialiased;
   }
   .score:hover,
   .score:focus-visible {
-    text-decoration: underline;
-    text-underline-offset: 3px;
+    background: color-mix(in srgb, currentColor 12%, transparent);
   }
-  :host(.tone-trust) .score { color: ${TONE_COLORS.trust}; opacity: 1; }
-  :host(.tone-question) .score { color: ${TONE_COLORS.question}; opacity: 1; }
-  :host(.tone-misleading) .score { color: ${TONE_COLORS.misleading}; opacity: 1; }
+  .score[hidden] { display: none; }
+  ${trustPillTones((tone) => `:host(.tone-${tone}) .score`)}
   :host(.hidden) { display: none; }
 `
 }
 
-function hostCssText(compact: boolean, rail: boolean): string {
-  if (rail) {
-    return [
-      'display:inline-flex',
-      'align-items:center',
-      'align-self:center',
-      'flex:0 0 auto',
-      'position:relative',
-      'z-index:2',
-      'margin:0',
-      'padding:0',
-      'max-height:16px',
-      'height:16px',
-      'line-height:16px',
-      'vertical-align:middle',
-      'text-decoration:none',
-      'pointer-events:auto',
-      `font-family:${X_FONT}`,
-      'font-size:12px',
-      'font-weight:700',
-    ].join(';')
-  }
-  if (compact) {
-    return [
-      'display:inline-flex',
-      'align-items:center',
-      'align-self:center',
-      'position:relative',
-      'z-index:2',
-      'margin:0',
-      'padding:0',
-      'max-height:16px',
-      'height:16px',
-      'line-height:16px',
-      'vertical-align:middle',
-      'text-decoration:none',
-      'pointer-events:auto',
-      `font-family:${X_FONT}`,
-      'font-size:14px',
-      'font-weight:700',
-    ].join(';')
-  }
-  return (
-    'display:inline-flex;align-items:center;align-self:center;position:relative;z-index:2;' +
-    'text-decoration:none;pointer-events:auto;' +
-    `font-family:${X_FONT};font-size:15px;font-weight:700;line-height:20px;`
-  )
+function hostCssText(size: ScoreSize): string {
+  const { height, font } = SIZES[size]
+  return [
+    'display:inline-flex',
+    'align-items:center',
+    'align-self:center',
+    'flex:0 0 auto',
+    'position:relative',
+    'z-index:2',
+    'margin:0',
+    'padding:0',
+    `height:${height}px`,
+    `max-height:${height}px`,
+    `line-height:${height}px`,
+    'vertical-align:middle',
+    'text-decoration:none',
+    'pointer-events:auto',
+    `font-family:${X_FONT}`,
+    `font-size:${font}px`,
+  ].join(';')
 }
 
 export interface TrustScoreLabel {
@@ -132,24 +73,23 @@ export interface TrustScoreLabel {
   destroy(): void
 }
 
-/** Inline trust score next to a name or action-bar chip. */
+/** The trust pill next to a name. */
 export function createTrustScoreLabel(options?: {
-  /** Timeline headline: 14px / 16px line-box (1px under X name). */
+  /** In a list: lower than X's line. */
   compact?: boolean
-  /** Narrow UserRail: 12px degree-only, does not grow the name row. */
+  /** Narrow UserRail: the degree only, does not grow the name row. */
   rail?: boolean
   /** A score card opens on hover, so no tooltip on top of it. */
   hoverCard?: boolean
 }): TrustScoreLabel {
-  const rail = Boolean(options?.rail)
-  const compact = Boolean(options?.compact) || rail
+  const size: ScoreSize = options?.rail ? 'rail' : options?.compact ? 'row' : 'hero'
   const host = document.createElement('span')
   host.dataset.attentionxScore = 'true'
   host.className = 'hidden'
-  host.style.cssText = hostCssText(compact, rail)
+  host.style.cssText = hostCssText(size)
   const root = host.attachShadow({ mode: 'open' })
   root.innerHTML = `
-    <style>${scoreStyle(compact, rail)}</style>
+    <style>${scoreStyle(size)}</style>
     <button type="button" class="score" hidden ${options?.hoverCard ? '' : `title="${t('content.card.openPanel')}"`} aria-label="${t('content.card.openPanel')}"></button>
   `
   const score = root.querySelector('.score') as HTMLButtonElement

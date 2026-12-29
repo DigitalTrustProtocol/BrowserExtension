@@ -43,6 +43,8 @@ function chipStyle(buttonSize: number): string {
     position: relative;
     z-index: 1;
   }
+  /* Easier to hit than it looks. */
+  button::after { content: ''; position: absolute; inset: -4px; }
   button:hover { transform: scale(1.06); }
   button:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
   button svg { display: block; border-radius: 3px; pointer-events: none; }
@@ -96,32 +98,11 @@ const OVERLAY_HOST_STYLE = [
   'pointer-events:auto',
 ].join(';')
 
-/** Default inline (profile / hovercard) — larger tap target. */
-const INLINE_HOST_STYLE = [
-  'display:inline-flex',
-  'align-items:center',
-  'justify-content:center',
-  'align-self:center',
-  'line-height:1',
-  'position:relative',
-  'z-index:7',
-  'flex:0 0 auto',
-  'flex-grow:0',
-  'flex-shrink:0',
-  'width:max-content',
-  'max-width:max-content',
-  'height:max-content',
-  'max-height:max-content',
-  'margin:0',
-  'vertical-align:middle',
-  'pointer-events:auto',
-].join(';')
-
 /**
- * Timeline headline inline: fits inside X's ~20px name line (no vertical
- * margin, height capped) so insertBefore does not grow the cell.
+ * Beside a name: lower than X's name line (20px in lists, 24px on a profile) and
+ * without vertical margin, so nothing of X moves.
  */
-function compactInlineHostStyle(buttonSize: number): string {
+function inlineHostStyle(buttonSize: number): string {
   return [
     'display:inline-flex',
     'align-items:center',
@@ -145,14 +126,16 @@ function compactInlineHostStyle(buttonSize: number): string {
   ].join(';')
 }
 
-/** Headline line-box budget on X (display name ~15px / 20px line-height). */
+/** Beside a name in a list, where X's line is 20px high. */
 export const HEADLINE_CHIP_SIZE = 16
+/** Beside the name on a profile, where X's line is 24px high. */
+export const PROFILE_CHIP_SIZE = 20
 
 /**
  * Attention brand chip.
  * - `overlay`: absolute, does not affect flex/layout height (post action bar)
- * - `inline` + `compact`: timeline headline insert within line-height
- * - `inline` default: profile / hovercard
+ * - `inline` + `compact`: beside a name in a list
+ * - `inline` default: beside the name on a profile
  */
 export function createTrustChip(options: {
   title: string
@@ -171,7 +154,7 @@ export function createTrustChip(options: {
   const compact = Boolean(options.compact) && variant === 'inline'
   const role = options.role ?? 'author'
   const buttonSize =
-    variant === 'overlay' ? 18 : compact ? HEADLINE_CHIP_SIZE : 28
+    variant === 'overlay' ? 18 : compact ? HEADLINE_CHIP_SIZE : PROFILE_CHIP_SIZE
   const iconSize = variant === 'overlay' || compact ? 14 : 16
 
   const host = document.createElement('span')
@@ -179,9 +162,7 @@ export function createTrustChip(options: {
   host.style.cssText =
     variant === 'overlay'
       ? OVERLAY_HOST_STYLE
-      : compact
-        ? compactInlineHostStyle(buttonSize)
-        : INLINE_HOST_STYLE
+      : inlineHostStyle(buttonSize)
 
   const root = host.attachShadow({ mode: 'open' })
   root.innerHTML = `

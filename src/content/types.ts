@@ -24,6 +24,7 @@ export interface ObservedIdentityLookup {
 }
 
 export interface ArticleTargets {
-  postTarget: Target
+  /** Missing on an ad whose post is not known for certain. Its author always is. */
+  postTarget?: Target
   profileTarget: Target
 }

@@ -1,0 +1,36 @@
+/* The colors are the trust tones, darker on light and lighter on dark, so small text stays readable. */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 1px 8px;
+  border: 1px solid var(--card-border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.large {
+  padding: 3px 12px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.pill[data-trust='trusted'] {
+  border-color: currentColor;
+  color: color-mix(in srgb, #00a36c 70%, var(--text-heading));
+}
+
+.pill[data-trust='mixed'] {
+  border-color: currentColor;
+  color: color-mix(in srgb, #d49b16 70%, var(--text-heading));
+}
+
+.pill[data-trust='distrusted'] {
+  border-color: currentColor;
+  color: color-mix(in srgb, #e5484d 75%, var(--text-heading));
+}

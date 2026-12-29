@@ -3,6 +3,7 @@ import { IconNostrProfile, IconXLogo } from '@assets'
 import Avatar from '@components/Avatar/Avatar'
 import Button from '@components/Button/Button'
 import { trustScoreSummaryFromQuery } from '../../popup/components/Home/subjectHeaderFormat'
+import TrustPill from '@components/TrustPill/TrustPill'
 import TopoBg from '@components/TopoBg/TopoBg'
 import type { TrustQueryResult, TrustSubject } from '../../graph'
 import { t } from '../../lib/i18n'
@@ -171,7 +172,7 @@ function Person(props: {
   const { account, judged } = person
   const trust = props.demo
     ? {
-        resolution: judged ?? 'none',
+        resolution: judged ?? ('none' as const),
         text: t(
           judged === 'trusted'
             ? 'content.card.trustedByYou'
@@ -213,11 +214,9 @@ function Person(props: {
         </span>
       ) : null}
       {props.mine ? (
-        <span className={styles.trust}>{t('problems.you')}</span>
+        <TrustPill>{t('problems.you')}</TrustPill>
       ) : trust ? (
-        <span className={styles.trust} data-trust={trust.resolution}>
-          {trust.text}
-        </span>
+        <TrustPill resolution={trust.resolution}>{trust.text}</TrustPill>
       ) : null}
     </span>
   )

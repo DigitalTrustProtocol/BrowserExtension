@@ -18,6 +18,7 @@ import {
   placeAfterDisplayNameIcons,
   parseProfileHref,
   parseStatusHref,
+  promotedByHandle,
   profileHandleFromPathname,
   rememberObservedHandle,
 } from './scanner'
@@ -41,6 +42,57 @@ describe('parseStatusHref', () => {
       handle: 'elonmusk',
       postId: '2081627240777895998',
     })
+  })
+})
+
+describe('an ad', () => {
+  const ad = (text: string, extra = '') => {
+    const article = document.createElement('article')
+    article.innerHTML = `
+      <div data-testid="User-Name"><div><a href="/acme">Acme</a></div><div><a href="/acme">@acme</a></div></div>
+      <div><span>Ad</span></div><div data-testid="tweetText">${text}</div>${extra}
+      <div role="group"><button><svg><use href="#icon-reply"></use></svg></button><button><svg><use href="#icon-heart"></use></svg></button></div>`
+    document.body.append(article)
+    return article
+  }
+  const observe = (promoted: { postId: string; textKey: string }[]) =>
+    applyIdentityObservations([
+      { twitterId: '77', handle: 'acme', observedAt: 1, sourceOperation: 'HomeTimeline', promoted },
+    ])
+  afterEach(() => promotedByHandle.clear())
+
+  it('is found, and has its author and its own post', () => {
+    observe([
+      { postId: '501', textKey: 'buyourshoestoday' },
+      { postId: '502', textKey: 'buyourhatsnow' },
+    ])
+    const article = ad('Buy our <b>hats</b>, now! 🎩')
+    expect(article.matches(ARTICLE_SELECTOR)).toBe(true)
+    expect(parseArticle(article)).toMatchObject({
+      profileTarget: { handle: 'acme', twitterId: '77' },
+      postTarget: { id: '502', handle: 'acme' },
+    })
+  })
+
+  it('has no post when it is not certain which one', () => {
+    observe([
+      { postId: '501', textKey: 'buyourhatsnow' },
+      { postId: '502', textKey: 'buyourhatsnow' },
+    ])
+    expect(parseArticle(ad('Buy our hats now'))).toEqual({
+      profileTarget: expect.objectContaining({ handle: 'acme' }),
+    })
+    expect(parseArticle(ad('Something else'))?.postTarget).toBeUndefined()
+  })
+
+  it('is not mistaken for the post it links to', () => {
+    const link = '<a href="/other/status/9">other</a>'
+    const parsed = parseArticle(ad('Look at this', link))
+    expect(parsed?.profileTarget.handle).toBe('acme')
+    expect(parsed?.postTarget).toBeUndefined()
+    // Its own picture leads to its own post.
+    const photo = '<a href="/acme/status/8/photo/1">photo</a>'
+    expect(parseArticle(ad('Look at this', link + photo))?.postTarget?.id).toBe('8')
   })
 })
 
@@ -177,7 +229,7 @@ describe('parseArticle on status pages', () => {
 
     // A wrong context proves the hint is authoritative (no fallback query):
     // the focused article is no longer primary and falls to its parent link.
-    expect(parseArticle(primary, { firstArticle: reply })?.postTarget.id).toBe(
+    expect(parseArticle(primary, { firstArticle: reply })?.postTarget?.id).toBe(
       '2081600000000000000',
     )
   })

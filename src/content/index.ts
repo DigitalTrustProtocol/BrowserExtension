@@ -155,7 +155,9 @@ function repaint(article: HTMLElement): void {
   const targets = mountedArticles.get(article)
   if (!targets || !preset) return
   const authorDescriptor = trustDescriptor(targets.profileTarget)
-  const postDescriptor = trustDescriptor(targets.postTarget)
+  const postDescriptor = targets.postTarget
+    ? trustDescriptor(targets.postTarget)
+    : undefined
   const author = authorDescriptor
     ? trustStore.get(descriptorKey(authorDescriptor))
     : undefined
@@ -222,6 +224,7 @@ function watch(article: HTMLElement, targets: ArticleTargets): void {
   const disposers: Array<() => void> = []
 
   for (const target of [targets.profileTarget, targets.postTarget]) {
+    if (!target) continue
     const descriptor = trustDescriptor(target)
     if (!descriptor) continue
     const key = descriptorKey(descriptor)
@@ -252,7 +255,7 @@ function detach(article: HTMLElement): void {
 function onScan(article: HTMLElement, targets: ArticleTargets): void {
   if (!augmentationEnabled || !preset) return
   let previous = mountedArticles.get(article)
-  if (previous && previous.postTarget.id !== targets.postTarget.id) {
+  if (previous && !samePost(previous, targets)) {
     // X reused the element for another post.
     unwatch(article)
     preset.unmount(article)
@@ -272,7 +275,16 @@ function onScan(article: HTMLElement, targets: ArticleTargets): void {
   }
 }
 
+function samePost(left: ArticleTargets, right: ArticleTargets): boolean {
+  return (
+    left.postTarget?.id === right.postTarget?.id &&
+    (left.postTarget !== undefined ||
+      left.profileTarget.handle === right.profileTarget.handle)
+  )
+}
+
 function noteArticleChrome(article: HTMLElement, targets: ArticleTargets): void {
+  if (!targets.postTarget) return
   const { id, twitterId, handle } = targets.profileTarget
   noteDomPostChrome(targets.postTarget.id, article, {
     twitterId: twitterId ?? id,
@@ -397,7 +409,8 @@ async function forwardIdentityBatch(
   await sendMessage<{ ingested: number }>({
     type: 'INGEST_X_IDENTITIES',
     version: BACKGROUND_API_VERSION,
-    observations: batch.observations,
+    // Which posts are ads matters on this page only.
+    observations: batch.observations.map(({ promoted: _ads, ...observation }) => observation),
   })
 }
 

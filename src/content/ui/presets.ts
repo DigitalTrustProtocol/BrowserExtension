@@ -129,6 +129,7 @@ function openRating(
   anchor: HTMLElement,
   onCommitted?: () => void,
 ): void {
+  if (!targets.postTarget) return
   const nameRow = findAuthorNameRow(article)
   const displayName = readDisplayName(nameRow ?? article)
   const title = readPostHeadline(article, targets.postTarget.id)
@@ -141,6 +142,7 @@ function openRating(
 }
 
 function openPostPath(article: HTMLElement, targets: ArticleTargets): void {
+  if (!targets.postTarget) return
   const descriptor = trustDescriptor(targets.postTarget)
   if (!descriptor) return
   selectArticlePost(article)
@@ -196,7 +198,7 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
         )
         const starHost = existing.postStar?.host
         const starNeedsPlace = Boolean(
-          features.chip &&
+          features.star &&
             starHost &&
             (!starHost.isConnected || !actionStarBeforeBookmark(starHost)),
         )
@@ -269,7 +271,7 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
         }
       }
 
-      if (features.chip) {
+      if (features.star && targets.postTarget) {
         state.postStar = createRatingStar({
           title: t('content.rating.starTitle'),
           onClick: (anchor) =>
@@ -326,16 +328,19 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
           ? chipToneForSummary(summaries.author)
           : 'neutral'
         state.authorChip?.setLoading(Boolean(summaries.authorLoading))
-        state.postStar?.setLoading(
-          Boolean(summaries.postLoading),
-          summaries.postRebuilding ? t('content.card.postRebuilding') : undefined,
-        )
         state.authorChip?.setTone(authorChipTone)
         state.authorChip?.setWarning(
           summaries.author ? trustWarningText(summaries.author, t) : undefined,
         )
         state.authorChip?.setLabel(
           authorChipLabel(summaries.author, scoreParts),
+        )
+      }
+
+      if (features.star) {
+        state.postStar?.setLoading(
+          Boolean(summaries.postLoading),
+          summaries.postRebuilding ? t('content.card.postRebuilding') : undefined,
         )
         const ratingLabel =
           summaries.post && summaries.post.averageScore !== null

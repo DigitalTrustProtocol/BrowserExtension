@@ -197,30 +197,6 @@
   text-decoration: underline;
 }
 
-.trust {
-  padding: 1px 8px;
-  border: 1px solid var(--card-border);
-  border-radius: 999px;
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.trust[data-trust='trusted'] {
-  border-color: currentColor;
-  color: color-mix(in srgb, #00a36c 70%, var(--text-heading));
-}
-
-.trust[data-trust='mixed'] {
-  border-color: currentColor;
-  color: color-mix(in srgb, #d49b16 70%, var(--text-heading));
-}
-
-.trust[data-trust='distrusted'] {
-  border-color: currentColor;
-  color: color-mix(in srgb, #e5484d 75%, var(--text-heading));
-}
-
 .meta {
   display: flex;
   flex-wrap: wrap;

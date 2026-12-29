@@ -1,4 +1,5 @@
 import { t } from '@lib/i18n.js'
+import TrustPill from '@components/TrustPill/TrustPill'
 import {
   trustScoreBoardView,
   type TrustScoreSummary,
@@ -27,11 +28,10 @@ function toneClassForResolution(
 
 export default function TrustScoreBoard(props: { summary: TrustScoreSummary }) {
   const view = trustScoreBoardView(props.summary, t)
-  const toneClass = toneClassForResolution(props.summary.resolution)
   return (
     <div className={styles.root}>
-      <p className={`${styles.verdict} ${toneClass}`.trim()}>
-        {view.verdict}
+      <p className={styles.verdict}>
+        <TrustPill resolution={props.summary.resolution}>{view.verdict}</TrustPill>
         {view.warning ? (
           <IconWarning
             className={styles.warnSign}

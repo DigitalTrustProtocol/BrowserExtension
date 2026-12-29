@@ -49,12 +49,15 @@ function displayNameRule(tone: keyof typeof TONE_COLORS): string {
   // profile link, and the profile header is an `<h1>`.
   const newLayoutName =
     'a[href^="/"]:not([href*="/status/"]) > div[dir="auto"]'
+  // On a profile the name is no link, and the tone is on `UserName` itself.
+  const profileLeaf = `span > span:not(:has(span, svg)):not([data-testid="userFollowIndicator"] *)${axHost}`
   const style = patternForTone(tone)
   return `
 [data-attentionx-author-tone="${tone}"] [data-testid="User-Name"] ${leaf},
 [data-attentionx-author-tone="${tone}"] [data-testid="UserName"] ${leaf},
 [data-attentionx-profile-tone="${tone}"] [data-testid="User-Name"] ${leaf},
 [data-attentionx-profile-tone="${tone}"] [data-testid="UserName"] ${leaf},
+[data-testid="UserName"][data-attentionx-profile-tone="${tone}"] ${profileLeaf},
 [data-attentionx-connect-tone="${tone}"] ${leaf},
 [data-attentionx-connect-tone="${tone}"] > a[href^="/"]:not([href*="/status/"]):first-of-type:not(:has(span)),
 [data-attentionx-author-tone="${tone}"] ${newLayoutName},

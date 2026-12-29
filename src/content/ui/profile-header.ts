@@ -30,6 +30,10 @@ import { cloneAuthorVerifiedBadge } from './verified-badge'
 const HOST_ATTR = 'data-attentionx-profile-header'
 const CHIP_ATTR = 'data-attentionx-profile-chip'
 const SCORE_ATTR = 'data-attentionx-profile-score'
+/** Counts for less than X's name line of 24px, so the header keeps its height. */
+const MOUNT_STYLE =
+  'display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;height:20px;' +
+  'margin:-4px 0 -4px 8px;vertical-align:middle;pointer-events:auto;'
 
 function currentProfileHandle(): string | undefined {
   const handle = profileHandleFromPathname(location.pathname)
@@ -157,8 +161,7 @@ export class ProfileHeaderAugmentor {
       if (nameRoot) {
         const scoreMount = document.createElement('span')
         scoreMount.setAttribute(SCORE_ATTR, 'true')
-        scoreMount.style.cssText =
-          'display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;margin-left:8px;vertical-align:middle;pointer-events:auto;'
+        scoreMount.style.cssText = MOUNT_STYLE
         this.#score = createTrustScoreLabel()
         this.#score.setOnOpenPath(() => {
           const target = profileTargetForHandle(handle)
@@ -184,8 +187,7 @@ export class ProfileHeaderAugmentor {
         const chipMount = document.createElement('span')
         chipMount.setAttribute(CHIP_ATTR, 'true')
         chipMount.setAttribute(HOST_ATTR, 'true')
-        chipMount.style.cssText =
-          'display:inline-flex;align-items:center;align-self:center;flex:0 0 auto;margin-left:8px;vertical-align:middle;pointer-events:auto;'
+        chipMount.style.cssText = MOUNT_STYLE
         this.#chip = createTrustChip({
           title: t('content.card.authorChipTitle'),
           onClick: () => {

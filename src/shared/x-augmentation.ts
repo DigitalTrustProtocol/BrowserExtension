@@ -4,6 +4,7 @@ export const X_AUGMENTATION_FEATURES_KEY = 'xAugmentationFeatures'
 /** Features that mount on-page UI. Excludes presentation options like actionIcons. */
 export const X_AUGMENTATION_FEATURE_KEYS = [
   'chip',
+  'star',
   'ambient',
   'userCard',
 ] as const
@@ -55,6 +56,7 @@ export const DEFAULT_TRUST_FILTERS: TrustFilters = {
 
 export const DEFAULT_X_AUGMENTATION_FEATURES: XAugmentationFeatures = {
   chip: true,
+  star: true,
   ambient: true,
   userCard: true,
   detailText: true,
@@ -71,10 +73,10 @@ export interface TrustScoreFormatParts {
 function readAugmentationFlag(
   source: Record<string, unknown> | undefined,
   key: XAugmentationPanelKey,
-  legacyDetail?: boolean,
+  legacy?: boolean,
 ): boolean {
   if (source && key in source) return source[key] !== false
-  if (legacyDetail !== undefined) return legacyDetail
+  if (legacy !== undefined) return legacy
   return DEFAULT_X_AUGMENTATION_FEATURES[key]
 }
 
@@ -131,6 +133,12 @@ export function normalizeXAugmentationFeatures(
 
   return {
     chip: readAugmentationFlag(source, 'chip'),
+    // The star had no switch of its own: it went with the chip.
+    star: readAugmentationFlag(
+      source,
+      'star',
+      source && 'chip' in source ? source.chip !== false : undefined,
+    ),
     ambient: readAugmentationFlag(source, 'ambient'),
     userCard: readAugmentationFlag(source, 'userCard'),
     detailText: readAugmentationFlag(source, 'detailText', legacyDetail),

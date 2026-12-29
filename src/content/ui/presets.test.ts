@@ -181,8 +181,8 @@ describe('feature-driven article presets', () => {
     expect(authorChip).toBeTruthy()
     expect(authorChip?.style.position).toBe('relative')
     expect(authorChip?.style.maxHeight).toBe('16px')
-    expect(authorScore?.style.maxHeight).toBe('16px')
-    expect(authorScore?.style.fontSize).toBe('14px')
+    // Lower than X's line of 20px, so the row keeps its height.
+    expect(authorScore?.style.maxHeight).toBe('18px')
     expect(avatar?.contains(authorChip!)).toBe(false)
     expect(name?.contains(authorChip!)).toBe(true)
     expect(name?.contains(authorScore!)).toBe(true)
@@ -194,8 +194,7 @@ describe('feature-driven article presets', () => {
     expect(scoreButton?.textContent).toMatch(/Trusted|2°/)
     const scoreStyle =
       authorScore?.shadowRoot?.querySelector('style')?.textContent ?? ''
-    expect(scoreStyle).toContain('font-size: 14px')
-    expect(scoreStyle).toContain('line-height: 16px')
+    expect(scoreStyle).toContain('height: 18px')
     const chipStyle =
       authorChip?.shadowRoot?.querySelector('style')?.textContent ?? ''
     expect(chipStyle).toContain('width: 16px')

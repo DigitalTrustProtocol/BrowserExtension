@@ -15,6 +15,11 @@ import {
   spreadObservedXVerifiedChrome,
 } from '../shared/x-verified'
 import {
+  mergePromotedPosts,
+  postTextKey,
+  type PromotedPost,
+} from '../shared/promoted-post'
+import {
   normalizeXDisplayName,
   normalizeXProfileBannerPath,
   normalizeXProfileIconPath,
@@ -87,6 +92,8 @@ interface WalkItem {
   value: unknown
   depth: number
   postIds: readonly string[]
+  /** Inside an ad: `true` until its post is found. */
+  ad?: PromotedPost | true
 }
 
 interface InstalledObserver {
@@ -148,6 +155,7 @@ export function extractObservedXIdentities(
           value: item.value[index],
           depth: item.depth + 1,
           postIds: item.postIds,
+          ...(item.ad ? { ad: item.ad } : {}),
         })
       }
       continue
@@ -158,6 +166,7 @@ export function extractObservedXIdentities(
 
     const currentPostId = readPostId(item.value)
     const postIds = currentPostId ? [currentPostId] : item.postIds
+    const ad = readAd(item.value, currentPostId, item.ad)
     const twitterId = coerceXNumericId(item.value.rest_id)
     const handle = readUsername(item.value)
     const displayName = readDisplayName(item.value)
@@ -170,6 +179,10 @@ export function extractObservedXIdentities(
       const mergedPostIds = [
         ...new Set([...(previous?.postIds ?? []), ...postIds]),
       ].slice(0, 20)
+      const promoted = mergePromotedPosts(
+        previous?.promoted,
+        typeof ad === 'object' ? [ad] : undefined,
+      )
       const mergedIconPath = preferXProfileIconChrome(
         iconPath,
         previous?.iconPath,
@@ -184,6 +197,7 @@ export function extractObservedXIdentities(
         observedAt,
         sourceOperation,
         ...(mergedPostIds.length > 0 ? { postIds: mergedPostIds } : {}),
+        ...(promoted.length > 0 ? { promoted } : {}),
         ...(displayName || previous?.displayName
           ? { displayName: displayName ?? previous?.displayName }
           : {}),
@@ -205,6 +219,8 @@ export function extractObservedXIdentities(
         value: entries[index]?.[1],
         depth: item.depth + 1,
         postIds,
+        // A post that is quoted in an ad is not the ad.
+        ...(ad && !/^(?:quoted|retweeted)_/.test(entries[index]?.[0] ?? '') ? { ad } : {}),
       })
     }
   }
@@ -601,9 +617,11 @@ export function installXIdentityObserver(
       if (!previous && pending.size >= OBSERVER_LIMITS.maxPendingObservations) {
         continue
       }
+      const promoted = mergePromotedPosts(previous?.promoted, observation.promoted)
       pending.set(key, {
         ...(previous ?? {}),
         ...observation,
+        ...(promoted.length > 0 ? { promoted } : {}),
         postIds: [
           ...new Set([
             ...(previous?.postIds ?? []),
@@ -985,6 +1003,19 @@ function readProfileBannerPath(
     if (bannerPath) return bannerPath
   }
   return undefined
+}
+
+function readAd(
+  value: Record<string, unknown>,
+  postId: string | undefined,
+  outer: WalkItem['ad'],
+): WalkItem['ad'] {
+  const isAd =
+    outer !== undefined ||
+    value.promotedMetadata != null ||
+    (typeof value.entryId === 'string' && value.entryId.toLowerCase().startsWith('promoted-'))
+  if (!isAd) return undefined
+  return postId ? { postId, textKey: postTextKey(readTweetText(value) ?? '') } : (outer ?? true)
 }
 
 function readPostId(value: Record<string, unknown>): string | undefined {

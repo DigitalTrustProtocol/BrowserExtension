@@ -1,4 +1,9 @@
 import {
+  isPromotedPost,
+  MAX_PROMOTED_PER_OBSERVATION,
+  type PromotedPost,
+} from './promoted-post'
+import {
   isXProfileBannerPath,
   isXProfileIconPath,
   normalizeXDisplayName,
@@ -41,6 +46,8 @@ export interface ObservedXIdentity {
   observedAt: number
   sourceOperation: string
   postIds?: string[]
+  /** Ads of this account. Used on the page only, never stored. */
+  promoted?: PromotedPost[]
   /** Public display name from X profile metadata. */
   displayName?: string
   /** Canonical HTTPS pbs.twimg.com avatar URL, or a legacy path stem. */
@@ -167,12 +174,17 @@ export function sanitizeObservedXIdentity(
     if (postIds.length !== value.postIds.length) return undefined
   }
 
+  const promoted = Array.isArray(value.promoted)
+    ? value.promoted.filter(isPromotedPost).slice(0, MAX_PROMOTED_PER_OBSERVATION)
+    : []
+
   return {
     twitterId: value.twitterId,
     handle,
     observedAt,
     sourceOperation: value.sourceOperation,
     ...(postIds && postIds.length > 0 ? { postIds } : {}),
+    ...(promoted.length > 0 ? { promoted } : {}),
     ...(displayName ? { displayName } : {}),
     ...(iconPath ? { iconPath } : {}),
     ...(bannerPath ? { bannerPath } : {}),

@@ -4,6 +4,7 @@ import {
   parseObservedXIdentityMessage,
   type ObservedXIdentity,
 } from '../shared/observed-x-identity'
+import { mergePromotedPosts } from '../shared/promoted-post'
 import { ensurePageWorldContentPort } from './page-world-port'
 
 const MAX_PENDING_IDENTITIES = 200
@@ -91,9 +92,11 @@ export function startIdentityBridge(
           ...renderedPostIds(observation),
         ]),
       ].filter(isXNumericId)
+      const promoted = mergePromotedPosts(previous?.promoted, observation.promoted)
       pending.set(key, {
         ...(previous ?? {}),
         ...observation,
+        ...(promoted.length > 0 ? { promoted } : {}),
         observedAt: Math.max(previous?.observedAt ?? 0, receivedAt),
         ...(combinedPostIds.length > 0
           ? { postIds: combinedPostIds.slice(0, 20) }

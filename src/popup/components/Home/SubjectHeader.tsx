@@ -67,6 +67,7 @@ import {
 import type { ImpersonateControlKind } from './impersonateControl'
 import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
 import { PanelKindBadge } from './PanelKind'
+import TrustPill from '@components/TrustPill/TrustPill'
 import TrustScoreBoard from './TrustScoreBoard'
 import styles from './SubjectHeader.module.css'
 
@@ -786,7 +787,7 @@ export default function SubjectHeader(props: {
                   tabIndex={0}
                   aria-describedby={scoreBoardId}
                 >
-                  <span className={scoreClass}>{scoreText}{warningSign}</span>
+                  <TrustPill large resolution={scoreSummary.resolution}>{scoreText}{warningSign}</TrustPill>
                   <span
                     id={scoreBoardId}
                     className={styles.scoreBoard}
@@ -935,7 +936,7 @@ export default function SubjectHeader(props: {
               tabIndex={0}
               aria-describedby={scoreBoardId}
             >
-              <span className={scoreClass}>{scoreText}{warningSign}</span>
+              <TrustPill large resolution={scoreSummary.resolution}>{scoreText}{warningSign}</TrustPill>
               <span
                 id={scoreBoardId}
                 className={styles.scoreBoard}

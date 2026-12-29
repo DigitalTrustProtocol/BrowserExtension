@@ -17,6 +17,38 @@ import {
   unrelatedJsonFixture,
 } from './__fixtures__/tweet-detail'
 
+describe('ads', () => {
+  const user = (id: string, screen_name: string) => ({
+    user_results: { result: { __typename: 'User', rest_id: id, core: { screen_name } } },
+  })
+  const tweet = (id: string, author: ReturnType<typeof user>, full_text: string, more = {}) => ({
+    __typename: 'Tweet', rest_id: id, core: author, legacy: { full_text }, ...more,
+  })
+
+  it('are known by post and text, but not what they quote', () => {
+    const quoted = { quoted_status_result: { result: tweet('3', user('30', 'quoted'), 'Quoted') } }
+    const entries = [
+      { entryId: 'tweet-1', content: { itemContent: { tweet_results: { result: tweet('1', user('10', 'normal'), 'Hello') } } } },
+      {
+        entryId: 'promoted-tweet-2-abc',
+        content: { itemContent: {
+          tweet_results: { result: tweet('2', user('20', 'acme'), 'Buy our hats &amp; shoes! https://t.co/x', quoted) },
+          promotedMetadata: { advertiser_results: { result: { rest_id: '99', core: { screen_name: 'agency' } } } },
+        } },
+      },
+    ]
+    const found = extractObservedXIdentities({ data: { entries } }, 'HomeTimeline')
+    const ads = Object.fromEntries(found.map(({ handle, promoted }) => [handle, promoted]))
+    expect(ads).toEqual({
+      normal: undefined,
+      acme: [{ postId: '2', textKey: 'buyourhatsshoes' }],
+      quoted: undefined,
+      agency: undefined,
+    })
+    expect(sanitizeObservedXIdentity(found.find(({ handle }) => handle === 'acme'))?.promoted).toHaveLength(1)
+  })
+})
+
 describe('page-world identity observer', () => {
   it('observes the lists of the newer X app, not the personal ones', () => {
     for (const name of [

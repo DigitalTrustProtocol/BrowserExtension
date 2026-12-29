@@ -21,6 +21,7 @@ import {
 } from './profile-target'
 import { notesPanelIcon, warningIcon, X_FONT } from './icons'
 import { readDisplayName, TONE_COLORS } from './signals'
+import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
 import { cloneAuthorVerifiedBadge } from './verified-badge'
 import { openAuthorTrustOrPanel } from './operator-gate'
 
@@ -149,15 +150,15 @@ export function trustStripCss(): string {
       letter-spacing: -0.03em;
     }
     [${HOST_ATTR}] .ax-verdict {
-      margin: 0 0 4px;
-      opacity: .85;
-      font-size: 13px;
-      line-height: 1.35;
-      font-weight: 600;
+      ${trustPillStyle()}
+      align-self: flex-start;
+      margin: 0 0 6px;
+      padding: 0 10px;
+      height: 22px;
+      font-size: 12.5px;
+      line-height: 1;
     }
-    [${HOST_ATTR}] .ax-verdict.tone-trust { color: ${TONE_COLORS.trust}; opacity: 1; }
-    [${HOST_ATTR}] .ax-verdict.tone-question { color: ${TONE_COLORS.question}; opacity: 1; }
-    [${HOST_ATTR}] .ax-verdict.tone-misleading { color: ${TONE_COLORS.misleading}; opacity: 1; }
+    ${trustPillTones((tone) => `[${HOST_ATTR}] .ax-verdict.tone-${tone}`)}
     [${HOST_ATTR}] .ax-score-percent.tone-trust { color: ${TONE_COLORS.trust}; }
     [${HOST_ATTR}] .ax-score-percent.tone-question { color: ${TONE_COLORS.question}; }
     [${HOST_ATTR}] .ax-score-percent.tone-misleading { color: ${TONE_COLORS.misleading}; }

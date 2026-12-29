@@ -29,6 +29,7 @@ import {
 import { capCardTitle } from './card-title'
 import { trustWarningText } from '../../shared/trust-score-format'
 import { formatTrustScore, TONE_COLORS } from './signals'
+import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
 import { keepKeysInside } from './popover'
 import { applyPageColorScheme } from './theme'
 
@@ -139,37 +140,23 @@ const DIALOG_STYLE = `
     height: 18px;
     display: block;
   }
-  .title-sep {
-    flex-shrink: 0;
-    opacity: 0.55;
-    font-weight: 600;
-  }
-  .title-sep:empty { display: none; }
   .title-detail {
+    ${trustPillStyle()}
     flex-shrink: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    background: transparent;
-    font: inherit;
-    font-weight: 600;
-    font-size: 14px;
-    opacity: 0.85;
-    white-space: nowrap;
-    color: inherit;
+    margin: 0 0 0 4px;
+    padding: 0 10px;
+    height: 22px;
+    font-family: inherit;
+    font-size: 12.5px;
+    line-height: 1;
     cursor: pointer;
-    text-decoration: none;
   }
   .title-detail[hidden] { display: none; }
   .title-detail:hover,
-  .title-detail:focus,
-  .title-detail:focus-visible,
-  .title-detail:active {
-    text-decoration: none;
+  .title-detail:focus-visible {
+    background: color-mix(in srgb, currentColor 12%, transparent);
   }
-  .title-detail.tone-trust { color: ${TONE_COLORS.trust}; opacity: 1; }
-  .title-detail.tone-question { color: ${TONE_COLORS.question}; opacity: 1; }
-  .title-detail.tone-misleading { color: ${TONE_COLORS.misleading}; opacity: 1; }
+  ${trustPillTones((tone) => `.title-detail.tone-${tone}`)}
   .subtitle {
     margin-top: 2px;
     font-size: 13px;
@@ -373,7 +360,6 @@ export class TrustDialog {
             <div class="title">
               <span class="title-name"></span>
               <span class="title-verified"></span>
-              <span class="title-sep" aria-hidden="true"></span>
               <button type="button" class="title-detail" data-action="open-panel" hidden></button>
             </div>
             <div class="subtitle"></div>
@@ -597,7 +583,6 @@ export class TrustDialog {
   #paint(): void {
     const nameEl = this.#root.querySelector('.title-name')
     const verifiedEl = this.#root.querySelector('.title-verified')
-    const sepEl = this.#root.querySelector('.title-sep')
     const detailEl = this.#root.querySelector<HTMLButtonElement>('.title-detail')
     const subtitle = this.#root.querySelector('.subtitle')
 
@@ -621,7 +606,6 @@ export class TrustDialog {
         }
       }
       const detail = formatTrustScore(this.#summary)
-      if (sepEl) sepEl.textContent = detail ? '·' : ''
       if (detailEl) {
         if (detail) {
           detailEl.hidden = false
@@ -653,7 +637,6 @@ export class TrustDialog {
         nameEl.className = 'title-name'
       }
       if (verifiedEl) verifiedEl.replaceChildren()
-      if (sepEl) sepEl.textContent = ''
       if (detailEl) {
         detailEl.hidden = true
         detailEl.disabled = true

@@ -30,7 +30,7 @@ describe('createTrustChip', () => {
 
     // Stay shrink-wrapped even inside a wide flex row.
     expect(chip.host.style.flexGrow).toBe('0')
-    expect(chip.host.style.maxWidth).toBe('max-content')
+    expect(chip.host.style.maxWidth).toBe('20px')
 
     chip.destroy()
   })

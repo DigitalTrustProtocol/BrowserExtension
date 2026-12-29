@@ -82,6 +82,33 @@ Atoms (chip, ambient underline, score/degree label, trust dialog) are shared. A 
 | **UserRow** | Wide `UserCell`: display name (+ verified), handle and bio below | Last on the display-name line after verified icons — `placeAfterDisplayNameIcons`. Compact score + chip (timeline pieces, Connect People slot). |
 | **UserRail** | Tight `UserCell`: display name fills the row next to Follow; handle often below or truncated | Degree after display name + verified icons. No chip. Not the timeline slot. |
 
+**The trust pill.** What the user or their network says about a person is a small outlined
+pill in the color of the answer, in every place: on X, in the trust dialog, the score
+cards, the side panel, and the problem reports. In X's page it is `trustPillStyle`
+(`src/shared/trust-pill.ts`), in the extension's own pages `TrustPill`
+(`src/components/TrustPill`). Both mix the tone with the text color, so small text stays
+readable on light and dark. In lists the pill is lower than X's line of 20px, so no row of
+X gets taller. What one person said (the statements in the side panel) is plain text, and
+a pill is never used for it.
+
+On a profile X's name line is 24px. The pill and the icon are 20px there, and their mounts
+count for less (`MOUNT_STYLE` in `profile-header.ts`), so the header keeps its height.
+
+**Display settings.** Each part has its own switch (`X_AUGMENTATION_PANEL_KEYS`): the icon
+(`chip`), the star (`star`), the underline (`ambient`), the pill (`detailText`,
+`detailDegree`), and X's user card (`userCard`). The user decides, so a part must never
+need another one.
+
+**Ads.** An ad is a post of an X account that pays to show it, so it has the same pill,
+icon, underline, and star as every post. The only difference: an ad is never hidden,
+whatever the filters say (`promoted` in `timeline-json-filter.ts`).
+
+X writes "Ad" where the time and the link to the post would be (`parseAd` in
+`scanner.ts`). The author is read from the name row. The number of the post comes from
+the answer that brought the ad (`src/shared/promoted-post.ts`), and only when author and
+text fit exactly one ad. If that is not certain there is no star, as a rating must never
+land on another post.
+
 **Hover on a post.** The name and avatar open X's user card (UserHover). Our
 trust text opens our own score card (`score-card.ts`) with the same score board.
 A click on the text opens the user panel.
@@ -153,7 +180,6 @@ The star goes before Bookmark. Find the row by X's icons (`use[href^="#icon-book
 - **Grok** (`/i/grok`): agent chat, not a user/post feed
 - Settings, compose, Premium, Creator Studio, login, TOS
 - Trend cells (`[data-testid="trend"]`): topics, not accounts or posts
-- Ads: label only; never filter
 
 ## Later
 

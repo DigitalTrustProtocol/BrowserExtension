@@ -14,6 +14,12 @@ describe('normalizeXAugmentationFeatures', () => {
     )
   })
 
+  it('gives the star a switch of its own, and keeps it off where the chip took it along', () => {
+    expect(normalizeXAugmentationFeatures({ chip: false })).toMatchObject({ chip: false, star: false })
+    expect(normalizeXAugmentationFeatures({ chip: false, star: true })).toMatchObject({ chip: false, star: true })
+    expect(normalizeXAugmentationFeatures({ ambient: false }).star).toBe(true)
+  })
+
   it('defaults trust filters to off', () => {
     expect(normalizeXAugmentationFeatures(undefined).trustFilters).toEqual(
       DEFAULT_TRUST_FILTERS,
@@ -161,6 +167,7 @@ describe('needsArticleTrustScan', () => {
       needsArticleTrustScan({
         ...DEFAULT_X_AUGMENTATION_FEATURES,
         chip: false,
+        star: false,
         ambient: false,
         userCard: false,
         detailText: false,
@@ -175,6 +182,7 @@ describe('needsArticleTrustScan', () => {
       needsArticleTrustScan({
         ...DEFAULT_X_AUGMENTATION_FEATURES,
         chip: false,
+        star: false,
         ambient: false,
         userCard: false,
         detailText: false,

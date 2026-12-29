@@ -71,27 +71,28 @@ describe('createTrustScoreLabel', () => {
     label.destroy()
   })
 
-  it('uses a 14px compact line-box for timeline headlines', () => {
-    const label = createTrustScoreLabel({ compact: true })
-    expect(label.host.style.fontSize).toBe('14px')
-    expect(label.host.style.maxHeight).toBe('16px')
-    expect(label.host.style.lineHeight).toBe('16px')
-    const style = label.host.shadowRoot?.querySelector('style')?.textContent ?? ''
-    expect(style).toContain('font-size: 14px')
-    expect(style).toContain('line-height: 16px')
-    expect(style).toContain('height: 14px')
-    expect(style).toContain('line-height: 1')
-    expect(style).toContain('.score:hover')
-    expect(style).toContain('text-decoration: underline')
-    label.destroy()
+  it('is a pill that is lower than a line of X (20px) in lists', () => {
+    for (const [options, height] of [
+      [{ compact: true }, 18],
+      [{ rail: true }, 16],
+    ] as const) {
+      const label = createTrustScoreLabel(options)
+      expect(label.host.style.maxHeight).toBe(`${height}px`)
+      const style = label.host.shadowRoot?.querySelector('style')?.textContent ?? ''
+      expect(style).toContain(`height: ${height}px`)
+      expect(style).toContain('border-radius: 999px')
+      label.destroy()
+    }
   })
 
-  it('underlines clickable Trust / degree labels on hover', () => {
+  it('has a color for each tone, and answers to the mouse', () => {
     for (const options of [{ compact: true }, { rail: true }, {}] as const) {
       const label = createTrustScoreLabel(options)
       const style = label.host.shadowRoot?.querySelector('style')?.textContent ?? ''
+      for (const tone of ['trust', 'question', 'misleading']) {
+        expect(style).toContain(`:host(.tone-${tone}) .score { color:`)
+      }
       expect(style).toContain('.score:hover')
-      expect(style).toContain('text-decoration: underline')
       expect(label.host.style.textDecoration).toBe('none')
       label.destroy()
     }

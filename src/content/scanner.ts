@@ -8,6 +8,11 @@ import {
   canonicalTwitterProfileId,
   canonicalTwitterProfileUrl,
 } from '../shared/x-identity'
+import {
+  findPromotedPost,
+  mergePromotedPosts,
+  type PromotedPost,
+} from '../shared/promoted-post'
 import type { ArticleTargets, ObservedIdentityLookup } from './types'
 
 export const ARTICLE_SELECTOR = [
@@ -18,6 +23,9 @@ export const ARTICLE_SELECTOR = [
   // Current Home timeline articles have no testid and no schema type.
   // A status permalink is the stable hook.
   'article:has(a[href*="/status/"])',
+  // An ad has none. Its action row has the same icons as every post.
+  'article:has(use[href^="#icon-reply"])',
+  'article:has(use[href^="#icon-heart"])',
 ].join(', ')
 
 /** First-path segments that are never profile handles on x.com. */
@@ -56,14 +64,16 @@ export const PROFILE_TAB_SEGMENTS = new Set([
 
 export const identitiesByHandle = new Map<string, ObservedIdentityLookup>()
 export const identitiesByPostId = new Map<string, ObservedIdentityLookup>()
+/** Ads by the handle of their author. */
+export const promotedByHandle = new Map<string, PromotedPost[]>()
 
 /** Far more than one session scrolls past. The oldest entry goes first. */
 const MAX_KNOWN_IDENTITIES = 5_000
 
-function remember(
-  map: Map<string, ObservedIdentityLookup>,
+function remember<T>(
+  map: Map<string, T>,
   key: string,
-  lookup: ObservedIdentityLookup,
+  lookup: T,
 ): void {
   map.delete(key)
   map.set(key, lookup)
@@ -115,6 +125,14 @@ export function applyIdentityObservations(
       observation.observedAt >= previousHandle.observedAt
     ) {
       remember(identitiesByHandle, observation.handle, lookup)
+    }
+
+    if (observation.promoted) {
+      remember(
+        promotedByHandle,
+        observation.handle,
+        mergePromotedPosts(promotedByHandle.get(observation.handle), observation.promoted),
+      )
     }
 
     for (const postId of observation.postIds ?? []) {
@@ -267,6 +285,29 @@ export interface ArticleParseContext {
   firstArticle?: HTMLElement | null
 }
 
+/**
+ * An ad: X writes "Ad" where the time and the link to the post would be. The author
+ * stands on it as on every post. A link in its text can lead to somebody else's post, so
+ * only one of the author counts. Without it, X's answer knows which post it is.
+ */
+function parseAd(
+  article: HTMLElement,
+  statusLinks: readonly { handle: string; postId: string }[],
+): ArticleTargets | undefined {
+  if (article.dataset.tweetId || findOwnElement(article, 'time')) return undefined
+  if (article.querySelector('meta[itemprop="identifier"]')) return undefined
+  const nameRow = findAuthorNameRow(article)
+  if (!nameRow || !findPostActionBar(article)) return undefined
+  const handle = collectProfileLinks(nameRow, 1)
+    .map((link) => parseProfileHref(link.getAttribute('href')))
+    .find(Boolean)
+  if (!handle) return undefined
+  const postId =
+    statusLinks.find((link) => link.handle === handle)?.postId ??
+    findPromotedPost(promotedByHandle.get(handle) ?? [], article.textContent ?? '')
+  return targetsOf(postId, handle, identitiesByHandle.get(handle)?.twitterId)
+}
+
 function parseArticleUnsafe(
   article: HTMLElement,
   context?: ArticleParseContext,
@@ -294,6 +335,9 @@ function parseArticleUnsafe(
     : undefined
   const statusMatch = selfLink ?? statusLinks[0]
   const semanticPostId = metaContent(article, 'meta[itemprop="identifier"]')
+
+  const ad = primaryArticle ? undefined : parseAd(article, statusLinks)
+  if (ad) return ad
 
   const postId =
     (isXNumericId(article.dataset.tweetId) && article.dataset.tweetId) ||
@@ -351,27 +395,32 @@ function parseArticleUnsafe(
     normalizedHandle,
     isXNumericId(authorIdentifier) ? authorIdentifier : undefined,
   )
-  const profileUrl = canonicalTwitterProfileUrl({
-    handle: normalizedHandle,
-    twitterId,
-  })
-  const profileId = canonicalTwitterProfileId({
-    handle: normalizedHandle,
-    twitterId,
-  })
+  return targetsOf(postId, normalizedHandle, twitterId)
+}
 
+function targetsOf(
+  postId: string | undefined,
+  handle: string,
+  twitterId: string | undefined,
+): ArticleTargets {
+  const profileUrl = canonicalTwitterProfileUrl({ handle, twitterId })
+  const profileId = canonicalTwitterProfileId({ handle, twitterId })
   return {
-    postTarget: {
-      type: 'post',
-      id: postId,
-      handle: normalizedHandle,
-      twitterId,
-      url: canonicalTwitterPostUrl(postId),
-    },
+    ...(postId
+      ? {
+          postTarget: {
+            type: 'post' as const,
+            id: postId,
+            handle,
+            twitterId,
+            url: canonicalTwitterPostUrl(postId),
+          },
+        }
+      : {}),
     profileTarget: {
       type: 'profile',
       id: profileId,
-      handle: normalizedHandle,
+      handle,
       twitterId,
       url: profileUrl,
     },

@@ -62,9 +62,10 @@ only brings what is new. In this order nothing falls between the two. Old claims
 fetched the way they are now, by name.
 
 The simplest way to add people is to send the whole subscription again under the same
-name, which replaces it. That is about 10 KB as text. Changes can wait a few seconds
-and go together. Sending only the new keys would be smaller, but it needs a new
-message. That can come later if it turns out to matter.
+name, which replaces it. That is 10 to 20 KB as text. Changes can wait a few minutes and go
+together, because the old claims of new people are fetched by name anyway. Sending only the
+new keys is lighter, but it needs a new message. That can come later, when there are many
+users.
 
 ### Taking people out
 
@@ -112,20 +113,44 @@ network has doubled. Then the extension makes a larger one.
 
 ## Work for the relay
 
-Measured in a simple test in JavaScript on one PC:
+Simulated with **100,000 users**, all connected at the same time, each with a network of
+2,000 people. A small test relay written in Go had 6 processor cores. Every claim that
+arrived was compared with the user's true network.
 
-| | Time |
+| Load | Sent to users | Relay | Delay, middle and slowest 1% |
+| --- | --- | --- | --- |
+| A normal day: 12 claims a second | about 20,000 a second | 0.1 core | 1 and 4 ms |
+| 5 times as busy | 113,000 a second | 0.7 core | 1 and 12 ms |
+| 40 times as busy | 970,000 a second | 4.7 cores | 2 and 44 ms |
+| 80 times as busy | 1,260,000 a second | all 6 cores | It falls behind: seconds |
+
+**No claim was missed,** at any load. It used about 5 GB of memory.
+
+These numbers are for a relay that **tests each author only once**: at their first claim,
+against all fingerprints. It remembers who wants them, and after that goes straight to the
+right subscribers. Finding them then takes 0.007 ms instead of about 7 ms. Without that, or
+while the authors are still new, the relay needs about twice the work, which is also fine on
+a normal day.
+
+| One question | Matching takes |
 | --- | --- |
-| One author against 10,000 fingerprints | about 1 ms |
-| One fingerprint against 1,000,000 authors | about 40 ms |
+| Everything of the last day, out of 1 million claims | 8 ms |
+| A post that 100,000 people have rated | 0.7 ms |
+| A changed fingerprint, tested against 100,000 known authors | 1.5 ms |
 
-So checking every claim against every subscriber is already fast enough for a long
-time. When it is not, the relay **tests each author only once**: at their first claim,
-against all fingerprints, and it remembers who wants them. After that it goes straight
-to the right subscribers. A new fingerprint is tested once against the authors the relay
-knows.
+Reading the claims from storage comes on top.
 
-10,000 subscribers with 2,000 people each take about 72 MB of memory.
+**Changed fingerprints matter more than claims.** One new trust can change the network of
+thousands of users. 300 changes a second took 0.9 core, and 100,000 users who each send a new
+one every 5 minutes make 333. So the extension should collect changes and send at most one
+fingerprint every few minutes.
+
+**Mistakes** were as many as calculated: 1 in a million for the 7.2 KB fingerprint, and none in
+98 million for the 14.4 KB one. A first version with the usual shortcut for the hashes made
+clearly more. That does no harm, since the extension drops them, but it should be tested.
+
+**What was left out:** checking signatures, storage, encryption, and the internet with slow and
+distant users. All of it ran on one machine.
 
 A relay should set a largest size, and refuse a fingerprint that is nearly full of ones,
 since that asks for everything.
@@ -134,9 +159,9 @@ since that asks for everything.
 
 This second use may matter even more than the first.
 
-Most claims will probably be ratings of posts, and you will never see most of those posts. Today the
-extension downloads all ratings by everyone in the network. With a fingerprint it can ask
-about what is in front of you instead:
+Most claims will probably be ratings of posts, and you will never see most of those posts.
+Today the extension downloads all ratings by everyone in the network. With a fingerprint it
+can ask about what is in front of you instead:
 
 > Here are the 20 posts on my screen. Has anyone in this fingerprint rated them?
 
@@ -176,19 +201,26 @@ Remembering who rates what, or answering the newest first with a limit, keeps th
 whole system.** With ten thousand users or ten million, there are still about 2,000 people
 around each one. That is why a decentralized web of trust can grow at all.
 
-This is a calculation, not a test. It takes the worst case: 1 million users, all online,
-each making 10 claims a day of about 1 KB, with 2,000 people in each network.
+This is a calculation, based on the simulation above. It takes the worst case: 1 million
+users, all online, each making 10 claims a day of about 1 KB, with 2,000 people in each
+network.
 
 | | Load | |
 | --- | --- | --- |
 | New claims in all | about 120 a second | Easy |
-| Matching them with 1 million fingerprints | about 10 processor cores | Fine, and much less when each author is tested once |
-| Memory for the fingerprints | about 7 GB | Fine |
+| Memory for all users | about 50 GB | Spread over the relays |
 | Sending claims to everyone | about 2 Gbit a second, 20 TB a day | Too much for one relay |
 | **Claims received by one user** | **20,000 a day** | **The weak point** |
 
 **Sending** is solved with more relays. Each takes all new claims, which is little, and
-serves a share of the users. Relays can already pass claims on to each other.
+serves a share of the users. With ten relays and 100,000 users on each, one relay sends the
+same as in the simulation. Relays can already pass claims on to each other.
+
+**Changed fingerprints** then become the largest job. Each relay knows a million authors
+instead of 100,000, so testing a changed fingerprint takes ten times as long. With a change
+by every user every 5 minutes that would be about 9 cores. Once every half hour makes it
+about 2. Sending only the new people instead of a whole new fingerprint removes nearly all of
+it, so that is worth having at this size.
 
 **Receiving** is the real limit, and no relay can change it. With 20,000 claims a day,
 today's limit of 50,000 claims is full after two and a half days. Then people farther away
@@ -197,7 +229,7 @@ if most claims are ratings, which is likely but has to be measured.
 
 | What gets too much | Answer | Where it stands |
 | --- | --- | --- |
-| Matching claims with users | The fingerprint | This proposal |
+| Matching claims with users | The fingerprint | This proposal, simulated with 100,000 users |
 | Claims for one user | Ratings on demand | This proposal |
 | Sending for one relay | More relays, each with a share of the users | Possible with Nostr today |
 | One person with endless claims | Limits on the relay, a notice, and distrust | Built: [trust-warnings.md](trust-warnings.md#someone-who-publishes-unusually-much) |
@@ -206,9 +238,9 @@ if most claims are ratings, which is likely but has to be measured.
 
 None of this needs a center that everybody must trust.
 
-**What is missing is proof.** The numbers come from one small speed test and a calculation.
-A simulated relay with 100,000 subscribers would show whether they hold, without any change
-to the extension.
+**What is proven, and what is not.** The simulation shows that matching and sending hold for
+100,000 users on one relay. Not tested yet: several relays that share a million users,
+ratings on demand with real storage, and all of it over the internet.
 
 ## A server on your behalf
 
@@ -259,8 +291,8 @@ send claims from everyone.
    through one normal subscription, and passes them on to those whose fingerprint fits.
    A strfry plugin cannot do this: it only decides which claims are stored.
 2. **The extension:** make the fingerprint from the network it already works out
-   (`src/relay/trust-network.ts`), use it where a relay offers it, and check the author of
-   everything that comes in.
+   (`src/relay/trust-network.ts`), and send a new one at most every few minutes. Use it where
+   a relay offers it, and check the author of everything that comes in.
 3. **If it works well, a proposal to Nostr** (a NIP). The field is not about trust. Any app
    that follows many people could use it.
 
@@ -304,8 +336,7 @@ If the first download is the real problem, faster checking and storing comes fir
 
 ## Open questions
 
-1. Who decides when a new fingerprint is made after a distrust: at once, or together with
-   other changes?
+1. How long may changes wait before a new fingerprint is sent?
 2. Should the extension offer networks above 5,000 people once this works? Memory and
    start-up time then set the limit.
 3. Should ratings have a fingerprint of their own? A user may want ratings only from near

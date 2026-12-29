@@ -973,6 +973,8 @@
   "problems.showDone": "Resolvido ou fechado",
   "problems.showAll": "Todos",
   "problems.hidden": "Ocultos, de pessoas fora da sua rede: {count}.",
+  "problems.othersHidden": "Os relatos de pessoas fora da sua rede estão ocultos.",
+  "problems.searchedBack": "Pesquisado até {date}.",
   "problems.showHidden": "Mostrar",
   "problems.you": "Você",
   "problems.newer": "Mais recentes",

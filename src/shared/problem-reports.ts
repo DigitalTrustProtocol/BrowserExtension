@@ -94,18 +94,46 @@ export interface ProblemEntry {
 }
 
 export interface ProblemThread {
+  issue: ProblemIssue
   /** Oldest first. */
   entries: ProblemEntry[]
 }
 
+export const PROBLEMS_PER_PAGE = 10
+export const PROBLEM_FROM = ['network', 'mine', 'everyone'] as const
+export const PROBLEM_SHOW = ['open', 'done', 'all'] as const
+/** Whose reports: `network` is the reader and the people in their trust network. */
+export type ProblemFrom = (typeof PROBLEM_FROM)[number]
+export type ProblemShow = (typeof PROBLEM_SHOW)[number]
+
+export interface ProblemQuery {
+  from: ProblemFrom
+  show: ProblemShow
+  /** Words, names, or an id. An id finds its report whatever `from` and `show` say. */
+  search: string
+  /** How many matching reports come before this page. */
+  offset: number
+}
+
+/** One page of the list. */
 export interface ProblemOverview {
   /** The reader's own keys. */
   own: string[]
+  /** At most `PROBLEMS_PER_PAGE`, newest first. */
   issues: ProblemIssue[]
   /** People in the reader's trust network, besides the reader. */
   people: number
-  /** The relay has older reports of people outside the network. */
+  /** How many match, when everything was read. Always so for a network of usual size. */
+  total?: number
+  /** There is a page after this one. */
   more: boolean
+  /** Reports that were passed over because only their status is another one. */
+  otherStatus: number
+  /**
+   * The search stopped at this time, in seconds, before the oldest report. The same
+   * request again goes on from there.
+   */
+  back?: number
 }
 
 export interface ProblemReportInfo {

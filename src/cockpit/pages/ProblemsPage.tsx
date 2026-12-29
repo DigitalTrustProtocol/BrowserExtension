@@ -17,16 +17,17 @@ import {
   PROBLEM_COMMENT_MAX,
   PROBLEM_TEXT_MAX,
   PROBLEM_TEXT_MIN,
+  PROBLEMS_PER_PAGE,
   problemId,
   problemIdFromSearch,
   SECURITY_REPORT_URL,
-  similarIssues,
   splitProblemText,
   type ProblemAccount,
   type ProblemEntry,
   type ProblemIssue,
   type ProblemOverview,
   type ProblemPerson,
+  type ProblemQuery,
   type ProblemReportInfo,
   type ProblemStatus,
   type ProblemThread,
@@ -44,16 +45,13 @@ import { isTrustGraphUpdatedMessage } from '../graph/graph-stale'
 import page from '../CockpitApp.module.css'
 import styles from './ProblemsPage.module.css'
 
-export const PROBLEMS_PER_PAGE = 10
-/** Names are asked for in the background, for the search. */
-const MAX_NAMES = 1_000
 /** A longer list has the page buttons below it as well. */
 const SHORT_LIST = 8
 const TRUST_UPDATE_DELAY_MS = 400
-const FIND_DELAY_MS = 300
+/** So long after the last key a search starts. */
+const TYPING_DELAY_MS = 400
 
-type From = 'network' | 'mine' | 'everyone'
-type Show = 'open' | 'done' | 'all'
+type Query = Omit<ProblemQuery, 'offset'>
 
 async function request<T>(message: ExtensionRequest): Promise<T> {
   const response = (await chrome.runtime.sendMessage(message)) as ExtensionResponse<T>
@@ -86,22 +84,6 @@ function statusLabel(status: ProblemStatus): string {
   }
 }
 
-type NameOf = (person: ProblemPerson) => string
-
-function matches(
-  issue: ProblemIssue,
-  from: From,
-  words: readonly string[],
-  nameOf: NameOf,
-): boolean {
-  if (from === 'network' && !issue.trusted) return false
-  if (from === 'mine' && !issue.mine) return false
-  if (words.length === 0) return true
-  const handle = issue.author.account?.handle
-  const text = `${issue.text}\n${nameOf(issue.author)}\n${handle ? `@${handle}` : ''}`.toLowerCase()
-  return words.every((word) => text.includes(word))
-}
-
 /** How a linked account of each site looks, and what the side panel calls it. */
 function accountSite(account: ProblemAccount): { icon: React.ReactNode; subject: TrustSubject } {
   switch (account.site) {
@@ -131,7 +113,6 @@ function useProfiles(pubkeys: readonly string[]): Record<string, GraphProfileDis
     const missing = key
       .split(',')
       .filter((pubkey) => pubkey && !asked.current.has(pubkey))
-      .slice(0, MAX_NAMES)
     void (async () => {
       for (let at = 0; at < missing.length && !stopped; at += GRAPH_DISPLAY_BATCH) {
         const part = missing.slice(at, at + GRAPH_DISPLAY_BATCH)
@@ -220,51 +201,84 @@ function Person(props: {
   )
 }
 
-/** Reports about Attention, filtered by the reader's own trust network. */
+/** The value, when it has not changed for a moment. */
+function useSettled<T>(value: T, delay: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), delay)
+    return () => clearTimeout(timer)
+  }, [value, delay])
+  return settled
+}
+
+/**
+ * Reports about Attention, filtered by the reader's own trust network. The background
+ * finds each page of the list, and reads from the relay only what that page needs.
+ */
 export default function ProblemsPage() {
   const [info, setInfo] = useState<ProblemReportInfo>()
   const [overview, setOverview] = useState<ProblemOverview>()
-  const [from, setFrom] = useState<From>('network')
-  const [show, setShow] = useState<Show>('open')
-  const [search, setSearch] = useState('')
+  const [from, setFrom] = useState<Query['from']>('network')
+  const [show, setShow] = useState<Query['show']>('open')
+  const [typed, setTyped] = useState('')
   const [pageIndex, setPageIndex] = useState(0)
-  const [selected, setSelected] = useState<string>()
+  const [selected, setSelected] = useState<ProblemIssue>()
   const [writing, setWriting] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [trustVersion, setTrustVersion] = useState(0)
 
+  const typedText = typed.trim()
+  const settled = useSettled(typedText, TYPING_DELAY_MS)
+  // An empty search needs no waiting.
+  const search = typedText && settled
+  const offset = pageIndex * PROBLEMS_PER_PAGE
+  const newest = useRef(0)
   const load = useCallback(
-    async (input: { refresh?: boolean; older?: boolean; find?: string } = {}) => {
+    async (refresh = false) => {
+      const turn = ++newest.current
       setLoading(true)
       try {
-        const [nextInfo, next] = await Promise.all([
-          request<ProblemReportInfo>({
-            type: 'GET_PROBLEM_REPORT_INFO',
-            version: BACKGROUND_API_VERSION,
-          }),
-          request<ProblemOverview>({
-            type: 'GET_PROBLEMS',
-            version: BACKGROUND_API_VERSION,
-            ...input,
-          }),
-        ])
-        setInfo(nextInfo)
+        const next = await request<ProblemOverview>({
+          type: 'GET_PROBLEMS',
+          version: BACKGROUND_API_VERSION,
+          from,
+          show,
+          search,
+          offset,
+          ...(refresh ? { refresh } : {}),
+        })
+        // The user may have chosen something else in the meantime.
+        if (turn !== newest.current) return
         setOverview(next)
         setError('')
       } catch (caught) {
-        setError(t('problems.listFailed', { reason: messageOf(caught) }))
+        if (turn === newest.current) {
+          setError(t('problems.listFailed', { reason: messageOf(caught) }))
+        }
       } finally {
-        setLoading(false)
+        if (turn === newest.current) setLoading(false)
       }
     },
-    [],
+    [from, show, search, offset],
   )
+  const latestLoad = useRef(load)
+  const opened = useRef(false)
+  useEffect(() => {
+    latestLoad.current = load
+    void load(!opened.current)
+    opened.current = true
+  }, [load])
 
   useEffect(() => {
-    void load({ refresh: true })
-  }, [load])
+    void request<ProblemReportInfo>({
+      type: 'GET_PROBLEM_REPORT_INFO',
+      version: BACKGROUND_API_VERSION,
+    })
+      .then(setInfo)
+      .catch((caught: unknown) => setError(messageOf(caught)))
+  }, [writing])
 
   // The user trusts or distrusts somebody in the side panel: the list follows.
   useEffect(() => {
@@ -274,7 +288,7 @@ export default function ProblemsPage() {
       clearTimeout(timer)
       timer = setTimeout(() => {
         setTrustVersion((value) => value + 1)
-        void load()
+        void latestLoad.current()
       }, TRUST_UPDATE_DELAY_MS)
     }
     chrome.runtime.onMessage.addListener(onMessage)
@@ -282,125 +296,75 @@ export default function ProblemsPage() {
       clearTimeout(timer)
       chrome.runtime.onMessage.removeListener(onMessage)
     }
-  }, [load])
-
-  const words = useMemo(
-    () => search.toLowerCase().split(/\s+/).filter(Boolean),
-    [search],
-  )
-  const issues = useMemo(() => overview?.issues ?? [], [overview])
-  const wantedId = problemIdFromSearch(search)
-  const withId = useMemo(
-    () => (wantedId ? issues.filter((issue) => issue.id.startsWith(wantedId)) : []),
-    [issues, wantedId],
-  )
-  // An id finds its report whoever wrote it, however old it is, and opens it.
-  const onlyId = withId.length === 1 ? withId[0]!.id : undefined
-  useEffect(() => {
-    if (!onlyId) return
-    setSelected(onlyId)
-    setWriting(false)
-  }, [onlyId])
-  const mustFind = Boolean(overview && wantedId && withId.length === 0)
-  useEffect(() => {
-    if (!mustFind || !wantedId) return
-    const timer = setTimeout(() => void load({ find: wantedId }), FIND_DELAY_MS)
-    return () => clearTimeout(timer)
-  }, [mustFind, wantedId, load])
-
-  const openId = writing ? undefined : selected
-  const [thread, setThread] = useState<{ id: string } & ProblemThread>()
-  const loadThread = useCallback(async (id: string) => {
-    const next = await request<ProblemThread>({
-      type: 'GET_PROBLEM_THREAD',
-      version: BACKGROUND_API_VERSION,
-      issueId: id,
-    })
-    setThread({ id, ...next })
   }, [])
+
+  const rows = useMemo(() => overview?.issues ?? [], [overview])
+  const wantedId = problemIdFromSearch(search)
+  // An id finds its report whoever wrote it, however old it is, and opens it.
+  const withId =
+    wantedId && rows.length === 1 && rows[0]!.id.startsWith(wantedId) ? rows[0] : undefined
+  const onlyId = withId?.id
   useEffect(() => {
-    if (!openId || !overview) return
+    if (!withId) return
+    setSelected(withId)
+    setWriting(false)
+    // Only when another report is found, not when the same one is read again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onlyId])
+
+  const openId = writing ? undefined : selected?.id
+  const [thread, setThread] = useState<ProblemThread>()
+  const loadThread = useCallback(
+    async (id: string) =>
+      setThread(
+        await request<ProblemThread>({
+          type: 'GET_PROBLEM_THREAD',
+          version: BACKGROUND_API_VERSION,
+          issueId: id,
+        }),
+      ),
+    [],
+  )
+  useEffect(() => {
+    if (!openId) return
     void loadThread(openId).catch((caught: unknown) =>
       setError(t('problems.listFailed', { reason: messageOf(caught) })),
     )
-  }, [openId, overview, loadThread])
-  const entries = thread?.id === openId ? thread?.entries : undefined
+  }, [openId, trustVersion, loadThread])
+  const read = thread?.issue.id === openId ? thread : undefined
+  const entries = read?.entries
+  const open = openId ? (read?.issue ?? selected) : undefined
 
-  const people = useMemo(
+  const shownPeople = useMemo(
     () => [
-      ...new Set([
-        ...(entries ?? []).map((entry) => entry.by.pubkey),
-        ...issues.map((issue) => issue.author.pubkey),
-      ]),
-    ],
-    [issues, entries],
-  )
-  const profiles = useProfiles(people)
-  const nameOf = useCallback<NameOf>(
-    ({ pubkey, name, account }) =>
-      account?.name ??
-      (account?.handle ? `@${account.handle}` : undefined) ??
-      name ??
-      profiles[pubkey]?.name ??
-      truncateNpub(pubkey),
-    [profiles],
-  )
-
-  const inState = useMemo(
-    () =>
-      issues.filter((issue) => show === 'all' || isDone(issue) === (show === 'done')),
-    [issues, show],
-  )
-  const found = useMemo(
-    () =>
-      wantedId
-        ? withId
-        : inState.filter((issue) => matches(issue, from, words, nameOf)),
-    [wantedId, withId, inState, from, words, nameOf],
-  )
-  const hidden = useMemo(
-    () =>
-      from === 'network' && !wantedId
-        ? inState.filter(
-            (issue) => !issue.trusted && matches(issue, 'everyone', words, nameOf),
-          ).length
-        : 0,
-    [wantedId, inState, from, words, nameOf],
-  )
-  /** Reports that match all but the chosen status. */
-  const otherStatus = useMemo(
-    () =>
-      found.length > 0 || wantedId
-        ? 0
-        : issues.filter((issue) => matches(issue, from, words, nameOf)).length,
-    [found, wantedId, issues, from, words, nameOf],
-  )
-  const more = overview?.more === true
-  /** Older reports can only add to what strangers wrote. */
-  const andMore = (count: number) => `${count.toLocaleString()}${more ? '+' : ''}`
-  const pages = Math.max(1, Math.ceil(found.length / PROBLEMS_PER_PAGE))
-  const current = Math.min(pageIndex, pages - 1)
-  const first = current * PROBLEMS_PER_PAGE
-  const rows = found.slice(first, first + PROBLEMS_PER_PAGE)
-  const atEnd = current === pages - 1
-  const canLoad = from === 'everyone' && more && !wantedId
-  const open = issues.find((issue) => issue.id === openId)
-  const trust = useTrust(
-    [
       ...rows.map((issue) => issue.author),
       ...(open ? [open.author] : []),
-      ...(open ? (entries ?? []) : []).map((entry) => entry.by),
+      ...(entries ?? []).map((entry) => entry.by),
     ],
-    trustVersion,
+    [rows, open, entries],
   )
+  const profiles = useProfiles(
+    useMemo(() => [...new Set(shownPeople.map(({ pubkey }) => pubkey))], [shownPeople]),
+  )
+  const nameOf = ({ pubkey, name, account }: ProblemPerson) =>
+    account?.name ??
+    (account?.handle ? `@${account.handle}` : undefined) ??
+    name ??
+    profiles[pubkey]?.name ??
+    truncateNpub(pubkey)
+  const trust = useTrust(shownPeople, trustVersion)
+
+  const more = overview?.more === true
+  const back = overview?.back
+  const searching = typedText !== search || loading
 
   const choose = <T,>(set: (value: T) => void) => (value: T) => {
     set(value)
     setPageIndex(0)
   }
   const setFromFirst = choose(setFrom)
-  const openIssue = (id: string) => {
-    setSelected(id)
+  const openIssue = (issue: ProblemIssue) => {
+    setSelected(issue)
     setWriting(false)
     setNotice('')
   }
@@ -414,37 +378,41 @@ export default function ProblemsPage() {
     />
   )
 
+  const range = { from: (offset + 1).toLocaleString(), to: (offset + rows.length).toLocaleString() }
   const pager =
-    found.length > PROBLEMS_PER_PAGE || canLoad ? (
-        <div className={styles.pager}>
+    pageIndex > 0 || more || back !== undefined ? (
+      <div className={styles.pager}>
+        <Button
+          small
+          variant="secondary"
+          disabled={pageIndex === 0 || loading}
+          onClick={() => setPageIndex(pageIndex - 1)}
+        >
+          {t('problems.newer')}
+        </Button>
+        <span className={styles.muted}>
+          {rows.length === 0
+            ? null
+            : overview?.total === undefined
+              ? `${range.from}–${range.to}`
+              : t('problems.range', { ...range, total: overview.total.toLocaleString() })}
+        </span>
+        {more || back === undefined ? (
           <Button
             small
             variant="secondary"
-            disabled={current === 0}
-            onClick={() => setPageIndex(current - 1)}
+            disabled={!more || loading}
+            onClick={() => setPageIndex(pageIndex + 1)}
           >
-            {t('problems.newer')}
+            {t('problems.older')}
           </Button>
-          <span className={styles.muted}>
-            {t('problems.range', {
-              from: (found.length === 0 ? 0 : first + 1).toLocaleString(),
-              to: (first + rows.length).toLocaleString(),
-              total: canLoad ? andMore(found.length) : found.length.toLocaleString(),
-            })}
-          </span>
-          <Button
-            small
-            variant="secondary"
-            disabled={atEnd && (!canLoad || loading)}
-            onClick={() => {
-              if (!atEnd) return setPageIndex(current + 1)
-              void load({ older: true }).then(() => setPageIndex(current + 1))
-            }}
-          >
-            {atEnd && canLoad ? t('problems.loadOlder') : t('problems.older')}
+        ) : (
+          <Button small variant="secondary" disabled={loading} onClick={() => void load()}>
+            {t('problems.loadOlder')}
           </Button>
-        </div>
-      ) : null
+        )}
+      </div>
+    ) : null
 
   return (
     <TopoBg className={page.page}>
@@ -459,7 +427,7 @@ export default function ProblemsPage() {
             small
             variant="secondary"
             disabled={loading}
-            onClick={() => void load({ refresh: true })}
+            onClick={() => void load(true)}
           >
             {t('application.refresh')}
           </Button>
@@ -503,16 +471,16 @@ export default function ProblemsPage() {
             <input
               type="search"
               className={`${page.filterInput} ${styles.search}`}
-              value={search}
+              value={typed}
               placeholder={t('problems.search')}
               aria-label={t('problems.search')}
-              onChange={(event) => choose(setSearch)(event.target.value)}
+              onChange={(event) => choose(setTyped)(event.target.value)}
             />
             <select
               className={styles.select}
               value={from}
               aria-label={t('problems.from')}
-              onChange={(event) => setFromFirst(event.target.value as From)}
+              onChange={(event) => setFromFirst(event.target.value as Query['from'])}
             >
               <option value="network">{t('problems.fromNetwork')}</option>
               <option value="mine">{t('problems.fromMine')}</option>
@@ -522,7 +490,7 @@ export default function ProblemsPage() {
               className={styles.select}
               value={show}
               aria-label={t('problems.show')}
-              onChange={(event) => choose(setShow)(event.target.value as Show)}
+              onChange={(event) => choose(setShow)(event.target.value as Query['show'])}
             >
               <option value="open">{t('problems.statusOpen')}</option>
               <option value="done">{t('problems.showDone')}</option>
@@ -533,9 +501,9 @@ export default function ProblemsPage() {
           {overview && from === 'network' && overview.people === 0 ? (
             <p className={styles.muted}>{t('problems.noNetwork')}</p>
           ) : null}
-          {hidden > 0 ? (
+          {overview && from === 'network' && !wantedId ? (
             <p className={styles.muted}>
-              {t('problems.hidden', { count: andMore(hidden) })}{' '}
+              {t('problems.othersHidden')}{' '}
               <button
                 type="button"
                 className={styles.link}
@@ -546,14 +514,14 @@ export default function ProblemsPage() {
             </p>
           ) : null}
           {pager}
-          {(!overview && !error) || (mustFind && loading) ? (
+          {(!overview && !error) || (searching && typedText) ? (
             <p className={styles.muted}>{t('common.loading')}</p>
-          ) : overview && found.length === 0 ? (
+          ) : overview && rows.length === 0 ? (
             <p className={styles.muted}>
               {t('problems.none')}{' '}
-              {otherStatus > 0 ? (
+              {overview.otherStatus > 0 ? (
                 <>
-                  {t('problems.otherStatus', { count: otherStatus })}{' '}
+                  {t('problems.otherStatus', { count: overview.otherStatus })}{' '}
                   <button
                     type="button"
                     className={styles.link}
@@ -576,7 +544,7 @@ export default function ProblemsPage() {
                     type="button"
                     className={styles.subject}
                     aria-current={open?.id === issue.id}
-                    onClick={() => openIssue(issue.id)}
+                    onClick={() => openIssue(issue)}
                   >
                     {issue.subject}
                   </button>
@@ -595,6 +563,9 @@ export default function ProblemsPage() {
             </ul>
           )}
 
+          {back !== undefined && !searching ? (
+            <p className={styles.muted}>{t('problems.searchedBack', { date: day(back) })}</p>
+          ) : null}
           {rows.length > SHORT_LIST ? pager : null}
         </section>
 
@@ -602,13 +573,12 @@ export default function ProblemsPage() {
           {writing ? (
             <ReportForm
               info={info}
-              issues={issues}
               onOpen={openIssue}
               onCancel={() => setWriting(false)}
               onSent={() => {
                 setWriting(false)
                 setNotice(t('problems.sent'))
-                void load()
+                void load(true)
               }}
             />
           ) : open ? (
@@ -618,7 +588,10 @@ export default function ProblemsPage() {
               entries={entries}
               person={person}
               canMark={info?.canPublish === true}
-              onSaid={load}
+              onSaid={async () => {
+                await loadThread(open.id)
+                await load()
+              }}
             />
           ) : (
             <p className={styles.muted}>{t('problems.choose')}</p>
@@ -821,8 +794,7 @@ function IssueId({ id }: { id: string }) {
 
 function ReportForm(props: {
   info: ProblemReportInfo | undefined
-  issues: readonly ProblemIssue[]
-  onOpen: (id: string) => void
+  onOpen: (issue: ProblemIssue) => void
   onCancel: () => void
   onSent: () => void
 }) {
@@ -833,7 +805,25 @@ function ReportForm(props: {
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
   const written = text.trim()
-  const similar = useMemo(() => similarIssues(text, props.issues), [text, props.issues])
+  // Known problems are read only for somebody who really writes one.
+  const [similar, setSimilar] = useState<ProblemIssue[]>([])
+  const settled = useSettled(written, TYPING_DELAY_MS)
+  useEffect(() => {
+    if (settled.length < PROBLEM_TEXT_MIN) return setSimilar([])
+    let stopped = false
+    void request<ProblemIssue[]>({
+      type: 'GET_SIMILAR_PROBLEMS',
+      version: BACKGROUND_API_VERSION,
+      text: settled,
+    })
+      .then((found) => {
+        if (!stopped) setSimilar(found)
+      })
+      .catch(() => undefined)
+    return () => {
+      stopped = true
+    }
+  }, [settled])
   const attached = !info
     ? ''
     : withDetails
@@ -879,7 +869,7 @@ function ReportForm(props: {
                 <button
                   type="button"
                   className={styles.subject}
-                  onClick={() => props.onOpen(issue.id)}
+                  onClick={() => props.onOpen(issue)}
                 >
                   {issue.subject}
                 </button>

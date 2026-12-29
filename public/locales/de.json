@@ -973,6 +973,8 @@
   "problems.showDone": "Gelöst oder geschlossen",
   "problems.showAll": "Alle",
   "problems.hidden": "Ausgeblendet, von Personen außerhalb deines Netzwerks: {count}.",
+  "problems.othersHidden": "Meldungen von Personen außerhalb deines Netzwerks sind ausgeblendet.",
+  "problems.searchedBack": "Bis zum {date} zurück gesucht.",
   "problems.showHidden": "Anzeigen",
   "problems.you": "Du",
   "problems.newer": "Neuere",

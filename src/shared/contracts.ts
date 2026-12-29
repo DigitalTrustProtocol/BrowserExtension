@@ -19,7 +19,7 @@ import type {
 import type { ViewerState } from './session-actor.ts'
 import type { ObservedXBioCandidate } from './observed-x-bio'
 import type { ObservedXIdentity } from './observed-x-identity'
-import type { ProblemStatus } from './problem-reports'
+import type { ProblemQuery, ProblemStatus } from './problem-reports'
 import type { ActiveXAccountReport } from './x-account'
 import type {
   ResolveTimingSnapshot,
@@ -1083,15 +1083,14 @@ export type ExtensionRequest =
       details?: boolean
     })
   /** Answers `ProblemOverview`. */
-  | (VersionedRequest & {
-      type: 'GET_PROBLEMS'
-      /** Read the relay again, instead of what is in memory. */
-      refresh?: boolean
-      /** One more page of reports from people outside the network. */
-      older?: boolean
-      /** Look for the report whose id starts like this, however old it is. */
-      find?: string
-    })
+  | (VersionedRequest &
+      Partial<ProblemQuery> & {
+        type: 'GET_PROBLEMS'
+        /** Read the relay again, instead of what is in memory. */
+        refresh?: boolean
+      })
+  /** Answers `ProblemIssue[]`: known problems like the one somebody is writing about. */
+  | (VersionedRequest & { type: 'GET_SIMILAR_PROBLEMS'; text: string })
   /** Answers `ProblemThread`. */
   | (VersionedRequest & { type: 'GET_PROBLEM_THREAD'; issueId: string })
   | (VersionedRequest & {

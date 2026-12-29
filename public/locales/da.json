@@ -973,6 +973,8 @@
   "problems.showDone": "Løst eller lukket",
   "problems.showAll": "Alle",
   "problems.hidden": "Skjult, fra folk uden for dit netværk: {count}.",
+  "problems.othersHidden": "Rapporter fra folk uden for dit netværk er skjult.",
+  "problems.searchedBack": "Søgt tilbage til {date}.",
   "problems.showHidden": "Vis dem",
   "problems.you": "Dig",
   "problems.newer": "Nyere",

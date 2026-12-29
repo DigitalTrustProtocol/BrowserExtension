@@ -1,4 +1,4 @@
-import { finalizeEvent, type Event } from 'nostr-tools'
+import { finalizeEvent, type Event, type Filter } from 'nostr-tools'
 import type { RelayPublishClient } from '../relay'
 import { BUILD_LABEL } from '../shared/build-info'
 import {
@@ -9,68 +9,78 @@ import {
   normalizeProblemComment,
   normalizeProblemText,
   PROBLEM_DETAILS_MAX,
+  PROBLEMS_PER_PAGE,
+  problemIdFromSearch,
   problemSubject,
   reduceIssues,
   reduceThread,
   REPORT_TOPIC,
+  similarIssues,
+  type ProblemFrom,
+  type ProblemIssue,
   type ProblemOverview,
   type ProblemPeople,
+  type ProblemQuery,
   type ProblemReportInfo,
+  type ProblemShow,
   type ProblemStatus,
   type ProblemThread,
 } from '../shared/problem-reports'
 import type { RelayEventQuery } from './adapters'
+import { EventStream, QUERY_LIMIT } from './event-stream'
 
-/** The relay's own limit for one question. */
-const QUERY_LIMIT = 500
 const KEYS_PER_QUERY = 200
+/** Marks are asked for a few reports at a time, so one answer holds them all. */
+const REPORTS_PER_QUERY = 100
+/** What one page of the list needs, with a little to spare. Doubled if it was not enough. */
+const FIRST_STEP = 20
+/** How many reports one search looks through before it asks the user to go on. */
+const MAX_LOOK = 2_000
+/** How far back a short id is looked for. */
+const MAX_LOOK_FOR_ID = 10_000
+/** Known problems that are compared with a new one. */
+const SIMILAR_FROM_EVERYONE = 500
+const SIMILAR_FROM_NETWORK = 100
+/** Pages of marks or comments of people in the network. Only a flood is longer. */
 const MAX_PAGES = 10
-/** How far back an id is looked for: 10,000 reports. */
-const MAX_FIND_PAGES = 20
 
+const STATUS_KINDS = Object.values(ISSUE_STATUS_KINDS)
 /** strfry takes many kinds in one question; the marks and the comments belong together. */
-const THREAD_KINDS = [COMMENT_KIND, ...Object.values(ISSUE_STATUS_KINDS)]
+const THREAD_KINDS = [COMMENT_KIND, ...STATUS_KINDS]
 
-interface ListInput {
+interface ListInput extends Partial<ProblemQuery> {
+  /** Ask the relay again, instead of going on with what was read. */
   refresh?: boolean
-  older?: boolean
-  /** The start of an id, to look for among all reports. */
-  find?: string
 }
 
-type QueryFilter = Parameters<RelayEventQuery['queryEvents']>[1]
+interface Reader {
+  own: Set<string>
+  network: Set<string>
+}
 
-/** What was read from the relay. */
-interface Read {
-  issues: Map<string, Event>
+/** What was read from the relay for one trust network. It is in memory only. */
+interface Read extends Reader {
+  key: string
+  streams: Map<ProblemFrom, EventStream>
+  /** Reports that were asked for by their full id. */
+  single: Map<string, Event>
   marks: Map<string, Event>
-  /** People whose reports and marks are all here. */
-  asked: Set<string>
-  /** Where the next page of everybody's reports starts. */
-  until?: number
-  more: boolean
+  /** Reports whose marks are here. */
+  marked: Set<string>
+  names: Map<string, string>
 }
 
-const emptyRead = (): Read => ({
-  issues: new Map(),
-  marks: new Map(),
-  asked: new Set(),
-  more: true,
-})
+interface Found {
+  events: Event[]
+  otherStatus: number
+  total?: number
+  back?: number
+}
 
-function chunks<T>(values: readonly T[]): T[][] {
+function chunks<T>(values: readonly T[], size: number): T[][] {
   const parts: T[][] = []
-  for (let at = 0; at < values.length; at += KEYS_PER_QUERY) {
-    parts.push(values.slice(at, at + KEYS_PER_QUERY))
-  }
+  for (let at = 0; at < values.length; at += size) parts.push(values.slice(at, at + size))
   return parts
-}
-
-/** The same second again, as it may hold more. When it gave nothing new, the one before. */
-function nextUntil(page: readonly Event[], added: number): number | undefined {
-  if (page.length === 0) return undefined
-  const oldest = Math.min(...page.map((event) => event.created_at))
-  return added === 0 ? oldest - 1 : oldest
 }
 
 export interface ProblemReportPorts {
@@ -86,6 +96,8 @@ export interface ProblemReportPorts {
   reader(): Promise<{ own: readonly string[]; network: readonly string[] }>
   /** Names and linked accounts, as far as they are known here. */
   people(pubkeys: readonly string[]): Promise<ProblemPeople>
+  /** Names the relays have. Asked for only when the user searches. */
+  names(pubkeys: readonly string[]): Promise<ReadonlyMap<string, string>>
   details(): Promise<string>
 }
 
@@ -112,91 +124,287 @@ export class ProblemReports {
   async publishIssue(text: unknown, withDetails: boolean): Promise<void> {
     const content = normalizeProblemText(text)
     const added = withDetails ? await this.#details() : `Attention ${BUILD_LABEL}`
-    const event = await this.#signAndPublish(ISSUE_KIND, joinProblemText(content, added), [
+    await this.#signAndPublish(ISSUE_KIND, joinProblemText(content, added), [
       ['subject', problemSubject(content)],
       ['t', REPORT_TOPIC],
       ['t', 'bug'],
     ])
-    this.#read?.issues.set(event.id, event)
+    // Read again: it takes one small question.
+    this.#read = undefined
   }
 
   /**
-   * People in the network are asked for by key. So however much strangers write,
-   * it cannot push their reports or marks out of the answer. What strangers wrote
-   * comes a page at a time (`older`), newest first. What was read stays in memory
-   * until `refresh`, so a change of trust needs only the reports of new people.
+   * One page of the list. Reports stay on the relay until somebody wants to see them:
+   * this reads only as far back as the page needs. What was read stays in memory until
+   * `refresh`, so the page before costs nothing.
+   *
+   * People in the network are asked for by key. So however much strangers write, it
+   * cannot push out what trusted people wrote.
    */
   list(input: ListInput = {}): Promise<ProblemOverview> {
-    const next = this.#queue.then(() => this.#list(input))
+    return this.#inTurn(() => this.#list(input))
+  }
+
+  /** Known problems with the same words, for somebody who writes a new report. */
+  similar(text: string): Promise<ProblemIssue[]> {
+    return this.#inTurn(async () => {
+      const read = await this.#reading()
+      const enough = { everyone: SIMILAR_FROM_EVERYONE, network: SIMILAR_FROM_NETWORK }
+      const events = await Promise.all(
+        (['everyone', 'network'] as const).map(async (from) => {
+          const stream = this.#stream(read, from)
+          while (!stream.done && stream.events.length < enough[from]) {
+            await stream.more(enough[from])
+          }
+          return stream.events
+        }),
+      )
+      const found = similarIssues(text, this.#reduce(read, events.flat(), new Map()))
+      const ids = new Set(found.map((issue) => issue.id))
+      const wanted = [...new Map(events.flat().map((event) => [event.id, event])).values()]
+        .filter((event) => ids.has(event.id))
+      await this.#readMarks(read, wanted)
+      const known = new Map(
+        this.#reduce(read, wanted, await this.#people(wanted)).map((issue) => [issue.id, issue]),
+      )
+      return [...ids].flatMap((id) => known.get(id) ?? [])
+    })
+  }
+
+  #inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.#queue.then(work)
     this.#queue = next.catch(() => undefined)
     return next
   }
 
   async #list(input: ListInput): Promise<ProblemOverview> {
-    const { own, network } = await this.#reader()
-    const heard = new Set([...own, ...network])
-    const read = input.refresh || !this.#read ? emptyRead() : this.#read
-    const fresh = [...heard].filter((pubkey) => !read.asked.has(pubkey))
-    await Promise.all([
-      read === this.#read && !input.older ? undefined : this.#readStrangers(read),
-      this.#readPeople(read, fresh),
-    ])
-    if (input.find) await this.#find(read, input.find)
-    this.#read = read
-    const issues = [...read.issues.values()]
+    if (input.refresh) this.#read = undefined
+    const read = await this.#reading()
+    const search = input.search ?? ''
+    const id = problemIdFromSearch(search)
+    const offset = input.offset ?? 0
+    const found = id
+      ? await this.#find(read, id)
+      : await this.#look(read, {
+          from: input.from ?? 'network',
+          show: input.show ?? 'open',
+          words: search.toLowerCase().split(/\s+/).filter(Boolean),
+          wanted: offset + PROBLEMS_PER_PAGE + 1,
+        })
+    const page = found.events.slice(offset, offset + PROBLEMS_PER_PAGE)
     return {
-      own: [...own],
-      issues: reduceIssues(issues, [...read.marks.values()], {
-        own,
-        network,
-        people: await this.#people(issues),
-        nowSeconds: this.#nowSeconds(),
-      }),
-      people: [...network].filter((pubkey) => !own.has(pubkey)).length,
-      more: read.more,
+      own: [...read.own],
+      issues: this.#reduce(read, page, await this.#people(page)),
+      people: [...read.network].filter((pubkey) => !read.own.has(pubkey)).length,
+      more: found.events.length > offset + PROBLEMS_PER_PAGE,
+      otherStatus: found.otherStatus,
+      ...(found.total === undefined ? {} : { total: found.total }),
+      ...(found.back === undefined ? {} : { back: found.back }),
     }
   }
 
-  /** Reads until a report whose id starts like this is there. */
-  async #find(read: Read, id: string): Promise<void> {
-    if (!/^[0-9a-f]{4,64}$/.test(id)) throw new Error('Invalid issue')
-    const isThere = () => [...read.issues.keys()].some((key) => key.startsWith(id))
-    if (id.length === 64 && !isThere()) {
-      for (const event of await this.#query({ kinds: [ISSUE_KIND], ids: [id] })) {
-        read.issues.set(event.id, event)
-        await this.#readOwnMarks(read, [event])
+  /** Goes back in time until enough reports match. */
+  async #look(
+    read: Read,
+    input: { from: ProblemFrom; show: ProblemShow; words: string[]; wanted: number },
+  ): Promise<Found> {
+    const stream = this.#stream(read, input.from)
+    // Few people write reports, so those of the network are read completely. Only what
+    // everybody can write may be a flood, and stays on the relay as long as possible.
+    const strangers = input.from === 'everyone'
+    const matches: Event[] = []
+    const start = stream.events.length
+    let otherStatus = 0
+    let at = 0
+    // Few reports have the words, so small steps would only take longer.
+    let step = !strangers || input.words.length > 0 ? QUERY_LIMIT : FIRST_STEP
+    for (;;) {
+      while (at < stream.events.length && !(strangers && matches.length >= input.wanted)) {
+        const part = stream.events.slice(at, at + REPORTS_PER_QUERY)
+        at += part.length
+        const events = await this.#withWords(read, part, input.words)
+        await this.#readMarks(read, events)
+        const status = new Map(
+          this.#reduce(read, events, new Map()).map((issue) => [issue.id, issue.status]),
+        )
+        for (const event of events) {
+          const is = status.get(event.id)
+          if (is === undefined) continue
+          if (input.show === 'all' || (is === 'open') === (input.show === 'open')) {
+            matches.push(event)
+          } else otherStatus += 1
+        }
       }
-      return
-    }
-    for (let page = 0; page < MAX_FIND_PAGES && read.more && !isThere(); page += 1) {
-      await this.#readStrangers(read)
+      if (stream.done && at === stream.events.length) {
+        return { events: matches, otherStatus, total: matches.length }
+      }
+      if (matches.length >= input.wanted && (strangers || stream.events.length >= MAX_LOOK)) {
+        return { events: matches, otherStatus }
+      }
+      if (stream.events.length - start >= MAX_LOOK) {
+        return { events: matches, otherStatus, back: stream.events.at(-1)!.created_at }
+      }
+      await stream.more(step)
+      step = Math.min(step * 2, QUERY_LIMIT)
     }
   }
 
-  /** Everything said about one report. People in the network are asked for by key. */
+  async #withWords(
+    read: Read,
+    events: readonly Event[],
+    words: readonly string[],
+  ): Promise<Event[]> {
+    if (words.length === 0) return [...events]
+    const people = await this.#people(events)
+    const has = (event: Event, name = '') => {
+      const { name: nostr = '', account } = people.get(event.pubkey) ?? {}
+      const handle = account?.handle ? `@${account.handle}` : ''
+      const text =
+        `${event.content}\n${account?.name ?? ''}\n${handle}\n${nostr}\n${name}`.toLowerCase()
+      return words.every((word) => text.includes(word))
+    }
+    const authors = new Set(
+      events.filter((event) => !has(event)).map((event) => event.pubkey),
+    )
+    const missing = [...authors].filter((pubkey) => !read.names.has(pubkey))
+    if (missing.length > 0) {
+      const names = await this.#ports.names(missing)
+      for (const pubkey of missing) read.names.set(pubkey, names.get(pubkey) ?? '')
+    }
+    return events.filter((event) => has(event, read.names.get(event.pubkey)))
+  }
+
+  /**
+   * The relay finds a full id by itself. The start of one it cannot look for, so this
+   * reads reports, newest first, until one has it.
+   */
+  async #find(
+    read: Read,
+    id: string,
+  ): Promise<Found> {
+    const known = () => {
+      const events = [...read.streams.values()].flatMap((stream) => stream.events)
+      return [...new Map([...events, ...read.single.values()].map((event) => [event.id, event])).values()]
+        .filter((event) => event.id.startsWith(id))
+    }
+    if (id.length === 64) {
+      if (known().length === 0) {
+        for (const event of await this.#query({ kinds: [ISSUE_KIND], ids: [id] })) {
+          read.single.set(event.id, event)
+        }
+      }
+    } else {
+      const stream = this.#stream(read, 'everyone')
+      const start = stream.events.length
+      while (known().length === 0 && !stream.done) {
+        if (stream.events.length - start >= MAX_LOOK_FOR_ID) {
+          return { events: [], otherStatus: 0, back: stream.events.at(-1)!.created_at }
+        }
+        await stream.more(QUERY_LIMIT)
+      }
+    }
+    const events = known()
+    await this.#readMarks(read, events)
+    return { events, otherStatus: 0, total: events.length }
+  }
+
+  /** Everything said about one report, and what it is now. */
   async thread(issueId: string): Promise<ProblemThread> {
-    const issue = await this.#issue(issueId)
-    const { own, network } = await this.#reader()
-    const said = { kinds: THREAD_KINDS, '#e': [issue.id] }
-    const heard = [...new Set([...own, ...network, issue.pubkey])]
-    const parts = await Promise.all([
-      this.#query(said),
-      ...chunks(heard).map((part) => this.#query({ ...said, authors: part })),
-    ])
-    const events = parts.flat()
+    const event = await this.#issue(issueId)
+    const read = await this.#reading()
+    const events = await this.#about(read, THREAD_KINDS, [event])
+    for (const mark of events) {
+      if (mark.kind !== COMMENT_KIND) read.marks.set(mark.id, mark)
+    }
+    read.marked.add(event.id)
+    const people = await this.#people([event, ...events])
+    const [issue] = this.#reduce(read, [event], people)
+    if (!issue) throw new Error('Issue not found')
     return {
-      entries: reduceThread(issue, events, {
-        own,
-        network,
-        people: await this.#people(events),
+      issue,
+      entries: reduceThread(event, events, {
+        own: read.own,
+        network: read.network,
+        people,
         nowSeconds: this.#nowSeconds(),
       }),
     }
   }
 
-  async #reader(): Promise<{ own: Set<string>; network: Set<string> }> {
+  /** What was read so far. A change of trust starts again. */
+  async #reading(): Promise<Read> {
     const { own, network } = await this.#ports.reader()
-    return { own: new Set(own), network: new Set(network) }
+    const key = [own, network].map((keys) => [...keys].sort().join()).join('|')
+    if (this.#read?.key !== key) {
+      this.#read = {
+        key,
+        own: new Set(own),
+        network: new Set(network),
+        streams: new Map(),
+        single: new Map(),
+        marks: new Map(),
+        marked: new Set(),
+        names: new Map(),
+      }
+    }
+    return this.#read
+  }
+
+  #stream(read: Read, from: ProblemFrom): EventStream {
+    const known = read.streams.get(from)
+    if (known) return known
+    const authors = from === 'mine' ? [...read.own] : [...new Set([...read.own, ...read.network])]
+    const stream = this.#newStream(
+      from === 'everyone'
+        ? [{ kinds: [ISSUE_KIND] }]
+        : chunks(authors, KEYS_PER_QUERY).map((part) => ({ kinds: [ISSUE_KIND], authors: part })),
+    )
+    read.streams.set(from, stream)
+    return stream
+  }
+
+  #newStream(filters: readonly Filter[]): EventStream {
+    return new EventStream((filter) => this.#query(filter), filters)
+  }
+
+  async #readMarks(read: Read, issues: readonly Event[]): Promise<void> {
+    const missing = issues.filter((event) => !read.marked.has(event.id))
+    await Promise.all(
+      chunks(missing, REPORTS_PER_QUERY).map(async (part) => {
+        for (const mark of await this.#about(read, STATUS_KINDS, part)) {
+          read.marks.set(mark.id, mark)
+        }
+        for (const event of part) read.marked.add(event.id)
+      }),
+    )
+  }
+
+  /**
+   * One question is enough, unless the answer is full. Then somebody may be flooding
+   * these reports, and the people who count are asked for by key.
+   */
+  async #about(read: Read, kinds: number[], issues: readonly Event[]): Promise<Event[]> {
+    const about = { kinds, '#e': issues.map((event) => event.id) }
+    const all = await this.#query(about)
+    if (all.length < QUERY_LIMIT) return all
+    const heard = [
+      ...new Set([...read.own, ...read.network, ...issues.map((event) => event.pubkey)]),
+    ]
+    const stream = this.#newStream(
+      chunks(heard, KEYS_PER_QUERY).map((part) => ({ ...about, authors: part })),
+    )
+    const enough = MAX_PAGES * QUERY_LIMIT
+    while (!stream.done && stream.events.length < enough) await stream.more(QUERY_LIMIT)
+    return [...new Map([...all, ...stream.events].map((event) => [event.id, event])).values()]
+  }
+
+  #reduce(read: Read, issues: readonly Event[], people: ProblemPeople): ProblemIssue[] {
+    return reduceIssues(issues, [...read.marks.values()], {
+      own: read.own,
+      network: read.network,
+      people,
+      nowSeconds: this.#nowSeconds(),
+    })
   }
 
   #people(events: readonly Event[]): Promise<ProblemPeople> {
@@ -222,64 +430,13 @@ export class ProblemReports {
 
   async #issue(id: string): Promise<Event> {
     if (!/^[0-9a-f]{64}$/.test(id)) throw new Error('Invalid issue')
+    const streams = [...(this.#read?.streams.values() ?? [])]
     const issue =
-      this.#read?.issues.get(id) ??
+      this.#read?.single.get(id) ??
+      streams.flatMap((stream) => stream.events).find((event) => event.id === id) ??
       (await this.#query({ kinds: [ISSUE_KIND], ids: [id] }))[0]
     if (!issue) throw new Error('Issue not found')
     return issue
-  }
-
-  async #readPeople(read: Read, authors: readonly string[]): Promise<void> {
-    const kinds = Object.values(ISSUE_STATUS_KINDS)
-    await Promise.all(
-      chunks(authors).flatMap((part) => [
-        this.#readAll({ kinds: [ISSUE_KIND], authors: part }, read.issues),
-        this.#readAll({ kinds, authors: part }, read.marks),
-      ]),
-    )
-    for (const author of authors) read.asked.add(author)
-  }
-
-  async #readStrangers(read: Read): Promise<void> {
-    if (!read.more) return
-    const page = await this.#query({
-      kinds: [ISSUE_KIND],
-      ...(read.until === undefined ? {} : { until: read.until }),
-    })
-    const added = page.filter((event) => !read.issues.has(event.id))
-    for (const event of page) read.issues.set(event.id, event)
-    read.more = page.length >= QUERY_LIMIT
-    read.until = nextUntil(page, added.length)
-    await this.#readOwnMarks(read, added)
-  }
-
-  /** Everyone is heard about their own reports. */
-  async #readOwnMarks(read: Read, issues: readonly Event[]): Promise<void> {
-    await Promise.all(
-      chunks(issues).map(async (part) => {
-        const marks = await this.#query({
-          kinds: Object.values(ISSUE_STATUS_KINDS),
-          authors: [...new Set(part.map((event) => event.pubkey))],
-          '#e': part.map((event) => event.id),
-        })
-        for (const event of marks) read.marks.set(event.id, event)
-      }),
-    )
-  }
-
-  /** Every page, up to a limit that only somebody who floods reaches. */
-  async #readAll(filter: QueryFilter, into: Map<string, Event>): Promise<void> {
-    let until: number | undefined
-    for (let page = 0; page < MAX_PAGES; page += 1) {
-      const events = await this.#query({
-        ...filter,
-        ...(until === undefined ? {} : { until }),
-      })
-      const added = events.filter((event) => !into.has(event.id))
-      for (const event of added) into.set(event.id, event)
-      if (events.length < QUERY_LIMIT) return
-      until = nextUntil(events, added.length)
-    }
   }
 
   /** Anyone may say so. Whether it counts is up to each reader. */
@@ -302,11 +459,11 @@ export class ProblemReports {
     return (await this.#ports.details()).slice(0, PROBLEM_DETAILS_MAX)
   }
 
-  #query(filter: QueryFilter): Promise<Event[]> {
+  #query(filter: Filter): Promise<Event[]> {
     return this.#ports.relay.queryEvents([this.#ports.reportRelay], {
+      limit: QUERY_LIMIT,
       ...filter,
       '#t': [REPORT_TOPIC],
-      limit: QUERY_LIMIT,
     })
   }
 

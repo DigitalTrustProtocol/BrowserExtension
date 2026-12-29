@@ -2,11 +2,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type {
-  ProblemEntry,
-  ProblemIssue,
-  ProblemOverview,
-  ProblemReportInfo,
+import {
+  PROBLEMS_PER_PAGE,
+  type ProblemEntry,
+  type ProblemIssue,
+  type ProblemOverview,
+  type ProblemQuery,
+  type ProblemReportInfo,
 } from '../../shared/problem-reports'
 
 vi.mock('../../lib/i18n', () => ({
@@ -14,11 +16,13 @@ vi.mock('../../lib/i18n', () => ({
     params ? `${key} ${Object.values(params).join(' ')}` : key,
 }))
 
-import ProblemsPage, { PROBLEMS_PER_PAGE } from './ProblemsPage'
+import ProblemsPage from './ProblemsPage'
 import { TRUST_GRAPH_UPDATED_MESSAGE } from '../../shared/trust-graph-updated'
 
 let info: ProblemReportInfo
+/** All reports there are. The answer has one page of them, as the background finds it. */
 let overview: ProblemOverview
+let similar: ProblemIssue[]
 let sent: Record<string, unknown>[]
 let asked: Record<string, unknown>[]
 let listeners: Array<(message: unknown) => void>
@@ -39,12 +43,34 @@ const issue = (id: string, more: Partial<ProblemIssue> = {}): ProblemIssue => ({
   ...more,
 })
 
+function answer(query: ProblemQuery): ProblemOverview {
+  const id = /^#[0-9a-f]{4,}$/i.test(query.search) ? query.search.slice(1).toLowerCase() : ''
+  const matches = overview.issues.filter((row) => {
+    if (id) return row.id.startsWith(id)
+    if (query.from === 'mine' ? !row.mine : query.from === 'network' && !row.trusted) return false
+    return query.search.split(' ').every((word) => row.text.includes(word))
+  })
+  const found = matches.filter(
+    (row) => id || query.show === 'all' || (row.status === 'open') === (query.show === 'open'),
+  )
+  const end = query.offset + PROBLEMS_PER_PAGE
+  return {
+    ...overview,
+    issues: found.slice(query.offset, end),
+    more: found.length > end,
+    ...(query.from === 'everyone' ? {} : { total: found.length }),
+    otherStatus: matches.length - found.length,
+  }
+}
+
 beforeEach(() => {
+  similar = []
   info = { details: 'DETAILS', build: '1.2.3', canPublish: true }
   overview = {
     own: ['mine'],
     people: 2,
     more: false,
+    otherStatus: 0,
     issues: [
       issue('mine', { mine: true }),
       issue('friend'),
@@ -69,9 +95,16 @@ beforeEach(() => {
     if (message.type === 'GET_PROBLEM_REPORT_INFO') return { ok: true, version: 1, data: info }
     if (message.type === 'GET_PROBLEMS') {
       asked.push(message)
-      return { ok: true, version: 1, data: { ...overview } }
+      return { ok: true, version: 1, data: answer(message as unknown as ProblemQuery) }
     }
-    if (message.type === 'GET_PROBLEM_THREAD') return { ok: true, version: 1, data: { entries } }
+    if (message.type === 'GET_PROBLEM_THREAD') {
+      const known = [...overview.issues, ...similar].find((row) => row.id === message.issueId)
+      return { ok: true, version: 1, data: { issue: known, entries } }
+    }
+    if (message.type === 'GET_SIMILAR_PROBLEMS') {
+      asked.push(message)
+      return { ok: true, version: 1, data: similar }
+    }
     if (message.method === 'getProfileMetadataBatch') {
       return { result: { stranger: { name: 'Sam Stranger' } } }
     }
@@ -113,17 +146,22 @@ const fill = (selector: string, value: string, event = 'input') =>
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value')!.set!.call(element, value)
     element.dispatchEvent(new Event(event, { bubbles: true }))
   })
+/** Types, and waits until the page asks for it. */
+const type = async (selector: string, value: string) => {
+  await fill(selector, value)
+  await act(() => new Promise((done) => setTimeout(done, 450)))
+}
 const pick = (label: string, value: string) =>
   fill(`select[aria-label="${label}"]`, value, 'change')
 
 it('shows open problems of the network, and says what is hidden', async () => {
   await show()
   expect(rows()).toEqual(['mine', 'friend'])
-  expect(host.textContent).toContain('problems.hidden 1')
+  expect(host.textContent).toContain('problems.othersHidden')
   await click(button('problems.showHidden'))
   expect(rows()).toEqual(['mine', 'friend', 'stranger'])
   expect(row(2).textContent).toContain('content.card.noConnection')
-  expect(host.textContent).not.toContain('problems.hidden')
+  expect(host.textContent).not.toContain('problems.othersHidden')
 })
 
 it('filters by person, state, and words', async () => {
@@ -134,7 +172,7 @@ it('filters by person, state, and words', async () => {
   await pick('problems.show', 'done')
   expect(rows()).toEqual(['done'])
   await pick('problems.show', 'all')
-  await fill('input[type=search]', 'FRIEND more')
+  await type('input[type=search]', 'friend more')
   expect(rows()).toEqual(['friend'])
 })
 
@@ -151,9 +189,17 @@ it('shows a long list in pages', async () => {
   expect(host.textContent).toContain('problems.range 1 10 13')
   await click(button('problems.older'))
   expect(rows()).toEqual(['n10', 'n11', 'n12'])
+  expect(host.textContent).toContain('problems.range 11 13 13')
+  expect(asked.map((message) => message.offset)).toEqual([0, 10])
   expect(button('problems.older')?.disabled).toBe(true)
-  await fill('input[type=search]', 'subject n1')
+  await type('input[type=search]', 'n1')
   expect(rows()[0]).toBe('n1')
+  expect(asked.at(-1)).toMatchObject({ search: 'n1', offset: 0 })
+  // Of everybody the relay may have any number.
+  await type('input[type=search]', '')
+  await pick('problems.from', 'everyone')
+  expect(host.textContent).toContain('1–10')
+  expect(host.textContent).not.toContain('problems.range')
 })
 
 it('lets anyone mark a problem of somebody else, with a comment', async () => {
@@ -181,7 +227,11 @@ it('shows who solved a problem, and can open it again', async () => {
   expect(text).toContain('Bob')
   expect(text).toContain('Fixed in 0.1.1')
   expect(text).not.toContain('Buy my coins')
-  await click(button('problems.showHidden'))
+  await click(
+    [...host.querySelectorAll<HTMLElement>('article button')].find(
+      (row) => row.textContent === 'problems.showHidden',
+    ),
+  )
   expect(host.querySelector('article')!.textContent).toContain('Buy my coins')
   await click(button('problems.reopen'))
   expect(sent[0]).toMatchObject({ issueId: 'done', status: 'open' })
@@ -205,27 +255,27 @@ it('sends a comment without a change of status, and shows it', async () => {
   expect(host.querySelector('article textarea')?.textContent).toBe('')
 })
 
-it('opens the report with an id, whatever the filters say', async () => {
-  vi.useFakeTimers()
-  try {
-    const id = 'abcdef12'.repeat(8)
-    overview.issues.push(issue(id, { trusted: false, status: 'closed' }))
-    await show()
-    expect(rows()).toEqual(['mine', 'friend'])
-    await fill('input[type=search]', '#ABCDEF12')
-    expect(rows()).toEqual([id])
-    expect(host.querySelector('article')?.textContent).toContain('#abcdef12')
-    await fill('input[type=search]', '#99999999')
-    await act(() => vi.advanceTimersByTimeAsync(1_000))
-    expect(asked.at(-1)).toMatchObject({ find: '99999999' })
-    expect(rows()).toEqual([])
-    expect(host.textContent).toContain('problems.none')
-    const count = asked.length
-    await act(() => vi.advanceTimersByTimeAsync(5_000))
-    expect(asked).toHaveLength(count)
-  } finally {
-    vi.useRealTimers()
-  }
+it('opens the report with an id', async () => {
+  const id = 'abcdef12'.repeat(8)
+  overview.issues.push(issue(id, { trusted: false, status: 'closed' }))
+  await show()
+  expect(rows()).toEqual(['mine', 'friend'])
+  await type('input[type=search]', '#abcdef12')
+  expect(rows()).toEqual([id])
+  expect(host.querySelector('article')?.textContent).toContain('#abcdef12')
+  await type('input[type=search]', '#99999999')
+  expect(rows()).toEqual([])
+  expect(host.textContent).toContain('problems.none')
+})
+
+it('asks once for a search, not for every letter', async () => {
+  await show()
+  for (const text of ['f', 'fr', 'fri']) await fill('input[type=search]', text)
+  expect(host.textContent).toContain('common.loading')
+  await type('input[type=search]', 'friend')
+  expect(asked.slice(1).map((message) => message.search)).toEqual(['friend'])
+  await fill('input[type=search]', '')
+  expect(rows()).toEqual(['mine', 'friend'])
 })
 
 it('publishes a report with exactly what was shown', async () => {
@@ -264,8 +314,6 @@ it('shows name and trust, and opens the person in the side panel', async () => {
     }),
   ])
   expect(host.querySelector('article')).toBeNull()
-  await fill('input[type=search]', 'sam')
-  expect(rows()).toEqual(['stranger'])
 })
 
 it('shows a linked key as its X user, and opens that user', async () => {
@@ -281,8 +329,6 @@ it('shows a linked key as its X user, and opens that user', async () => {
   expect(row(1).textContent).toContain('@fred')
   await click(name(1))
   expect(sent[0]).toMatchObject({ subject: { type: 'i', value: 'user:id:42' } })
-  await fill('input[type=search]', '@fred')
-  expect(rows()).toEqual(['friend'])
 })
 
 it('says when only the status hides the reports', async () => {
@@ -312,23 +358,27 @@ it('follows a change of trust by itself', async () => {
   }
 })
 
-it('loads older reports of everyone when asked', async () => {
-  overview.more = true
+it('says how far a search came, and goes on when asked', async () => {
+  overview.back = 86_400 * 400
   await show()
-  expect(host.textContent).toContain('problems.hidden 1+')
-  await pick('problems.from', 'everyone')
+  expect(host.textContent).toContain('problems.searchedBack')
+  delete overview.back
   await click(button('problems.loadOlder'))
-  expect(asked[1]).toMatchObject({ older: true })
+  expect(asked).toHaveLength(2)
+  expect(asked[1]).not.toHaveProperty('refresh')
+  expect(host.textContent).not.toContain('problems.searchedBack')
 })
 
-it('suggests known problems while the user writes', async () => {
-  overview.issues[1] = issue('friend', { text: 'The slider is missing in settings' })
+it('suggests known problems while the user writes, and asks for them only then', async () => {
+  similar = [issue('old', { text: 'The slider is missing in settings', status: 'solved' })]
   await show()
   await click(button('problems.new'))
-  await fill('article textarea', 'No slider in the settings')
+  expect(asked.filter((message) => message.type === 'GET_SIMILAR_PROBLEMS')).toEqual([])
+  await type('article textarea', 'No slider in the settings')
   expect(host.querySelector('article')?.textContent).toContain('problems.similar')
   await click(host.querySelector<HTMLElement>('article li button')!)
-  expect(host.querySelector('article h2')?.textContent).toBe('Subject friend')
+  // It is not in the list on the left.
+  expect(host.querySelector('article h2')?.textContent).toBe('Subject old')
 })
 
 it('only reads and copies without a key', async () => {

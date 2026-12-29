@@ -973,6 +973,8 @@
   "problems.showDone": "Résolu ou fermé",
   "problems.showAll": "Tous",
   "problems.hidden": "Masqués, de personnes hors de votre réseau : {count}.",
+  "problems.othersHidden": "Les signalements de personnes hors de votre réseau sont masqués.",
+  "problems.searchedBack": "Recherche effectuée jusqu’au {date}.",
   "problems.showHidden": "Les afficher",
   "problems.you": "Vous",
   "problems.newer": "Plus récents",

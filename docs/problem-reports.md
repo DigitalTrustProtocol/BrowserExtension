@@ -28,10 +28,37 @@ synchronized. Someone the user distrusts is not in it.
   `attention`. It does not change the status.
 - All go to `REPORT_RELAY`, the project's own relay, and to no other relay.
 
-`ProblemReports.list` asks for the people in the network by key. So a flood from
-strangers cannot push out what trusted people wrote. Reports of everybody come in pages
-of 500, newest first, when the user asks for older ones. What was read stays in memory:
-after a change of trust only the reports of new people are asked for.
+## What is read, and when
+
+Few people write reports, so those of the network are simply read. What everybody can
+write may be spam, and stays on the relay until the user asks for it. Nothing is read when Attention
+starts, and nothing is written to the local database, except names, as everywhere else.
+
+| The user | Attention reads from the relay |
+| --- | --- |
+| opens the page | all reports of the reader and their network, and their marks. From 2,000 on only what a page needs |
+| chooses Everyone | the newest 20, and their marks |
+| goes to an older page there | the next 20, then 40, up to 500 at a time, if more are needed |
+| goes back, or chooses a filter again | nothing: it is in memory until Refresh, or until the background stops |
+| searches words or a name | in Everyone, 500 reports at a time until ten match. It stops after 2,000, says how far it came, and goes on when asked. Names that are not known here are asked for as well |
+| searches a full id | that report |
+| searches the start of an id | 500 at a time until it is there, up to 10,000 |
+| opens a report | what was said about it |
+| writes at least ten characters of a new report | up to 500 of everybody and 100 of the network, once |
+
+`EventStream` (`src/background/event-stream.ts`) is one list from the relay, newest
+first, that goes only as far back as somebody asks. The people in the network are asked
+for by key, 200 in each question, and the answers are put in order. So a flood from
+strangers cannot push out what trusted people wrote. Each question has a small limit,
+but a large network has several of them.
+
+The relay finds people, kinds, times, tags, and full ids. It cannot look for words, for
+the start of an id, or for a status, as that depends on whom the reader trusts. Attention
+does that itself with what it has read. Marks and comments are asked for by report. When
+such an answer is full, somebody may be flooding it, and the people who count are asked
+for by key.
+
+A change of trust starts the list again.
 
 The page shows a report with everything said about it: comments and changes of status,
 oldest first (`GET_PROBLEM_THREAD`). What comes from outside the network is hidden, with
@@ -40,8 +67,7 @@ a count. The author of the report is always heard.
 ## The id
 
 `#` and the first eight signs of the event id. In the search it finds the report
-whatever the filters say, and reads older pages until it is there, up to 10,000 reports.
-The full event id is asked for directly.
+whatever the filters say.
 
 ## People
 
@@ -53,7 +79,8 @@ Another site, such as YouTube, is a new `site` there, with its icon and subject 
 In Demo that trust stays on the device, and the friends of a trusted person are not
 loaded.
 
-While somebody writes a report, `similarIssues` suggests known ones with the same words.
+While somebody writes a report, `similarIssues` suggests known ones with the same words
+(`GET_SIMILAR_PROBLEMS`).
 
 ## What is in a report
 

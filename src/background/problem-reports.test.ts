@@ -1,4 +1,4 @@
-import { finalizeEvent, generateSecretKey, getPublicKey, type Event, type Filter } from 'nostr-tools'
+import { finalizeEvent, generateSecretKey, getEventHash, getPublicKey, type Event, type Filter } from 'nostr-tools'
 import { describe, expect, it } from 'vitest'
 import {
   isProblemsPage,
@@ -7,6 +7,7 @@ import {
   problemId,
   problemIdFromSearch,
   problemSubject,
+  PROBLEMS_PER_PAGE,
   REPORT_TOPIC,
   similarIssues,
 } from '../shared/problem-reports'
@@ -61,12 +62,32 @@ function setup() {
       }),
       people: async (pubkeys) =>
         new Map(pubkeys.map((pubkey) => [pubkey, { name: `name of ${pubkey.slice(0, 4)}` }])),
+      names: async (pubkeys) =>
+        new Map(pubkeys.map((pubkey) => [pubkey, pubkey === getPublicKey(bob) ? 'Bob Builder' : ''])),
       details: async () => DETAILS,
     })
   return { events, asked, person, later: () => { now += 5 } }
 }
 
 const [anna, bob, stranger] = [generateSecretKey(), generateSecretKey(), generateSecretKey()]
+
+const everything = { from: 'everyone', show: 'all' } as const
+
+/** Reports of a stranger, newest first, so many in each second. */
+function flood(events: Event[], count: number, perSecond = 4): void {
+  const pubkey = getPublicKey(stranger)
+  for (let index = 0; index < count; index += 1) {
+    const event = {
+      kind: ISSUE_KIND,
+      pubkey,
+      created_at: START - Math.floor(index / perSecond),
+      content: `Report number ${index}`,
+      tags: [['t', REPORT_TOPIC]],
+    }
+    // Nobody checks the signature here, and thousands of them take long.
+    events.push({ ...event, id: getEventHash(event), sig: '' })
+  }
+}
 
 describe('a report', () => {
   it('has the text, the build, and only if asked the details', async () => {
@@ -103,7 +124,7 @@ describe('the list', () => {
     await person(bob).publishIssue('Written by Bob here', false)
     later()
     await person(anna).publishIssue('Written by Anna here', false)
-    const { issues, people } = await person(anna, [bob]).list()
+    const { issues, people } = await person(anna, [bob]).list(everything)
     expect(people).toBe(1)
     expect(issues.map(({ subject, mine, trusted }) => [subject, mine, trusted])).toEqual([
       ['Written by Anna here', true, true],
@@ -122,7 +143,7 @@ describe('the list', () => {
     later()
     await person(anna).publishIssue('Written with this key', false)
     await person(anna).setStatus(events[0]!.id, 'solved', '')
-    const { own, issues, people } = await person(anna, [], [bob]).list()
+    const { own, issues, people } = await person(anna, [], [bob]).list({ show: 'all' })
     expect(own).toEqual([getPublicKey(anna), getPublicKey(bob)])
     expect(people).toBe(0)
     expect(issues.map(({ mine, trusted, status }) => [mine, trusted, status])).toEqual([
@@ -146,8 +167,8 @@ describe('the list', () => {
         ),
       )
     }
-    const { issues } = await person(anna, [bob]).list()
-    expect(issues.filter((issue) => issue.trusted)).toEqual([
+    const { issues } = await person(anna, [bob]).list({ show: 'all' })
+    expect(issues).toEqual([
       expect.objectContaining({ subject: 'A real problem here', status: 'solved' }),
     ])
   }, 20_000)
@@ -160,13 +181,13 @@ describe('the list', () => {
         bob,
       )
     events.push(issue('other', START), issue(REPORT_TOPIC, START + 9_999))
-    expect((await person(anna, [bob]).list()).issues).toEqual([])
+    expect((await person(anna, [bob]).list(everything)).issues).toEqual([])
   })
 
   it('works without a key', async () => {
     const { person } = setup()
     await person(bob).publishIssue('Written by Bob here', false)
-    expect(await person(undefined).list()).toMatchObject({
+    expect(await person(undefined).list(everything)).toMatchObject({
       people: 0,
       issues: [{ mine: false, trusted: false, status: 'open' }],
     })
@@ -180,7 +201,7 @@ describe('a mark', () => {
     const id = events[0]!.id
     later()
     await person(bob).setStatus(id, 'solved', '  Fixed in 0.1.1  ')
-    const seenBy = async (reader: ProblemReports) => (await reader.list()).issues[0]!
+    const seenBy = async (reader: ProblemReports) => (await reader.list(everything)).issues[0]!
 
     expect(await seenBy(person(anna))).toMatchObject({ status: 'open' })
     expect(await seenBy(person(anna, [bob]))).toMatchObject({ status: 'solved' })
@@ -194,11 +215,11 @@ describe('a mark', () => {
     const id = events[0]!.id
     later()
     await person(stranger).setStatus(id, 'closed', '')
-    expect((await person(anna).list()).issues[0]).toMatchObject({ status: 'closed' })
+    expect((await person(anna).list(everything)).issues[0]).toMatchObject({ status: 'closed' })
     later()
     await person(anna).setStatus(id, 'open', 'Still there')
-    expect((await person(anna).list()).issues[0]).toMatchObject({ status: 'open' })
-    expect((await person(bob).list()).issues[0]).toMatchObject({ status: 'closed' })
+    expect((await person(anna).list(everything)).issues[0]).toMatchObject({ status: 'open' })
+    expect((await person(bob).list(everything)).issues[0]).toMatchObject({ status: 'closed' })
   })
 
   it('is refused when it is not valid', async () => {
@@ -235,7 +256,7 @@ describe('the conversation', () => {
       ['Thanks', undefined, true],
       ['Buy my coins', undefined, false],
     ])
-    expect((await reader.list()).issues[0]).toMatchObject({ status: 'solved' })
+    expect((await reader.list(everything)).issues[0]).toMatchObject({ status: 'solved' })
     const comment = events.find((event) => event.kind === COMMENT_KIND)!
     expect(comment.tags).toEqual([
       ['E', id, 'wss://reports.example', getPublicKey(bob)],
@@ -290,87 +311,164 @@ describe('an id', () => {
     }
   })
 
-  it('finds a report that is far back, and stops there', async () => {
+  it('finds a report that is far back, whatever the filters say, and stops there', async () => {
     const { events, asked, person } = setup()
-    for (let index = 0; index < 1_600; index += 1) {
-      events.push(
-        finalizeEvent(
-          { kind: ISSUE_KIND, created_at: START - index, content: `Report number ${index}`, tags: [['t', REPORT_TOPIC]] },
-          stranger,
-        ),
-      )
-    }
+    flood(events, 1_600, 1)
     const wanted = events[700]!.id
-    const has = async (reader: ProblemReports, find: string) =>
-      (await reader.list({ find })).issues.some((issue) => issue.id === wanted)
-    const reader = person(anna)
-    expect((await reader.list()).issues.some((issue) => issue.id === wanted)).toBe(false)
+    const find = async (reader: ProblemReports, search: string) =>
+      (await reader.list({ from: 'mine', show: 'done', search })).issues.map((issue) => issue.id)
+    expect(await find(person(anna), `#${wanted.slice(0, 8)}`)).toEqual([wanted])
+    expect(asked.filter((filter) => filter.kinds!.includes(ISSUE_KIND))).toHaveLength(2)
     asked.length = 0
-    expect(await has(reader, wanted.slice(0, 8))).toBe(true)
-    expect((await reader.list()).issues.length).toBeLessThan(1_100)
     // The full id is asked for directly.
-    const other = person(bob)
-    expect(await has(other, wanted)).toBe(true)
-    expect((await other.list()).issues).toHaveLength(501)
-    await expect(other.list({ find: 'zz' })).rejects.toThrow('Invalid issue')
+    expect(await find(person(bob), wanted)).toEqual([wanted])
+    expect(asked.map((filter) => filter.ids)).toEqual([[wanted], undefined])
+    expect(await find(person(bob), 'f'.repeat(64))).toEqual([])
   }, 20_000)
 })
 
 describe('reading', () => {
-  const flood = (events: Event[], count: number) => {
-    for (let index = 0; index < count; index += 1) {
+  const subjects = async (reader: ProblemReports, input: Parameters<ProblemReports['list']>[0]) =>
+    (await reader.list(input)).issues.map((issue) => issue.subject)
+
+  it('takes only what one page needs, and nothing twice', async () => {
+    const { events, asked, person } = setup()
+    flood(events, 300)
+    const reader = person(anna)
+    expect(asked).toEqual([])
+    const first = await reader.list(everything)
+    expect(first).toMatchObject({ more: true, issues: { length: PROBLEMS_PER_PAGE } })
+    expect(asked.map((filter) => filter.limit)).toEqual([20, 500])
+    await reader.list({ ...everything, offset: 10 })
+    const count = asked.length
+    expect(await reader.list(everything)).toEqual(first)
+    expect(asked).toHaveLength(count)
+    await reader.list({ ...everything, refresh: true })
+    expect(asked.length).toBeGreaterThan(count)
+  })
+
+  it('reads the network completely, and no spam with it', async () => {
+    const { events, asked, person, later } = setup()
+    for (let index = 0; index < 12; index += 1) {
+      await person(bob).publishIssue(`Written by Bob ${index}`, false)
+      later()
+    }
+    flood(events, 900)
+    const reader = person(anna, [bob])
+    expect(await reader.list()).toMatchObject({ total: 12, more: true, issues: { length: 10 } })
+    // One question for the reports, and one for their marks.
+    expect(asked).toHaveLength(2)
+    expect(asked[0]!.authors).toEqual([getPublicKey(anna), getPublicKey(bob)])
+    expect(await reader.list({ offset: 10 })).toMatchObject({ total: 12, more: false })
+    expect(asked).toHaveLength(2)
+    expect((await reader.list(everything)).total).toBeUndefined()
+  })
+
+  it('misses none and repeats none, page after page', async () => {
+    const { events, person } = setup()
+    // Many in the same second, more than one small step takes.
+    flood(events, 130, 65)
+    const reader = person(anna)
+    const seen: string[] = []
+    for (let offset = 0; ; offset += PROBLEMS_PER_PAGE) {
+      const { issues, more } = await reader.list({ ...everything, offset })
+      seen.push(...issues.map((issue) => issue.id))
+      if (!more) break
+    }
+    expect(seen).toHaveLength(130)
+    expect(new Set(seen).size).toBe(130)
+  })
+
+  it('puts many people in the right order, though they are asked for in parts', async () => {
+    const { events, person } = setup()
+    const crowd = Array.from({ length: 230 }, () => generateSecretKey())
+    crowd.forEach((key, index) =>
       events.push(
         finalizeEvent(
-          { kind: ISSUE_KIND, created_at: START - Math.floor(index / 4), content: `Report number ${index}`, tags: [['t', REPORT_TOPIC]] },
-          stranger,
+          { kind: ISSUE_KIND, created_at: START - ((index * 7) % 230), content: `Report number ${index}`, tags: [['t', REPORT_TOPIC]] },
+          key,
         ),
-      )
+      ),
+    )
+    const reader = person(anna, crowd)
+    const times: number[] = []
+    for (let offset = 0; offset < 230; offset += PROBLEMS_PER_PAGE) {
+      times.push(...(await reader.list({ offset })).issues.map((issue) => issue.createdAt))
     }
-  }
-
-  it('takes reports of strangers a page at a time, and misses none', async () => {
-    const { events, person } = setup()
-    flood(events, 1_100)
-    const reader = person(anna)
-    const first = await reader.list()
-    expect([first.issues.length, first.more]).toEqual([500, true])
-    const sizes = []
-    for (let page = 0; page < 3; page += 1) {
-      const next = await reader.list({ older: true })
-      sizes.push([next.issues.length > first.issues.length, next.more])
-    }
-    expect(sizes).toEqual([[true, true], [true, false], [true, false]])
-    expect((await reader.list()).issues).toHaveLength(1_100)
+    expect(times).toEqual(Array.from({ length: 230 }, (_, index) => START - index))
   }, 20_000)
 
-  it('after a change of trust asks only for the new people', async () => {
-    const { asked, person } = setup()
+  it('goes on until enough have the status, and counts the others', async () => {
+    const { events, person } = setup()
+    await person(anna).publishIssue('Written by Anna here', false)
+    await person(anna).setStatus(events[0]!.id, 'solved', '')
+    flood(events, 200)
+    const reader = person(anna)
+    expect(await subjects(reader, { from: 'everyone', show: 'done' })).toEqual(['Written by Anna here'])
+    expect(await reader.list({ from: 'mine' })).toMatchObject({ issues: [], otherStatus: 1, more: false })
+  })
+
+  it('searches the relay for words and names, and says how far it came', async () => {
+    const { events, asked, person, later } = setup()
+    flood(events, 2_600, 1)
+    events.push(
+      finalizeEvent(
+        { kind: ISSUE_KIND, created_at: START - 2_550, content: 'The slider is gone', tags: [['t', REPORT_TOPIC]] },
+        bob,
+      ),
+    )
+    later()
+    const reader = person(anna)
+    const search = { ...everything, search: 'SLIDER gone' }
+    const first = await reader.list(search)
+    expect(first).toMatchObject({ issues: [], more: false, back: expect.any(Number) })
+    // At least 2,000 reports, one in each second.
+    expect(START - first.back!).toBeGreaterThan(1_990)
+    expect(START - first.back!).toBeLessThan(2_550)
+    // Only what has the words needs its marks.
+    expect(asked.every((filter) => filter.kinds!.includes(ISSUE_KIND))).toBe(true)
+    const next = await reader.list(search)
+    expect(next.issues.map((issue) => issue.subject)).toEqual(['The slider is gone'])
+    expect(next.back).toBeUndefined()
+    expect(await subjects(reader, { ...everything, search: 'builder' })).toEqual(['The slider is gone'])
+  }, 30_000)
+
+  it('after a change of trust shows the reports of the new people', async () => {
+    const { person } = setup()
     await person(bob).publishIssue('Written by Bob here', false)
     const trusted: Uint8Array[] = []
     const reader = person(anna, trusted)
-    expect((await reader.list()).issues[0]).toMatchObject({ trusted: false })
-    asked.length = 0
-    expect((await reader.list()).people).toBe(0)
-    expect(asked).toEqual([])
+    expect(await subjects(reader, {})).toEqual([])
     trusted.push(bob)
-    expect((await reader.list()).issues[0]).toMatchObject({ trusted: true })
-    expect(asked.map((filter) => filter.authors)).toEqual([[getPublicKey(bob)], [getPublicKey(bob)]])
-    asked.length = 0
-    await reader.list({ refresh: true })
-    expect(asked.length).toBeGreaterThan(2)
+    expect(await subjects(reader, {})).toEqual(['Written by Bob here'])
+    trusted.pop()
+    expect(await subjects(reader, {})).toEqual([])
   })
 
-  it('shows what the reader just wrote without asking again', async () => {
-    const { asked, person } = setup()
+  it('shows what the reader just wrote', async () => {
+    const { person } = setup()
     const reader = person(anna)
     await reader.list()
-    asked.length = 0
     await reader.publishIssue('Written by Anna here', false)
     const [mine] = (await reader.list()).issues
     await reader.setStatus(mine!.id, 'closed', '')
-    expect((await reader.list()).issues[0]).toMatchObject({ mine: true, status: 'closed' })
-    expect(asked).toEqual([])
+    expect((await reader.list({ show: 'done' })).issues[0]).toMatchObject({ mine: true, status: 'closed' })
+    expect((await reader.thread(mine!.id)).issue).toMatchObject({ status: 'closed' })
   })
+
+  it('suggests known problems with their status', async () => {
+    const { events, asked, person } = setup()
+    await person(bob).publishIssue('The slider is missing in Settings', false)
+    await person(bob).setStatus(events[0]!.id, 'solved', '')
+    flood(events, 700, 1)
+    const reader = person(anna, [bob])
+    expect(await reader.similar('I see no slider when I open the settings')).toEqual([
+      expect.objectContaining({ subject: 'The slider is missing in Settings', status: 'solved' }),
+    ])
+    const count = asked.length
+    await reader.similar('I see no slider when I open the settings of it')
+    expect(asked).toHaveLength(count)
+  }, 20_000)
 })
 
 it('finds reports about the same thing', async () => {
@@ -382,7 +480,7 @@ it('finds reports about the same thing', async () => {
   ]) {
     await person(anna).publishIssue(text, true)
   }
-  const { issues } = await person(anna).list()
+  const { issues } = await person(anna).list(everything)
   const found = (text: string) => similarIssues(text, issues).map((issue) => issue.subject)
   expect(found('I see no slider when I open the settings')).toEqual(['The slider is missing in Settings'])
   expect(found('no')).toEqual([])

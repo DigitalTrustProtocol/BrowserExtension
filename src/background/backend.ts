@@ -268,7 +268,13 @@ import {
 } from '../graph/chrome'
 import { ProblemReports } from './problem-reports'
 import { BUILD_LABEL } from '../shared/build-info'
-import { REPORT_RELAY, type ProblemPeople } from '../shared/problem-reports'
+import {
+  PROBLEM_FROM,
+  PROBLEM_SHOW,
+  PROBLEM_TEXT_MAX,
+  REPORT_RELAY,
+  type ProblemPeople,
+} from '../shared/problem-reports'
 import { removeLocalTestRelay } from './local-test-relay'
 import { listRelayHealth } from '../storage/relay-health-log'
 import {
@@ -504,6 +510,8 @@ const DEFAULT_OPERATOR_METADATA_TIMEOUT_MS = 1_500
 const MAX_RELAYS = 20
 /** A pull that no relay answered is not repeated sooner while connected. */
 const PULL_RETRY_MS = 5 * 60_000
+/** One question to the relay for so many names. */
+const PROFILE_BATCH = 20
 /** Wait for more clicks before asking for the history of new authors. */
 const BACKFILL_DEBOUNCE_MS = 1_000
 /** A key asked only for its claim on an account, apart from people read in full. */
@@ -807,6 +815,21 @@ function requireString(
     throw new Error(`Invalid ${name}`)
   }
   return value
+}
+
+function requireOneOf<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  name: string,
+): T {
+  const found = allowed.find((option) => option === value)
+  if (found === undefined) throw new Error(`Invalid ${name}`)
+  return found
+}
+
+function requireOffset(value: unknown): number {
+  if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Error('Invalid offset')
+  return value as number
 }
 
 function requireGraphCenterId(value: unknown): number | string {
@@ -1310,6 +1333,7 @@ export class AttentionXBackend {
         vault.isLocked() ? undefined : (vault.getPrivkey() ?? undefined),
       reader: () => this.#problemReader(),
       people: (pubkeys) => this.#problemPeople(pubkeys),
+      names: (pubkeys) => this.#problemNames(pubkeys),
       details: () => this.#problemDetails(),
     })
     this.#synchronizer = new RelaySynchronizer({
@@ -2232,9 +2256,16 @@ export class AttentionXBackend {
         assertVersion(request)
         return this.#problemReports.list({
           refresh: request.refresh === true,
-          older: request.older === true,
-          ...(typeof request.find === 'string' ? { find: request.find } : {}),
+          from: requireOneOf(request.from ?? 'network', PROBLEM_FROM, 'from'),
+          show: requireOneOf(request.show ?? 'open', PROBLEM_SHOW, 'show'),
+          search: request.search ? requireString(request.search, 'search', 200) : '',
+          offset: requireOffset(request.offset ?? 0),
         })
+      case 'GET_SIMILAR_PROBLEMS':
+        assertVersion(request)
+        return this.#problemReports.similar(
+          requireString(request.text, 'text', PROBLEM_TEXT_MAX),
+        )
       case 'GET_PROBLEM_THREAD':
         assertVersion(request)
         return this.#problemReports.thread(requireString(request.issueId, 'issueId', 64))
@@ -8148,6 +8179,26 @@ export class AttentionXBackend {
         ]
       }),
     )
+  }
+
+  /** For a search by name. The names stay in the local database, like all others. */
+  async #problemNames(pubkeys: readonly string[]): Promise<Map<string, string>> {
+    const parts: Record<string, Record<string, unknown> | null>[] = await Promise.all(
+      Array.from({ length: Math.ceil(pubkeys.length / PROFILE_BATCH) }, (_, at) =>
+        this.#getKind0Profiles(
+          pubkeys.slice(at * PROFILE_BATCH, (at + 1) * PROFILE_BATCH),
+          true,
+        ),
+      ),
+    )
+    const names = new Map<string, string>()
+    for (const [pubkey, profile] of parts.flatMap((part) => Object.entries(part))) {
+      const name = [profile?.display_name, profile?.name]
+        .filter((value) => typeof value === 'string')
+        .join('\n')
+      if (name) names.set(pubkey, name)
+    }
+    return names
   }
 
   /**

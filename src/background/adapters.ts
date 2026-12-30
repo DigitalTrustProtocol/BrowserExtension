@@ -62,6 +62,7 @@ const DEFAULT_QUERY_EVENT_LIMIT = 1_000
 const NORMAL_EOSE_REASON = 'attentionx received eose'
 const TIMEOUT_REASON = 'attentionx query timeout'
 const OVERFLOW_REASON = 'attentionx query overflow'
+const NOT_AGREED = 'The user has not agreed yet'
 /** nostr-tools publish errors that are not a reply from the relay. */
 const NO_RELAY_ANSWER =
   /^(connection failure:|relay connection |websocket closed|publish timed out)/i
@@ -82,9 +83,15 @@ export class SimplePoolAdapter
     RelaySubscribeClient
 {
   readonly #pool: SimplePool
+  readonly #mayAsk?: () => Promise<boolean>
 
-  constructor(pool = new SimplePool({ enableReconnect: false })) {
+  /** `mayAsk` says whether the user has agreed that relays are asked at all. */
+  constructor(
+    pool = new SimplePool({ enableReconnect: false }),
+    mayAsk?: () => Promise<boolean>,
+  ) {
     this.#pool = pool
+    this.#mayAsk = mayAsk
   }
 
   async query(request: Parameters<RelayQueryClient['query']>[0]): Promise<void> {
@@ -105,6 +112,7 @@ export class SimplePoolAdapter
     signal?: AbortSignal,
   ): Promise<Event[]> {
     if (signal?.aborted) throw abortError()
+    if (this.#mayAsk && !(await this.#mayAsk())) throw new Error(NOT_AGREED)
     if (relayUrls.length > 1) return this.#queryEach(relayUrls, filter, signal)
     const eventLimit =
       Number.isSafeInteger(filter.limit) && (filter.limit ?? 0) > 0
@@ -252,6 +260,9 @@ export class SimplePoolAdapter
   }
 
   async publish(relayUrl: string, event: Event): Promise<void> {
+    if (this.#mayAsk && !(await this.#mayAsk())) {
+      throw new RelayUnreachableError(NOT_AGREED)
+    }
     try {
       const [result] = this.#pool.publish([relayUrl], event, {
         maxWait: 3_500,

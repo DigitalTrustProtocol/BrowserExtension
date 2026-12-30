@@ -7,7 +7,7 @@ import {
 import { OUTBOX_HOLD_ALARM } from '../relay'
 import { MAINTENANCE_ALARM } from '../shared/wot-sync-interval'
 import { LIVE_SYNC_KEEPALIVE_ALARM } from '../shared/sync-strategy'
-import { hasDataConsent, onDataConsent } from '../shared/data-consent'
+import { DATA_CONSENT_KEY, hasDataConsent, isDataConsent } from '../shared/data-consent'
 import { STORAGE_PRUNE_ALARM } from '../shared/storage-retention'
 import { AttentionXRepository } from '../storage'
 import { SimplePoolAdapter } from './adapters'
@@ -48,7 +48,7 @@ function openBackend(): Promise<AttentionXBackend> {
     AttentionXBackend.create({
       repository,
       settingsStore,
-      relay: new SimplePoolAdapter(),
+      relay: new SimplePoolAdapter(undefined, hasDataConsent),
     }).catch((error: unknown) => {
       repository.close()
       throw error
@@ -195,8 +195,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
       })
   }
   if (alarm.name === LIVE_SYNC_KEEPALIVE_ALARM) {
-    void openBackend()
-      .then((backend) => backend.keepLiveSyncWarm())
+    void hasDataConsent()
+      .then(async (agreed) => {
+        if (agreed) await (await openBackend()).keepLiveSyncWarm()
+      })
       .catch((error: unknown) => {
         console.info('Attention live sync keepalive deferred', error)
       })
@@ -204,7 +206,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 })
 
 startAlarmSetup()
-onDataConsent(() => {
+startMaintenance()
+// Each time, as "Delete all" also takes the yes back.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !isDataConsent(changes[DATA_CONSENT_KEY]?.newValue)) return
   startMaintenance()
   followX()
 })

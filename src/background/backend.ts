@@ -4240,7 +4240,10 @@ export class AttentionXBackend {
       const targets: TrustSubject[] = []
       for (const { avatar } of avatars) {
         const account: TrustSubject = { type: 'i', value: avatar }
-        if ((await this.#ownTrustSlot(author, account, context, local))?.v) {
+        if (!(await this.#ownTrustSlot(author, account, context, local))?.v) continue
+        // Anyone can put this key in their bio. Only who the walk follows is this person.
+        const { resolved } = this.#trustMemoSlot({ rootPubkey: author, subject: account, context })
+        if (this.#ctx.graphManager.avatarKey(resolved, avatar) === subject.value) {
           targets.push(account)
         }
       }

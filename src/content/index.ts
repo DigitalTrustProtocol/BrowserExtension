@@ -64,6 +64,7 @@ import {
   DATA_CONSENT_KEY,
   isDataConsent,
   onDataConsent,
+  readConsentDataset,
   writeConsentDataset,
 } from '../shared/data-consent'
 import { writeViewerDataset } from '../shared/json-trust-filter-messages'
@@ -607,6 +608,9 @@ function shutDown(): void {
 const pageServices: Array<() => void> = []
 let activeAccountTimer: number | undefined
 let lastReportedAccountKey = ''
+let handleMissingSince: number | undefined
+/** X draws its menu within this time. */
+const HANDLE_WAIT_MS = 3_000
 
 function scheduleActiveAccountReport(): void {
   if (!augmentationEnabled) return
@@ -617,8 +621,15 @@ function scheduleActiveAccountReport(): void {
 }
 
 async function reportActiveAccount(): Promise<void> {
-  const account = resolveActiveAccount(identitiesByHandle)
   const twid = twitterIdFromTwidCookie()
+  let account = resolveActiveAccount(identitiesByHandle)
+  if (!account && twid && lastReportedAccountKey === '') {
+    // A narrow page never shows the handle. The numeric ID is enough.
+    handleMissingSince ??= Date.now()
+    if (Date.now() - handleMissingSince >= HANDLE_WAIT_MS) {
+      account = { handle: '', twitterId: twid, detectedAt: Date.now() }
+    }
+  }
   writeViewerDataset(document, twid)
   const { decision, nextKey } = decideActiveAccountReport({
     account: account ?? null,
@@ -728,9 +739,12 @@ function bootstrap(): void {
     return
   })
   chrome.storage.onChanged.addListener((changes, area) => {
-    // "Delete all" also takes the user's yes back. A reload of X starts again.
+    // "Delete all" also takes the user's yes back. After a new one the page starts over.
     if (area !== 'local' || !changes[DATA_CONSENT_KEY]) return
-    if (isDataConsent(changes[DATA_CONSENT_KEY].newValue)) return
+    if (isDataConsent(changes[DATA_CONSENT_KEY].newValue)) {
+      if (!readConsentDataset(document)) location.reload()
+      return
+    }
     clearConsentDataset(document)
     shutDown()
   })

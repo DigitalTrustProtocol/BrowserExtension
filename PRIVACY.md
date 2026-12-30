@@ -82,8 +82,8 @@ The background does not fetch public X profile HTML and does not request
 `publish.twitter.com` oEmbed data. Active-account resolution uses
 the page `twid` cookie numeric ID (and local observations), not a profile page
 fetch. Linking an X account is done by putting the Nostr public key in the
-X bio. When Attention sees it there, the user's key publishes a signed
-confirmation (kind `37911`), unless the user turned that off. It never needs an
+X bio. When Attention sees it there, it asks before the user's key publishes a
+signed confirmation (kind `37911`). A setting does it without asking. It never needs an
 X post.
 
 A problem report is sent only when the user presses Publish. Everyone can read it,

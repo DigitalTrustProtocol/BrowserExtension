@@ -311,6 +311,21 @@ describe('content script on an X page', () => {
     expect(document.querySelector('[data-attentionx-chip]')).not.toBeNull()
   })
 
+  it('names the signed-in user by number when a narrow page shows no handle', async () => {
+    document.cookie = 'twid=u%3D42'
+    await startPage()
+    const reports = () =>
+      requests.filter((request) => request.type === 'REPORT_ACTIVE_X_ACCOUNT')
+    await tick(1_000)
+    expect(reports()).toEqual([])
+    const later = Date.now() + 5_000
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    await tick(8_000)
+    expect(reports()).toHaveLength(1)
+    expect(reports()[0]).toMatchObject({ account: { handle: '', twitterId: '42' } })
+    document.cookie = 'twid=; max-age=0'
+  })
+
   it('stops all work and takes its chrome away once the extension is gone', async () => {
     const { applyIdentityObservations } = await startPage()
     const article = addPost()

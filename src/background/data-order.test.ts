@@ -429,3 +429,19 @@ it('taking trust back on the Nostr user also takes back the older trust of the X
   const own = await storage.getEventsByKind(37910)
   expect(own.filter((event) => event.v)).toEqual([])
 })
+
+it('taking trust back on a Nostr user leaves an impostor with that key in the bio alone', async () => {
+  const { call } = await live('take-back-impostor')
+  const pubkey = getPublicKey(generateSecretKey())
+  const impostor = { type: 'i', value: 'user:id:666' }
+  await call('PUBLISH_TRUST_STATEMENT', { subject: impostor, value: '-1' })
+  await call('REPORT_X_BIO_CANDIDATES', {
+    candidates: [{
+      twitterId: '666', handle: 'impostor', npubCount: 1,
+      npub: nip19.npubEncode(pubkey), observedAt: Date.now(),
+    }],
+  })
+  await call('PUBLISH_TRUST_STATEMENT', { subject: { type: 'p', value: pubkey }, value: '1' })
+  await call('CANCEL_TRUST_STATEMENT', { subject: { type: 'p', value: pubkey } })
+  expect((await call('QUERY_TRUST', { subject: impostor })).resolution).toBe('distrusted')
+})

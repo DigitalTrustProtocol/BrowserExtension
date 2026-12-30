@@ -69,3 +69,17 @@ it('a relay that is down does not spoil the answer of another', async () => {
   expect(await ask('wss://down.example', RELAY, 'wss://other.example')).toHaveLength(1)
   await expect(ask('wss://down.example', 'wss://down.other')).rejects.toThrow()
 })
+
+it('asks no relay before the user has agreed', async () => {
+  let agreed = false
+  const pool = new SimplePool({ enableReconnect: false })
+  ;(pool as unknown as { _WebSocket: unknown })._WebSocket = FakeSocket
+  const gated = new SimplePoolAdapter(pool, async () => agreed)
+  const event = await trust(generateSecretKey(), 'a'.repeat(64), 1_000)
+  await expect(gated.queryEvents([RELAY], { kinds: [0] })).rejects.toThrow('not agreed')
+  await expect(gated.publish(RELAY, event)).rejects.toThrow('not agreed')
+  expect(world.asked).toEqual([])
+  agreed = true
+  await gated.queryEvents([RELAY], { kinds: [0] })
+  expect(world.asked).toHaveLength(1)
+})

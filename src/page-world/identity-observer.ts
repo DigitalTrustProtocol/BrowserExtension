@@ -532,10 +532,20 @@ export function watchServerAnswers(
 
   const stop = (): void => {
     observer.disconnect()
+    clearTimeout(timer)
     document.removeEventListener('DOMContentLoaded', finish)
     queue = []
   }
+  let retries = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
   const finish = (): void => {
+    // Storage can be slower than the page. Without a yes the scripts are let go.
+    if (!mayRead() && retries < 50) {
+      retries += 1
+      observer.disconnect()
+      timer = setTimeout(finish, 100)
+      return
+    }
     read(true)
     stop()
   }

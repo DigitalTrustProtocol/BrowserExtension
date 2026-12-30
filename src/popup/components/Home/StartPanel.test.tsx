@@ -111,7 +111,7 @@ describe('ConsentPanel', () => {
     try {
       await show(false)
       await click('start.agreeHaveKey')
-      await act(async () => void vi.advanceTimersByTime(3_000))
+      await act(async () => void vi.advanceTimersByTime(6_000))
       expect(host.textContent).toContain('account.missingXId')
     } finally {
       vi.useRealTimers()

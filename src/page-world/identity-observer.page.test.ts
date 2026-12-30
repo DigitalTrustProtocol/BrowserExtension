@@ -96,9 +96,10 @@ describe('identity observer on the page', () => {
       await add(REQUEST)
       await add(answer(4, tweetDetailFixture))
       expect(later).toEqual([])
-      agreed = true
       document.dispatchEvent(new Event('DOMContentLoaded'))
-      expect(later).toHaveLength(1)
+      expect(later).toEqual([]) // Storage was slower than the page.
+      agreed = true
+      await vi.waitFor(() => expect(later).toHaveLength(1))
       readyState.mockRestore()
       vi.unstubAllGlobals()
     })

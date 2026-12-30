@@ -71,8 +71,8 @@ export function StartPanel({
 const PRIVACY_POLICY_URL =
   'https://digitaltrustprotocol.github.io/BrowserExtension/privacy.html'
 
-/** X normally says who is signed in within a second after the yes. */
-const X_ANSWER_WAIT_MS = 3_000
+/** X normally says who is signed in within a second after the yes, a narrow page in five. */
+const X_ANSWER_WAIT_MS = 6_000
 
 /** What Attention reads and sends, before it does. Still one click to a key. */
 export function ConsentPanel({

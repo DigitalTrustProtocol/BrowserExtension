@@ -316,7 +316,8 @@ function PopupInner() {
               onOpenIdentity={() => openMenu(account.identityMenuSection)}
             />
           </div>
-        ) : (
+        ) : route === 'consent' ? null : (
+          // The menu can add keys and ask relays. First the yes.
           <TopBar
             onMenu={() => openMenu()}
             onOpenIdentity={() => openMenu(account.identityMenuSection)}

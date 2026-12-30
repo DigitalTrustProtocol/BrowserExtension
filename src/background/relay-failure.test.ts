@@ -62,3 +62,10 @@ it('a live subscription to a relay that refused has no end of stored events', as
   })
   expect(calls).toEqual(['close'])
 })
+
+it('a relay that is down does not spoil the answer of another', async () => {
+  world.events = [await trust(generateSecretKey(), 'a'.repeat(64), 1_000)]
+  const ask = (...urls: string[]) => adapter().queryEvents(urls, { kinds: [37909] })
+  expect(await ask('wss://down.example', RELAY, 'wss://other.example')).toHaveLength(1)
+  await expect(ask('wss://down.example', 'wss://down.other')).rejects.toThrow()
+})

@@ -105,6 +105,7 @@ export class SimplePoolAdapter
     signal?: AbortSignal,
   ): Promise<Event[]> {
     if (signal?.aborted) throw abortError()
+    if (relayUrls.length > 1) return this.#queryEach(relayUrls, filter, signal)
     const eventLimit =
       Number.isSafeInteger(filter.limit) && (filter.limit ?? 0) > 0
         ? filter.limit!
@@ -181,6 +182,31 @@ export class SimplePoolAdapter
       }
       throw error
     }
+  }
+
+  /** Each relay by itself: one that fails does not spoil what another says. */
+  async #queryEach(
+    relayUrls: readonly string[],
+    filter: Filter,
+    signal?: AbortSignal,
+  ): Promise<Event[]> {
+    const answers = await Promise.allSettled(
+      relayUrls.map((url) => this.queryEvents([url], filter, signal)),
+    )
+    if (signal?.aborted) throw abortError()
+    const events = new Map<string, Event>()
+    let failure: unknown
+    let answered = false
+    for (const answer of answers) {
+      if (answer.status === 'rejected') {
+        failure ??= answer.reason
+        continue
+      }
+      answered = true
+      for (const event of answer.value) events.set(event.id, event)
+    }
+    if (!answered) throw failure
+    return [...events.values()]
   }
 
   subscribe(request: RelaySubscribeRequest): RelaySubscription {

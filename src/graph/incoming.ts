@@ -5,8 +5,8 @@ import { currentStatement, trustEdgeValue } from './trust/Edge'
 import type { EventRecord } from '../storage/types'
 import type { ResolvedStatement, TrustSubject } from './types'
 
-/** Cap for incoming 1-hop statements returned to Notes Trusted By. */
-export const MAX_INCOMING_TRUST_STATEMENTS = 200
+/** Cap for incoming 1-hop statements returned to Notes Trusted By, newest first. */
+export const MAX_INCOMING_TRUST_STATEMENTS = 1_000
 
 function pubkeyKey(value: string): string {
   return value.trim().toLowerCase()
@@ -121,7 +121,9 @@ export function selectIncomingUserStatements(
     (statement) =>
       trustEdgeValue(statement) !== undefined && eventRecordSubject(statement),
   )
-  const listed = currentPerAuthor(active).map(toIncomingResolvedStatement)
+  const listed = newestFirst(currentPerAuthor(active)).map(
+    toIncomingResolvedStatement,
+  )
   const truncated = listed.length > MAX_INCOMING_TRUST_STATEMENTS
   return {
     statements: truncated
@@ -131,7 +133,12 @@ export function selectIncomingUserStatements(
   }
 }
 
-/** One row for an author who spoke about both the account and its key. */
+/** So a cut leaves out the oldest. */
+export function newestFirst(statements: readonly EventRecord[]): EventRecord[] {
+  return [...statements].sort((a, b) => b.created_at - a.created_at)
+}
+
+/** One row per author: about the account or its key, and in the context that counts. */
 function currentPerAuthor(statements: readonly EventRecord[]): EventRecord[] {
   const spoken = new Map<string, { account?: EventRecord; key?: EventRecord }>()
   for (const statement of statements) {
@@ -140,11 +147,18 @@ function currentPerAuthor(statements: readonly EventRecord[]): EventRecord[] {
     const side = statement.kind === TRUST_STATEMENT_KIND ? 'key' : 'account'
     // Within one side the more specific context counts, like in the walk.
     const known = said[side]
-    if (!known || statement.c.length > known.c.length) said[side] = statement
+    if (
+      !known ||
+      statement.c.length > known.c.length ||
+      (statement.c.length === known.c.length &&
+        statement.created_at > known.created_at)
+    ) {
+      said[side] = statement
+    }
     spoken.set(author, said)
   }
   return statements.filter((statement) => {
     const { account, key } = spoken.get(pubkeyKey(statement.pubkey))!
-    return !account || !key || currentStatement(account, key) === statement
+    return currentStatement(account, key) === statement
   })
 }

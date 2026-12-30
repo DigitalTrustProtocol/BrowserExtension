@@ -514,6 +514,8 @@ const DEFAULT_OPERATOR_METADATA_TIMEOUT_MS = 1_500
 const MAX_RELAYS = 20
 /** A pull that no relay answered is not repeated sooner while connected. */
 const PULL_RETRY_MS = 5 * 60_000
+/** How long an answer is kept when statements with a start or end date exist. */
+const TIMED_MEMO_MS = 60_000
 /** An aborted relay read ends almost at once. Never wait longer than this. */
 const SYNC_END_WAIT_MS = 5_000
 /** One question to the relay for so many names. */
@@ -1206,6 +1208,7 @@ export class AttentionXBackend {
   /** Per-subject trust query memo, invalidated when graphVersion advances. */
   readonly #trustMemo = new Map<string, TrustQueryResult>()
   #trustMemoVersion = 0
+  #trustMemoAt = 0
   /** Graph tab id → opener tab id for Close focus restoration. */
   readonly #graphPageOpeners = new Map<number, number>()
   /** Tab ids opened as fullscreen Graph chrome (`?mode=graph|path`). */
@@ -5420,9 +5423,15 @@ export class AttentionXBackend {
     followTrustThreshold?: number
     followTrustRed?: number
   }): { resolved: TrustQuery; memoKey: string | undefined } {
-    if (this.#trustMemoVersion !== this.#ctx.graphManager.graphVersion) {
+    if (
+      this.#trustMemoVersion !== this.#ctx.graphManager.graphVersion ||
+      // A statement can begin or end while nothing else changes.
+      (this.#ctx.graph.hasTimedStatements &&
+        this.#now() - this.#trustMemoAt >= TIMED_MEMO_MS)
+    ) {
       this.#trustMemo.clear()
       this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
+      this.#trustMemoAt = this.#now()
     }
 
     const settingsMaxDepth = this.#wotMaxDegree()

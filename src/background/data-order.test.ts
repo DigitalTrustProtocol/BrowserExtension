@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import * as accounts from '../accounts/accounts.ts'
 import { buildKind37909Event } from '../lib/nostr/kind-37909'
 import { APP_MODE_STORAGE_KEY } from '../shared/app-mode'
@@ -304,5 +304,21 @@ it('an X account without a key does not take over the active key', async () => {
     expect(faces[mine]?.handle).toBe('first')
     const theirs = await call('QUERY_OUTGOING_TRUST', { subject: { type: 'i', value: 'user:id:222' } })
     expect(theirs.statements).toEqual([])
+  }
+})
+
+it('a statement ends at its end date while nothing else changes', async () => {
+  const { call, clock } = await live('expiry')
+  clock.now = 1_800_000_000_000
+  const p = demoActorPubkey('5000')
+  await call('PUBLISH_TRUST_STATEMENT', { ...say('1', p), expirationTime: 1_800_000_060 })
+  const trust = async () => (await call('QUERY_TRUST', { subject: { type: 'p', value: p } })).resolution
+  const at = vi.spyOn(Date, 'now').mockImplementation(() => clock.now!)
+  try {
+    expect(await trust()).toBe('trusted')
+    clock.now += 120_000
+    expect(await trust()).toBe('none')
+  } finally {
+    at.mockRestore()
   }
 })

@@ -590,6 +590,60 @@ describe('GraphManager person bind (one heap index)', () => {
     repository.close()
   })
 
+  it('raises graphVersion for a changed bio link or alias, not for the same one', async () => {
+    const repository = await openRepo()
+    const ctx = createRuntimeContext({ repository, appMode: 'production' })
+    const { graphManager } = ctx
+    await graphManager.load()
+    const row = {
+      twitterId: '100',
+      handle: 'nobody',
+      identityLink: demoActorPubkey('100'),
+      identityLinkAt: 1,
+      createdAt: 1,
+      updatedAt: 1,
+      lastSeen: 1,
+    }
+    const steps: Array<[() => void, number]> = [
+      [() => graphManager.putIdentityChrome(row), 1],
+      [() => graphManager.putIdentityChrome({ ...row, identityLinkAt: 2, lastSeen: 2 }), 0],
+      [() => graphManager.putIdentityChrome({ ...row, identityLink: '' }), 1],
+      [() => graphManager.putIdentityChrome({ ...row, identityLink: '' }), 0],
+      [() => graphManager.bindTwitterIdentity('100', demoActorPubkey('1')), 1],
+      [() => graphManager.bindTwitterIdentity('100', demoActorPubkey('1')), 0],
+    ]
+    for (const [step, raised] of steps) {
+      const before = graphManager.graphVersion
+      step()
+      expect(graphManager.graphVersion - before).toBe(raised)
+    }
+    repository.close()
+  })
+
+  it('lists for one of two linked accounts only its own incoming trust', async () => {
+    const repository = await openRepo()
+    const ctx = createRuntimeContext({ repository, appMode: 'production' })
+    await ctx.graphManager.load()
+    const friend = generateSecretKey()
+    for (const [twitterId, value] of [['1', '1'], ['2', '-1']] as const) {
+      const event = finalizeEvent(
+        await buildKind37910Event({
+          subject: `user:id:${twitterId}`,
+          scope: 'x.com',
+          value,
+          context: 'rate:information',
+          createdAt: 10,
+        }),
+        friend,
+      )
+      ctx.graphManager.applyRecord(await repository.ingestEvent({ event }))
+      ctx.graphManager.bindTwitterIdentity(twitterId, demoActorPubkey('1'))
+    }
+    const listed = ctx.graphManager.incomingUserRecords({ twitterId: '2', pubkeyHexes: new Set() })
+    expect(listed.map((record) => record.i)).toEqual(['user:id:2'])
+    repository.close()
+  })
+
   it('aliases operator user:id onto the existing vault p index', async () => {
     const repository = await openRepo()
     const rootKey = generateSecretKey()

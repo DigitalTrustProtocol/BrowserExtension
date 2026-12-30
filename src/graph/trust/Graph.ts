@@ -138,6 +138,12 @@ export class Graph implements IGraph {
   /** Pubkey → avatar subjects whose identity link names it. Reverse of `identityLinks`. */
   identityAvatars: Map<string, Set<string>> = new Map()
 
+  /**
+   * True once a statement with a start or an end date is on the heap. Answers
+   * can then change with time alone. It stays true until `clear`.
+   */
+  hasTimedStatements = false
+
   eventAddedSinceLastSave = 0
   eventRemovedSinceLastSave = 0
 
@@ -155,11 +161,13 @@ export class Graph implements IGraph {
     this.pToI.clear()
     this.identityLinks.clear()
     this.identityAvatars.clear()
+    this.hasTimedStatements = false
     this.eventAddedSinceLastSave = 0
     this.eventRemovedSinceLastSave = 0
   }
 
-  bindIdentity(iSubject: string, pubkey: string): void {
+  /** Alias an avatar onto a key. False when it already was. */
+  bindIdentity(iSubject: string, pubkey: string): boolean {
     const iKey = iSubject.toLowerCase()
     const pKey = pubkey.toLowerCase()
     const previous = this.iToP.get(iKey)
@@ -187,7 +195,7 @@ export class Graph implements IGraph {
 
     if (iNode && iNode.type === 'i' && iNode.id === iKey && !pNode) {
       this.convertIToP(iNode, pKey)
-      return
+      return previous !== pKey
     }
     if (
       iNode &&
@@ -197,23 +205,27 @@ export class Graph implements IGraph {
       iNode !== pNode
     ) {
       this.absorbINodeIntoP(iNode, pNode)
-      return
+      return previous !== pKey
     }
     if (pNode) {
       this.nodesIndex.set(iKey, pNode.index)
     }
+    return previous !== pKey
   }
 
-  /** Stream one avatar's identity-link pubkey. Empty string clears it. */
-  setIdentityLink(avatarSubject: string, pubkey: string): void {
+  /**
+   * Stream one avatar's identity-link pubkey. Empty string clears it.
+   * False when nothing changed.
+   */
+  setIdentityLink(avatarSubject: string, pubkey: string): boolean {
     const key = avatarSubject.toLowerCase()
     const hex = pubkey.trim().toLowerCase()
     const previous = this.identityLinks.get(key)
-    if (previous === hex) return
+    if ((previous ?? '') === hex) return false
     if (previous) this.dropIdentityAvatar(previous, key)
     if (hex.length === 0) {
       this.identityLinks.delete(key)
-      return
+      return true
     }
     this.identityLinks.set(key, hex)
     let avatars = this.identityAvatars.get(hex)
@@ -222,6 +234,7 @@ export class Graph implements IGraph {
       this.identityAvatars.set(hex, avatars)
     }
     avatars.add(key)
+    return true
   }
 
   private dropIdentityAvatar(pubkey: string, avatar: string): void {
@@ -300,29 +313,15 @@ export class Graph implements IGraph {
 
     const contextIndex = this.applyContext(trust.c, trust.kind)
 
-    const createdAt = trust.created_at
-
     const edgeIndex = this.addEdge(trust)
     if (edgeIndex === null) return false
 
     if (isActiveStatement(trust)) {
       authorNode.addOut(contextIndex, subjectNode.index, edgeIndex)
       subjectNode.addIn(contextIndex, authorNode.index, edgeIndex)
+      if (trust.x !== undefined || trust.y !== undefined) this.hasTimedStatements = true
     } else {
-      authorNode.removeOut(
-        this,
-        contextIndex,
-        subjectNode.index,
-        createdAt,
-        trust.kind,
-      )
-      subjectNode.removeIn(
-        this,
-        contextIndex,
-        authorNode.index,
-        createdAt,
-        trust.kind,
-      )
+      this.unlinkEdge(edgeIndex) // This slot only: two X accounts of the user share one node
     }
 
     this.eventAddedSinceLastSave++

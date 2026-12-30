@@ -193,6 +193,39 @@ describe('Graph i↔p identity map', () => {
     expect(self.direct).toBeUndefined()
   })
 
+  describe('two X accounts of one key', () => {
+    const own = (value: TrustValue, id: string, createdAt: number, twitterId: string) =>
+      trustRecord(id, 'friend', iUser(twitterId), value, {
+        context: 'rate:information',
+        createdAt,
+      })
+    const linked = (records: ReturnType<typeof own>[]) => {
+      const harness = new HeapTrustHarness()
+      harness.upsert(stmt('root-friend', ROOT, { type: 'p', value: 'friend' }, 1))
+      harness.bindIdentity('user:id:1', ROOT)
+      harness.bindIdentity('user:id:2', ROOT)
+      for (const record of records) harness.upsert(record)
+      return (twitterId: string) =>
+        harness.query({
+          rootPubkey: ROOT,
+          subject: iUser(twitterId),
+          context: 'rate:information',
+          now: 10,
+        }).resolution
+    }
+
+    it('keep their own trust', () => {
+      const see = linked([own(1, 'one', 1, '1'), own(-1, 'two', 1, '2')])
+      expect([see('1'), see('2')]).toEqual(['trusted', 'distrusted'])
+    })
+
+    it('taking back trust in one keeps the trust in the other', () => {
+      const back = { ...own(1, 'two-back', 5, '2'), v: '', delegated: false }
+      const see = linked([own(1, 'one', 1, '1'), own(1, 'two', 1, '2'), back])
+      expect([see('1'), see('2')]).toEqual(['trusted', 'none'])
+    })
+  })
+
   it('stores kind 37914 on the heap without creating hops', () => {
     const graph = new Graph()
     const rating = stmt('r', ROOT, iUser('16224'), 1)

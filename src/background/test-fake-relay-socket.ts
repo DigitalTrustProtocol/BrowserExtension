@@ -17,7 +17,7 @@ export class FakeSocket {
   onerror?: (event: unknown) => void
   onclose?: (event: unknown) => void
   onmessage?: (event: { data: string }) => void
-  constructor(readonly url: string) {
+  constructor() {
     setTimeout(() => {
       if (world.state === 'refused') return this.#end()
       this.readyState = 1

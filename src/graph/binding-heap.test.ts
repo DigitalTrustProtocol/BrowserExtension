@@ -3,7 +3,7 @@ import { emptyNEventColumns } from '../lib/nostr/nip37909'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import type { EventRecord } from '../storage/types'
-import { bindingRecord } from './heap-test-harness'
+import { bindingRecord, trustRecord } from './heap-test-harness'
 import { Graph } from './trust/Graph'
 
 const author = 'a'.repeat(64)
@@ -27,6 +27,34 @@ function binding(pubkey: string, createdAt: number): EventRecord {
     p: pubkey,
   }
 }
+
+describe('what can change an answer without a statement', () => {
+  it('reports a changed identity link, and not the same one again', () => {
+    const graph = new Graph()
+    expect(graph.setIdentityLink(avatar, '')).toBe(false)
+    expect(graph.setIdentityLink(avatar, npub)).toBe(true)
+    expect(graph.setIdentityLink(avatar, npub)).toBe(false)
+    expect(graph.setIdentityLink(avatar, '')).toBe(true)
+  })
+
+  it('reports a new alias, and not the same one again', () => {
+    const graph = new Graph()
+    expect(graph.bindIdentity(avatar, author)).toBe(true)
+    expect(graph.bindIdentity(avatar, author)).toBe(false)
+    expect(graph.bindIdentity(avatar, npub)).toBe(true)
+  })
+
+  it('knows that a statement with a start or an end date is on the heap', () => {
+    const graph = new Graph()
+    const subject = { type: 'p' as const, value: npub }
+    graph.applyTrustEvent(trustRecord('1', author, subject, 1))
+    expect(graph.hasTimedStatements).toBe(false)
+    graph.applyTrustEvent(trustRecord('2', author, subject, 1, { createdAt: 2, activeUntil: 9 }))
+    expect(graph.hasTimedStatements).toBe(true)
+    graph.clear()
+    expect(graph.hasTimedStatements).toBe(false)
+  })
+})
 
 describe('kind 37911 heap bindings', () => {
   it('indexes an active bind on the author and drops the index on unbind', () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MAX_INCOMING_TRUST_STATEMENTS,
   incomingSubjectKeys,
   isIncomingUserStatement,
   selectIncomingUserStatements,
@@ -18,9 +19,10 @@ function statement(spec: {
   value: TrustValue
   content?: string
   createdAt?: number
+  context?: string
 }) {
   return trustRecord(spec.eventId, spec.author, spec.subject, spec.value, {
-    context: 'identity',
+    context: spec.context ?? 'identity',
     createdAt: spec.createdAt ?? 1_700_000_000,
     ...(spec.content !== undefined ? { content: spec.content } : {}),
   })
@@ -177,6 +179,32 @@ describe('selectIncomingUserStatements', () => {
       }),
     ])
     expect(selected.statements.map((row) => row.eventId)).toEqual([current])
+  })
+
+  it('an author with a general and a specific statement has one row: the specific one', () => {
+    const about = { author: bob, subject: { type: 'p' as const, value: alice } }
+    const selected = selectIncomingUserStatements([
+      statement({ ...about, eventId: 'general', value: 1, context: '', createdAt: 200 }),
+      statement({ ...about, eventId: 'specific', value: -1, createdAt: 100 }),
+    ])
+    expect(selected.statements.map((row) => row.eventId)).toEqual(['specific'])
+  })
+
+  it('leaves out the oldest when the list is cut', () => {
+    const rows = Array.from({ length: MAX_INCOMING_TRUST_STATEMENTS + 1 }, (_, n) =>
+      statement({
+        eventId: `e${n}`,
+        author: String(n).padStart(64, '0'),
+        subject: { type: 'i', value: 'user:id:42' },
+        value: 1,
+        createdAt: 100 + n,
+      }),
+    )
+    const { statements, truncated } = selectIncomingUserStatements(rows)
+    expect(truncated).toBe(true)
+    expect(statements).toHaveLength(MAX_INCOMING_TRUST_STATEMENTS)
+    expect(statements[0]?.eventId).toBe(`e${MAX_INCOMING_TRUST_STATEMENTS}`)
+    expect(statements.some((row) => row.eventId === 'e0')).toBe(false)
   })
 
   it('lists the key hop once when the same author also trusts that user:id', () => {

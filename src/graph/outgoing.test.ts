@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  MAX_OUTGOING_TRUST_STATEMENTS,
   isOutgoingUserStatement,
   outgoingTargetTwitterId,
   selectOutgoingUserStatements,
@@ -20,10 +21,11 @@ function statement(spec: {
   labels?: string[]
   labelHints?: Record<string, string>
   context?: string
+  createdAt?: number
 }) {
   return trustRecord(spec.eventId, spec.author, spec.subject, spec.value, {
     context: spec.context ?? '',
-    createdAt: 1_700_000_000,
+    createdAt: spec.createdAt ?? 1_700_000_000,
     ...(spec.content !== undefined ? { content: spec.content } : {}),
     ...(spec.labels !== undefined ? { labels: spec.labels } : {}),
     ...(spec.labelHints !== undefined ? { labelHints: spec.labelHints } : {}),
@@ -138,6 +140,35 @@ describe('selectOutgoingUserStatements', () => {
       distance: 0,
     })
     expect(outgoingTargetTwitterId(result.statements[0]!)).toBe('44196397')
+  })
+
+  it('about one person only the most specific context is listed', () => {
+    const about = { author: alice, subject: { type: 'p' as const, value: bob } }
+    const { statements } = selectOutgoingUserStatements(
+      [
+        statement({ ...about, eventId: 'general', value: 1, createdAt: 200 }),
+        statement({ ...about, eventId: 'specific', value: -1, context: 'rate', createdAt: 100 }),
+      ],
+      new Set([alice]),
+    )
+    expect(statements.map((row) => row.eventId)).toEqual(['specific'])
+  })
+
+  it('leaves out the oldest when the list is cut', () => {
+    const rows = Array.from({ length: MAX_OUTGOING_TRUST_STATEMENTS + 1 }, (_, n) =>
+      statement({
+        eventId: `e${n}`,
+        author: alice,
+        subject: { type: 'i', value: `user:id:${n + 1}` },
+        value: 1,
+        createdAt: 100 + n,
+      }),
+    )
+    const { statements, truncated } = selectOutgoingUserStatements(rows, new Set([alice]))
+    expect(truncated).toBe(true)
+    expect(statements).toHaveLength(MAX_OUTGOING_TRUST_STATEMENTS)
+    expect(statements[0]?.eventId).toBe(`e${MAX_OUTGOING_TRUST_STATEMENTS}`)
+    expect(statements.some((row) => row.eventId === 'e0')).toBe(false)
   })
 
   it('returns empty when no linked pubkeys', () => {

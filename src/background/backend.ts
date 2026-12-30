@@ -3648,8 +3648,11 @@ export class AttentionXBackend {
   }
 
   async #sendDueOutbox(): Promise<void> {
-    await this.#publisher.retryDue()
-    await this.#armOutboxAlarm()
+    try {
+      await this.#publisher.retryDue()
+    } finally {
+      await this.#armOutboxAlarm()
+    }
   }
 
   #isPeriodicSyncOn(): boolean {

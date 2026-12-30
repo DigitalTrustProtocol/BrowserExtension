@@ -211,6 +211,8 @@ export class DurableOutboxPublisher {
       const results: OutboxPublishResult[] = []
       const unavailable = new Map<string, string>()
       for (const entry of entries) {
+        // Taken back or replaced while an earlier one was being sent.
+        if (!(await this.dependencies.repository.get(entry.eventId))) continue
         results.push(await this.#flushUnlocked(entry.eventId, unavailable))
       }
       return results

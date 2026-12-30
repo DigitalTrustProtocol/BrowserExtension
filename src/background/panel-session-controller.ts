@@ -164,7 +164,11 @@ function vaultAccountCountSafe(next: PanelSessionSnapshot): number {
 }
 
 function maybeKickJustWorks(next: PanelSessionSnapshot): void {
-  if (next.route !== 'justWorks') return
+  if (next.route !== 'justWorks') {
+    // Done, or not wanted now. The next setup in this worker counts as a new one.
+    justWorksAttemptedKey = null
+    return
+  }
   if (next.vault.kind === 'locked') return
   const listener = justWorksListener
   if (!listener) return

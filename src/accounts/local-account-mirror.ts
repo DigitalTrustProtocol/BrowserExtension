@@ -108,17 +108,19 @@ export async function writeLocalAccounts(input: {
   accounts: LocalAccountEntry[]
   activeAccountId: string | null
   markPersisted?: boolean
+  /** A key lost an X account. In the same write, or the panel would connect it again. */
+  xDisconnected?: boolean
 }): Promise<void> {
   const payload: Record<string, unknown> = {
     accounts: sortAccountsByGeneration(input.accounts),
     activeAccountId: input.activeAccountId,
   }
-  if (input.markPersisted && input.accounts.length > 0) {
+  if ((input.markPersisted || input.xDisconnected) && input.accounts.length > 0) {
     const previous = await loadOperatorLifecycle()
-    payload[OPERATOR_LIFECYCLE_KEY] = nextLifecycleOnPersist(
-      previous,
-      Date.now(),
-    )
+    payload[OPERATOR_LIFECYCLE_KEY] = {
+      ...nextLifecycleOnPersist(previous, Date.now()),
+      ...(input.xDisconnected ? { xDisconnected: true } : {}),
+    }
   }
   await browser.storage.local.set(payload)
 }
@@ -170,7 +172,11 @@ export async function patchLocalAccountBinding(
     boundTwitterId: primary,
     boundUpdatedAt: ids.length > 0 ? boundUpdatedAt : null,
   }
-  await writeLocalAccounts({ accounts: accts, activeAccountId })
+  await writeLocalAccounts({
+    accounts: accts,
+    activeAccountId,
+    xDisconnected: !addTid,
+  })
 }
 
 export async function clearLocalAccounts(input: {

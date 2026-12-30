@@ -6004,7 +6004,9 @@ export class AttentionXBackend {
       }
       await this.#alignOperatorBindingStamps(tid, pubkey, identity)
       try {
-        await this.#followXBoundNostrAccount(tid)
+        // Connecting another X user does not take the key of the signed-in one away.
+        const signedIn = normalizeBoundTwitterId((await this.#loadActiveXAccount())?.twitterId)
+        if (!signedIn || signedIn === tid) await this.#followXBoundNostrAccount(tid)
       } catch {
         /* activation is best-effort; bind already persisted */
       }

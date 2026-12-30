@@ -280,6 +280,7 @@ describe('resolvePanelRoute', () => {
       resolvePanelRoute(
         facts({
           justWorksFailed: true,
+          connectsFirstX: true,
           binding: { kind: 'unbound', twitterId: '42' },
         }),
       ),
@@ -368,9 +369,15 @@ describe('resolvePanelRoute', () => {
       resolvePanelRoute(
         facts({
           binding: { kind: 'unbound', twitterId: '42' },
+          connectsFirstX: true,
         }),
       ),
     ).toBe('justWorks')
+    expect(
+      resolvePanelRoute(
+        facts({ binding: { kind: 'unbound', twitterId: '42' } }),
+      ),
+    ).toBe('xUnbound')
     expect(
       resolvePanelRoute(
         facts({

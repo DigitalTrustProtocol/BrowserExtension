@@ -13,7 +13,11 @@ import { getPublicKey } from '../../vault/crypto/secp256k1.ts';
 import { ncryptsecEncode, ncryptsecDecode } from '../../vault/crypto/nip49.ts';
 import { BunkerSigner, createNostrConnectURI } from 'nostr-tools/nip46';
 import { config, DEFAULT_RELAYS, type HandlerFn, type LocalAccountEntry } from '../../lib/nostr/nip07/bg/state.ts';
-import { syncActivePubkey } from '../../vault/bg/vault-handlers.ts';
+import {
+    accountIdOfSignedInX,
+    readSessionActiveXTwitterId as readActiveXTwitterId,
+    syncActivePubkey,
+} from '../../vault/bg/vault-handlers.ts';
 import type { Account } from '../../vault/types.ts';
 import {
     buildEasyBlobFromPrivkey,
@@ -63,23 +67,9 @@ import {
     upsertLocalAccountEntry,
     writeLocalAccounts,
 } from '../local-account-mirror.ts';
-import {
-    ACTIVE_X_ACCOUNT_SESSION_KEY,
-    activeXAccountFromUnknown,
-} from '../../shared/active-x-session.ts';
 
 /** Thrown / returned when sync blob pubkey differs and replace was not confirmed. */
 export const EASY_BACKUP_CONFLICT = 'EASY_BACKUP_CONFLICT';
-
-async function readActiveXTwitterId(): Promise<string | null> {
-    try {
-        const stored = await browser.storage.session.get(ACTIVE_X_ACCOUNT_SESSION_KEY);
-        const report = activeXAccountFromUnknown(stored[ACTIVE_X_ACCOUNT_SESSION_KEY]);
-        return normalizeBoundTwitterId(report?.twitterId) ?? null;
-    } catch {
-        return null;
-    }
-}
 
 async function nameForImportedNpub(pubkeyHex: string): Promise<string> {
     try {
@@ -166,10 +156,12 @@ async function markHeldElsewhere(acct: Account): Promise<void> {
     }
 }
 
-async function persistLocalAccountEntry(fullAccount: Account, _prevActiveId: string | null | undefined): Promise<void> {
-    await upsertLocalAccountEntry(toLocalAccountEntry(fullAccount), {
-        activeAccountId: fullAccount.id,
-    });
+async function persistLocalAccountEntry(
+    fullAccount: Account,
+    _prevActiveId: string | null | undefined,
+    activeAccountId: string = fullAccount.id,
+): Promise<void> {
+    await upsertLocalAccountEntry(toLocalAccountEntry(fullAccount), { activeAccountId });
 }
 
 export type JustWorksProvisionResult =
@@ -289,51 +281,8 @@ export async function runJustWorksProvision(): Promise<JustWorksProvisionResult>
         }
     }
 
-    try {
-        const payload = vault.getDecryptedPayload();
-        const seedAccount = payload.accounts.find((a) => a.type === 'generated' && a.mnemonic);
-        if (seedAccount?.mnemonic) {
-            const maxIndex = payload.accounts
-                .filter((a) => a.type === 'generated' && a.mnemonic === seedAccount.mnemonic)
-                .reduce((max, a) => Math.max(max, a.derivationIndex ?? 0), 0);
-            const subAcct = await accounts.createFromMnemonicAtIndex(
-                seedAccount.mnemonic,
-                maxIndex + 1,
-                await nameForNewKey(),
-            );
-            await vault.addAccount(subAcct);
-            await vault.setActiveAccount(subAcct.id);
-            await syncActivePubkey();
-            await persistLocalAccountEntry(subAcct, prevActive);
-            const bind = await maybeBindAndRoam(subAcct);
-            await persistLocalAccountEntry(subAcct, subAcct.id);
-            return {
-                ok: true,
-                demoPending: false,
-                boundTwitterId: bind.boundTwitterId,
-                accountId: subAcct.id,
-            };
-        }
-    } catch {
-        /* no seed — mint another generated account below */
-    }
-
-    const { account: extra } = await accounts.generateNewAccount(
-        await nameForNewKey(),
-    );
-    if (!extra.privkey) return { ok: false, reason: 'generate-failed' };
-    await vault.addAccount(extra);
-    await vault.setActiveAccount(extra.id);
-    await syncActivePubkey();
-    await persistLocalAccountEntry(extra, prevActive);
-    const bind = await maybeBindAndRoam(extra);
-    await persistLocalAccountEntry(extra, extra.id);
-    return {
-        ok: true,
-        demoPending: false,
-        boundTwitterId: bind.boundTwitterId,
-        accountId: extra.id,
-    };
+    // Every key has an X user already. A new key is made only when the user asks.
+    return { ok: false, reason: 'no-unbound-key' };
 }
 
 // ── NostrConnect sessions ──
@@ -1046,7 +995,8 @@ export const handlers = new Map<string, HandlerFn>([
         const acctId = (params.account as Record<string, string>).id;
         const pubkey = (params.account as Record<string, string>).pubkey;
         const acctType = (params.account as Record<string, string>).type || 'npub';
-        if (pubkey) {
+        const keep = await accountIdOfSignedInX();
+        if (pubkey && !keep) {
             config.myPubkey = pubkey;
             await browser.storage.sync.set({ myPubkey: pubkey });
         }
@@ -1069,7 +1019,7 @@ export const handlers = new Map<string, HandlerFn>([
                 type: acctType,
                 readOnly: acctType !== 'nip46',
             },
-            { activeAccountId: acctId },
+            { activeAccountId: keep ?? acctId },
         );
         return { ok: true };
     }],
@@ -1134,20 +1084,21 @@ export const handlers = new Map<string, HandlerFn>([
         await setPendingOnboardingAccount(null);
 
         await vault.addAccount(fullAccountAdd);
-        await vault.setActiveAccount(fullAccountAdd.id);
+        const activeIdAdd = (await accountIdOfSignedInX()) ?? fullAccountAdd.id;
+        await vault.setActiveAccount(activeIdAdd);
         await syncActivePubkey();
         if (params.upgradeFromReadOnly) {
             const { accounts } = await readLocalAccounts();
             const filtered = accounts.filter(a => a.id !== params.upgradeFromReadOnly);
             await writeLocalAccounts({
                 accounts: filtered,
-                activeAccountId: fullAccountAdd.id,
+                activeAccountId: activeIdAdd,
             });
         }
-        await persistLocalAccountEntry(fullAccountAdd, prevActiveAdd);
+        await persistLocalAccountEntry(fullAccountAdd, prevActiveAdd, activeIdAdd);
         await markHeldElsewhere(fullAccountAdd);
         const bind = await maybeBindAndRoam(fullAccountAdd);
-        await persistLocalAccountEntry(fullAccountAdd, fullAccountAdd.id);
+        await persistLocalAccountEntry(fullAccountAdd, fullAccountAdd.id, activeIdAdd);
         return {
             ok: true,
             boundTwitterId: bind.boundTwitterId,
@@ -1355,15 +1306,16 @@ export const handlers = new Map<string, HandlerFn>([
                 (a) => a.pubkey.toLowerCase() === acct.pubkey.toLowerCase(),
             );
             if (existing) {
-                await vault.setActiveAccount(existing.id);
-                await browser.storage.local.set({ activeAccountId: existing.id });
+                const activeId = (await accountIdOfSignedInX()) ?? existing.id;
+                await vault.setActiveAccount(activeId);
+                await browser.storage.local.set({ activeAccountId: activeId });
                 await syncActivePubkey();
                 const { privkey: _p, mnemonic: _m, ...safe } = acct;
                 return { ok: true, account: { ...safe, id: existing.id }, autoLogin: true };
             }
             if (vault.isLocked()) throw new Error('Vault is locked');
             await vault.addAccount(acct);
-            await vault.setActiveAccount(acct.id);
+            await vault.setActiveAccount((await accountIdOfSignedInX()) ?? acct.id);
         } else {
             if (await vault.exists()) await vault.destroy();
             const prevActive = ((await browser.storage.local.get(['activeAccountId'])) as Record<string, string>).activeAccountId;
@@ -1377,7 +1329,7 @@ export const handlers = new Map<string, HandlerFn>([
         await markKeysSaved([acct.pubkey]);
         await syncActivePubkey();
         const bind = await maybeBindAndRoam(acct);
-        await persistLocalAccountEntry(acct, acct.id);
+        await persistLocalAccountEntry(acct, acct.id, (await accountIdOfSignedInX()) ?? acct.id);
 
         const { privkey: _pk, mnemonic: _mn, ...safeAcct } = acct;
         return {
@@ -1422,8 +1374,9 @@ export const handlers = new Map<string, HandlerFn>([
                     (a) => a.pubkey.toLowerCase() === acct.pubkey.toLowerCase(),
                 );
                 if (existing) {
-                    await vault.setActiveAccount(existing.id);
-                    await browser.storage.local.set({ activeAccountId: existing.id });
+                    const activeId = (await accountIdOfSignedInX()) ?? existing.id;
+                    await vault.setActiveAccount(activeId);
+                    await browser.storage.local.set({ activeAccountId: activeId });
                     await syncActivePubkey();
                     const { privkey: _p, mnemonic: _m, ...safe } = acct;
                     return { ok: true, account: { ...safe, id: existing.id }, autoLogin: true };
@@ -1437,13 +1390,13 @@ export const handlers = new Map<string, HandlerFn>([
                 (a) => a.pubkey.toLowerCase() === acct.pubkey.toLowerCase(),
             );
             if (dup) {
-                await vault.setActiveAccount(dup.id);
+                await vault.setActiveAccount((await accountIdOfSignedInX()) ?? dup.id);
                 await syncActivePubkey();
                 const { privkey: _p, mnemonic: _m, ...safe } = acct;
                 return { ok: true, account: { ...safe, id: dup.id }, autoLogin: true };
             }
             await vault.addAccount(acct);
-            await vault.setActiveAccount(acct.id);
+            await vault.setActiveAccount((await accountIdOfSignedInX()) ?? acct.id);
         } else {
             if (await vault.exists()) await vault.destroy();
             const prevActive = ((await browser.storage.local.get(['activeAccountId'])) as Record<string, string>).activeAccountId;
@@ -1464,7 +1417,7 @@ export const handlers = new Map<string, HandlerFn>([
         await markKeysSaved([acct.pubkey]);
         await syncActivePubkey();
         const bind = await maybeBindAndRoam(acct);
-        await persistLocalAccountEntry(acct, acct.id);
+        await persistLocalAccountEntry(acct, acct.id, (await accountIdOfSignedInX()) ?? acct.id);
 
         const { privkey: _pk, mnemonic: _mn, ...safeAcct } = acct;
         return {

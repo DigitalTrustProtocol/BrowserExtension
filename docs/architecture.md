@@ -161,7 +161,9 @@ Local **soft bind** (vault + Sync index, not the identity link):
   `twitterId`. The popup header is **not** a Nostr switcher: it shows this X
   user. Clicking the avatar opens **this X user’s Bindings detail**. Off X,
   the panel does not target another website.
-- If this X has no binding: **do not silent auto-bind** a leftover unbound
+- Only the first setup connects by itself: while no key has an X account and
+  none was ever disconnected (`connectsFirstX`).
+- Later, if this X has no binding: **do not silent auto-bind** a leftover unbound
   account. Home offers **Create new**, **bind an existing key** (including a
   key already bound to another X), or open Settings **Bindings**.
 - Settings **Nostr Keys** lists vault Nostr keys (npub, kind 0 title, type

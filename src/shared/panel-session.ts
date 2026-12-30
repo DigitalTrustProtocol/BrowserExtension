@@ -139,6 +139,8 @@ export interface PanelSessionFacts {
   justWorksFailed: boolean
   /** True when Browser Sync holds a live Easy blob (no secrets on the snapshot). */
   easyRestoreAvailable: boolean
+  /** Keys exist and none was ever connected: setup connects the first X user. */
+  connectsFirstX?: boolean
   appMode: AppMode
 }
 
@@ -372,10 +374,10 @@ export function resolvePanelRoute(facts: PanelSessionFacts): PanelRoute {
     case 'localBound':
       return 'xHome'
     case 'unbound':
-      if (facts.lifecycle === 'keysCleared' || facts.justWorksFailed) {
-        return 'xUnbound'
-      }
-      return 'justWorks'
+      // Only the first setup connects by itself. After that the user decides.
+      return facts.connectsFirstX && !facts.justWorksFailed
+        ? 'justWorks'
+        : 'xUnbound'
     case 'remoteOnly':
       return 'xUnbound'
     case 'inconsistent':

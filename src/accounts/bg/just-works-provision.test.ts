@@ -40,16 +40,13 @@ describe('runJustWorksProvision', () => {
     expect(await vault.hasUsableAccounts()).toBe(false)
   })
 
-  it('derives a NIP-06 sub-account when a master seed already exists', async () => {
+  it('does not make a key for a second X user', async () => {
     const { account } = await accounts.generateNewAccount()
     account.boundTwitterIds = ['1']
-    account.boundTwitterId = '1'
-    account.boundUpdatedAt = Date.now()
     await vault.create('', {
       accounts: [account],
       activeAccountId: account.id,
     })
-    vault.setAutoLockTimeout(0)
     await chrome.storage.session.set({
       [ACTIVE_X_ACCOUNT_SESSION_KEY]: {
         handle: 'bob',
@@ -57,20 +54,11 @@ describe('runJustWorksProvision', () => {
         detectedAt: Date.now(),
       },
     })
-    const result = await runJustWorksProvision()
-    expect(result.ok).toBe(true)
-    if (!result.ok) return
-    expect(result.demoPending).toBe(false)
-    expect(result.boundTwitterId).toBe('99')
-    expect(result.accountId).not.toBe(account.id)
-    const listed = vault.listAccounts()
-    expect(listed).toHaveLength(2)
-    expect(listed.some((row) => row.id === result.accountId)).toBe(true)
-    const payload = vault.getDecryptedPayload()
-    const sub = payload.accounts.find((row) => row.id === result.accountId)
-    expect(sub?.derivationIndex).toBe(1)
-    expect(sub?.mnemonic).toBe(account.mnemonic)
-    expect(sub?.name).toBe('Nostr Key 1')
+    expect(await runJustWorksProvision()).toEqual({
+      ok: false,
+      reason: 'no-unbound-key',
+    })
+    expect(vault.listAccounts()).toHaveLength(1)
   })
 
   it('binds an existing unbound writable key and mirrors the X binding', async () => {

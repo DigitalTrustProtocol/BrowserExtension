@@ -184,10 +184,8 @@ export function assemblePanelSessionFacts(
     accountCount: accounts.length,
     activeAccountId: input.activeAccountId,
   })
-  const lifecycle = derivePanelLifecycle(
-    operatorLifecycleFromUnknown(input.lifecycleRaw),
-    accounts.length,
-  )
+  const lifecycleRecord = operatorLifecycleFromUnknown(input.lifecycleRaw)
+  const lifecycle = derivePanelLifecycle(lifecycleRecord, accounts.length)
   const site = classifySiteFromFocused({
     focused: input.focused,
   })
@@ -236,6 +234,9 @@ export function assemblePanelSessionFacts(
     justWorksDemoPending: input.justWorksDemoPending === true,
     justWorksFailed: input.justWorksFailed === true,
     easyRestoreAvailable: input.easyRestoreAvailable === true,
+    connectsFirstX:
+      !lifecycleRecord?.xDisconnected &&
+      accounts.every((account) => boundTwitterIdsOf(account).length === 0),
     appMode: parseAppMode(input.appMode),
   }
 }

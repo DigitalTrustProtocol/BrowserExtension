@@ -143,6 +143,19 @@ describe('BindingPanel', () => {
     expect(host.textContent).toContain(en['panel.binding.evidenceNoClaim'])
   })
 
+  it('says who confirmed the pair, and that it was me', async () => {
+    const mine = pair(ADA, { active: true, own: true, authors: [ME] })
+    const unsure = { ...verified, verified: false, selfClaims: [] }
+    await show({ ...unsure, pairs: [mine] }, ADA)
+    expect(host.textContent).toContain(en['panel.binding.confirmedByYou'])
+    expect(host.textContent).toContain(en['panel.binding.explainOwn'])
+    await show({ ...unsure, pairs: [{ ...mine, count: 2, authors: [ME, CY] }] }, ADA)
+    expect(host.textContent).toContain(en['panel.binding.explainOwnAndPeople'])
+    await show({ ...unsure, pairs: [pair(ADA, { active: true })] }, ADA)
+    expect(host.textContent).toContain('Confirmed by 1')
+    expect(host.textContent).toContain(en['panel.binding.explainPeople'])
+  })
+
   it('lets me overrule a confirmed pair, and says so afterwards', async () => {
     await show(verified, BEA)
     expect(host.textContent).toContain(en['panel.binding.explainOtherVerified'])

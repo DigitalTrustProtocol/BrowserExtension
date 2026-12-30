@@ -347,10 +347,18 @@ export function executeSignerBindingsQuery(
   graph: Graph,
   resolver: ClaimsResolver,
   query: TrustQuery,
+  operatorPubkey: string,
 ): SignerBindingsQueryResult {
   const signer = query.subject.value.toLowerCase()
   const avatars = signerAvatarRows(graph, resolver, query, new Set([signer]))
-    .map(({ avatar, count, verified }) => ({ avatar, count, verified }))
+    .map(({ avatar, count, verified }) => ({
+      avatar,
+      count,
+      verified,
+      ...(operatorBinding(graph, operatorPubkey, avatar)?.pubkey === signer
+        ? { own: true }
+        : {}),
+    }))
     .sort((a, b) => b.count - a.count || a.avatar.localeCompare(b.avatar))
   return { subject: { ...query.subject }, avatars }
 }

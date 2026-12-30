@@ -1,0 +1,181 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding-block: 4px;
+}
+
+/* The app controls float over the top right corner. */
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 40px;
+  max-width: calc(100% - 160px);
+}
+
+.history {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.historyBtn {
+  margin: 0;
+  padding: 0;
+  inline-size: 32px;
+  block-size: 32px;
+  border: 1px solid var(--card-border);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--text-heading);
+  background: var(--bg-page-solid);
+  box-shadow: 0 1px 3px rgb(15 23 22 / 16%);
+}
+
+.historyBtn:hover:not(:disabled) {
+  background: var(--card-active);
+  border-color: color-mix(in srgb, var(--brand) 45%, var(--card-border));
+}
+
+.historyBtn:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.historyBtn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.demo {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 5px 8px;
+  border-radius: 999px;
+  background: var(--bg-page-solid);
+  box-shadow: 0 1px 3px rgb(15 23 22 / 16%);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--accent, #0ea5e9);
+  white-space: nowrap;
+}
+
+.what,
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.card {
+  min-width: 0;
+  border: 1px solid var(--panel-card-border, var(--card-border));
+  border-radius: 16px;
+  background: var(--panel-card, var(--bg-surface));
+  overflow: hidden;
+}
+
+/* As high as with the pill, so nothing moves when the answer comes. */
+.foot {
+  flex-wrap: wrap;
+  min-height: 26px;
+}
+
+.scoreWrap {
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  outline: none;
+}
+
+.hasPopup {
+  cursor: help;
+}
+
+.scoreBoard {
+  display: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 12;
+  width: max-content;
+  max-width: 220px;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 16%);
+  color: var(--text-body);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.scoreWrap:hover .scoreBoard,
+.scoreWrap:focus .scoreBoard,
+.scoreWrap:focus-within .scoreBoard {
+  display: block;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--brand, #1d9bf0);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.action:hover {
+  background: rgba(13, 148, 136, 0.06);
+  color: var(--text-body);
+}
+
+.action svg {
+  flex-shrink: 0;
+}
+
+@media (forced-colors: active) {
+  .card {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .historyBtn {
+    background: Canvas;
+    color: CanvasText;
+    outline: 1px solid CanvasText;
+  }
+
+  .historyBtn:disabled {
+    opacity: 1;
+    color: GrayText;
+  }
+}

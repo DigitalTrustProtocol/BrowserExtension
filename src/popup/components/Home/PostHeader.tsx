@@ -1,6 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import { IconLayers, IconMerge, IconPost, IconStar } from '@assets'
-import TrustPill from '@components/TrustPill/TrustPill'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { IconPost, IconStar } from '@assets'
 import XUserBadges from '@components/XUserBadges/XUserBadges'
 import { t } from '@lib/i18n.js'
 import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
@@ -14,7 +13,8 @@ import {
 } from '../../../shared/x-post-details'
 import type { XVerifiedType } from '../../../shared/x-verified'
 import { canonicalTwitterPostUrl } from '../../../shared/x-identity'
-import { IdentityFace, PanelKindBadge } from './PanelKind'
+import PanelFrame from './PanelFrame'
+import { IdentityFace } from './PanelKind'
 import {
   formatAtHandle,
   nameTrustTone,
@@ -164,7 +164,6 @@ export default function PostHeader(props: {
   onGraph: () => void
 }) {
   const { postId, display, loading } = props
-  const popupId = useId()
   const handle = formatAtHandle(display.handle)
   const name = display.displayName?.trim() || handle || t('panel.subjectHeader.user')
   const time = xPostTime(postId)
@@ -213,15 +212,35 @@ export default function PostHeader(props: {
     </>
   )
 
+  const answer = rating
+    ? {
+        resolution: resolutionOfTone(rating.tone),
+        text: (
+          <>
+            {rating.label}
+            <span className={styles.stars}>
+              {rating.stars}
+              <IconStar size={14} />
+            </span>
+          </>
+        ),
+        popup: rating.popup,
+      }
+    : loading
+      ? undefined
+      : { text: t('panel.post.notRated') }
+
   return (
-    <header
-      className={styles.root}
-      aria-label={[t('panel.role.post'), name, text].filter(Boolean).join(', ')}
-      aria-busy={loading}
+    <PanelFrame
+      kind="post"
+      label={[t('panel.role.post'), name, text].filter(Boolean).join(', ')}
+      busy={loading}
+      bar={props.bar}
+      answer={answer}
+      onPath={props.onPath}
+      onGraph={props.onGraph}
     >
-      {props.bar}
-      <PanelKindBadge kind="post" />
-      <article className={styles.card}>
+      <article>
         <div className={styles.top}>
           {authorId && /^\d+$/.test(authorId) ? (
             <button
@@ -301,39 +320,6 @@ export default function PostHeader(props: {
           </a>
         </div>
       </article>
-      <div className={styles.foot}>
-        {rating ? (
-          <span
-            className={`${shared.scoreWrap} ${styles.rating}`}
-            {...(rating.popup ? { tabIndex: 0, 'aria-describedby': popupId } : {})}
-          >
-            <TrustPill large resolution={resolutionOfTone(rating.tone)}>
-              {rating.label}
-              <span className={shared.scoreStars}>
-                {rating.stars}
-                <IconStar size={14} />
-              </span>
-            </TrustPill>
-            {rating.popup ? (
-              <span id={popupId} className={shared.scoreBoard} role="tooltip">
-                {rating.popup}
-              </span>
-            ) : null}
-          </span>
-        ) : loading ? null : (
-          <TrustPill large>{t('panel.post.notRated')}</TrustPill>
-        )}
-        <div className={shared.graphActions}>
-          <button type="button" className={shared.graphAction} onClick={props.onPath}>
-            <IconMerge size={14} aria-hidden="true" />
-            <span>{t('panel.path')}</span>
-          </button>
-          <button type="button" className={shared.graphAction} onClick={props.onGraph}>
-            <IconLayers size={14} aria-hidden="true" />
-            <span>{t('panel.graph')}</span>
-          </button>
-        </div>
-      </div>
-    </header>
+    </PanelFrame>
   )
 }

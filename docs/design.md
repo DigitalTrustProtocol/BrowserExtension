@@ -340,10 +340,20 @@ and the protocol say Avatar and Signer. **The UI never does.** It says
 
 | Panel | Label | Look |
 | --- | --- | --- |
-| Avatar | X user, X mark | X banner, **round** photo |
+| Avatar | X user, X mark | X banner (half as high when there is none), **round** photo |
 | Signer | Nostr user, key mark | No banner, **square** photo, purple. Without a kind 0 picture: the generic Nostr picture, never an initial |
 | Binding | Binding, link mark | A question with both sides next to each other. No banner, trust score, or trust button |
 | Post | X post, post mark | The post itself, small, in a card. No banner, no large photo, no title |
+
+All four have the same three places (`PanelFrame`), so a person always looks for the same
+thing at the same spot:
+
+1. **What it is**: the label, at the top left.
+2. **The thing itself**: a card over the full width.
+3. **The answer**: a pill below the card at the left. **Path** and **Graph** are at the
+   right of it, where the panel has them. The button to answer comes next.
+
+The pill next to a name on X's own page stays next to the name.
 
 Round is always an X user and square purple is always a Nostr user, in lists
 and in the graph as well.
@@ -385,7 +395,7 @@ kind 0.
 ### 4.1 Avatar panel
 
 The subject is `user:id:<digits>`. The header is X chrome: banner, round
-photo, display name, @handle, and the **X user** label.
+photo, display name, and @handle in the card.
 
 - **Connected on Nostr** is one row: the Nostr user in use, its photo and
   name, and why it is shown (Verified, From X bio, or how many confirmed it).
@@ -404,13 +414,12 @@ the person who made them.
 
 ### 4.2 Signer panel
 
-The subject is a pubkey. The header is its own layout: kind 0 banner,
-picture, and display name, the npub on the identity line, and the word
-**Nostr user**. It has no @handle and no X chrome. One line says that the name
+The subject is a pubkey. The card is purple: kind 0 picture and display name, and
+the npub on the identity line. It has no @handle and no X chrome. One line says that the name
 and photo come from Nostr and can differ from X. A missing kind 0 profile still
 shows the npub inside that Signer frame.
 
-- **Connected on X** lists every avatar whose resolution is this pubkey, above
+- **Connected on X** lists every avatar whose resolution is this pubkey, below
   the trust button. Each row opens that Avatar panel. Losing and contested claims are omitted. A row
   shows **Verified** when the identity link names this pubkey and the pubkey
   binds the avatar, and the claim count when it has claims.
@@ -425,7 +434,10 @@ The direction for this panel, and for how much of the key people see, is
 
 Opened from the **Connected on Nostr** row. It asks whether this X user and
 this Nostr user belong to the same person. Each side opens its own panel.
-Back returns to the X user. It is not a third profile.
+Back returns to the X user. It is not a third profile. The card has the question and
+both sides. The answer is in words (`connectionAnswer`): Verified, Confirmed by you,
+Confirmed by a number of people (amber when as many name another Nostr user), From X bio,
+Not in use, Not confirmed, Removed by you, or Not connected.
 
 - **Resolved status** follows [§ 3.5](#35-identity-link). A verified binding
   shows that signer and marks the pair verified. Otherwise the tally winner is

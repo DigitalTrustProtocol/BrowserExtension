@@ -291,7 +291,7 @@ export function postHeaderRatingView(
   const own = rating.own
   if (own) {
     return {
-      label: t('panel.subjectHeader.ratedByMe'),
+      label: t('panel.subjectHeader.ratedByYou'),
       stars: formatRatingStars(own.score),
       tone: ratingTone(ratingScoreTone(own.score, band)),
       popup: ownRatingPopup(own.labels, own.content, t),

@@ -53,6 +53,7 @@ const STRINGS: Record<string, string> = {
   'panel.statementScan.loadMore': en['panel.statementScan.loadMore'],
   'panel.statementScan.loadMoreOf': en['panel.statementScan.loadMoreOf'],
   'panel.binding.verified': en['panel.binding.verified'],
+  'panel.binding.confirmedByYou': 'Confirmed by you',
   'panel.binding.count': en['panel.binding.count'],
 }
 
@@ -685,6 +686,7 @@ describe('signerBindingNote', () => {
   it('shows Verified and the claim count', () => {
     expect(signerBindingNote({ count: 2, verified: true }, translate)).toBe('Verified · Confirmed by 2')
     expect(signerBindingNote({ count: 1, verified: false }, translate)).toBe('Confirmed by 1')
+    expect(signerBindingNote({ count: 2, verified: false, own: true }, translate)).toBe('Confirmed by you')
   })
 
   it('shows nothing for an identity link with no claims', () => {

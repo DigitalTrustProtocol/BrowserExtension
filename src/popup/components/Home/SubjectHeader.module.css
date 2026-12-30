@@ -1,82 +1,35 @@
-.root {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-  max-width: 100%;
-  margin-inline: -14px;
-  padding: 0 0 4px;
-}
-
-.hero,
-.heroAccount {
+.banner {
   position: relative;
-  width: 100%;
   aspect-ratio: 3 / 1;
   overflow: hidden;
   background: var(--brand-light);
 }
 
-.bannerClip {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-
-.photo,
-.fallback {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+.noBanner {
+  aspect-ratio: 6 / 1;
 }
 
 .photo {
+  position: absolute;
+  inset: 0;
   display: block;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
   object-position: center;
 }
 
-.fallback {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--brand-light);
-  color: var(--brand-hover);
-  font-weight: 800;
-  font-size: 72px;
-  letter-spacing: -0.04em;
-  line-height: 1;
-}
-
-.avatarRow {
-  position: relative;
-  z-index: 2;
-  padding-inline: 14px;
-  margin-top: -36px;
-  margin-bottom: 8px;
-  pointer-events: none;
-}
-
 .avatarWrap {
   position: relative;
+  margin: -40px 0 0 10px;
   width: 72px;
   height: 72px;
   border-radius: 50%;
-  border: 4px solid var(--bg-page, #fff);
+  border: 4px solid var(--bg-surface);
   overflow: hidden;
   background: var(--brand-light);
   box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
   box-sizing: content-box;
-  pointer-events: auto;
-  flex-shrink: 0;
-}
-
-.kindBadge {
-  position: absolute;
-  right: 14px;
-  bottom: 0;
-  pointer-events: auto;
 }
 
 .avatarImg,
@@ -103,107 +56,17 @@
   line-height: 1;
 }
 
-.heroLeft {
-  position: absolute;
-  top: 10px;
-  left: 10px;
-  z-index: 3;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: calc(100% - 160px);
-}
-
-.history {
-  display: flex;
-  gap: 6px;
-  flex-shrink: 0;
-}
-
-.historyBtn {
-  margin: 0;
-  padding: 0;
-  inline-size: 32px;
-  block-size: 32px;
-  border: 1px solid var(--card-border);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  color: var(--text-heading);
-  background: var(--bg-page-solid);
-  box-shadow: 0 1px 3px rgb(15 23 22 / 16%);
-}
-
-.historyBtn:hover:not(:disabled) {
-  background: var(--card-active);
-  border-color: color-mix(in srgb, var(--brand) 45%, var(--card-border));
-}
-
-.historyBtn:focus-visible {
-  outline: 2px solid var(--brand);
-  outline-offset: 2px;
-}
-
-.demoModeLabel {
-  margin: 0;
-  padding: 5px 8px;
-  border-radius: 999px;
-  background: var(--bg-page-solid);
-  box-shadow: 0 1px 3px rgb(15 23 22 / 16%);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent, #0ea5e9);
-  white-space: nowrap;
-}
-
-.historyBtn:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
-@media (forced-colors: active) {
-  .historyBtn {
-    background: Canvas;
-    color: CanvasText;
-    outline: 1px solid CanvasText;
-  }
-
-  .historyBtn:disabled {
-    opacity: 1;
-    color: GrayText;
-  }
-}
-
 .text,
 .textAccount {
-  min-width: 0;
-  padding-inline: 14px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  padding: 14px;
 }
 
 .textAccount {
-  padding-top: 4px;
-}
-
-.nameRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.titleCluster {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 8rem;
+  padding-top: 6px;
 }
 
 .title {
@@ -255,52 +118,10 @@
   text-decoration-color: #e5484d;
 }
 
-.scoreStars {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-inline-start: 6px;
-}
-
-.scoreWrap {
-  position: relative;
-  display: inline-flex;
-  flex: 0 1 auto;
-  margin-left: auto;
-  min-width: 0;
-  outline: none;
-  cursor: help;
-}
-
 .warnSign {
   margin-left: 5px;
   vertical-align: -2px;
   color: #d49b16;
-}
-
-.scoreBoard {
-  display: none;
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  z-index: 12;
-  width: max-content;
-  max-width: 220px;
-  padding: 10px 12px;
-  border: 1px solid var(--card-border);
-  border-radius: 10px;
-  background: var(--bg-elevated);
-  box-shadow: 0 4px 16px rgb(0 0 0 / 16%);
-  color: var(--text-body);
-  white-space: normal;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-}
-
-.scoreWrap:hover .scoreBoard,
-.scoreWrap:focus .scoreBoard,
-.scoreWrap:focus-within .scoreBoard {
-  display: block;
 }
 
 .subtitle {
@@ -373,53 +194,6 @@
   outline-offset: 2px;
 }
 
-.actionRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  min-width: 0;
-}
-
-.actionSpacer {
-  flex: 1;
-  min-width: 0;
-}
-
-.graphActions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.graphAction {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin: 0;
-  padding: 4px 6px;
-  border: none;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--brand, #1d9bf0);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.2;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.graphAction:hover {
-  background: rgba(13, 148, 136, 0.06);
-  color: var(--text-body);
-}
-
-.graphAction svg {
-  flex-shrink: 0;
-}
-
 .pulse {
   animation: subjectHeaderPulse 1.1s ease-in-out infinite;
 }
@@ -434,38 +208,14 @@
   }
 }
 
-.signerRoot {
-  gap: 12px;
-  padding-top: 4px;
-  padding-inline: 14px;
-}
-
-.signerBar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  min-height: 40px;
-  max-width: calc(100% - 160px);
-}
-
-.signerBar .demoModeLabel {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.signerIdentity {
+.signerCard {
   display: grid;
   grid-template-columns: 72px minmax(0, 1fr);
   column-gap: 12px;
-  row-gap: 10px;
   align-items: center;
-  min-width: 0;
   padding: 12px;
-  border: 1px solid var(--nostr-border);
-  border-radius: 16px;
-  background: var(--nostr-light);
+  --panel-card-border: var(--nostr-border);
+  --panel-card: var(--nostr-light);
 }
 
 .signerFace {
@@ -520,20 +270,7 @@
   color: var(--text-heading);
 }
 
-.signerActions {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
 @media (forced-colors: active) {
-  .signerIdentity {
-    border: 1px solid CanvasText;
-    background: Canvas;
-  }
-
   .signerFace {
     border: 1px solid CanvasText;
     background: Canvas;

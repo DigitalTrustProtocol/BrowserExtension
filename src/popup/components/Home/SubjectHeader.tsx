@@ -1,17 +1,12 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useRef,
   useState,
   type ReactNode,
 } from 'react'
 import {
-  IconChevronLeft,
-  IconChevronRight,
-  IconLayers,
   IconNostrProfile,
-  IconMerge,
   IconUndo,
   IconUser,
   IconWarning,
@@ -61,10 +56,10 @@ import {
 } from './subjectHeaderFormat'
 import type { ImpersonateControlKind } from './impersonateControl'
 import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
-import { PanelKindBadge } from './PanelKind'
+import PanelFrame, { PanelBar, type PanelAnswer } from './PanelFrame'
 import PostHeader, { type PostHeaderDisplay } from './PostHeader'
-import TrustPill from '@components/TrustPill/TrustPill'
 import TrustScoreBoard from './TrustScoreBoard'
+import frame from './PanelFrame.module.css'
 import styles from './SubjectHeader.module.css'
 
 async function axRequest<T>(request: ExtensionRequest): Promise<T> {
@@ -149,33 +144,27 @@ async function openQuotedPost({ postId, ...quoted }: XQuotedPost): Promise<void>
   })
 }
 
-function CoverPhoto(props: {
-  src: string | undefined
-  loading: boolean
-}) {
-  const [imgFailed, setImgFailed] = useState(false)
-  const safeSrc = safeImageUrl(props.src)
-  const showImg = Boolean(safeSrc) && !imgFailed
-
-  if (showImg && safeSrc) {
-    return (
-      <img
-        className={styles.photo}
-        src={safeSrc}
-        alt=""
-        fetchPriority="high"
-        decoding="async"
-        referrerPolicy="no-referrer"
-        onError={() => setImgFailed(true)}
-      />
-    )
+/** The banner. A plain strip, half as high, for an X user without one. */
+function CoverPhoto(props: { src: string | undefined; loading: boolean }) {
+  const [failed, setFailed] = useState(false)
+  const src = failed ? undefined : safeImageUrl(props.src)
+  if (!src && !props.loading) {
+    return <div className={`${styles.banner} ${styles.noBanner}`} />
   }
-
   return (
-    <div
-      className={`${styles.fallback}${props.loading ? ` ${styles.pulse}` : ''}`}
-      aria-hidden="true"
-    />
+    <div className={`${styles.banner}${src ? '' : ` ${styles.pulse}`}`}>
+      {src ? (
+        <img
+          className={styles.photo}
+          src={src}
+          alt=""
+          fetchPriority="high"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : null}
+    </div>
   )
 }
 
@@ -276,7 +265,7 @@ function impersonateControlButton(
       return (
         <button
           type="button"
-          className={styles.graphAction}
+          className={frame.action}
           title={t('panel.subjectHeader.impersonateHint')}
           aria-label={t('panel.subjectHeader.impersonate')}
           onClick={onImpersonate}
@@ -289,7 +278,7 @@ function impersonateControlButton(
       return (
         <button
           type="button"
-          className={styles.graphAction}
+          className={frame.action}
           title={t('panel.subjectHeader.revertImpersonation')}
           aria-label={t('panel.subjectHeader.revertImpersonation')}
           onClick={onRevert}
@@ -303,41 +292,6 @@ function impersonateControlButton(
       return _exhaustive
     }
   }
-}
-
-export function SubjectHistory(props: {
-  canGoBack: boolean
-  canGoForward: boolean
-  onGoBack: () => void
-  onGoForward: () => void
-}) {
-  const { canGoBack, canGoForward, onGoBack, onGoForward } = props
-  return (
-    <div
-      className={styles.history}
-      role="group"
-      aria-label={t('panel.subjectHeader.history')}
-    >
-      <button
-        type="button"
-        className={styles.historyBtn}
-        disabled={!canGoBack}
-        aria-label={t('panel.subjectHeader.historyBack')}
-        onClick={onGoBack}
-      >
-        <IconChevronLeft size={18} aria-hidden="true" />
-      </button>
-      <button
-        type="button"
-        className={styles.historyBtn}
-        disabled={!canGoForward}
-        aria-label={t('panel.subjectHeader.historyForward')}
-        onClick={onGoForward}
-      >
-        <IconChevronRight size={18} aria-hidden="true" />
-      </button>
-    </div>
-  )
 }
 
 export default function SubjectHeader(props: {
@@ -377,7 +331,6 @@ export default function SubjectHeader(props: {
   const twitterId = twitterIdFromSubject(subject)
   const unboundPubkey = isUnboundPubkeySubject(subject)
   const { user, loading: userLoading } = useUser(twitterId)
-  const scoreBoardId = useId()
   const [loadedSubject, setLoadedSubject] = useState(subject.value)
   const [loading, setLoading] = useState(
     subject.type === 'p' || kind !== 'unknown',
@@ -685,21 +638,32 @@ export default function SubjectHeader(props: {
     .filter(Boolean)
     .join(' ')
   const bar = (
-    <div className={styles.signerBar}>
-      {showHistory ? (
-        <SubjectHistory
-          canGoBack={canGoBack}
-          canGoForward={canGoForward}
-          onGoBack={onGoBack}
-          onGoForward={onGoForward}
-        />
-      ) : null}
-      {demoMode ? (
-        <p className={styles.demoModeLabel} role="status">
-          {t('panel.demoMode')}
-        </p>
-      ) : null}
-    </div>
+    <PanelBar
+      history={
+        showHistory
+          ? { canGoBack, canGoForward, onGoBack, onGoForward }
+          : undefined
+      }
+      demoMode={demoMode}
+    />
+  )
+  const answer: PanelAnswer | undefined =
+    scoreText && scoreSummary
+      ? {
+          resolution: scoreSummary.resolution,
+          text: (
+            <>
+              {scoreText}
+              {warningSign}
+            </>
+          ),
+          popup: <TrustScoreBoard summary={scoreSummary} />,
+        }
+      : undefined
+  const controlButton = impersonateControlButton(
+    control,
+    onImpersonate,
+    onRevert,
   )
 
   if (parsed?.type === 'post') {
@@ -740,154 +704,87 @@ export default function SubjectHeader(props: {
       .filter(Boolean)
       .join(', ')
     return (
-      <header
-        className={`${styles.root} ${styles.signerRoot}`}
-        aria-label={signerLabel}
-        aria-busy={loading}
+      <PanelFrame
+        kind="signer"
+        label={signerLabel}
+        busy={loading}
+        bar={bar}
+        control={controlButton}
+        cardClassName={styles.signerCard}
+        answer={answer}
+        onPath={onPath}
+        onGraph={onGraph}
       >
-        {bar}
-        <PanelKindBadge kind="signer" />
-        <div className={styles.signerIdentity}>
-          <div className={styles.signerFace}>
-            <FacePhoto
-              key={avatar ?? `face:${subject.value}`}
-              src={avatar}
-              loading={loading}
-              fallback={<IconNostrProfile />}
-            />
-          </div>
-          <div className={styles.signerCopy}>
-            <div className={styles.nameRow}>
-              <div className={styles.titleCluster}>
-                <h2
-                  className={
-                    signerHasName || signerNamePending
-                      ? `${styles.title} ${styles.signerTitle}`
-                      : `${styles.title} ${styles.signerKeyTitle}`
-                  }
-                  title={signerNamePending ? undefined : title}
-                >
-                  {signerNamePending ? (
-                    <span
-                      className={`${styles.signerNameSkeleton} ${styles.pulse}`}
-                      aria-hidden="true"
-                    />
-                  ) : signerHasName ? (
-                    <span className={signerNameClass}>{title}</span>
-                  ) : (
-                    <span
-                      className={styles.signerNpub}
-                      spellCheck={false}
-                      translate="no"
-                    >
-                      {title}
-                    </span>
-                  )}
-                </h2>
-              </div>
-              {scoreText && scoreSummary ? (
-                <span
-                  className={styles.scoreWrap}
-                  tabIndex={0}
-                  aria-describedby={scoreBoardId}
-                >
-                  <TrustPill large resolution={scoreSummary.resolution}>{scoreText}{warningSign}</TrustPill>
-                  <span
-                    id={scoreBoardId}
-                    className={styles.scoreBoard}
-                    role="tooltip"
-                  >
-                    <TrustScoreBoard summary={scoreSummary} />
-                  </span>
-                </span>
-              ) : null}
-            </div>
-            {signerHasName ? (
-              <p className={styles.hint}>{t('panel.role.signerHint')}</p>
-            ) : null}
-            {(signerHasName || signerNamePending) && subtitle ? (
-              <p
+        <div className={styles.signerFace}>
+          <FacePhoto
+            key={avatar ?? `face:${subject.value}`}
+            src={avatar}
+            loading={loading}
+            fallback={<IconNostrProfile />}
+          />
+        </div>
+        <div className={styles.signerCopy}>
+          <h2
+            className={
+              signerHasName || signerNamePending
+                ? `${styles.title} ${styles.signerTitle}`
+                : `${styles.title} ${styles.signerKeyTitle}`
+            }
+            title={signerNamePending ? undefined : title}
+          >
+            {signerNamePending ? (
+              <span
+                className={`${styles.signerNameSkeleton} ${styles.pulse}`}
+                aria-hidden="true"
+              />
+            ) : signerHasName ? (
+              <span className={signerNameClass}>{title}</span>
+            ) : (
+              <span
                 className={styles.signerNpub}
-                title={subtitle}
                 spellCheck={false}
                 translate="no"
               >
-                {subtitle}
-              </p>
-            ) : null}
-          </div>
-          <div className={styles.signerActions}>
-            {control !== 'hidden' ? (
-              impersonateControlButton(control, onImpersonate, onRevert)
-            ) : (
-              <span className={styles.actionSpacer} />
+                {title}
+              </span>
             )}
-            <div className={styles.graphActions}>
-              <button
-                type="button"
-                className={styles.graphAction}
-                onClick={onPath}
-              >
-                <IconMerge size={14} aria-hidden="true" />
-                <span>{t('panel.path')}</span>
-              </button>
-              <button
-                type="button"
-                className={styles.graphAction}
-                onClick={onGraph}
-              >
-                <IconLayers size={14} aria-hidden="true" />
-                <span>{t('panel.graph')}</span>
-              </button>
-            </div>
-          </div>
+          </h2>
+          {signerHasName ? (
+            <p className={styles.hint}>{t('panel.role.signerHint')}</p>
+          ) : null}
+          {(signerHasName || signerNamePending) && subtitle ? (
+            <p
+              className={styles.signerNpub}
+              title={subtitle}
+              spellCheck={false}
+              translate="no"
+            >
+              {subtitle}
+            </p>
+          ) : null}
         </div>
-      </header>
+      </PanelFrame>
     )
   }
 
   return (
-    <header
-      className={styles.root}
-      aria-label={ariaLabel}
-      aria-busy={chromeLoading}
+    <PanelFrame
+      kind={isAccount ? 'avatar' : undefined}
+      label={ariaLabel}
+      busy={chromeLoading}
+      bar={bar}
+      control={controlButton}
+      answer={answer}
+      onPath={onPath}
+      onGraph={onGraph}
     >
-      <div className={isAccount ? styles.heroAccount : styles.hero}>
-        {isAccount ? (
-          <div className={styles.bannerClip}>
-            <CoverPhoto
-              key={picture ?? subject.value}
-              src={picture}
-              loading={loading}
-            />
-          </div>
-        ) : (
+      {isAccount ? (
+        <>
           <CoverPhoto
             key={picture ?? subject.value}
             src={picture}
-            loading={loading}
+            loading={chromeLoading}
           />
-        )}
-        {showHistory || demoMode ? (
-          <div className={styles.heroLeft}>
-            {showHistory ? (
-              <SubjectHistory
-                canGoBack={canGoBack}
-                canGoForward={canGoForward}
-                onGoBack={onGoBack}
-                onGoForward={onGoForward}
-              />
-            ) : null}
-            {demoMode ? (
-              <p className={styles.demoModeLabel} role="status">
-                {t('panel.demoMode')}
-              </p>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-      {isAccount ? (
-        <div className={styles.avatarRow}>
           <div className={styles.avatarWrap}>
             <FacePhoto
               key={avatar ?? `face:${subject.value}`}
@@ -896,61 +793,35 @@ export default function SubjectHeader(props: {
               fallback={letter || '?'}
             />
           </div>
-          <span className={styles.kindBadge}>
-            <PanelKindBadge kind="avatar" />
-          </span>
-        </div>
+        </>
       ) : null}
       <div className={isAccount ? styles.textAccount : styles.text}>
-        <div className={styles.nameRow}>
-          <div className={styles.titleCluster}>
-            <h2 className={styles.title} title={title}>
-              {isAccount && profileHref && !chromeLoading && !subtitle ? (
-                <a
-                  className={`${titleClass} ${styles.titleProfileLink}`}
-                  href={profileHref}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  {title}
-                </a>
-              ) : (
-                <span className={titleClass}>{title}</span>
-              )}
-              <XUserBadges
-                size={20}
-                {...(isAccount && renderedDisplay.verifiedType
-                  ? { verifiedType: renderedDisplay.verifiedType }
-                  : {})}
-                {...(isAccount && renderedDisplay.affiliationBadgePath
-                  ? {
-                      affiliationBadgePath:
-                        renderedDisplay.affiliationBadgePath,
-                    }
-                  : {})}
-                {...(isAccount && renderedDisplay.affiliationLabel
-                  ? { affiliationLabel: renderedDisplay.affiliationLabel }
-                  : {})}
-              />
-            </h2>
-          </div>
-          {scoreText && scoreSummary ? (
-            <span
-              className={styles.scoreWrap}
-              tabIndex={0}
-              aria-describedby={scoreBoardId}
+        <h2 className={styles.title} title={title}>
+          {isAccount && profileHref && !chromeLoading && !subtitle ? (
+            <a
+              className={`${titleClass} ${styles.titleProfileLink}`}
+              href={profileHref}
+              target="_blank"
+              rel="noreferrer"
             >
-              <TrustPill large resolution={scoreSummary.resolution}>{scoreText}{warningSign}</TrustPill>
-              <span
-                id={scoreBoardId}
-                className={styles.scoreBoard}
-                role="tooltip"
-              >
-                <TrustScoreBoard summary={scoreSummary} />
-              </span>
-            </span>
-          ) : null}
-        </div>
+              {title}
+            </a>
+          ) : (
+            <span className={titleClass}>{title}</span>
+          )}
+          <XUserBadges
+            size={20}
+            {...(isAccount && renderedDisplay.verifiedType
+              ? { verifiedType: renderedDisplay.verifiedType }
+              : {})}
+            {...(isAccount && renderedDisplay.affiliationBadgePath
+              ? { affiliationBadgePath: renderedDisplay.affiliationBadgePath }
+              : {})}
+            {...(isAccount && renderedDisplay.affiliationLabel
+              ? { affiliationLabel: renderedDisplay.affiliationLabel }
+              : {})}
+          />
+        </h2>
         {chromeLoading ? (
           <span className={`${styles.subtitleSkeleton} ${styles.pulse}`} />
         ) : isAccount && subtitle && profileHref ? (
@@ -971,32 +842,7 @@ export default function SubjectHeader(props: {
         {hint && !chromeLoading ? (
           <p className={styles.hint}>{hint}</p>
         ) : null}
-        <div className={styles.actionRow}>
-          {control !== 'hidden' ? (
-            impersonateControlButton(control, onImpersonate, onRevert)
-          ) : (
-            <span className={styles.actionSpacer} />
-          )}
-          <div className={styles.graphActions}>
-            <button
-              type="button"
-              className={styles.graphAction}
-              onClick={onPath}
-            >
-              <IconMerge size={14} aria-hidden="true" />
-              <span>{t('panel.path')}</span>
-            </button>
-            <button
-              type="button"
-              className={styles.graphAction}
-              onClick={onGraph}
-            >
-              <IconLayers size={14} aria-hidden="true" />
-              <span>{t('panel.graph')}</span>
-            </button>
-          </div>
-        </div>
       </div>
-    </header>
+    </PanelFrame>
   )
 }

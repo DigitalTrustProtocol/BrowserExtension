@@ -205,7 +205,7 @@ describe('unidentified subject headers', () => {
 
 const t = (key: string, params?: Record<string, string | number>): string => {
   if (key === 'panel.subjectHeader.rated') return 'Rated'
-  if (key === 'panel.subjectHeader.ratedByMe') return 'Rated by me'
+  if (key === 'panel.subjectHeader.ratedByYou') return 'Rated by you'
   if (key === 'panel.subjectHeader.ratingCount') return `${params?.count} ratings`
   if (key === 'panel.subjectHeader.noStatement') return 'No statement'
   if (key === 'content.rating.labelSpam') return 'Spam'
@@ -267,7 +267,7 @@ describe('postHeaderRatingView', () => {
         t,
       ),
     ).toEqual({
-      label: 'Rated by me',
+      label: 'Rated by you',
       stars: '1',
       tone: 'misleading',
       popup: 'Misleading · Too thin.',
@@ -296,7 +296,7 @@ describe('postHeaderRatingView', () => {
         t,
       ),
     ).toEqual({
-      label: 'Rated by me',
+      label: 'Rated by you',
       stars: '5',
       tone: 'trust',
       popup: 'No statement',

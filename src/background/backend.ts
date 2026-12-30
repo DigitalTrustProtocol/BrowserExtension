@@ -4789,14 +4789,17 @@ export class AttentionXBackend {
     return this.#ensureGraphReady().then(() => {
       const root = rootPubkey ?? this.#viewer().pubkey
       if (!/^[0-9a-f]{64}$/.test(root)) throw new Error('Invalid root pubkey')
-      return this.#ctx.graphManager.querySignerBindings({
-        rootPubkey: root,
-        subject,
-        context: trustQueryContextForSubject(subject),
-        now,
-        bounds,
-        bindingFollow: this.#bindingFollow(),
-      })
+      return this.#ctx.graphManager.querySignerBindings(
+        {
+          rootPubkey: root,
+          subject,
+          context: trustQueryContextForSubject(subject),
+          now,
+          bounds,
+          bindingFollow: this.#bindingFollow(),
+        },
+        this.#viewer().pubkey,
+      )
     })
   }
 

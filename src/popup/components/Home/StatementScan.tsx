@@ -1220,14 +1220,15 @@ function StatementRowSkeleton() {
   )
 }
 
-/** Note beside an X user on the Nostr panel: Verified, the claim count, both, or nothing. */
+/** Note beside an X user on the Nostr panel: Verified, who confirmed it, both, or nothing. */
 export function signerBindingNote(
-  row: Pick<SignerBindingAvatar, 'count' | 'verified'>,
+  row: Pick<SignerBindingAvatar, 'count' | 'verified' | 'own'>,
   translate: Translate = t,
 ): string {
   const parts: string[] = []
   if (row.verified) parts.push(translate('panel.binding.verified'))
-  if (row.count > 0) parts.push(translate('panel.binding.count', { count: row.count }))
+  if (row.own) parts.push(translate('panel.binding.confirmedByYou'))
+  else if (row.count > 0) parts.push(translate('panel.binding.count', { count: row.count }))
   return parts.join(' · ')
 }
 

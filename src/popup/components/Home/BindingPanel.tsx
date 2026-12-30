@@ -14,15 +14,16 @@ import { useUser } from '../../../shared/hooks/useUser'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
 import BindingTabs from './BindingTabs'
 import {
+  connectionAnswer,
   connectionFor,
-  connectionNote,
   pairAuthors,
   pairEvidence,
-  type ConnectionState,
+  type Connection,
 } from './connection-state'
 import { loadKind0ChromeBatch, type Kind0Chrome } from './kind0Chrome'
 import NostrUserPicker from './NostrUserPicker'
-import { IdentityFace, PanelKindBadge } from './PanelKind'
+import PanelFrame, { PanelBar } from './PanelFrame'
+import { IdentityFace } from './PanelKind'
 import {
   currentHeroPubkey,
   searchableSignerPubkeys,
@@ -30,7 +31,6 @@ import {
   signerHeroOwnControl,
 } from './signer-hero'
 import { xIdentityToAuthorDisplay } from './StatementScan'
-import { SubjectHistory } from './SubjectHeader'
 import styles from './BindingPanel.module.css'
 
 async function axRequest<T>(request: ExtensionRequest): Promise<T> {
@@ -41,12 +41,16 @@ async function axRequest<T>(request: ExtensionRequest): Promise<T> {
   return response.data
 }
 
-function explain(state: ConnectionState): string {
+function explain(connection: Connection): string {
+  const { state } = connection
   switch (state) {
     case 'verified':
       return t('panel.binding.explainVerified')
     case 'people':
-      return t('panel.binding.explainPeople')
+      if (!connection.own) return t('panel.binding.explainPeople')
+      return connection.count > 1
+        ? t('panel.binding.explainOwnAndPeople')
+        : t('panel.binding.explainOwn')
     case 'bio':
       return t('panel.binding.explainBio')
     case 'other':
@@ -169,7 +173,6 @@ export default function BindingPanel(props: {
   const xUser = user ? xIdentityToAuthorDisplay(user) : undefined
   const xName = xUser?.name ?? accountId
   const connection = connectionFor(binding, signer)
-  const status = connectionNote(connection, t)
   const own = signerHeroOwnControl({
     signer,
     viewerPubkey: props.viewerPubkey,
@@ -254,7 +257,7 @@ export default function BindingPanel(props: {
   const verdict =
     connection.state === 'other' && beaten
       ? t('panel.binding.explainOtherVerified')
-      : explain(connection.state)
+      : explain(connection)
   const pickLabel = signer
     ? t('panel.binding.pickSigner')
     : t('panel.binding.chooseSigner')
@@ -264,82 +267,86 @@ export default function BindingPanel(props: {
 
   return (
     <article className={styles.root} aria-label={t('panel.role.binding')}>
-      <div className={styles.bar}>
-        <SubjectHistory
-          canGoBack
-          canGoForward={props.canGoForward}
-          onGoBack={props.onGoBack}
-          onGoForward={props.onGoForward}
-        />
-        {props.demoMode ? (
-          <p className={styles.demo} role="status">
-            {t('panel.demoMode')}
-          </p>
-        ) : null}
-      </div>
-      <header className={styles.header}>
-        <PanelKindBadge kind="binding" />
+      <PanelFrame
+        kind="binding"
+        label={t('panel.role.bindingHint')}
+        busy={loading}
+        bar={
+          <PanelBar
+            history={{
+              canGoBack: true,
+              canGoForward: props.canGoForward,
+              onGoBack: props.onGoBack,
+              onGoForward: props.onGoForward,
+            }}
+            demoMode={props.demoMode}
+          />
+        }
+        cardClassName={styles.card}
+        answer={
+          loading ? undefined : connectionAnswer(connection, t)
+        }
+      >
         <h2 className={styles.question}>{t('panel.role.bindingHint')}</h2>
-      </header>
-
-      <div className={styles.pair}>
-        <button
-          type="button"
-          className={`${styles.side} ${styles.sideX}`}
-          aria-label={`${t('panel.binding.openAvatar')}, ${xName}`}
-          onClick={() => props.onOpenAvatar(subjectValue)}
-        >
-          <span className={styles.sideKind}>{t('panel.role.avatar')}</span>
-          <IdentityFace network="x" src={xUser?.picture} name={xName} large />
-          <span className={styles.sideName}>{xName}</span>
-          {xUser?.handle ? (
-            <span className={styles.sideId}>@{xUser.handle}</span>
-          ) : null}
-        </button>
-        <span
-          className={
-            connection.state === 'verified' || connection.state === 'people'
-              ? `${styles.link} ${styles.linkOn}`
-              : styles.link
-          }
-          aria-hidden="true"
-        >
-          <IconLink size={20} />
-        </span>
-        {signer ? (
+        <div className={styles.pair}>
           <button
             type="button"
-            className={`${styles.side} ${styles.sideNostr}`}
-            aria-label={`${t('panel.binding.openSigner')}, ${nostrName(signer)}`}
-            onClick={() => props.onOpenSigner(signer)}
+            className={`${styles.side} ${styles.sideX}`}
+            aria-label={`${t('panel.binding.openAvatar')}, ${xName}`}
+            onClick={() => props.onOpenAvatar(subjectValue)}
           >
-            <span className={styles.sideKind}>{t('panel.role.signer')}</span>
-            <IdentityFace
-              network="nostr"
-              src={kind0[signer]?.picture}
-              name={nostrName(signer)}
-              large
-            />
-            <span className={styles.sideName}>{nostrName(signer)}</span>
-            {names[signer] ? (
-              <span className={styles.sideId}>
-                {signerHeroLabel(signer, undefined)}
-              </span>
+            <span className={styles.sideKind}>{t('panel.role.avatar')}</span>
+            <IdentityFace network="x" src={xUser?.picture} name={xName} large />
+            <span className={styles.sideName}>{xName}</span>
+            {xUser?.handle ? (
+              <span className={styles.sideId}>@{xUser.handle}</span>
             ) : null}
           </button>
-        ) : (
-          <div className={`${styles.side} ${styles.sideNostr} ${styles.sideEmpty}`}>
-            <span className={styles.sideKind}>{t('panel.role.signer')}</span>
-            <span className={styles.sideName}>
-              {t(
-                connection.state === 'removed'
-                  ? 'panel.connected.noNostrChosen'
-                  : 'panel.connected.noNostr',
-              )}
-            </span>
-          </div>
-        )}
-      </div>
+          <span
+            className={
+              connection.state === 'verified' || connection.state === 'people'
+                ? `${styles.link} ${styles.linkOn}`
+                : styles.link
+            }
+            aria-hidden="true"
+          >
+            <IconLink size={20} />
+          </span>
+          {signer ? (
+            <button
+              type="button"
+              className={`${styles.side} ${styles.sideNostr}`}
+              aria-label={`${t('panel.binding.openSigner')}, ${nostrName(signer)}`}
+              onClick={() => props.onOpenSigner(signer)}
+            >
+              <span className={styles.sideKind}>{t('panel.role.signer')}</span>
+              <IdentityFace
+                network="nostr"
+                src={kind0[signer]?.picture}
+                name={nostrName(signer)}
+                large
+              />
+              <span className={styles.sideName}>{nostrName(signer)}</span>
+              {names[signer] ? (
+                <span className={styles.sideId}>
+                  {signerHeroLabel(signer, undefined)}
+                </span>
+              ) : null}
+            </button>
+          ) : (
+            <div className={`${styles.side} ${styles.sideNostr} ${styles.sideEmpty}`}>
+              <span className={styles.sideKind}>{t('panel.role.signer')}</span>
+              <span className={styles.sideName}>
+                {t(
+                  connection.state === 'removed'
+                    ? 'panel.connected.noNostrChosen'
+                    : 'panel.connected.noNostr',
+                )}
+              </span>
+            </div>
+          )}
+        </div>
+      </PanelFrame>
 
       {loading ? (
         <SectionHint>{t('panel.notesLoading')}</SectionHint>
@@ -355,7 +362,6 @@ export default function BindingPanel(props: {
         </div>
       ) : (
         <div className={styles.verdict} role="status">
-          {status ? <p className={styles.status}>{status}</p> : null}
           {connection.state !== 'removed' ? (
             <p className={styles.explain}>{verdict}</p>
           ) : null}

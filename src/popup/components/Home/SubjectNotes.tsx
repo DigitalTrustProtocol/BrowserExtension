@@ -363,21 +363,6 @@ export default function SubjectNotes(props: {
           {error}
         </p>
       ) : null}
-      {kind === 'avatar' ? (
-        <ConnectedOnNostr
-          subject={subject}
-          viewerPubkey={viewer?.pubkey}
-          onOpenBinding={(signer) =>
-            setBindingFocus({ avatar: subject.value, signer })
-          }
-        />
-      ) : null}
-      {kind === 'signer' ? (
-        <ConnectedOnX
-          subject={subject}
-          onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
-        />
-      ) : null}
       {waiting ? (
         <p className={styles.muted}>{t('panel.notesLoading')}</p>
       ) : null}
@@ -413,6 +398,21 @@ export default function SubjectNotes(props: {
         onChanged={() => void load()}
         onOpenSigner={(pubkey) => selectSubject({ type: 'p', value: pubkey })}
       />
+      {kind === 'avatar' ? (
+        <ConnectedOnNostr
+          subject={subject}
+          viewerPubkey={viewer?.pubkey}
+          onOpenBinding={(signer) =>
+            setBindingFocus({ avatar: subject.value, signer })
+          }
+        />
+      ) : null}
+      {kind === 'signer' ? (
+        <ConnectedOnX
+          subject={subject}
+          onOpenAvatar={(avatar) => selectSubject({ type: 'i', value: avatar })}
+        />
+      ) : null}
       {kind !== 'post' && trust ? (
         <StatementScan variant="users" trust={trust} />
       ) : null}

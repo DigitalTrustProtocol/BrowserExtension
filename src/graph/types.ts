@@ -176,6 +176,8 @@ export interface SignerBindingAvatar {
   count: number
   /** The identity link names this signer and the signer binds the avatar. */
   verified: boolean
+  /** The operator binds the avatar to this signer. */
+  own?: boolean
 }
 
 /** Signer panel Bindings: every avatar whose resolution is this pubkey. */

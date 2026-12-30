@@ -286,7 +286,7 @@ describe('executeSignerBindingsQuery', () => {
       rootPubkey: ROOT,
       subject: pubkey(signer),
       now: NOW,
-    })
+    }, ROOT)
     return { avatars: result.avatars, walks: resolver.walks }
   }
 
@@ -325,6 +325,21 @@ describe('executeSignerBindingsQuery', () => {
       walks: 1,
     })
     expect(signerBindings(harness, ALICE).avatars).toEqual([])
+  })
+
+  it('says which avatars the operator bound to the signer', () => {
+    const harness = new HeapTrustHarness([
+      trustRecord('root-alice', ROOT, pubkey(ALICE), 1),
+      trustRecord('root-avatar', ROOT, user(AVATAR), 1),
+      trustRecord('root-avatar2', ROOT, user(AVATAR2), 1),
+    ])
+    harness.trustGraph.applyBinding(bind(ROOT, AVATAR, BOB, 3))
+    harness.trustGraph.applyBinding(bind(ALICE, AVATAR2, BOB, 4))
+
+    expect(signerBindings(harness, BOB).avatars).toEqual([
+      { avatar: AVATAR, count: 1, verified: false, own: true },
+      { avatar: AVATAR2, count: 1, verified: false },
+    ])
   })
 
   it('reads a claim past the degree where the avatar is found', () => {
@@ -503,7 +518,7 @@ describe('executeBindingQuery, the asker\'s own statement', () => {
         executeSignerBindingsQuery(harness.graph, stepResolver, {
           ...query,
           subject: pubkey(key),
-        }).avatars.map((row) => row.avatar),
+        }, ROOT).avatars.map((row) => row.avatar),
       signer: executeAvatarSignerQuery(harness.graph, stepResolver, query, AVATAR),
     }
   }

@@ -403,11 +403,19 @@ export class GraphManager {
    * Signer panel Bindings: avatars whose resolution is this pubkey. Walks
    * only when a kind 37911 names it. Not timed and not memoized.
    */
-  querySignerBindings(query: TrustQuery): SignerBindingsQueryResult {
-    return executeSignerBindingsQuery(this.#ctx.graph, stepResolver, {
-      ...query,
-      bounds: { ...this.defaultBounds, ...query.bounds },
-    })
+  querySignerBindings(
+    query: TrustQuery,
+    operatorPubkey: string,
+  ): SignerBindingsQueryResult {
+    return executeSignerBindingsQuery(
+      this.#ctx.graph,
+      stepResolver,
+      {
+        ...query,
+        bounds: { ...this.defaultBounds, ...query.bounds },
+      },
+      operatorPubkey,
+    )
   }
 
   /**

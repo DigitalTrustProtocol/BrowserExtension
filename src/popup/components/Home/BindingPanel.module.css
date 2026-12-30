@@ -3,40 +3,19 @@
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  padding: 4px 0 8px;
+  padding: 0 0 8px;
 }
 
-/* The app controls float over the top right corner. */
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  max-width: calc(100% - 160px);
-}
-
-.demo {
-  margin: 0;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent, #0ea5e9);
-}
-
-.header {
+.card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
+  padding: 12px;
 }
 
 .question {
   margin: 0;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
   line-height: 1.3;
   color: var(--text-heading);
@@ -137,13 +116,6 @@ button.side:hover .sideName {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-}
-
-.status {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--text-heading);
 }
 
 .explain {

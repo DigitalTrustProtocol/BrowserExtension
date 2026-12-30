@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { BindingPair, BindingQueryResult } from '../../../graph'
 import en from '../../../../public/locales/en.json'
-import { connectionFor, connectionNote, pairEvidence } from './connection-state'
+import {
+  connectionAnswer,
+  connectionFor,
+  connectionNote,
+  pairEvidence,
+  type ConnectionState,
+} from './connection-state'
 
 const ada = 'ab'.repeat(32)
 const bea = 'cd'.repeat(32)
@@ -112,6 +118,26 @@ describe('pairEvidence', () => {
     expect(pairEvidence(half, ada.toUpperCase())).toEqual({ bio: true, claim: false })
     expect(pairEvidence(half, bea)).toEqual({ bio: false, claim: true })
     expect(pairEvidence(half, '')).toEqual({ bio: false, claim: false })
+  })
+})
+
+describe('connectionAnswer', () => {
+  const words = en as Record<string, string>
+  const translate = (key: string, params?: Record<string, string | number>): string =>
+    (words[key] ?? key).replace('{count}', String(params?.count))
+  it('always says something', () => {
+    const answer = (state: ConnectionState, own = false, contested = false) =>
+      connectionAnswer({ state, count: 2, contested, own }, translate)
+    expect(answer('verified', true)).toEqual({ text: 'Verified', resolution: 'trusted' })
+    expect(answer('people', true)).toEqual({ text: 'Confirmed by you', resolution: 'trusted' })
+    expect(answer('people')).toEqual({ text: 'Confirmed by 2', resolution: 'trusted' })
+    // No pair is in use, so it is not green.
+    expect(answer('people', false, true).resolution).toBe('mixed')
+    expect(answer('bio')).toEqual({ text: 'From X bio' })
+    expect(answer('other', true)).toEqual({ text: 'Not in use' })
+    expect(answer('removed')).toEqual({ text: 'Removed by you' })
+    expect(answer('none')).toEqual({ text: 'Not confirmed' })
+    expect(answer('empty')).toEqual({ text: 'Not connected' })
   })
 })
 

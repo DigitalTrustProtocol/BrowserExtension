@@ -759,7 +759,7 @@ export default function CurationActions(props: {
   const deleteButton = showDelete ? (
     <button
       type="button"
-      className={`${styles.delete} ${styles.deleteOnChrome}`}
+      className={styles.retract}
       disabled={busy}
       onClick={() => {
         if (chromeRetractOpensTrustOverlay(panel)) openTrustOverlay('retract')
@@ -772,7 +772,6 @@ export default function CurationActions(props: {
       }
       aria-label={retractLabel}
     >
-      <IconUndo size={15} aria-hidden="true" />
       {retractLabel}
     </button>
   ) : null
@@ -812,9 +811,7 @@ export default function CurationActions(props: {
       >
         {launchLabel}
       </button>
-      {deleteButton ? (
-        <div className={styles.chromeRow}>{deleteButton}</div>
-      ) : null}
+      {deleteButton}
       <div id={statusId} className={styles.status} aria-live="polite">
         {busy ? t('panel.curate.publishing') : null}
       </div>

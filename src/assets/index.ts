@@ -27,6 +27,7 @@ export { default as IconCamera } from './IconCamera';
 export { default as IconTuner } from './IconTuner';
 export { default as IconDatabase } from './IconDatabase';
 export { default as IconCloud } from './IconCloud';
+export { default as IconMask } from './IconMask';
 export { default as IconMerge } from './IconMerge';
 export { default as IconPencil } from './IconPencil';
 export { default as IconPost } from './IconPost';

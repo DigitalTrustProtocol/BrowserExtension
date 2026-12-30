@@ -340,7 +340,7 @@ and the protocol say Avatar and Signer. **The UI never does.** It says
 
 | Panel | Label | Look |
 | --- | --- | --- |
-| Avatar | X user, X mark | X banner (half as high when there is none), **round** photo |
+| Avatar | X user, person mark | X banner (half as high when there is none), **round** photo |
 | Signer | Nostr user, key mark | No banner, **square** photo, purple. Without a kind 0 picture: the generic Nostr picture, never an initial |
 | Binding | Binding, link mark | A question with both sides next to each other. No banner, trust score, or trust button |
 | Post | X post, post mark | The post itself, small, in a card. No banner, no large photo, no title |

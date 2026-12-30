@@ -6,9 +6,9 @@ import {
   type ReactNode,
 } from 'react'
 import {
+  IconMask,
   IconNostrProfile,
   IconUndo,
-  IconUser,
   IconWarning,
 } from '@assets'
 import XUserBadges from '@components/XUserBadges/XUserBadges'
@@ -270,7 +270,7 @@ function impersonateControlButton(
           aria-label={t('panel.subjectHeader.impersonate')}
           onClick={onImpersonate}
         >
-          <IconUser size={14} aria-hidden="true" />
+          <IconMask size={14} aria-hidden="true" />
           <span>{t('panel.subjectHeader.impersonate')}</span>
         </button>
       )

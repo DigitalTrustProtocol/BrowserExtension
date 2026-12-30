@@ -139,56 +139,34 @@
   opacity: 0.6;
 }
 
-.delete {
+/* Seldom needed, so it does not compete with the button above it. */
+.retract {
+  align-self: center;
   margin: 0;
   padding: 4px 8px;
   border: none;
   border-radius: 8px;
   background: transparent;
-  color: var(--error);
+  color: var(--text-secondary);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 6px;
   font-family: inherit;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 500;
 }
 
-.delete:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--error) 12%, transparent);
+.retract:hover:not(:disabled) {
+  color: var(--error);
+  text-decoration: underline;
 }
 
-.delete:focus-visible {
-  outline: 2px solid var(--error);
+.retract:focus-visible {
+  outline: 2px solid var(--brand);
   outline-offset: 1px;
 }
 
-.delete:disabled {
+.retract:disabled {
   opacity: 0.4;
   cursor: not-allowed;
-}
-
-.chromeRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-width: 0;
-  gap: 8px;
-}
-
-.deleteOnChrome {
-  margin-left: auto;
-  block-size: 32px;
-  min-height: 32px;
-  padding: 0 10px;
-  border-radius: 16px;
-  align-self: center;
-  flex-shrink: 0;
-  background: color-mix(in srgb, var(--bg-page, #fff) 88%, transparent);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 18%);
 }
 
 .graphRow {

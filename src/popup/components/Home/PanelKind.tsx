@@ -3,6 +3,7 @@ import {
   IconLink,
   IconNostrProfile,
   IconPost,
+  IconUser,
 } from '@assets'
 import Avatar from '@components/Avatar/Avatar'
 import { t } from '@lib/i18n.js'
@@ -14,8 +15,8 @@ export type PanelFace = 'avatar' | 'signer' | 'binding' | 'post'
 function kindIcon(kind: PanelFace) {
   switch (kind) {
     case 'avatar':
-      // The label starts with an X. The logo before it would read "X X user".
-      return null
+      // Not the logo of X: before this label it would read "X X user".
+      return <IconUser size={14} aria-hidden="true" />
     case 'signer':
       return <IconKey size={14} aria-hidden="true" />
     case 'binding':
@@ -29,7 +30,7 @@ function kindIcon(kind: PanelFace) {
   }
 }
 
-/** Says what the panel is about. One label and color per kind, and an icon but for X. */
+/** Says what the panel is about. One label, color, and icon per kind. */
 export function PanelKindBadge({ kind }: { kind: PanelFace }) {
   return (
     <span className={`${styles.badge} ${styles[kind]}`}>

@@ -41,6 +41,7 @@ Use this page to pick the right doc for a task. For AI assistants, [AGENTS.md](.
 | Build or review Demo mode WoT seed data | [demo-wot.md](demo-wot.md) |
 | Run the local Nostr test relay | [test-relay.md](test-relay.md) |
 | Paste the Chrome Web Store long description | [chrome-web-store.md](chrome-web-store.md) |
+| See what to fix before submitting to the Chrome Web Store | [chrome-web-store-review.md](chrome-web-store-review.md) |
 
 ## File summary
 

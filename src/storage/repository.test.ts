@@ -1071,3 +1071,40 @@ describe('AttentionXRepository clearSyncData', () => {
     })
   })
 })
+
+describe('two things at once', () => {
+  // The version check opens without a version. Only the open of the app fails here.
+  it('keeps the data when one open fails', async () => {
+    const name = databaseName('open-failure')
+    const before = await openRepository(name)
+    await before.enqueueOutbox('a'.repeat(64), ['wss://one.example'], 1)
+    before.close()
+
+    const original = IDBFactory.prototype.open
+    IDBFactory.prototype.open = function (this: IDBFactory, target: string, version?: number) {
+      if (version === undefined) return original.call(this, target)
+      const request = {
+        error: new DOMException('Full disk while opening', 'QuotaExceededError'),
+        onerror: undefined as ((event: unknown) => void) | undefined,
+      }
+      setTimeout(() => request.onerror?.({ target: request, preventDefault() {}, stopPropagation() {} }), 0)
+      return request as unknown as IDBOpenDBRequest
+    }
+    try {
+      await expect(AttentionXRepository.open({ name })).rejects.toThrow('Full disk')
+    } finally {
+      IDBFactory.prototype.open = original
+    }
+    expect(await (await openRepository(name)).listOutbox()).toHaveLength(1)
+  })
+
+  it('keeps what both writers of one post row say', async () => {
+    const storage = await openRepository(databaseName('post-row'))
+    const details = { text: 'the whole post' }
+    await Promise.all([
+      storage.upsertPostChrome({ postId: '1', details }),
+      storage.upsertPostChrome({ postId: '1', headline: 'seen in the feed' }),
+    ])
+    expect(await storage.getPost('1')).toMatchObject({ details, headline: 'seen in the feed' })
+  })
+})

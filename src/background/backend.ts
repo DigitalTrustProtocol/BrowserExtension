@@ -3509,10 +3509,20 @@ export class AttentionXBackend {
         result.direct?.value === -1
       )
     }
+    // What the user rated with another of their accounts stays as well.
+    const own = await this.#ownAuthorPubkeys()
+    const ratedByOwn = (postId: string): boolean =>
+      this.#ctx.graphManager
+        .incomingRecords([`post:id:${postId}`])
+        .some((record) => own.has(record.pubkey.toLowerCase()))
     for (const post of await this.#ctx.repository.getAllPosts()) {
       // Pruned skeletons have no evidence on purpose; they mark what to refill.
       // A reload clears `prunedAt` before its events land, so keep those too.
-      if (post.prunedAt !== undefined || this.#postReload.has(post.postId)) {
+      if (
+        post.prunedAt !== undefined ||
+        this.#postReload.has(post.postId) ||
+        ratedByOwn(post.postId)
+      ) {
         keep.add(post.postId)
         continue
       }
@@ -9726,7 +9736,11 @@ export class AttentionXBackend {
     twitterId: string,
     build: (existing: AvatarRecord | undefined) => AvatarRecord | undefined,
   ): Promise<AvatarRecord | undefined> {
-    const record = await this.#ctx.repository.updateAvatar(twitterId, build)
+    const record = await this.#ctx.repository.updateAvatar(
+      twitterId,
+      build,
+      (lost) => this.#ctx.graphManager.putIdentityChrome(lost),
+    )
     if (record) this.#ctx.graphManager.putIdentityChrome(record)
     return record
   }

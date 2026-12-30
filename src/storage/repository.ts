@@ -474,9 +474,16 @@ export class AttentionXRepository {
     return portableTables({ events, avatars, posts })
   }
 
-  async clearAllStores(): Promise<void> {
+  /** `keepUnsent` spares the statements that no relay has yet. */
+  async clearAllStores(options: { keepUnsent?: boolean } = {}): Promise<void> {
     await this.db.transaction('rw', this.db.tables, async () => {
+      const unsent = options.keepUnsent
+        ? await this.db.outbox.filter((row) => !hasPublishedRelay(row)).toArray()
+        : []
+      const events = await this.db.nEvents.bulkGet(unsent.map((row) => row.eventId))
       await Promise.all(this.db.tables.map((table) => table.clear()))
+      await this.db.outbox.bulkPut(unsent)
+      await this.db.nEvents.bulkPut(events.filter((event) => event !== undefined))
     })
   }
 
@@ -865,9 +872,11 @@ export class AttentionXRepository {
       .delete()
   }
 
-  async putAvatar(avatar: AvatarRecord): Promise<void> {
+  /** Returns the other rows that lost this handle. */
+  async putAvatar(avatar: AvatarRecord): Promise<AvatarRecord[]> {
     const handle = avatar.handle ? normalizeHandle(avatar.handle) : ''
     const record: AvatarRecord = { ...avatar, handle }
+    const lost: AvatarRecord[] = []
     await this.db.transaction('rw', this.db.avatars, async () => {
       if (handle) {
         const owners = await this.db.avatars
@@ -876,30 +885,37 @@ export class AttentionXRepository {
           .toArray()
         for (const owner of owners) {
           if (owner.twitterId === record.twitterId) continue
-          await this.db.avatars.put({
+          lost.push({
             ...owner,
             handle: '',
             updatedAt: Math.max(owner.updatedAt, record.updatedAt),
           })
         }
+        await this.db.avatars.bulkPut(lost)
       }
       await this.db.avatars.put(record)
     })
+    return lost
   }
 
   /**
    * Read one row and write what `build` makes of it, in one transaction, so
    * two writers cannot overwrite each other. `undefined` writes nothing.
+   * `onHandleLost` gets the rows whose handle this account has now.
    */
   async updateAvatar(
     twitterId: string,
     build: (existing: AvatarRecord | undefined) => AvatarRecord | undefined,
+    onHandleLost?: (record: AvatarRecord) => void,
   ): Promise<AvatarRecord | undefined> {
-    return this.db.transaction('rw', this.db.avatars, async () => {
-      const record = build(await this.db.avatars.get(twitterId))
-      if (record) await this.putAvatar(record)
-      return record
+    let lost: AvatarRecord[] = []
+    const record = await this.db.transaction('rw', this.db.avatars, async () => {
+      const next = build(await this.db.avatars.get(twitterId))
+      if (next) lost = await this.putAvatar(next)
+      return next
     })
+    if (onHandleLost) lost.forEach(onHandleLost)
+    return record
   }
 
   async getAvatar(twitterId: string): Promise<AvatarRecord | undefined> {
@@ -977,53 +993,55 @@ export class AttentionXRepository {
     },
     observedAt = Date.now(),
   ): Promise<PostRecord> {
-    const existing = await this.db.posts.get(input.postId)
-    const authorHandle = input.authorHandle
-      ? normalizeHandle(input.authorHandle)
-      : undefined
-    const createdAt = existing?.createdAt ?? observedAt
-    const dataChanged =
-      (input.authorTwitterId !== undefined &&
-        input.authorTwitterId !== existing?.authorTwitterId) ||
-      (authorHandle !== undefined && authorHandle !== existing?.authorHandle) ||
-      (input.headline !== undefined && input.headline !== existing?.headline) ||
-      (input.role !== undefined && input.role !== existing?.role) ||
-      (input.parentPostId !== undefined &&
-        input.parentPostId !== existing?.parentPostId) ||
-      (input.details !== undefined &&
-        JSON.stringify(input.details) !== JSON.stringify(existing?.details))
-    const record: PostRecord = {
-      postId: input.postId,
-      ...(input.authorTwitterId || existing?.authorTwitterId
-        ? {
-            authorTwitterId:
-              input.authorTwitterId ?? existing?.authorTwitterId,
-          }
-        : {}),
-      ...(authorHandle || existing?.authorHandle
-        ? { authorHandle: authorHandle ?? existing?.authorHandle }
-        : {}),
-      ...(input.headline || existing?.headline
-        ? { headline: input.headline ?? existing?.headline }
-        : {}),
-      ...(input.role || existing?.role
-        ? { role: input.role ?? existing?.role }
-        : {}),
-      ...(input.parentPostId || existing?.parentPostId
-        ? { parentPostId: input.parentPostId ?? existing?.parentPostId }
-        : {}),
-      ...(input.details || existing?.details
-        ? { details: input.details ?? existing?.details }
-        : {}),
-      createdAt,
-      updatedAt: dataChanged
-        ? Math.max(existing?.updatedAt ?? 0, observedAt)
-        : (existing?.updatedAt ?? observedAt),
-      lastSeen: Math.max(existing?.lastSeen ?? 0, observedAt),
-      seenDays: nextSeenDays(existing?.lastSeen, existing?.seenDays, observedAt),
-    }
-    await this.db.posts.put(record)
-    return record
+    return this.db.transaction('rw', this.db.posts, async () => {
+      const existing = await this.db.posts.get(input.postId)
+      const authorHandle = input.authorHandle
+        ? normalizeHandle(input.authorHandle)
+        : undefined
+      const createdAt = existing?.createdAt ?? observedAt
+      const dataChanged =
+        (input.authorTwitterId !== undefined &&
+          input.authorTwitterId !== existing?.authorTwitterId) ||
+        (authorHandle !== undefined && authorHandle !== existing?.authorHandle) ||
+        (input.headline !== undefined && input.headline !== existing?.headline) ||
+        (input.role !== undefined && input.role !== existing?.role) ||
+        (input.parentPostId !== undefined &&
+          input.parentPostId !== existing?.parentPostId) ||
+        (input.details !== undefined &&
+          JSON.stringify(input.details) !== JSON.stringify(existing?.details))
+      const record: PostRecord = {
+        postId: input.postId,
+        ...(input.authorTwitterId || existing?.authorTwitterId
+          ? {
+              authorTwitterId:
+                input.authorTwitterId ?? existing?.authorTwitterId,
+            }
+          : {}),
+        ...(authorHandle || existing?.authorHandle
+          ? { authorHandle: authorHandle ?? existing?.authorHandle }
+          : {}),
+        ...(input.headline || existing?.headline
+          ? { headline: input.headline ?? existing?.headline }
+          : {}),
+        ...(input.role || existing?.role
+          ? { role: input.role ?? existing?.role }
+          : {}),
+        ...(input.parentPostId || existing?.parentPostId
+          ? { parentPostId: input.parentPostId ?? existing?.parentPostId }
+          : {}),
+        ...(input.details || existing?.details
+          ? { details: input.details ?? existing?.details }
+          : {}),
+        createdAt,
+        updatedAt: dataChanged
+          ? Math.max(existing?.updatedAt ?? 0, observedAt)
+          : (existing?.updatedAt ?? observedAt),
+        lastSeen: Math.max(existing?.lastSeen ?? 0, observedAt),
+        seenDays: nextSeenDays(existing?.lastSeen, existing?.seenDays, observedAt),
+      }
+      await this.db.posts.put(record)
+      return record
+    })
   }
 
   async getPost(postId: string): Promise<PostRecord | undefined> {

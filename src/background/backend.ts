@@ -192,6 +192,7 @@ import { fetchKind0Batch, setKind0QueryEvents } from '../lib/nostr/kind-0-fetch.
 import { externalKind0Display, parseKind0Content } from '../lib/nostr/kind-0.ts'
 import {
   DEMO_WOT_EXTRA_TAGS,
+  DEMO_WOT_MAX_STATEMENTS,
   demoWotAuthorProfile,
   demoWotMissingChainMembers,
   DEMO_TALLY_WITNESS_IDS,
@@ -207,8 +208,10 @@ import {
   nostrUserRanker,
   type NostrUserHit,
 } from '../shared/nostr-user-search'
+import { DemoEdges } from './demo-edges'
 import {
   createDemoWotGrower,
+  isDemoWotFull,
   type DemoWotGrower,
 } from './demo-wot-grow.ts'
 import {
@@ -1241,6 +1244,7 @@ export class AttentionXBackend {
   /** Relay reads that are still running. An aborted one may still write. */
   readonly #syncRuns = new Set<Promise<unknown>>()
   #demoGrowCatchUpDone = false
+  readonly #demoEdges = new DemoEdges(() => this.#ctx.graph)
   /** Operator kind 0 pubkeys already requested this SW session. */
   readonly #operatorMetadataSynced = new Set<string>()
 
@@ -9458,11 +9462,11 @@ export class AttentionXBackend {
         isDemo: () => this.#appMode() === 'demo' && !this.#leavingDemo,
         currentPubkey: () => this.#operator().pubkey ?? '',
         currentTwitterId: () => this.#operatorTwitterId(),
-        statementCount: () => this.#demoTrustEdges().length,
-        isWoven: (twitterId) => this.#demoSubjectWoven(twitterId),
+        statementCount: () => this.#demoEdges.count(),
+        isWoven: (twitterId) => this.#demoEdges.isWoven(twitterId),
         pairExists: (authorPubkey, subjectTwitterId) =>
-          this.#demoPairExists(authorPubkey, subjectTwitterId),
-        peerTwitterIds: () => this.#demoWovenUserIds(),
+          this.#demoEdges.pairExists(authorPubkey, subjectTwitterId),
+        peerTwitterIds: () => this.#demoEdges.wovenIds(),
         prepare: async () => {
           await this.#ctx.graphManager.ensureLoaded()
         },
@@ -9520,53 +9524,17 @@ export class AttentionXBackend {
     const existing = await this.#ctx.repository.getEventIdsByState(DEMO_EVENT_STATE)
     if (existing.length === 0) return
     await this.#ctx.graphManager.ensureLoaded()
+    // This runs each time the worker wakes up, and a click of the user waits behind it.
+    if (isDemoWotFull(this.#demoEdges.count())) return
     const identities = await this.#ctx.repository.getAllAvatars()
+    let room = DEMO_WOT_MAX_STATEMENTS - this.#demoEdges.count()
     for (const row of identities) {
+      if (room <= 0) return
       if (isDemoWotChainTwitterId(row.twitterId)) continue
-      if (this.#demoSubjectWoven(row.twitterId)) continue
+      if (this.#demoEdges.isWoven(row.twitterId)) continue
       this.#enqueueDemoGrow(row.twitterId)
+      room -= 1
     }
-  }
-
-  #demoTrustEdges(): EventRecord[] {
-    const out: EventRecord[] = []
-    let start = 0
-    for (;;) {
-      const page = this.#ctx.graphManager.storedRecordsFrom(start, 400)
-      for (const record of page.records) {
-        if (record.kind === 37909 || record.kind === 37910) out.push(record)
-      }
-      if (page.done) return out
-      start = page.next
-    }
-  }
-
-  #demoSubjectWoven(twitterId: string): boolean {
-    const userSubject = `user:id:${twitterId}`
-    for (const edge of this.#demoTrustEdges()) {
-      if (edge.kind === 37910 && edge.i === userSubject) return true
-    }
-    return false
-  }
-
-  #demoPairExists(authorPubkey: string, subjectTwitterId: string): boolean {
-    const author = authorPubkey.trim().toLowerCase()
-    const userSubject = `user:id:${subjectTwitterId}`
-    for (const edge of this.#demoTrustEdges()) {
-      if (edge.kind !== 37910 || edge.pubkey !== author) continue
-      if (edge.i === userSubject) return true
-    }
-    return false
-  }
-
-  #demoWovenUserIds(): string[] {
-    const ids = new Set<string>()
-    for (const edge of this.#demoTrustEdges()) {
-      if (edge.kind !== 37910 || !edge.i.startsWith('user:id:')) continue
-      const id = edge.i.slice('user:id:'.length)
-      if (/^\d+$/.test(id)) ids.add(id)
-    }
-    return [...ids]
   }
 
   async #deleteUserData(mode: unknown): Promise<DeleteUserDataResult> {

@@ -7,6 +7,7 @@
  */
 
 import {
+  DEMO_WOT_GROW_MAX_PER_USER,
   DEMO_WOT_MAX_STATEMENTS,
   isDemoWotChainTwitterId,
   planDemoWotUserGrow,
@@ -16,6 +17,14 @@ import {
 export const DEMO_WOT_GROW_YIELD_MS = 50
 export const DEMO_WOT_GROW_BROADCAST_TRAIL_MS = 1_000
 export const DEMO_WOT_GROW_BROADCAST_MAX_MS = 2_000
+
+/**
+ * No room for one more account. Every account brings more than one statement, so a
+ * network that waits for exactly the maximum would try all accounts and never be full.
+ */
+export function isDemoWotFull(statementCount: number): boolean {
+  return statementCount + DEMO_WOT_GROW_MAX_PER_USER > DEMO_WOT_MAX_STATEMENTS
+}
 
 export interface DemoWotGrowPort {
   isDemo(): boolean
@@ -89,6 +98,14 @@ export function createDemoWotGrower(
     trailTimer = setTimeout(flushBroadcast, timing.trailMs)
   }
 
+  /** The others are not needed either. Leaving Demo, or a new seed, starts over. */
+  const stopWhenFull = (): boolean => {
+    if (!isDemoWotFull(port.statementCount())) return false
+    pending.length = 0
+    queued.clear()
+    return true
+  }
+
   const kick = (): void => {
     if (aborted) return
     if (draining) {
@@ -107,23 +124,15 @@ export function createDemoWotGrower(
   const drain = async (): Promise<void> => {
     while (pending.length > 0) {
       if (aborted || !port.isDemo()) return
-      if (port.statementCount() >= DEMO_WOT_MAX_STATEMENTS) return
       const twitterId = pending.shift()
       if (!twitterId) return
       queued.delete(twitterId)
       await port.prepare()
       if (aborted || !port.isDemo()) return
-      if (port.statementCount() >= DEMO_WOT_MAX_STATEMENTS) {
-        pending.unshift(twitterId)
-        queued.add(twitterId)
-        return
-      }
+      if (stopWhenFull()) return
       if (port.isWoven(twitterId)) continue
       const fresh = freshStatements(port, twitterId)
       if (fresh.length === 0) continue
-      if (port.statementCount() + fresh.length > DEMO_WOT_MAX_STATEMENTS) {
-        continue
-      }
       await port.ensureAuthorKind0(twitterId)
       for (const row of fresh) {
         if (aborted || !port.isDemo()) return

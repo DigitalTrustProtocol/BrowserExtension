@@ -49,6 +49,16 @@ describe('createDemoWotGrower', () => {
     expect(api.publishes).toBe(0)
   })
 
+  it('is full when one more account does not fit, and looks at no other account', async () => {
+    const isWoven = vi.fn(() => false)
+    const api = port({ statementCount: () => DEMO_WOT_MAX_STATEMENTS - 1, isWoven })
+    const grower = createDemoWotGrower(api, { yieldMs: 0, trailMs: 1_000, maxMs: 2_000 })
+    for (let n = 0; n < 5_000; n += 1) grower.enqueue(String(800_000 + n))
+    await grower.settle()
+    expect(isWoven).not.toHaveBeenCalled()
+    expect(api.ingested).toEqual([])
+  })
+
   it('does not enqueue in production', async () => {
     const api = port({ isDemo: () => false })
     const grower = createDemoWotGrower(api, { yieldMs: 0, trailMs: 20, maxMs: 40 })

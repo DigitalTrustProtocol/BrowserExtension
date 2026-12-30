@@ -108,8 +108,16 @@ current demo key authors one kind `37910` onto that account. That account's
 derived key authors kind `37910` toward Elon and up to two peers. Growth
 writes the two kind `37911` rows for a new author, does not write a `p` row for
 the same person, does not run in Live, and
-stops at `DEMO_WOT_MAX_STATEMENTS`. `trustGraph` is published on a trailing
-debounce.
+stops when one more account could go over `DEMO_WOT_MAX_STATEMENTS`
+(`isDemoWotFull`). It must not wait for exactly that number: every account brings
+at least two statements, so at 1,999 it once tried every account ever seen, at each
+start of the worker, and a click of the user waited up to 20 seconds behind it.
+`trustGraph` is published on a trailing debounce.
+
+Everything that grows with the number of accounts seen stays out of the way of a
+click. `DemoEdges` looks up who said something about whom, instead of reading the
+whole network for each account, and a start of the worker queues no more accounts
+than there is room for.
 
 Switching the signed-in X does not delete events already stored. The account
 you are on trusts the one you left, unless that pair is already a kind
@@ -124,6 +132,7 @@ you are on trusts the one you left, unless that pair is already a kind
 | Seed | `src/background/backend.ts` (`#seedDemoWot`) |
 | Seed and panel tests | `src/background/backend.test.ts` (`expectDemoPanels`) |
 | Growth queue | `src/background/demo-wot-grow.ts` |
+| Who said something about whom | `src/background/demo-edges.ts` |
 | Signed relay-shaped copy | `scripts/test-relay/sim/events.ts` (`presetDemoEvents`) |
 
 The relay script signs the same kinds for the local test relay. `identityLink`

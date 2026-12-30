@@ -1846,6 +1846,9 @@ function growPeerIds(
   return peers
 }
 
+/** One from the user, one about Elon, and up to two about others. */
+export const DEMO_WOT_GROW_MAX_PER_USER = 4
+
 /**
  * Statements for one newly observed X account.
  * The current account authors one incoming kind 37910 `user:id`. The observed
@@ -1877,7 +1880,7 @@ export function planDemoWotUserGrow(input: {
   rows.push(growStatement(authorPubkey, DEMO_WOT_ELON_TWITTER_ID, '1'))
 
   const peers = growPeerIds(input.peerTwitterIds ?? [], twitterId)
-  const extra = hashDigits(twitterId) % 3
+  const extra = hashDigits(twitterId) % (DEMO_WOT_GROW_MAX_PER_USER - 1)
   if (peers.length === 0 || extra === 0) return rows
   const start = hashDigits(twitterId) % peers.length
   const chosen = new Set<string>()

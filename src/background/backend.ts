@@ -3995,11 +3995,12 @@ export class AttentionXBackend {
   #assembleViewerEvent(
     template: Parameters<typeof unsignedDemoEvent>[0],
     viewer: ViewerIdentity,
+    accountId?: string,
   ): Event {
     if (viewer.publish === 'local') {
       return unsignedDemoEvent(template, viewer.pubkey)
     }
-    const key = this.#viewerSecretKey(viewer)
+    const key = this.#viewerSecretKey(viewer, accountId)
     try {
       return finalizeEvent(template, key)
     } finally {
@@ -4007,18 +4008,19 @@ export class AttentionXBackend {
     }
   }
 
-  #viewerSecretKey(viewer: ViewerIdentity): Uint8Array {
+  #viewerSecretKey(viewer: ViewerIdentity, accountId?: string): Uint8Array {
     if (viewer.origin === 'impersonation' || viewer.publish === 'local') {
       throw new Error(VIEWER_FORBIDDEN_ERROR)
     }
-    return this.#operatorSecretKey()
+    return this.#operatorSecretKey(accountId)
   }
 
-  #operatorSecretKey(): Uint8Array {
+  /** The key of this account, or else of the active one. */
+  #operatorSecretKey(accountId?: string): Uint8Array {
     if (vault.isLocked()) {
       throw new Error(VIEWER_UNLOCK_ERROR)
     }
-    const key = vault.getPrivkey()
+    const key = vault.getPrivkey(accountId)
     if (!key) {
       throw new Error(VIEWER_NO_IDENTITY_ERROR)
     }
@@ -5872,16 +5874,24 @@ export class AttentionXBackend {
   async #publishSelfBind(
     twitterId: string,
     pubkey: string,
-    options: { none?: boolean; renew?: boolean; after?: number } = {},
+    options: {
+      none?: boolean
+      renew?: boolean
+      after?: number
+      /** Another own key that signs, instead of the active one. */
+      signer?: { accountId: string; pubkey: string }
+    } = {},
   ): Promise<void> {
     const viewer = this.#viewer()
     if (viewer.publish === 'forbidden') return
+    const signer = viewer.publish === 'local' ? undefined : options.signer
+    const author = signer?.pubkey ?? viewer.pubkey
     const subject = canonicalTwitterAccountSubject(twitterId)
     const d = await buildKind37911D(subject, X_TRUST_SCOPE)
     const addressKey = addressKeyForEvent(
       {
         id: '',
-        pubkey: viewer.pubkey,
+        pubkey: author,
         created_at: 0,
         kind: BINDING_STATEMENT_KIND,
         tags: [['d', d]],
@@ -5912,7 +5922,7 @@ export class AttentionXBackend {
       ...(none ? { none } : {}),
       createdAt,
     })
-    const event = this.#assembleViewerEvent(template, viewer)
+    const event = this.#assembleViewerEvent(template, viewer, signer?.accountId)
     await this.#commitAddressableEvent(event, viewer.publish)
     this.#publishOwnChange()
   }
@@ -6657,10 +6667,18 @@ export class AttentionXBackend {
     if (!isTwitterNumericId(tid)) throw new Error('Invalid X account ID')
     let bio = false
     let selfBind = false
+    // Only the key of this X user takes its claim back. The active key, which may
+    // belong to another X user, would tell everyone that the two are one person.
+    const bound = vault.isLocked()
+      ? undefined
+      : findAccountByBoundTwitterId(
+          vault.listAccounts().map((account) => toBoundAccountView(account)),
+          tid,
+        )
     if (sides.bio) {
       bio = await this.#clearIdentityLink(tid)
       try {
-        const pubkey = this.#requireLiveOperatorPubkey()
+        const pubkey = bound?.pubkey ?? this.#requireLiveOperatorPubkey()
         await this.#markXBindingSetup({
           twitterId: tid,
           pubkey,
@@ -6673,9 +6691,17 @@ export class AttentionXBackend {
     }
     if (sides.selfBind) {
       try {
-        await this.#publishSelfBind(tid, '')
+        await this.#statementLock.run(() =>
+          this.#publishSelfBind(tid, '', {
+            ...(bound?.pubkey
+              ? { signer: { accountId: bound.id, pubkey: bound.pubkey } }
+              : {}),
+          }),
+        )
         selfBind = true
-      } catch {
+      } catch (error) {
+        // The claim would stay public, so the user must know.
+        if (bound?.pubkey && (await this.#hasSelfBind(tid, bound.pubkey))) throw error
         selfBind = false
       }
     }

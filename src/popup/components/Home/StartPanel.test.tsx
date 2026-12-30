@@ -82,26 +82,40 @@ describe('StartPanel', () => {
 
 describe('ConsentPanel', () => {
   const set = vi.fn(async (_row: object) => undefined)
+  const onAgreed = vi.fn()
   const show = (hasKeys: boolean) =>
-    act(async () => root.render(<ConsentPanel hasKeys={hasKeys} onStart={onStart} />))
+    act(async () => root.render(<ConsentPanel hasKeys={hasKeys} onAgreed={onAgreed} />))
   beforeEach(() => {
     set.mockClear()
+    onAgreed.mockClear()
     vi.stubGlobal('chrome', { storage: { local: { get: async () => ({}), set } } })
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('stores the yes first and then makes the key, in one click', async () => {
+  it('stores the yes and what comes next, in one click', async () => {
     await show(false)
     expect(host.textContent).toContain('start.reads')
     expect(host.textContent).toContain('start.live')
     expect(host.querySelector('a')?.href).toContain('privacy.html')
     expect(set).not.toHaveBeenCalled()
-    onStart.mockImplementation(() => expect(set).toHaveBeenCalledOnce())
     await click('start.agreeCreate')
     expect(set).toHaveBeenCalledWith({
       dataConsent: { version: 1, at: expect.any(Number) },
     })
-    expect(onStart).toHaveBeenCalledExactlyOnceWith('easy')
+    expect(onAgreed).toHaveBeenCalledExactlyOnceWith('easy')
+    expect(button('start.agreeCreate')!.disabled).toBe(true)
+  })
+
+  it('says what to do when X does not tell who is signed in', async () => {
+    vi.useFakeTimers()
+    try {
+      await show(false)
+      await click('start.agreeHaveKey')
+      await act(async () => void vi.advanceTimersByTime(3_000))
+      expect(host.textContent).toContain('account.missingXId')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('only asks to agree when the user has a key already', async () => {
@@ -109,7 +123,7 @@ describe('ConsentPanel', () => {
     expect(button('start.agreeCreate')).toBeUndefined()
     await click('start.agree')
     expect(set).toHaveBeenCalledOnce()
-    expect(onStart).not.toHaveBeenCalled()
+    expect(onAgreed).toHaveBeenCalledExactlyOnceWith(null)
   })
 })
 

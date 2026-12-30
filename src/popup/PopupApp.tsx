@@ -114,12 +114,14 @@ function PanelRouteBody({
   onOpenWizard,
   onOpenLiveWizard,
   onStart,
+  onAgreed,
   onOpenBindings,
 }: {
   snapshot: PanelSessionSnapshot
   onOpenWizard: () => void
   onOpenLiveWizard: () => void
   onStart: (start: WizardStart) => void
+  onAgreed: (start: WizardStart | null) => void
   onOpenBindings: (twitterId?: string) => void
 }) {
   const route: PanelRoute = snapshot.route
@@ -141,7 +143,7 @@ function PanelRouteBody({
       return (
         <ConsentPanel
           hasKeys={snapshot.lifecycle === 'active'}
-          onStart={onStart}
+          onAgreed={onAgreed}
         />
       )
     case 'unlock':
@@ -195,6 +197,8 @@ function PopupInner() {
   const [activeOverlay, setActiveOverlay] = useState<OverlayType>(null)
   const [wizardLiveIntent, setWizardLiveIntent] = useState(false)
   const [wizardStart, setWizardStart] = useState<WizardStart | null>(null)
+  /** What was chosen on the consent screen, until the X user is known. */
+  const [agreedStart, setAgreedStart] = useState<WizardStart | null>(null)
   const [menuInitialSection, setMenuInitialSection] = useState<string | null>(
     null,
   )
@@ -211,6 +215,16 @@ function PopupInner() {
   useEffect(() => {
     if (wizardFromRoute) setActiveOverlay('wizard')
   }, [wizardFromRoute])
+
+  const route = snapshot?.route
+  useEffect(() => {
+    if (!agreedStart || route === undefined || route === 'consent') return
+    setAgreedStart(null)
+    if (route !== 'demoChoice' && route !== 'afterKeyClear') return
+    setWizardStart(agreedStart)
+    setWizardLiveIntent(false)
+    setActiveOverlay('wizard')
+  }, [agreedStart, route])
 
   // Whoever tried Demo first, or closed the panel, is asked once they are Live.
   const mayAskStarters =
@@ -323,6 +337,7 @@ function PopupInner() {
               onOpenWizard={() => openWizard()}
               onOpenLiveWizard={openLiveWizard}
               onStart={openWizard}
+              onAgreed={setAgreedStart}
               onOpenBindings={(twitterId) =>
                 openMenu(twitterId ? `bindings/${twitterId}` : 'bindings')
               }

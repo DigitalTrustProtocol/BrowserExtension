@@ -382,13 +382,14 @@ function resolvedVaultLocked(vaultExists: boolean): boolean {
 
 /**
  * A newly opened X tab is `xUnknown` until ENSURE identifies it. Do not
- * unmount an already-mounted full panel for that gap — keep the last
+ * unmount an already-mounted full panel for that gap (nor the consent screen,
+ * where the X user becomes known only after the yes) — keep the last
  * broadcast snapshot. Cold start (nothing mounted, or the last broadcast
  * was itself a message-only route) still shows `xUnknown`.
  */
 function shouldHoldUnknownSnapshot(next: PanelSessionSnapshot): boolean {
   if (next.route !== 'xUnknown') return false
-  if (!snapshot || snapshot.route === 'consent') return false
+  if (!snapshot) return false
   return !isPanelMessageOnlyRoute(snapshot.route)
 }
 

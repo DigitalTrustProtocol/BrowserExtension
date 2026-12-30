@@ -61,7 +61,7 @@ afterEach(async () => {
 describe('PanelSessionController', () => {
   it('serves GET_PANEL_SESSION from storage without waiting for backend/IndexedDB', async () => {
     const snapshot = await getPanelSessionSnapshot()
-    expect(snapshot.route).toBe('demoChoice')
+    expect(snapshot.route).toBe('xUnknown')
     expect(snapshot.lifecycle).toBe('neverUsed')
     expect(snapshot.revision).toBeGreaterThan(0)
   })
@@ -598,7 +598,7 @@ describe('PanelSessionController', () => {
     expect(loggedOut.route).toBe('xLoggedOut')
   })
 
-  it('offers the first key while a new x.com tab identifies', async () => {
+  it('shows xUnknown over a message-only route while a new x.com tab identifies', async () => {
     const hook = vi.fn()
     setEnsureActiveXAccountListener(hook)
     setChromeQueriedTabs([
@@ -622,7 +622,7 @@ describe('PanelSessionController', () => {
     })
     expect(hook).toHaveBeenCalledTimes(1)
     const next = await getPanelSessionSnapshot()
-    expect(next.route).toBe('demoChoice') // A first key needs no X user.
+    expect(next.route).toBe('xUnknown')
   })
 
   it('does not kick JustWorks on the start screen', async () => {

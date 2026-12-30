@@ -351,10 +351,7 @@ export function resolvePanelRoute(facts: PanelSessionFacts): PanelRoute {
     case 'notApplicable':
       return 'unsupportedSite'
     case 'unknown':
-      // A first key needs no X user. The page has only just begun to tell.
-      return facts.lifecycle === 'neverUsed' && facts.appMode !== 'demo'
-        ? 'demoChoice'
-        : 'xUnknown'
+      return 'xUnknown'
     case 'loggedOut':
       return 'xLoggedOut'
     case 'identified':

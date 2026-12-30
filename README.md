@@ -62,13 +62,13 @@ numeric IDs; edges are portable on Nostr, not locked to a central authority.
 
 The extension never posts, likes, follows, or sends messages on X.
 
-## Install for development
+## Install
 
 Requirements: Node.js 22 or newer and Chrome/Chromium.
 
 ```powershell
 npm install
-npm run check
+npm run build:live
 ```
 
 Then load the built extension:
@@ -76,10 +76,16 @@ Then load the built extension:
 1. Open `chrome://extensions`.
 2. Enable **Developer mode**.
 3. Choose **Load unpacked**.
-4. Select this project's `dist` directory.
+4. Select this project's `dist-live` directory.
 5. Open or refresh an `https://x.com/` page.
 6. Open the Attention popup and complete the onboarding wizard (create or
    import a vault-backed identity).
+
+### For developers
+
+`npm run check` tests the code and builds the extension in `dist`. Load `dist`
+only for work on Attention: it knows one relay, on the project's own home
+network. From anywhere else it finds nobody's statements.
 
 After code changes, run `npm run build`, press **Reload** on the extension card,
 and refresh X.

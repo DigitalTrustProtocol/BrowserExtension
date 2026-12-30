@@ -782,7 +782,10 @@ Operational memory that is **not** graph data, including:
   is an operational pattern. It does not belong on the Graph.
 
 Derived query memos (if any) belong in GraphManager and must invalidate on
-`graphVersion`, not as a second event store in Backend.
+`graphVersion`, not as a second event store in Backend. `graphVersion` also rises
+when an identity link or the user's own account binding changes, and not when the
+same bio is seen again. While `Graph.hasTimedStatements` is true, an answer can
+change with time alone.
 
 ### How surfaces read the heap
 
@@ -966,7 +969,8 @@ stay stopped. Stored events are not deleted and are not loaded into the heap.
 `avatars` and `posts` still decorate server results. A signed judgment is
 sent to the resolver with `EVENT` after the regret hold when that server
 allows writes; a read-only server refuses the publish. Withdrawing a statement
-already accepted by the server sends NIP-09 kind `5`.
+already accepted by the server sends NIP-09 kind `5`, although the protocol gives
+it no meaning for statements ([NIP-37909](NIP-37909.md#forward-only)).
 
 The service worker needs host access for those fetches and sockets:
 `https://graph.trust.dance/*`, `http://localhost/*`, and `http://127.0.0.1/*`,

@@ -1,10 +1,11 @@
-import { useState, type ChangeEvent, type KeyboardEvent } from 'react'
+import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from 'react'
 import {
   BACKGROUND_API_VERSION,
   type DeleteUserDataMode,
   type DeleteUserDataResult,
   type ExtensionRequest,
   type ExtensionResponse,
+  type OutboxState,
 } from '../../shared/contracts'
 import { t } from '@lib/i18n.js'
 import Card from '@components/Card/Card'
@@ -53,17 +54,45 @@ async function deleteUserData(
   return response.data
 }
 
+/** Statements that exist only in this browser. */
+async function countUnsent(): Promise<number> {
+  const request: ExtensionRequest = {
+    type: 'GET_OUTBOX',
+    version: BACKGROUND_API_VERSION,
+  }
+  const response = (await chrome.runtime.sendMessage(
+    request,
+  )) as ExtensionResponse<OutboxState>
+  if (!response.ok) throw new Error(response.error)
+  return response.data.items.filter((row) => !row.anyPublished).length
+}
+
 export default function DangerZonePage() {
   const [deleteMode, setDeleteMode] = useState<DeleteUserDataMode>('all')
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleteError, setDeleteError] = useState('')
   const [deleteLoading, setDeleteLoading] = useState(false)
   const [deleteDone, setDeleteDone] = useState(false)
+  const [unsent, setUnsent] = useState(0)
 
   const confirmMatches =
     deleteConfirm.trim().toUpperCase() === DELETE_CONFIRM_PHRASE
   const selectedDeleteOption =
     DELETE_OPTIONS.find((opt) => opt.value === deleteMode) ?? DELETE_OPTIONS[0]!
+
+  // Counted again when the words are typed: some may have been sent in the meantime.
+  useEffect(() => {
+    if (deleteMode !== 'all') return
+    let cancelled = false
+    void countUnsent()
+      .then((count) => {
+        if (!cancelled) setUnsent(count)
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [deleteMode, confirmMatches])
 
   const handleDelete = async () => {
     if (!confirmMatches || deleteLoading) return
@@ -124,6 +153,14 @@ export default function DangerZonePage() {
             </label>
           ))}
         </div>
+
+        {deleteMode === 'all' && unsent > 0 ? (
+          <p className={dangerStyles.unsent} role="alert">
+            {t(unsent === 1 ? 'security.unsentLostOne' : 'security.unsentLost', {
+              count: unsent,
+            })}
+          </p>
+        ) : null}
 
         <p className={dangerStyles.deleteConfirmHint}>
           {t('security.deleteConfirmHint', { phrase: DELETE_CONFIRM_PHRASE })}

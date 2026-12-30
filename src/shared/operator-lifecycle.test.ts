@@ -44,6 +44,19 @@ describe('operator lifecycle derivation', () => {
     expect(rec.revision).toBe(4)
   })
 
+  it('remembers a disconnected X account until the keys are gone', () => {
+    const disconnected = {
+      ...nextLifecycleOnPersist(null, 1),
+      xDisconnected: true as const,
+    }
+    const later = nextLifecycleOnPersist(
+      operatorLifecycleFromUnknown(disconnected),
+      2,
+    )
+    expect(later.xDisconnected).toBe(true)
+    expect(nextLifecycleOnClear(later, 3, 'logout').xDisconnected).toBeUndefined()
+  })
+
   it('parses stored records and rejects junk', () => {
     const rec = nextLifecycleOnPersist(null, 5)
     expect(operatorLifecycleFromUnknown(rec)).toEqual(rec)

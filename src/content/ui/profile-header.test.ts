@@ -1,7 +1,9 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identitiesByHandle } from '../scanner'
-import { trustStore } from '../trust-store'
+import { trustDescriptor } from '../trust-helpers'
+import { descriptorKey, trustStore } from '../trust-store'
+import { profileTargetForHandle } from './profile-target'
 import { ProfileHeaderAugmentor } from './profile-header'
 
 const NASA_FIXTURE = `
@@ -249,6 +251,81 @@ describe('ProfileHeaderAugmentor', () => {
     augmentor.sync()
     expect(observer.takeRecords()).toHaveLength(0)
     observer.disconnect()
+    augmentor.stop()
+  })
+
+  const header = (handle: string) =>
+    `<div data-testid="UserName" id="${handle}"><div><span><span>Name</span></span></div><div><span>@${handle}</span></div></div>`
+
+  function distrust(handle: string, twitterId: string): void {
+    identitiesByHandle.set(handle, { handle, twitterId, observedAt: 1 })
+    const descriptor = trustDescriptor(profileTargetForHandle(handle))!
+    trustStore.seed([{
+      key: descriptorKey(descriptor),
+      descriptor,
+      result: { ...descriptor, resolution: 'distrusted', distrust: 1, trust: 0, degree: 1, connected: true, statements: [] },
+    } as never])
+  }
+
+  const scoreText = () =>
+    document.querySelector('[data-attentionx-profile-score] [data-attentionx-score]')
+      ?.shadowRoot?.querySelector('.score')?.textContent
+
+  it('shows the answer again after X has redrawn the header', () => {
+    distrust('bob', '2')
+    window.history.replaceState({}, '', '/bob')
+    document.body.innerHTML = `<main>${header('bob')}</main>`
+    const augmentor = new ProfileHeaderAugmentor()
+    augmentor.start()
+    const before = scoreText()
+    expect(before).toBeTruthy()
+
+    document.querySelector('main')!.innerHTML = header('bob')
+    augmentor.sync()
+    expect(scoreText()).toBe(before)
+    expect(document.getElementById('bob')!.dataset.attentionxProfileTone).toBe('misleading')
+    augmentor.stop()
+  })
+
+  it('waits for the header of the next person when only the address has changed', () => {
+    distrust('bob', '2')
+    window.history.replaceState({}, '', '/bobby')
+    document.body.innerHTML = `<main>${header('bobby')}</main>`
+    const augmentor = new ProfileHeaderAugmentor()
+    augmentor.start()
+    expect(document.querySelector('[data-attentionx-profile-chip]')).not.toBeNull()
+
+    window.history.replaceState({}, '', '/bob')
+    augmentor.sync()
+    expect(document.querySelector('[data-attentionx-profile-chip]')).toBeNull()
+    expect(document.getElementById('bobby')!.dataset.attentionxProfileTone).toBeUndefined()
+
+    document.querySelector('main')!.innerHTML = header('bob')
+    augmentor.sync()
+    expect(scoreText()).toBeTruthy()
+    expect(document.getElementById('bob')!.dataset.attentionxProfileTone).toBe('misleading')
+    augmentor.stop()
+  })
+
+  it('underlines a redrawn header also when only the underline is on', () => {
+    identitiesByHandle.set('bob', { handle: 'bob', twitterId: '2', observedAt: 1 })
+    const descriptor = trustDescriptor(profileTargetForHandle('bob'))!
+    trustStore.seed([{
+      key: descriptorKey(descriptor),
+      descriptor,
+      result: { ...descriptor, resolution: 'distrusted', distrust: 1, trust: 0, degree: 1, connected: true, statements: [] },
+    } as never])
+    window.history.replaceState({}, '', '/bob')
+    const header = `<main><div data-testid="UserName"><div><span>Bob</span></div><div><span>@bob</span></div></div></main>`
+    const tone = () =>
+      document.querySelector<HTMLElement>('[data-testid="UserName"]')!.dataset.attentionxProfileTone
+    document.body.innerHTML = header
+    const augmentor = new ProfileHeaderAugmentor()
+    augmentor.start({ chip: false, ambient: true, detailText: false, detailDegree: false })
+    expect(tone()).toBe('misleading')
+    document.body.innerHTML = header
+    augmentor.sync()
+    expect(tone()).toBe('misleading')
     augmentor.stop()
   })
 })

@@ -71,6 +71,10 @@ describe('DoneStep', () => {
     expect(button('recovery.later')).toBeDefined()
 
     await act(async () => button('recovery.save')!.click())
+    expect(send).not.toHaveBeenCalled()
+    // Nobody has to answer to go on.
+    expect(button('recovery.later')).toBeDefined()
+    await act(async () => button('recovery.savedYes')!.click())
 
     expect(rpc).toHaveBeenCalledWith('vault_buildRecoveryFile', {})
     expect(downloadFile).toHaveBeenCalledWith('content', 'f.json')

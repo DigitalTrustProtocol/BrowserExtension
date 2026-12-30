@@ -207,6 +207,7 @@ const t = (key: string, params?: Record<string, string | number>): string => {
   if (key === 'panel.subjectHeader.rated') return 'Rated'
   if (key === 'panel.subjectHeader.ratedByYou') return 'Rated by you'
   if (key === 'panel.subjectHeader.ratingCount') return `${params?.count} ratings`
+  if (key === 'panel.subjectHeader.ratingCountOne') return '1 rating'
   if (key === 'panel.subjectHeader.noStatement') return 'No statement'
   if (key === 'content.rating.labelSpam') return 'Spam'
   if (key === 'content.rating.labelMisleading') return 'Misleading'
@@ -228,6 +229,11 @@ describe('postHeaderRatingView', () => {
       tone: 'trust',
       popup: '3 ratings',
     })
+  })
+
+  it('counts one rating in the singular', () => {
+    const one = { ...band, averageScore: 80, claimCount: 1, own: undefined }
+    expect(postHeaderRatingView(one, t)?.popup).toBe('1 rating')
   })
 
   it('colors the average yellow and red on the trust cuts', () => {

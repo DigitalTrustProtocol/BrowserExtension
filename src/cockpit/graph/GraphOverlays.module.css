@@ -8,9 +8,9 @@
   --graph-control-text: #0f1419;
   --graph-control-border: rgba(15, 20, 25, 0.18);
   --graph-placeholder: #536471;
-  --graph-brand: #1d9bf0;
-  --graph-brand-hover: #1a8cd8;
-  --graph-focus-ring: rgba(29, 155, 240, 0.28);
+  --graph-brand: #0d9488;
+  --graph-brand-hover: #0f766e;
+  --graph-focus-ring: rgba(13, 148, 136, 0.28);
   --graph-hover-fill: rgba(15, 20, 25, 0.06);
   --graph-shadow: 12px 0 40px rgba(0, 0, 0, 0.18);
 
@@ -41,9 +41,9 @@
   --graph-control-text: #e7e9ea;
   --graph-control-border: rgba(231, 233, 234, 0.2);
   --graph-placeholder: #8b98a5;
-  --graph-brand: #1d9bf0;
-  --graph-brand-hover: #8ecdf8;
-  --graph-focus-ring: rgba(29, 155, 240, 0.38);
+  --graph-brand: #2dd4bf;
+  --graph-brand-hover: #5eead4;
+  --graph-focus-ring: rgba(45, 212, 191, 0.38);
   --graph-hover-fill: rgba(231, 233, 234, 0.08);
   --graph-shadow: 12px 0 40px rgba(0, 0, 0, 0.45);
 }
@@ -326,7 +326,7 @@
 .segmentActive {
   background: var(--graph-brand) !important;
   border-color: var(--graph-brand) !important;
-  color: #fff !important;
+  color: var(--graph-panel-bg) !important;
 }
 
 .filterLinks {

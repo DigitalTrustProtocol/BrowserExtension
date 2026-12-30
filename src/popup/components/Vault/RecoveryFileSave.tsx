@@ -60,6 +60,8 @@ export default function RecoveryFileSave(props: {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [busy, setBusy] = useState(false)
+  /** A download can be cancelled or blocked, and nothing tells us. So the user says it. */
+  const [asking, setAsking] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
 
@@ -81,12 +83,27 @@ export default function RecoveryFileSave(props: {
         withPassword ? { password } : {},
       )
       downloadFile(file.text, file.filename)
+      setSaved(false)
+      setAsking(true)
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : t('common.error'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmSaved = async () => {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
       await chrome.runtime.sendMessage({
         type: 'MARK_MASTER_BACKUP_DONE',
         version: BACKGROUND_API_VERSION,
       })
       setPassword('')
       setConfirm('')
+      setAsking(false)
       setSaved(true)
       props.onSaved?.()
     } catch (err: unknown) {
@@ -94,6 +111,37 @@ export default function RecoveryFileSave(props: {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (asking) {
+    return (
+      <div className={styles.save}>
+        <p className={styles.question} role="status">
+          {t('recovery.askSaved')}
+        </p>
+        <div className={styles.answers}>
+          <Button small disabled={busy} onClick={() => void confirmSaved()}>
+            {t('recovery.savedYes')}
+          </Button>
+          <Button
+            small
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              setAsking(false)
+              setError('')
+            }}
+          >
+            {t('recovery.savedNo')}
+          </Button>
+        </div>
+        {error ? (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        ) : null}
+      </div>
+    )
   }
 
   return (

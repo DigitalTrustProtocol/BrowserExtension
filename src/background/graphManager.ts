@@ -137,7 +137,8 @@ export class GraphManager {
   bindTwitterIdentity(twitterId: string, hex: string): void {
     const pubkey = hex.toLowerCase()
     if (!PUBKEY_HEX.test(pubkey)) return
-    this.#ctx.graph.bindIdentity(identitySubject(twitterId), pubkey)
+    const changed = this.#ctx.graph.bindIdentity(identitySubject(twitterId), pubkey)
+    if (changed && this.#loaded) this.graphVersion += 1
   }
 
   #throwIfAborted(): void {
@@ -193,10 +194,12 @@ export class GraphManager {
   /** Avatar chrome and `identityLink` as data. Does not choose a signer. */
   putIdentityChrome(row: AvatarRecord): void {
     putIdentityChrome(this.#ctx.graph, row)
-    this.#ctx.graph.setIdentityLink(
+    // Who a trusted account is can change here. Seeing the same bio again changes nothing.
+    const changed = this.#ctx.graph.setIdentityLink(
       identitySubject(row.twitterId),
       row.identityLink,
     )
+    if (changed && this.#loaded) this.graphVersion += 1
     this.#applyDemoChainConfirmation(row.twitterId)
   }
 
@@ -257,12 +260,16 @@ export class GraphManager {
       if (bound) ids.add(bound)
     }
     for (const hex of keys.pubkeyHexes) ids.add(hex.toLowerCase())
+    const accounts = this.#trustRecordsFrom(ids, 'in', {
+      kind: AVATAR_TRUST_KIND,
+      context: RATE_INFORMATION_CONTEXT,
+    })
     return [
       ...this.#trustRecordsFrom(ids, 'in', IDENTITY_CONNECTIONS),
-      ...this.#trustRecordsFrom(ids, 'in', {
-        kind: AVATAR_TRUST_KIND,
-        context: RATE_INFORMATION_CONTEXT,
-      }),
+      // The user's own X accounts share one node. Another account is not this one.
+      ...(keys.twitterId
+        ? accounts.filter((record) => ids.has(record.i.toLowerCase()))
+        : accounts),
     ]
   }
 
@@ -789,15 +796,15 @@ export class GraphManager {
     return { records, next: index, done: index >= edges.length }
   }
 
+  /** X users somebody made a statement about, and the user's own. Not everyone X showed. */
   referencedTwitterIds(): string[] {
     const ids = new Set<string>()
-    for (const iKey of this.#ctx.graph.iToP.keys()) {
-      const match = /^user:id:(\d+)$/.exec(iKey)
+    const add = (subject: string): void => {
+      const match = /^user:id:(\d+)$/.exec(subject)
       if (match?.[1]) ids.add(match[1])
     }
-    for (const twitterId of graphIdentities(this.#ctx.graph).keys()) {
-      if (/^\d+$/.test(twitterId)) ids.add(twitterId)
-    }
+    for (const subject of this.#ctx.graph.iToP.keys()) add(subject)
+    for (const edge of this.#ctx.graph.edgesList) if (edge?.i) add(edge.i.toLowerCase())
     return [...ids]
   }
 

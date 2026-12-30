@@ -13,6 +13,19 @@
   cursor: pointer;
 }
 
+.question {
+  margin: 0;
+  color: var(--text-body);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .note,
 .error {
   margin: 0;

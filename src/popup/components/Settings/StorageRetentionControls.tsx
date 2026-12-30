@@ -211,7 +211,7 @@ export default function StorageRetentionControls() {
           </div>
           {prune?.lastRunAt !== undefined ? (
             <p className={styles.hint}>
-              {t('settings.storage.pruneLastRun', {
+              {t(prune.lastDeleted === 1 ? 'settings.storage.pruneLastRunOne' : 'settings.storage.pruneLastRun', {
                 count: prune.lastDeleted,
                 time: formatTimeAgo(prune.lastRunAt),
               })}

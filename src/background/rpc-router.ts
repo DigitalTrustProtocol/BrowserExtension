@@ -138,6 +138,7 @@ export async function handleRpcRequest({
     throw new Error(`Unknown method: ${method}`)
   }
 
+  await vaultReady()
   return await handler(params)
 }
 
@@ -207,10 +208,19 @@ async function clearRetiredSiteSignerStorage(): Promise<void> {
   await browser.storage.session.remove('signerPending')
 }
 
-export async function startVaultRuntime(): Promise<void> {
-  await loadConfig()
-  await clearRetiredSiteSignerStorage()
+/** Storage that never answers must not hold back every message. */
+const VAULT_READY_MAX_MS = 5_000
+let ready: Promise<void> = Promise.resolve()
 
+/**
+ * Settles when a vault without a password is open after a worker start. Until
+ * then the vault looks locked. Never rejects.
+ */
+export function vaultReady(): Promise<void> {
+  return ready
+}
+
+async function openVaultWithoutPassword(): Promise<void> {
   try {
     await vault.restoreAutoLockSetting()
     const data = await browser.storage.local.get([
@@ -234,22 +244,33 @@ export async function startVaultRuntime(): Promise<void> {
         }
       }
     }
-
-    // X-bound roaming: restore / merge Sync when enabled
-    try {
-      await mergeRoamingSyncIntoLocal()
-      if ((await vault.exists()) && !vault.isLocked()) {
-        await syncActivePubkey()
-      }
-    } catch (e: unknown) {
-      console.warn(
-        '[ROAMING] Merge failed:',
-        e instanceof Error ? e.message : e,
-      )
-    }
   } catch (e: unknown) {
     console.warn(
       '[VAULT] Auto-unlock failed:',
+      e instanceof Error ? e.message : e,
+    )
+  }
+}
+
+export async function startVaultRuntime(): Promise<void> {
+  const opened = openVaultWithoutPassword()
+  ready = Promise.race([
+    opened,
+    new Promise<void>((resolve) => setTimeout(resolve, VAULT_READY_MAX_MS)),
+  ])
+  await loadConfig()
+  await clearRetiredSiteSignerStorage()
+  await opened
+
+  // X-bound roaming: restore / merge Sync when enabled
+  try {
+    await mergeRoamingSyncIntoLocal()
+    if ((await vault.exists()) && !vault.isLocked()) {
+      await syncActivePubkey()
+    }
+  } catch (e: unknown) {
+    console.warn(
+      '[ROAMING] Merge failed:',
       e instanceof Error ? e.message : e,
     )
   }

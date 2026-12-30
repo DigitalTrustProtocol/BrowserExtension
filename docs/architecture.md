@@ -161,7 +161,9 @@ Local **soft bind** (vault + Sync index, not the identity link):
   `twitterId`. The popup header is **not** a Nostr switcher: it shows this X
   user. Clicking the avatar opens **this X user’s Bindings detail**. Off X,
   the panel does not target another website.
-- If this X has no binding: **do not silent auto-bind** a leftover unbound
+- Only the first setup connects by itself: while no key has an X account and
+  none was ever disconnected (`connectsFirstX`).
+- Later, if this X has no binding: **do not silent auto-bind** a leftover unbound
   account. Home offers **Create new**, **bind an existing key** (including a
   key already bound to another X), or open Settings **Bindings**.
 - Settings **Nostr Keys** lists vault Nostr keys (npub, kind 0 title, type
@@ -174,9 +176,10 @@ Local **soft bind** (vault + Sync index, not the identity link):
   with X chrome. Each card has a Nostr dropdown, Bind, and a **missing
   summary**. The per-X detail page has two setup steps: recovery file saved, and
   the key in the X bio. A bio alone proves nothing, since anyone can put any key
-  in one. So the key answers with a kind `37911` self-bind as soon as the bio of
-  the user's own account is seen to name it (`#confirmOwnAccount`). The setting
-  "Confirm my X account automatically" turns that off; then step two has a button.
+  in one. So the key answers with a kind `37911` self-bind. That is public, so the
+  bio guide and step two ask first. With the setting "Confirm my X account
+  automatically" (off for new users) it happens as soon as the bio of the user's own
+  account is seen to name the key (`#confirmOwnAccount`).
   The header avatar shows a check when backup, bio, and self-bind are all there,
   otherwise a warning.
 - Bind / change / unbind is per X. Unbind removes this twitterId only; other X
@@ -223,7 +226,14 @@ and does not live on the Graph heap.
   path for `xUnknown`. It may commit
   only when `{ tabId, navigationEpoch }` still match, so a slow result for
   account A cannot overwrite a newer observation of account B.
-- Timed lock shows Unlock. Never-lock service-worker startup is vault
+- **Consent comes first** (`consent`, `src/shared/data-consent.ts`). On an X tab the
+  panel says what Attention reads and sends, before it asks who is signed in. Until
+  the user agrees the content script starts nothing, the page script looks at no
+  answer of X (`data-attentionx-agreed` on `<html>`), and the worker asks no relay.
+  *Agree and create my key* is one click. Users with a key from before are asked once.
+  Raise `DATA_CONSENT_VERSION` when Attention reads or sends more.
+- Timed lock shows Unlock. Marks on X stay: reading trust needs only the public key,
+  which the worker takes from the account list. Never-lock service-worker startup is vault
   `starting`, then `ready` after empty-password unlock — not the Unlock
   surface.
 - **Start screen.** An empty vault (`demoChoice`) and a cleared one
@@ -782,7 +792,10 @@ Operational memory that is **not** graph data, including:
   is an operational pattern. It does not belong on the Graph.
 
 Derived query memos (if any) belong in GraphManager and must invalidate on
-`graphVersion`, not as a second event store in Backend.
+`graphVersion`, not as a second event store in Backend. `graphVersion` also rises
+when an identity link or the user's own account binding changes, and not when the
+same bio is seen again. While `Graph.hasTimedStatements` is true, an answer can
+change with time alone.
 
 ### How surfaces read the heap
 
@@ -966,7 +979,8 @@ stay stopped. Stored events are not deleted and are not loaded into the heap.
 `avatars` and `posts` still decorate server results. A signed judgment is
 sent to the resolver with `EVENT` after the regret hold when that server
 allows writes; a read-only server refuses the publish. Withdrawing a statement
-already accepted by the server sends NIP-09 kind `5`.
+already accepted by the server sends NIP-09 kind `5`, although the protocol gives
+it no meaning for statements ([NIP-37909](NIP-37909.md#forward-only)).
 
 The service worker needs host access for those fetches and sockets:
 `https://graph.trust.dance/*`, `http://localhost/*`, and `http://127.0.0.1/*`,

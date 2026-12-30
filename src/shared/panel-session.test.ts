@@ -280,6 +280,7 @@ describe('resolvePanelRoute', () => {
       resolvePanelRoute(
         facts({
           justWorksFailed: true,
+          connectsFirstX: true,
           binding: { kind: 'unbound', twitterId: '42' },
         }),
       ),
@@ -368,9 +369,15 @@ describe('resolvePanelRoute', () => {
       resolvePanelRoute(
         facts({
           binding: { kind: 'unbound', twitterId: '42' },
+          connectsFirstX: true,
         }),
       ),
     ).toBe('justWorks')
+    expect(
+      resolvePanelRoute(
+        facts({ binding: { kind: 'unbound', twitterId: '42' } }),
+      ),
+    ).toBe('xUnbound')
     expect(
       resolvePanelRoute(
         facts({
@@ -523,6 +530,13 @@ describe('resolvePanelRoute', () => {
         }),
       ),
     ).toBe('xUnknown')
+    for (const x of [
+      { kind: 'unknown', tabId: 1 },
+      { kind: 'loggedOut', tabId: 1 },
+      { kind: 'identified', tabId: 1, twitterId: '42' },
+    ] as const) {
+      expect(resolvePanelRoute(facts({ consented: false, x }))).toBe('consent')
+    }
     expect(
       resolvePanelRoute(
         facts({

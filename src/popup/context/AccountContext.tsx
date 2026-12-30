@@ -152,6 +152,19 @@ export function AccountProvider({ children }: AccountProviderProps) {
   const { snapshot } = usePanelSession()
   const { viewer } = useViewer()
   const fetchedRef = useRef<Set<string>>(new Set());
+  const profileWrites = useRef<Promise<void>>(Promise.resolve());
+
+  /** One at a time: each write holds all profiles, so two at once would lose one. */
+  const rememberProfile = useCallback((pubkey: string, metadata: ProfileMetadata): void => {
+    profileWrites.current = profileWrites.current
+      .then(async () => {
+        const data = await browser.storage.local.get('profileCache') as Record<string, unknown>;
+        const pc: ProfileCache = (data.profileCache as ProfileCache | undefined) || {};
+        pc[pubkey] = metadata;
+        await browser.storage.local.set({ profileCache: pc });
+      })
+      .catch(() => {});
+  }, []);
 
   const active = accounts?.find((a) => a.id === activeId) || accounts?.[0] || null;
 
@@ -191,16 +204,12 @@ export function AccountProvider({ children }: AccountProviderProps) {
 
     for (const pk of toFetch) {
       rpc<ProfileMetadata | null>('peekProfileMetadata', { pubkey: pk })
-        .then(async (metadata) => {
-          if (!metadata) return;
-          const data = await browser.storage.local.get('profileCache') as Record<string, unknown>;
-          const pc: ProfileCache = (data.profileCache as ProfileCache | undefined) || {};
-          pc[pk] = metadata;
-          await browser.storage.local.set({ profileCache: pc });
+        .then((metadata) => {
+          if (metadata) rememberProfile(pk, metadata);
         })
         .catch(() => {});
     }
-  }, [accounts]);
+  }, [accounts, rememberProfile]);
 
   const loadXDisplays = useCallback(async (twitterIds: string[]) => {
     const unique = [...new Set(twitterIds.filter((id) => /^[0-9]+$/.test(id)))]
@@ -262,12 +271,8 @@ export function AccountProvider({ children }: AccountProviderProps) {
         if (!/^[0-9a-f]{64}$/i.test(message.pubkey)) return
         const pk = message.pubkey.toLowerCase()
         void rpc<ProfileMetadata | null>('peekProfileMetadata', { pubkey: pk })
-          .then(async (metadata) => {
-            if (!metadata) return
-            const data = await browser.storage.local.get('profileCache') as Record<string, unknown>
-            const pc: ProfileCache = (data.profileCache as ProfileCache | undefined) || {}
-            pc[pk] = metadata
-            await browser.storage.local.set({ profileCache: pc })
+          .then((metadata) => {
+            if (metadata) rememberProfile(pk, metadata)
           })
           .catch(() => {})
       },
@@ -276,7 +281,7 @@ export function AccountProvider({ children }: AccountProviderProps) {
       stopIdentity()
       stopProfileMetadata()
     }
-  }, [loadXDisplays, loadOperatorBindings])
+  }, [loadXDisplays, loadOperatorBindings, rememberProfile])
 
   const switchAccount = useCallback(async (accountId: string) => {
     const account = accounts?.find((a) => a.id === accountId);

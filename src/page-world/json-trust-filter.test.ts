@@ -3,8 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   JSON_TRUST_FILTER_SOURCE,
   JSON_TRUST_FILTER_VERSION,
+  writeViewerDataset,
 } from '../shared/json-trust-filter-messages'
 import { resolutionKey } from '../shared/timeline-json-filter'
+import { writeTrustFiltersDataset } from '../shared/trust-filters-dataset'
 import { DEFAULT_TRUST_FILTERS } from '../shared/x-augmentation'
 import { createJsonTrustFilterController } from './json-trust-filter'
 
@@ -131,6 +133,30 @@ describe('createJsonTrustFilterController', () => {
     }
     expect(Object.keys(controller.resolutions)).toHaveLength(4_000)
     expect(controller.resolutions['post:5000']).toBe('none')
+    controller.uninstall()
+  })
+
+  it('keeps the own posts, also when a page comes before the first message', () => {
+    const controller = createJsonTrustFilterController(window, {
+      post() {},
+      subscribe: () => () => undefined,
+    })
+    const all = { trusted: true, mixed: true, distrusted: true, none: true }
+    writeTrustFiltersDataset(document, all)
+    writeViewerDataset(document, '42')
+    const entries = ['42', '43'].map((user) => ({
+      entryId: `tweet-${user}`,
+      content: {
+        itemContent: {
+          tweet_results: { result: { rest_id: `1${user}`, core: { user_results: { result: { rest_id: user } } } } },
+        },
+      },
+    }))
+    const left = controller.filterPayloadSync({ instructions: [{ entries }] })?.payload
+    expect(JSON.stringify(left)).toContain('tweet-42')
+    expect(JSON.stringify(left)).not.toContain('tweet-43')
+    writeViewerDataset(document, undefined)
+    writeTrustFiltersDataset(document, DEFAULT_TRUST_FILTERS)
     controller.uninstall()
   })
 })

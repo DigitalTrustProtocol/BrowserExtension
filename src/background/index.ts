@@ -7,6 +7,7 @@ import {
 import { OUTBOX_HOLD_ALARM } from '../relay'
 import { MAINTENANCE_ALARM } from '../shared/wot-sync-interval'
 import { LIVE_SYNC_KEEPALIVE_ALARM } from '../shared/sync-strategy'
+import { DATA_CONSENT_KEY, hasDataConsent, isDataConsent } from '../shared/data-consent'
 import { STORAGE_PRUNE_ALARM } from '../shared/storage-retention'
 import { AttentionXRepository } from '../storage'
 import { SimplePoolAdapter } from './adapters'
@@ -14,7 +15,7 @@ import {
   AttentionXBackend,
   type BackgroundSettingsStore,
 } from './backend'
-import { installRpcListeners, startVaultRuntime } from './rpc-router'
+import { installRpcListeners, startVaultRuntime, vaultReady } from './rpc-router'
 import {
   closePanelNotes,
   getPanelSessionSnapshot,
@@ -38,18 +39,32 @@ const settingsStore: BackgroundSettingsStore = {
   },
 }
 
-const backendPromise = AttentionXRepository.open().then((repository) =>
-  AttentionXBackend.create({
-    repository,
-    settingsStore,
-    relay: new SimplePoolAdapter(),
-  }),
-)
+let backendPromise: Promise<AttentionXBackend> | undefined
+
+/** One backend for each worker. After a failed start the next caller tries again. */
+function openBackend(): Promise<AttentionXBackend> {
+  if (backendPromise) return backendPromise
+  const opening = AttentionXRepository.open().then((repository) =>
+    AttentionXBackend.create({
+      repository,
+      settingsStore,
+      relay: new SimplePoolAdapter(undefined, hasDataConsent),
+    }).catch((error: unknown) => {
+      repository.close()
+      throw error
+    }),
+  )
+  backendPromise = opening
+  opening.catch(() => {
+    backendPromise = undefined
+  })
+  return opening
+}
 
 async function applyNetworkRelaysToBackend(
   rawRelays: unknown,
 ): Promise<void> {
-  const backend = await backendPromise
+  const backend = await openBackend()
   await backend.applyStoredRelayChange(rawRelays)
 }
 
@@ -68,7 +83,8 @@ let alarmSetup: Promise<void> | undefined
 async function runMaintenance(): Promise<void> {
   if (maintenanceRun) return maintenanceRun
   maintenanceRun = (async () => {
-    const backend = await backendPromise
+    if (!(await hasDataConsent())) return // No relay is asked before that.
+    const backend = await openBackend()
     await backend.runMaintenance()
   })()
   try {
@@ -82,7 +98,7 @@ async function ensureMaintenanceAlarm(): Promise<void> {
   if (alarmSetup) return alarmSetup
   alarmSetup = (async () => {
     // The backend owns the configured interval; it reconciles the alarm.
-    const backend = await backendPromise
+    const backend = await openBackend()
     await backend.reconcileMaintenanceAlarm()
   })()
   try {
@@ -139,8 +155,10 @@ function isAttentionXEnvelope(value: unknown): value is ExtensionRequest {
 
 /** Relays stay connected while X is on screen, so watch what is on screen. */
 function followX(): void {
-  void backendPromise
-    .then((backend) => backend.followX())
+  void hasDataConsent()
+    .then(async (agreed) => {
+      if (agreed) await (await openBackend()).followX()
+    })
     .catch((error: unknown) => {
       console.info('Attention live connection deferred', error)
     })
@@ -170,15 +188,17 @@ chrome.alarms.onAlarm.addListener((alarm) => {
     startMaintenance()
   }
   if (alarm.name === STORAGE_PRUNE_ALARM) {
-    void backendPromise
+    void openBackend()
       .then((backend) => backend.runStoragePrune())
       .catch((error: unknown) => {
         console.info('Attention storage prune deferred', error)
       })
   }
   if (alarm.name === LIVE_SYNC_KEEPALIVE_ALARM) {
-    void backendPromise
-      .then((backend) => backend.keepLiveSyncWarm())
+    void hasDataConsent()
+      .then(async (agreed) => {
+        if (agreed) await (await openBackend()).keepLiveSyncWarm()
+      })
       .catch((error: unknown) => {
         console.info('Attention live sync keepalive deferred', error)
       })
@@ -187,16 +207,22 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 startAlarmSetup()
 startMaintenance()
+// Each time, as "Delete all" also takes the yes back.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== 'local' || !isDataConsent(changes[DATA_CONSENT_KEY]?.newValue)) return
+  startMaintenance()
+  followX()
+})
 installRpcListeners()
 setEnsureActiveXAccountListener(() =>
-  backendPromise.then((backend) =>
+  openBackend().then((backend) =>
     backend.handleRequest({
       type: 'ENSURE_ACTIVE_X_ACCOUNT',
       version: BACKGROUND_API_VERSION,
     }),
   ),
 )
-setJustWorksProvisionListener(() => runJustWorksProvision())
+setJustWorksProvisionListener(() => vaultReady().then(runJustWorksProvision))
 startPanelSessionController()
 void startVaultRuntime().catch((error: unknown) => {
   console.info('Attention vault runtime deferred', error)
@@ -233,7 +259,7 @@ chrome.runtime.onMessage.addListener(
     }
 
     // `sidePanel.open` must run in this turn — any `await` (including
-    // `backendPromise`) drops the user-gesture Chrome requires.
+    // `openBackend`) drops the user-gesture Chrome requires.
     // Side panel / popup have no `sender.tab`; cockpit and x.com tabs do.
     if (
       request.type === 'OPEN_SIDE_PANEL' &&
@@ -293,7 +319,8 @@ chrome.runtime.onMessage.addListener(
       return true
     }
 
-    void backendPromise
+    void vaultReady()
+      .then(openBackend)
       .then((backend) =>
         backend.handleRequest(parseRequest(request), {
           senderTabId: sender.tab?.id,

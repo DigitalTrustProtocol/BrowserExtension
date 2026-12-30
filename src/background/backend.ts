@@ -8,6 +8,8 @@ import {
   type Event,
 } from 'nostr-tools'
 import * as vault from '../vault/vault.ts'
+import { AsyncLock } from '../vault/utils/async-lock.ts'
+import { DATA_CONSENT_KEY } from '../shared/data-consent.ts'
 import { npubDecode } from '../vault/crypto/bech32.ts'
 import { importNsec } from '../accounts/accounts.ts'
 import {
@@ -489,7 +491,6 @@ import {
   upsertActiveXTabObservation,
   type ActiveXTabObservation,
 } from '../shared/active-x-session'
-import { twitterIdFromTwidCookie } from '../shared/x-twid'
 import {
   getCachedFocusedProductTab,
   hydrateFocusedProductTab,
@@ -513,6 +514,10 @@ const DEFAULT_OPERATOR_METADATA_TIMEOUT_MS = 1_500
 const MAX_RELAYS = 20
 /** A pull that no relay answered is not repeated sooner while connected. */
 const PULL_RETRY_MS = 5 * 60_000
+/** How long an answer is kept when statements with a start or end date exist. */
+const TIMED_MEMO_MS = 60_000
+/** An aborted relay read ends almost at once. Never wait longer than this. */
+const SYNC_END_WAIT_MS = 5_000
 /** One question to the relay for so many names. */
 const PROFILE_BATCH = 20
 /** Wait for more clicks before asking for the history of new authors. */
@@ -687,7 +692,7 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
       wotAutoLower: true,
       syncStrategy: DEFAULT_SYNC_STRATEGY,
       externalProfilesEnabled: EXTERNAL_PROFILES_DEFAULT,
-      autoSelfBind: true,
+      autoSelfBind: false,
     }
   }
   const stored = value as Partial<LegacyStoredBackgroundSettings>
@@ -736,7 +741,7 @@ function parseSettings(value: unknown): LegacyStoredBackgroundSettings {
     externalProfilesEnabled: normalizeExternalProfilesEnabled(
       stored.externalProfilesEnabled,
     ),
-    autoSelfBind: stored.autoSelfBind !== false,
+    autoSelfBind: stored.autoSelfBind === true,
     storageRetention: normalizeStorageRetention(stored.storageRetention),
     ...(Array.isArray(stored.cachedEvents)
       ? { cachedEvents: stored.cachedEvents }
@@ -1203,6 +1208,7 @@ export class AttentionXBackend {
   /** Per-subject trust query memo, invalidated when graphVersion advances. */
   readonly #trustMemo = new Map<string, TrustQueryResult>()
   #trustMemoVersion = 0
+  #trustMemoAt = 0
   /** Graph tab id → opener tab id for Close focus restoration. */
   readonly #graphPageOpeners = new Map<number, number>()
   /** Tab ids opened as fullscreen Graph chrome (`?mode=graph|path`). */
@@ -1216,6 +1222,16 @@ export class AttentionXBackend {
   #demoWotAdoptInFlight?: Promise<void>
   /** Continuous demo growth. RAM queue; catch-up refills it after restart. */
   #demoGrow?: DemoWotGrower
+  /** The demo rows are being deleted, so nothing may add new ones. */
+  #leavingDemo = false
+  /** Mode switches, filling Demo, and deleting data wait for each other. */
+  readonly #modeLock = new AsyncLock()
+  /** The active public key, for reading trust while the vault is locked. */
+  #publicOperator?: { pubkey: string; accountId: string }
+  /** One own statement at a time, so the last click also has the last date. */
+  readonly #statementLock = new AsyncLock()
+  /** Relay reads that are still running. An aborted one may still write. */
+  readonly #syncRuns = new Set<Promise<unknown>>()
   #demoGrowCatchUpDone = false
   /** Operator kind 0 pubkeys already requested this SW session. */
   readonly #operatorMetadataSynced = new Set<string>()
@@ -1418,7 +1434,7 @@ export class AttentionXBackend {
       externalProfilesEnabled: normalizeExternalProfilesEnabled(
         legacy.externalProfilesEnabled,
       ),
-      autoSelfBind: legacy.autoSelfBind !== false,
+      autoSelfBind: legacy.autoSelfBind === true,
       storageRetention: normalizeStorageRetention(legacy.storageRetention),
     }
     void this.#ensurePersistentStorage()
@@ -1446,6 +1462,7 @@ export class AttentionXBackend {
     await this.#ctx.repository.ensureDemoAddressKeysNamespaced()
     await this.#resolveTiming.load()
     await this.#restoreViewerOverlay()
+    await this.#readPublicOperator()
     await this.#loadActiveXAccount()
     this.#syncDemoRootTwitterId()
     await this.#reloadGraph()
@@ -1458,10 +1475,15 @@ export class AttentionXBackend {
         operatorLifecycleFromUnknown(changes[OPERATOR_LIFECYCLE_KEY]?.newValue)
           ?.restoreSuppressed
       ) {
-        void this.#enterProduction('demo').catch((error: unknown) => {
-          console.info('Attention could not leave Demo', error)
-        })
+        void this.#modeLock
+          .run(async () => {
+            if (this.#appMode() === 'demo') await this.#enterProduction('demo')
+          })
+          .catch((error: unknown) => {
+            console.info('Attention could not leave Demo', error)
+          })
       }
+      if (changes.accounts || changes.activeAccountId) void this.#readPublicOperator()
       if (!changes.accounts) return
       const next = changes.accounts.newValue
       if (!Array.isArray(next)) return
@@ -1973,7 +1995,7 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid trust statement delegate')
         }
-        return this.#publishTrustStatement({
+        return this.#statementLock.run(() => this.#publishTrustStatement({
           subject: request.subject,
           value: request.value,
           context: request.context,
@@ -1985,7 +2007,7 @@ export class AttentionXBackend {
           expirationTime: request.expirationTime,
           hintHandle: request.hintHandle,
           delegate: request.delegate,
-        })
+        }))
       case 'CANCEL_TRUST_STATEMENT':
         assertVersion(request)
         if (
@@ -1995,7 +2017,7 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid trust statement content')
         }
-        return this.#publishTrustStatement({
+        return this.#statementLock.run(() => this.#publishTrustStatement({
           subject: request.subject,
           value: '',
           context: request.context,
@@ -2003,7 +2025,7 @@ export class AttentionXBackend {
             request.content === undefined
               ? undefined
               : sanitizeTrustContent(request.content),
-        })
+        }))
       case 'QUERY_TRUST':
         assertVersion(request)
         return this.#queryTrust(
@@ -2082,7 +2104,7 @@ export class AttentionXBackend {
         if (request.labels !== undefined && !Array.isArray(request.labels)) {
           throw new Error('Invalid rating labels')
         }
-        return this.#publishRatingStatement({
+        return this.#statementLock.run(() => this.#publishRatingStatement({
           subject: request.subject,
           score: request.score,
           labels: request.labels,
@@ -2094,7 +2116,7 @@ export class AttentionXBackend {
           activationTime: request.activationTime,
           expirationTime: request.expirationTime,
           authorTwitterId: request.authorTwitterId,
-        })
+        }))
       case 'CANCEL_RATING_STATEMENT':
         assertVersion(request)
         if (
@@ -2104,7 +2126,7 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid rating statement content')
         }
-        return this.#publishRatingStatement({
+        return this.#statementLock.run(() => this.#publishRatingStatement({
           subject: request.subject,
           score: '',
           context: request.context,
@@ -2112,7 +2134,7 @@ export class AttentionXBackend {
             request.content === undefined
               ? undefined
               : sanitizeTrustContent(request.content),
-        })
+        }))
       case 'QUERY_RATING':
         assertVersion(request)
         return this.#queryRating(
@@ -2180,10 +2202,10 @@ export class AttentionXBackend {
       }
       case 'SEED_DEMO_WOT':
         assertVersion(request)
-        return this.#seedDemoWot()
+        return this.#modeLock.run(() => this.#seedDemoWot())
       case 'CLEAR_DEMO_WOT':
         assertVersion(request)
-        return this.#clearDemoWot({ clearOverlay: true })
+        return this.#modeLock.run(() => this.#clearDemoWot({ clearOverlay: true }))
       case 'GET_DEMO_WOT_STATUS':
         assertVersion(request)
         return this.#getDemoWotStatus()
@@ -2192,7 +2214,7 @@ export class AttentionXBackend {
         return { mode: this.#appMode() }
       case 'SET_APP_MODE':
         assertVersion(request)
-        return this.#setAppMode(request.mode)
+        return this.#modeLock.run(() => this.#setAppMode(request.mode))
       case 'GET_GRAPH_SERVERS':
         assertVersion(request)
         return this.#graphServerState()
@@ -2326,7 +2348,7 @@ export class AttentionXBackend {
         )
       case 'GET_AUTO_SELF_BIND':
         assertVersion(request)
-        return { enabled: this.#settings.autoSelfBind !== false }
+        return { enabled: this.#settings.autoSelfBind === true }
       case 'SET_AUTO_SELF_BIND':
         assertVersion(request)
         return this.#setAutoSelfBind(request.enabled).then((enabled) => ({
@@ -2358,7 +2380,7 @@ export class AttentionXBackend {
         }))
       case 'DELETE_USER_DATA':
         assertVersion(request)
-        return this.#deleteUserData(request.mode)
+        return this.#modeLock.run(() => this.#deleteUserData(request.mode))
       case 'CLEAR_SYNC_DATA':
         assertVersion(request)
         return this.#clearSyncData()
@@ -3494,10 +3516,20 @@ export class AttentionXBackend {
         result.direct?.value === -1
       )
     }
+    // What the user rated with another of their accounts stays as well.
+    const own = await this.#ownAuthorPubkeys()
+    const ratedByOwn = (postId: string): boolean =>
+      this.#ctx.graphManager
+        .incomingRecords([`post:id:${postId}`])
+        .some((record) => own.has(record.pubkey.toLowerCase()))
     for (const post of await this.#ctx.repository.getAllPosts()) {
       // Pruned skeletons have no evidence on purpose; they mark what to refill.
       // A reload clears `prunedAt` before its events land, so keep those too.
-      if (post.prunedAt !== undefined || this.#postReload.has(post.postId)) {
+      if (
+        post.prunedAt !== undefined ||
+        this.#postReload.has(post.postId) ||
+        ratedByOwn(post.postId)
+      ) {
         keep.add(post.postId)
         continue
       }
@@ -3623,8 +3655,11 @@ export class AttentionXBackend {
   }
 
   async #sendDueOutbox(): Promise<void> {
-    await this.#publisher.retryDue()
-    await this.#armOutboxAlarm()
+    try {
+      await this.#publisher.retryDue()
+    } finally {
+      await this.#armOutboxAlarm()
+    }
   }
 
   #isPeriodicSyncOn(): boolean {
@@ -3648,6 +3683,26 @@ export class AttentionXBackend {
       age >= 0 &&
       age < this.#syncIntervalMinutes() * 60_000 - SYNC_ALARM_TOLERANCE_MS
     )
+  }
+
+  /** Remember a relay read until it is over. See `#syncRunsEnded`. */
+  #trackSync<T>(run: Promise<T>): Promise<T> {
+    this.#syncRuns.add(run)
+    const done = () => void this.#syncRuns.delete(run)
+    run.then(done, done)
+    return run
+  }
+
+  /** After an abort: a read that still runs would write its cursors again. */
+  async #syncRunsEnded(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      Promise.allSettled(this.#syncRuns),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, SYNC_END_WAIT_MS)
+      }),
+    ])
+    clearTimeout(timer)
   }
 
   async #forgetLastSync(): Promise<void> {
@@ -3733,7 +3788,7 @@ export class AttentionXBackend {
       networkSize: this.#networkSize(),
       signerVolume: this.#signerVolumeChoices(),
       wotAutoLower: this.#wotAutoLowerEnabled(),
-      autoSelfBind: this.#settings.autoSelfBind !== false,
+      autoSelfBind: this.#settings.autoSelfBind === true,
       graphServerUrl: this.#graphServers().selected,
       graphServerCustom: [...this.#graphServers().custom],
       syncStrategy: this.#syncStrategy(),
@@ -3763,8 +3818,25 @@ export class AttentionXBackend {
       if (pubkey) {
         return { pubkey: pubkey.toLowerCase(), canSign: false }
       }
+      return { canSign: false }
     }
-    return { canSign: false }
+    // Locked: trust can still be read, as that needs no secret.
+    return { ...this.#publicOperator, canSign: false }
+  }
+
+  async #readPublicOperator(): Promise<void> {
+    try {
+      const { accounts, activeAccountId } = await readLocalAccounts()
+      const active =
+        accounts.find((account) => account.id === activeAccountId) ?? accounts[0]
+      const pubkey = active?.pubkey?.trim().toLowerCase()
+      this.#publicOperator =
+        active && pubkey && /^[0-9a-f]{64}$/.test(pubkey)
+          ? { pubkey, accountId: active.id }
+          : undefined
+    } catch {
+      this.#publicOperator = undefined
+    }
   }
 
   #requireOperatorPubkey(): string {
@@ -3815,6 +3887,15 @@ export class AttentionXBackend {
       throw new Error(VIEWER_NO_IDENTITY_ERROR)
     }
     return resolveViewer(this.#viewerResolveArgs(this.#overlay))
+  }
+
+  #assertMayPublish(viewer: ViewerIdentity): void {
+    if (viewer.publish !== 'forbidden') return
+    throw new Error(
+      viewer.origin === 'operator' && vault.isLocked()
+        ? VIEWER_UNLOCK_ERROR
+        : VIEWER_FORBIDDEN_ERROR,
+    )
   }
 
   #viewerState(): ViewerState {
@@ -3979,11 +4060,12 @@ export class AttentionXBackend {
     return this.#operatorSecretKey()
   }
 
-  #operatorSecretKey(): Uint8Array {
+  /** The key of this account, or else of the active one. */
+  #operatorSecretKey(accountId?: string): Uint8Array {
     if (vault.isLocked()) {
       throw new Error(VIEWER_UNLOCK_ERROR)
     }
-    const key = vault.getPrivkey()
+    const key = vault.getPrivkey(accountId)
     if (!key) {
       throw new Error(VIEWER_NO_IDENTITY_ERROR)
     }
@@ -4026,6 +4108,7 @@ export class AttentionXBackend {
     event: Event,
     publish: PublishDestination,
     withdraws = false,
+    options: { anyOwnKey?: boolean } = {},
   ): Promise<PublishResult> {
     switch (publish) {
       case 'forbidden':
@@ -4047,7 +4130,7 @@ export class AttentionXBackend {
         }
       }
       case 'relay': {
-        this.#assertActiveNostrBoundToX()
+        if (!options.anyOwnKey) this.#assertActiveNostrBoundToX()
         if (withdraws && (await this.#dropUnsentStatement(event))) {
           return {
             eventId: event.id,
@@ -4098,9 +4181,7 @@ export class AttentionXBackend {
     delegate?: boolean
   }): Promise<PublishResult> {
     const viewer = this.#viewer()
-    if (viewer.publish === 'forbidden') {
-      throw new Error(VIEWER_FORBIDDEN_ERROR)
-    }
+    this.#assertMayPublish(viewer)
     const local = viewer.publish === 'local'
     if (viewer.publish === 'relay' || viewer.publish === 'server') {
       this.#assertActiveNostrBoundToX()
@@ -4152,8 +4233,21 @@ export class AttentionXBackend {
     local: boolean,
   ): Promise<{ targets: TrustSubject[]; after: number }> {
     // In Server mode the claims are on the server, so no key is known here.
-    if (subject.type !== 'i' || this.#appMode() === 'server') {
-      return { targets: [subject], after: 0 }
+    if (this.#appMode() === 'server') return { targets: [subject], after: 0 }
+    if (subject.type !== 'i') {
+      if (value !== '' || subject.type !== 'p') return { targets: [subject], after: 0 }
+      const { avatars } = await this.#querySignerBindings(subject, author)
+      const targets: TrustSubject[] = []
+      for (const { avatar } of avatars) {
+        const account: TrustSubject = { type: 'i', value: avatar }
+        if (!(await this.#ownTrustSlot(author, account, context, local))?.v) continue
+        // Anyone can put this key in their bio. Only who the walk follows is this person.
+        const { resolved } = this.#trustMemoSlot({ rootPubkey: author, subject: account, context })
+        if (this.#ctx.graphManager.avatarKey(resolved, avatar) === subject.value) {
+          targets.push(account)
+        }
+      }
+      return { targets: [...targets, subject], after: 0 }
     }
     await this.#ctx.graphManager.ensureLoaded()
     const pubkey = this.#ctx.graphManager.avatarKey(
@@ -4842,15 +4936,15 @@ export class AttentionXBackend {
     if (!isBindingPubkey(bound)) throw new Error('Invalid bind pubkey')
     if (none && bound !== '') throw new Error('Invalid bind pubkey')
     const viewer = this.#viewer()
-    if (viewer.publish === 'forbidden') {
-      throw new Error(VIEWER_FORBIDDEN_ERROR)
-    }
+    this.#assertMayPublish(viewer)
     const says = bound !== '' || none
-    await this.#publishSelfBind(twitterId, bound, {
-      none,
-      renew: says,
-      ...(says ? { after: await this.#linkedClaimAt(twitterId) } : {}),
-    })
+    await this.#statementLock.run(async () =>
+      this.#publishSelfBind(twitterId, bound, {
+        none,
+        renew: says,
+        ...(says ? { after: await this.#linkedClaimAt(twitterId) } : {}),
+      }),
+    )
     return { ok: true }
   }
 
@@ -5097,9 +5191,7 @@ export class AttentionXBackend {
     authorTwitterId?: string
   }): Promise<PublishResult> {
     const viewer = this.#viewer()
-    if (viewer.publish === 'forbidden') {
-      throw new Error(VIEWER_FORBIDDEN_ERROR)
-    }
+    this.#assertMayPublish(viewer)
     const local = viewer.publish === 'local'
     if (viewer.publish === 'relay' || viewer.publish === 'server') {
       this.#assertActiveNostrBoundToX()
@@ -5368,9 +5460,15 @@ export class AttentionXBackend {
     followTrustThreshold?: number
     followTrustRed?: number
   }): { resolved: TrustQuery; memoKey: string | undefined } {
-    if (this.#trustMemoVersion !== this.#ctx.graphManager.graphVersion) {
+    if (
+      this.#trustMemoVersion !== this.#ctx.graphManager.graphVersion ||
+      // A statement can begin or end while nothing else changes.
+      (this.#ctx.graph.hasTimedStatements &&
+        this.#now() - this.#trustMemoAt >= TIMED_MEMO_MS)
+    ) {
       this.#trustMemo.clear()
       this.#trustMemoVersion = this.#ctx.graphManager.graphVersion
+      this.#trustMemoAt = this.#now()
     }
 
     const settingsMaxDepth = this.#wotMaxDegree()
@@ -5881,19 +5979,58 @@ export class AttentionXBackend {
   }
 
   /**
+   * Take back what this key says about this X user. Who is signed in on X, whom
+   * the user views as, and Demo do not matter: the claim is public in Live.
+   */
+  async #withdrawSelfBind(
+    twitterId: string,
+    account: { id: string; pubkey: string },
+  ): Promise<void> {
+    const subject = canonicalTwitterAccountSubject(twitterId)
+    if ((await this.#ownBinding(twitterId, account.pubkey))?.p === '') return
+    const d = await buildKind37911D(subject, X_TRUST_SCOPE)
+    const template = await buildKind37911Event({
+      subject,
+      scope: X_TRUST_SCOPE,
+      pubkey: '',
+      createdAt: await this.#slotCreatedAt(
+        account.pubkey,
+        BINDING_STATEMENT_KIND,
+        d,
+        false,
+      ),
+    })
+    const key = this.#operatorSecretKey(account.id)
+    let event: Event
+    try {
+      event = finalizeEvent(template, key)
+    } finally {
+      key.fill(0)
+    }
+    await this.#commitAddressableEvent(
+      event,
+      this.#appMode() === 'server' ? 'server' : 'relay',
+      false,
+      { anyOwnKey: true },
+    )
+    this.#publishOwnChange()
+  }
+
+  /**
    * The bio of the user's own X account names their key, so the key confirms
    * the account. Without this others see a bio alone, which they do not follow.
+   * Public, so only when the user turned it on. Otherwise the bio guide asks.
    * Someone who said that the account has no key keeps that answer.
    */
   async #confirmOwnAccount(twitterId: string, pubkey: string): Promise<void> {
-    if (this.#settings.autoSelfBind === false) return
+    if (this.#settings.autoSelfBind !== true) return
     if (this.#appMode() !== 'production') return
     try {
       const viewer = this.#viewer()
       if (viewer.publish !== 'relay' || viewer.pubkey !== pubkey) return
       const own = await this.#ownBinding(twitterId, pubkey)
       if (own && (own.p === pubkey || own.v === NO_BINDING_VALUE)) return
-      await this.#publishSelfBind(twitterId, pubkey)
+      await this.#statementLock.run(() => this.#publishSelfBind(twitterId, pubkey))
     } catch (error: unknown) {
       console.info('Attention could not confirm the X account', error)
     }
@@ -5935,7 +6072,9 @@ export class AttentionXBackend {
       }
       await this.#alignOperatorBindingStamps(tid, pubkey, identity)
       try {
-        await this.#followXBoundNostrAccount(tid)
+        // Connecting another X user does not take the key of the signed-in one away.
+        const signedIn = normalizeBoundTwitterId((await this.#loadActiveXAccount())?.twitterId)
+        if (!signedIn || signedIn === tid) await this.#followXBoundNostrAccount(tid)
       } catch {
         /* activation is best-effort; bind already persisted */
       }
@@ -6056,28 +6195,6 @@ export class AttentionXBackend {
     }
   }
 
-  async #readTwidTwitterIdFromCookies(): Promise<string | undefined> {
-    try {
-      const cookie = await chrome.cookies.get({
-        url: 'https://x.com/',
-        name: 'twid',
-      })
-      const fromX = cookie?.value
-        ? twitterIdFromTwidCookie(cookie.value)
-        : undefined
-      if (fromX) return fromX
-      const twitter = await chrome.cookies.get({
-        url: 'https://twitter.com/',
-        name: 'twid',
-      })
-      return twitter?.value
-        ? twitterIdFromTwidCookie(twitter.value)
-        : undefined
-    } catch {
-      return undefined
-    }
-  }
-
   async #ensureActiveXAccount(): Promise<
     | { status: 'ready'; account: ActiveXAccountReport }
     | { status: 'missing'; reason: string; handle?: string }
@@ -6107,23 +6224,21 @@ export class AttentionXBackend {
         return { status: 'ready', account: structuredClone(current.account) }
       }
       // SPA / complete bumps the epoch without identifying — keep resolving
-      // from the tab, twid cookie, and xIdentities instead of aborting.
+      // from the tab and xIdentities instead of aborting.
     }
 
     const stored = await this.#loadActiveXAccount()
-    const fromCookie = await this.#readTwidTwitterIdFromCookies()
 
-    let handle = fromTab?.handle ?? stored?.handle
+    // On a narrow page X shows no handle. The tab still knows the numeric ID.
+    let handle = fromTab?.handle || stored?.handle
     let twitterId =
       fromTab?.twitterId && isTwitterNumericId(fromTab.twitterId)
         ? fromTab.twitterId
-        : fromCookie && isTwitterNumericId(fromCookie)
-          ? fromCookie
-          : stored?.twitterId &&
-              isTwitterNumericId(stored.twitterId) &&
-              (!handle || stored.handle === handle)
-            ? stored.twitterId
-            : undefined
+        : stored?.twitterId &&
+            isTwitterNumericId(stored.twitterId) &&
+            (!handle || stored.handle === handle)
+          ? stored.twitterId
+          : undefined
 
     if (!twitterId) {
       const again = await this.#refreshActiveXAccountFromTab(capturedTabId)
@@ -6132,13 +6247,6 @@ export class AttentionXBackend {
         if (!handle && again.handle) handle = again.handle
       }
     }
-    if (!twitterId) {
-      const cookieAgain = await this.#readTwidTwitterIdFromCookies()
-      if (cookieAgain && isTwitterNumericId(cookieAgain)) {
-        twitterId = cookieAgain
-      }
-    }
-
     if (!handle && twitterId) {
       try {
         const row = await this.#ctx.repository.getAvatar(twitterId)
@@ -6596,7 +6704,9 @@ export class AttentionXBackend {
       }
     }
 
-    const published = await this.#signAndPublishSelfBind(destination.twitterId)
+    const published = await this.#statementLock.run(() =>
+      this.#signAndPublishSelfBind(destination.twitterId),
+    )
 
     return {
       status: 'published',
@@ -6618,10 +6728,18 @@ export class AttentionXBackend {
     if (!isTwitterNumericId(tid)) throw new Error('Invalid X account ID')
     let bio = false
     let selfBind = false
+    // Only the key of this X user takes its claim back. The active key, which may
+    // belong to another X user, would tell everyone that the two are one person.
+    const bound = vault.isLocked()
+      ? undefined
+      : findAccountByBoundTwitterId(
+          vault.listAccounts().map((account) => toBoundAccountView(account)),
+          tid,
+        )
     if (sides.bio) {
       bio = await this.#clearIdentityLink(tid)
       try {
-        const pubkey = this.#requireLiveOperatorPubkey()
+        const pubkey = bound?.pubkey ?? this.#requireLiveOperatorPubkey()
         await this.#markXBindingSetup({
           twitterId: tid,
           pubkey,
@@ -6634,8 +6752,10 @@ export class AttentionXBackend {
     }
     if (sides.selfBind) {
       try {
-        await this.#publishSelfBind(tid, '')
-        selfBind = true
+        if (bound) {
+          await this.#statementLock.run(() => this.#withdrawSelfBind(tid, bound))
+          selfBind = true
+        }
       } catch {
         selfBind = false
       }
@@ -6971,14 +7091,9 @@ export class AttentionXBackend {
       const response = (await chrome.tabs.sendMessage(targetId, {
         type: 'GET_ACTIVE_X_ACCOUNT',
       })) as { account?: ActiveXAccountReport | null } | undefined
-      if (!response?.account?.handle) return undefined
-      let account = response.account
-      if (!account.twitterId || !isTwitterNumericId(account.twitterId)) {
-        const fromCookie = await this.#readTwidTwitterIdFromCookies()
-        if (fromCookie) {
-          account = { ...account, twitterId: fromCookie }
-        }
-      }
+      const account = response?.account
+      if (!account) return undefined
+      if (!account.handle) return account.twitterId ? account : undefined
       return (
         (await this.#reportActiveXAccount(account, {
           tabId: targetId,
@@ -7268,13 +7383,15 @@ export class AttentionXBackend {
       startedAt,
       strategy,
     }
-    void this.#runSync(
-      controller,
-      startedAt,
-      overlapSeconds,
-      limits,
-      strategy,
-      live,
+    void this.#trackSync(
+      this.#runSync(
+        controller,
+        startedAt,
+        overlapSeconds,
+        limits,
+        strategy,
+        live,
+      ),
     )
     void this.reconcileMaintenanceAlarm()
     return structuredClone(this.#syncStatus)
@@ -7480,7 +7597,7 @@ export class AttentionXBackend {
       this.#notifyLiveFrontier()
     }
     // The pull before an automatic connection did this already.
-    if (strategy !== 'frontier-interval') void this.#pullAuthorSources()
+    if (strategy !== 'frontier-interval') void this.#trackSync(this.#pullAuthorSources())
   }
 
   /**
@@ -7686,7 +7803,7 @@ export class AttentionXBackend {
     if (typeof value !== 'boolean') {
       throw new Error('enabled must be a boolean')
     }
-    if (value !== (this.#settings.autoSelfBind !== false)) {
+    if (value !== (this.#settings.autoSelfBind === true)) {
       this.#settings.autoSelfBind = value
       await this.#persistSettings()
     }
@@ -7880,8 +7997,7 @@ export class AttentionXBackend {
     for (const twitterId of this.#ctx.graphManager.referencedTwitterIds()) {
       push(twitterId)
     }
-    const recent = [...identities].sort((left, right) => right.lastSeen - left.lastSeen)
-    for (const row of recent) push(row.twitterId)
+    // Not whom the user merely saw: a relay would learn what they read.
     return ordered.slice(0, cap)
   }
 
@@ -7967,7 +8083,7 @@ export class AttentionXBackend {
     }
     this.#backfillTimer = setTimeout(() => {
       this.#backfillTimer = undefined
-      void this.#followNewAuthors().catch(() => undefined)
+      void this.#trackSync(this.#followNewAuthors()).catch(() => undefined)
     }, BACKFILL_DEBOUNCE_MS)
   }
 
@@ -8114,7 +8230,7 @@ export class AttentionXBackend {
       await chrome.storage.local.get(STORAGE_KEY)
     }
     if (this.#isSyncBusy()) {
-      void this.#pullAuthorSources()
+      void this.#trackSync(this.#pullAuthorSources())
       return
     }
     if (await this.#readSyncRootPubkey()) {
@@ -8466,10 +8582,15 @@ export class AttentionXBackend {
     this.#settings.signerVolume = next
     await this.#persistSettings()
     if (keep === 'all' && before !== 'all') {
+      // A pull that runs now has the old limit, and would write its cursors again.
+      const pulling = this.#isSyncBusy() && !this.#liveSupervisor?.running
+      if (pulling) this.#stopSync()
+      await this.#syncRunsEnded()
       // What was left out is older than the cursors.
       await this.#ctx.repository.deleteSyncCursorsForAuthors(new Set([pubkey]))
       this.#pulledAuthors?.delete(pubkey)
-      await this.#syncAfterSetting()
+      if (pulling) this.#startSync()
+      else await this.#syncAfterSetting()
     }
     return this.#signerVolumes(pubkey)
   }
@@ -8605,6 +8726,7 @@ export class AttentionXBackend {
     }
   }
 
+  /** Call this and `#enterProduction` through `#modeLock`. */
   async #setAppMode(mode: unknown): Promise<{ mode: AppMode; seeded: boolean }> {
     const next = parseAppMode(mode)
     const previous = this.#appMode()
@@ -8643,7 +8765,8 @@ export class AttentionXBackend {
       this.#settings.mode = 'demo'
       try {
         const existing = await this.#ctx.repository.getEventIdsByState(DEMO_EVENT_STATE)
-        if (existing.length === 0) {
+        // Rows found when coming from Live are left from a fill that stopped halfway.
+        if (existing.length === 0 || previous === 'production') {
           await this.#seedDemoWot()
           seeded = true
         }
@@ -8676,9 +8799,14 @@ export class AttentionXBackend {
 
   async #enterProduction(previous: AppMode): Promise<void> {
     // Enter production: wipe all demo data; production rows stay.
-    await this.#clearDemoWot()
-    await this.#dropDemoIdentityLinks()
-    this.#settings.mode = 'production'
+    this.#leavingDemo = true
+    try {
+      await this.#clearDemoWot()
+      await this.#dropDemoIdentityLinks()
+      this.#settings.mode = 'production'
+    } finally {
+      this.#leavingDemo = false
+    }
     await this.#persistSettings()
     await this.#mirrorAppMode('production')
     await this.#flushModeCaches()
@@ -8863,10 +8991,14 @@ export class AttentionXBackend {
     return [...ids]
   }
 
-  /** Alias the current signed-in X onto the vault person node (same heap index). */
+  /**
+   * Alias the X users of the active key onto its person node (same heap index).
+   * An X user who is only signed in has no key yet, or another one.
+   */
   async #bindOperatorHeapIdentities(): Promise<void> {
     if (this.#appMode() === 'demo') return
-    const ids = await this.#demoWotExcludedTwitterIds()
+    const activeAccount = vault.getActiveAccount()
+    const ids = activeAccount ? boundTwitterIdsOf(activeAccount) : []
     const vaultPubkey = this.#operator().pubkey
     for (const twitterId of ids) {
       if (!vaultPubkey) continue
@@ -8918,6 +9050,8 @@ export class AttentionXBackend {
    * when the demo store is empty.
    */
   async #seedDemoWot(): Promise<DemoWotSeedResult> {
+    // After "Delete cached data" the X user is only known in the tab registry.
+    await this.#loadActiveXAccount()
     // Demo operator sentinel (in-code) — no vault key required.
     const rootPubkey = this.#requireOperatorPubkey()
     const cleared = await this.#clearDemoWot()
@@ -9290,7 +9424,7 @@ export class AttentionXBackend {
   #demoGrower(): DemoWotGrower {
     if (!this.#demoGrow) {
       this.#demoGrow = createDemoWotGrower({
-        isDemo: () => this.#appMode() === 'demo',
+        isDemo: () => this.#appMode() === 'demo' && !this.#leavingDemo,
         currentPubkey: () => this.#operator().pubkey ?? '',
         currentTwitterId: () => this.#operatorTwitterId(),
         statementCount: () => this.#demoTrustEdges().length,
@@ -9413,7 +9547,11 @@ export class AttentionXBackend {
     this.#publishStateChange('viewer', this.#viewerState())
 
     if (deleteMode === 'cache' || deleteMode === 'all') {
-      await this.#clearCachedData()
+      await this.#clearCachedData({ keepUnsent: deleteMode === 'cache' })
+      // Demo lives in the cache. Without its rows every answer would be "none".
+      if (deleteMode === 'cache' && this.#appMode() === 'demo') {
+        await this.#seedDemoWot()
+      }
     }
     if (deleteMode === 'keys' || deleteMode === 'all') {
       await this.#destroyKeysAndLogout()
@@ -9450,6 +9588,7 @@ export class AttentionXBackend {
     this.#liveSupervisor?.stop()
     this.#liveSupervisor = undefined
     previous?.abort()
+    await this.#syncRunsEnded()
     this.#syncStatus = { state: 'idle' }
     this.#trustMemo.clear()
     this.#trustMemoVersion = 0
@@ -9467,19 +9606,21 @@ export class AttentionXBackend {
     return counts
   }
 
-  async #clearCachedData(): Promise<void> {
+  async #clearCachedData(options: { keepUnsent: boolean }): Promise<void> {
     this.#liveSupervisor?.stop()
     this.#liveSupervisor = undefined
     this.#syncController?.abort()
     this.#syncController = undefined
+    await this.#syncRunsEnded()
     this.#syncStatus = { state: 'idle' }
     this.#activeXAccount = undefined
     this.#trustMemo.clear()
     this.#trustMemoVersion = 0
-    await this.#ctx.repository.clearAllStores()
+    await this.#ctx.repository.clearAllStores(options)
     await this.#forgetLastSync()
     await dropObsoleteKind0StorageKeys().catch(() => undefined)
     this.#ctx.graphManager.clear()
+    if (options.keepUnsent) await this.#ctx.graphManager.load()
     void chrome.storage.session
       .remove([ACTIVE_X_ACCOUNT_SESSION_KEY, VIEWER_OVERLAY_SESSION_KEY])
       .catch(() => undefined)
@@ -9510,7 +9651,7 @@ export class AttentionXBackend {
       wotAutoLower: true,
       syncStrategy: DEFAULT_SYNC_STRATEGY,
       externalProfilesEnabled: EXTERNAL_PROFILES_DEFAULT,
-      autoSelfBind: true,
+      autoSelfBind: false,
     }
     await chrome.storage.session.remove(RESOLVE_TIMING_STORAGE_KEY).catch(() => undefined)
     await chrome.storage.local.remove([
@@ -9525,7 +9666,11 @@ export class AttentionXBackend {
       'dismissedRelays',
       'relayFlags',
       SERVER_HOLD_KEY,
+      'inactiveRelays',
+      DATA_CONSENT_KEY,
     ])
+    // The next worker start reads this list, not the settings below.
+    await this.#writeStoredRelays(DEFAULT_RELAYS.join(',')).catch(() => undefined)
     await removeOperatorLifecycle()
     await this.#settingsStore.write({
       relays: [...DEFAULT_RELAYS],
@@ -9539,7 +9684,7 @@ export class AttentionXBackend {
       wotAutoLower: true,
       syncStrategy: DEFAULT_SYNC_STRATEGY,
       externalProfilesEnabled: EXTERNAL_PROFILES_DEFAULT,
-      autoSelfBind: true,
+      autoSelfBind: false,
     })
     await this.reconcileMaintenanceAlarm()
     await this.reconcileStoragePruneAlarm()
@@ -9638,7 +9783,11 @@ export class AttentionXBackend {
     twitterId: string,
     build: (existing: AvatarRecord | undefined) => AvatarRecord | undefined,
   ): Promise<AvatarRecord | undefined> {
-    const record = await this.#ctx.repository.updateAvatar(twitterId, build)
+    const record = await this.#ctx.repository.updateAvatar(
+      twitterId,
+      build,
+      (lost) => this.#ctx.graphManager.putIdentityChrome(lost),
+    )
     if (record) this.#ctx.graphManager.putIdentityChrome(record)
     return record
   }

@@ -7,6 +7,10 @@
 
 import type { Event } from 'nostr-tools'
 import browser from '../../../../vault/browser.ts'
+import { SimplePoolAdapter } from '../../../../background/adapters.ts'
+import { APP_MODE_STORAGE_KEY, parseAppMode } from '../../../../shared/app-mode.ts'
+import { validateEvent, verifyEvent } from 'nostr-tools'
+import { isFutureDated } from '../../addressable-tags.ts'
 import { parseKind0Content } from '../../kind-0.ts'
 import { fetchKind0Batch } from '../../kind-0-fetch.ts'
 import {
@@ -144,8 +148,43 @@ export async function fetchKind0Event(
     return winners.get(hex)?.event ?? null
 }
 
+let ownProfileQuery: SimplePoolAdapter | undefined
+
+/**
+ * The profile that a new one replaces, with every field. Asks the relays, and fails when
+ * none answers: then nobody knows what would be lost. Null when there is none.
+ */
+export async function loadProfileToReplace(
+    pubkey: string,
+): Promise<Record<string, unknown> | null> {
+    const hex = pubkey.trim().toLowerCase()
+    const mode = await browser.storage.local.get(APP_MODE_STORAGE_KEY) as Record<string, unknown>
+    // Demo asks no relays, and publishes nothing.
+    if (parseAppMode(mode[APP_MODE_STORAGE_KEY]) === 'demo') return peekProfileMetadata(hex)
+    const relays = config.relays.length > 0 ? config.relays : DEFAULT_RELAYS
+    ownProfileQuery ??= new SimplePoolAdapter()
+    // Room for the older versions that slow relays still have.
+    const events = await ownProfileQuery.queryEvents(relays, {
+        kinds: [0],
+        authors: [hex],
+        limit: relays.length * 4,
+    })
+    const now = Math.floor(Date.now() / 1_000)
+    for (const event of events) {
+        if (event.kind !== 0 || event.pubkey !== hex || isFutureDated(event.created_at, now)) continue
+        if (!validateEvent(event) || !verifyEvent(event) || !parseKind0Content(event.content)) continue
+        // The store keeps the newest.
+        await records.save(event)
+    }
+    const newest = await records.read(hex)
+    if (newest) remember(hex, newest)
+    return newest
+}
+
 export const handlers = new Map<string, HandlerFn>([
     ['getProfileMetadata', async (params) => fetchProfileMetadata(params.pubkey as string)],
+
+    ['loadProfileToReplace', async (params) => loadProfileToReplace(params.pubkey as string)],
 
     ['peekProfileMetadata', async (params) => peekProfileMetadata(params.pubkey as string)],
 

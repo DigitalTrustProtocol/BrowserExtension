@@ -18,8 +18,10 @@ interface DoneStepProps {
 }
 
 export default function DoneStep({ account, onDone }: DoneStepProps) {
-  const [saved, setSaved] = useState(false);
   const unsaved = useUnsavedKey(account ? [account] : []);
+  // It stays after saving, to say where the file is.
+  const [offerFile, setOfferFile] = useState(unsaved);
+  if (unsaved && !offerFile) setOfferFile(true);
   return (
     <div className={styles.step}>
       <h2 className={styles.stepTitle}>{t('wizard.yourAllSet')}</h2>
@@ -47,7 +49,7 @@ export default function DoneStep({ account, onDone }: DoneStepProps) {
       )}
 
       {unsaved && <p className={styles.stepDesc}>{t('recovery.saveDesc')}</p>}
-      {(unsaved || saved) && <RecoveryFileSave onSaved={() => setSaved(true)} />}
+      {offerFile && <RecoveryFileSave />}
 
       <div className={styles.stepActions}>
         <Button variant={unsaved ? 'secondary' : undefined} onClick={onDone}>

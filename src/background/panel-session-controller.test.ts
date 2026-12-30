@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { giveDataConsent } from '../shared/data-consent.ts'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { resetChromeStorage, setChromeQueriedTabs } from './test-chrome-mock.ts'
 import {
   currentPanelSessionRevisionForTests,
@@ -28,7 +29,18 @@ import {
   SELECTED_SUBJECT_HISTORY_STORAGE_KEY,
   SELECTED_SUBJECT_STORAGE_KEY,
 } from '../shared/selected-subject.ts'
-import { saveActiveXTabRegistry } from './active-x-tab-store.ts'
+import {
+  resetActiveXTabRegistryMemory,
+  saveActiveXTabRegistry,
+} from './active-x-tab-store.ts'
+import * as accounts from '../accounts/accounts.ts'
+import {
+  handlers as onboarding,
+  runJustWorksProvision,
+} from '../accounts/bg/onboarding-handlers.ts'
+import { toLocalAccountEntry } from '../accounts/local-account-mirror.ts'
+import { handlers as vaultHandlers } from '../vault/bg/vault-handlers.ts'
+import * as vault from '../vault/vault.ts'
 
 // The Google copy is off (google-key-copy.ts). Tests of its code turn it on.
 const googleCopy = vi.hoisted(() => ({ on: false }))
@@ -37,6 +49,8 @@ vi.mock('../vault/google-key-copy.ts', () => ({
     return googleCopy.on
   },
 }))
+
+beforeEach(() => giveDataConsent(1))
 
 afterEach(async () => {
   googleCopy.on = false
@@ -964,6 +978,97 @@ async function seedEasyRestoreAvailable(): Promise<void> {
     },
   })
 }
+
+describe('connecting an X user to a key', () => {
+  const X = '44196397'
+  const bindings = () => vault.listAccounts().map((row) => row.boundTwitterIds)
+  const recompute = async () => {
+    requestPanelSessionRecompute()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    requestPanelSessionRecompute()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    return (await getPanelSessionSnapshot()).route
+  }
+
+  afterEach(() => vault.destroy())
+
+  async function seedKey(...twitterIds: string[]): Promise<string> {
+    const { account } = await accounts.generateNewAccount('Mine')
+    account.boundTwitterIds = twitterIds
+    await vault.create('', { accounts: [account], activeAccountId: account.id })
+    await writeLocalAccounts({
+      accounts: [toLocalAccountEntry(account)],
+      activeAccountId: account.id,
+      markPersisted: true,
+    })
+    setJustWorksProvisionListener(runJustWorksProvision)
+    notifyPanelVaultLockChanged(false)
+    return account.id
+  }
+
+  const disconnect = (accountId: string) =>
+    vaultHandlers.get('unbindAccountFromX')!({ accountId, twitterId: X })
+
+  it('connects the first X user, known only after the key was made', async () => {
+    setJustWorksProvisionListener(runJustWorksProvision)
+    // Twice in one worker: the user logs out and starts again.
+    for (let round = 0; round < 2; round += 1) {
+      await chrome.storage.session.remove(ACTIVE_X_TAB_REGISTRY_KEY)
+      await saveActiveXTabRegistry({ version: 1, byTabId: {} })
+      await onboarding.get('onboarding_easyCreate')!({})
+      notifyPanelVaultLockChanged(false)
+      expect(bindings()).toEqual([[]])
+      await recompute()
+      await seedIdentifiedXSession()
+      resetActiveXTabRegistryMemory()
+      expect(await recompute()).toBe('xHome')
+      expect(bindings()).toEqual([[X]])
+      await vaultHandlers.get('vault_logout')!({})
+      await recompute()
+    }
+  })
+
+  it('stays disconnected, also after a restart of the worker', async () => {
+    await seedIdentifiedXSession()
+    const id = await seedKey(X)
+    expect((await getPanelSessionSnapshot()).route).toBe('xHome')
+    await disconnect(id)
+    expect(await recompute()).toBe('xUnbound')
+    await vaultHandlers.get('vault_renameAccount')!({ accountId: id, name: 'New' })
+    await resetPanelSessionControllerForTests()
+    setJustWorksProvisionListener(runJustWorksProvision)
+    notifyPanelVaultLockChanged(false)
+    expect(await recompute()).toBe('xUnbound')
+    expect(bindings()).toEqual([[]])
+
+    await vaultHandlers.get('bindAccountToX')!({ accountId: id, twitterId: X })
+    expect(await recompute()).toBe('xHome')
+  })
+
+  it('makes no key when one of two X users of a key is disconnected', async () => {
+    await seedIdentifiedXSession()
+    await disconnect(await seedKey(X, '222'))
+    expect(await recompute()).toBe('xUnbound')
+    expect(bindings()).toEqual([['222']])
+  })
+
+  it('lets a second X user choose a key', async () => {
+    await seedIdentifiedXSession()
+    await seedKey('222')
+    expect(await recompute()).toBe('xUnbound')
+    expect(bindings()).toEqual([['222']])
+  })
+
+  it('does not connect a spare key when the connected one is removed', async () => {
+    await seedIdentifiedXSession()
+    const id = await seedKey(X)
+    const { account: spare } = await accounts.generateNewAccount('Spare')
+    await vaultHandlers.get('vault_addAccount')!({ account: spare })
+    await vaultHandlers.get('vault_removeAccount')!({ accountId: id })
+    expect(await recompute()).toBe('xUnbound')
+    expect(bindings()).toEqual([[]])
+  })
+})
 
 async function seedIdentifiedXSession(): Promise<void> {
   setChromeQueriedTabs([{ id: 2, windowId: 1, url: 'https://x.com/home' }])

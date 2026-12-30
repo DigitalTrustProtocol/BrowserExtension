@@ -9,8 +9,27 @@ import type { JsonTrustResolution } from './timeline-json-filter'
 export const JSON_TRUST_FILTER_SOURCE = 'attentionx-json-trust-filter' as const
 export const JSON_TRUST_FILTER_VERSION = 1 as const
 
-export const MAX_JSON_TRUST_FILTER_SUBJECTS = 80
+/** A page of 40 reposts has two people and two posts each. */
+export const MAX_JSON_TRUST_FILTER_SUBJECTS = 160
 export const MAX_JSON_TRUST_FILTER_REQUEST_ID_CHARS = 64
+
+const VIEWER_DATASET_KEY = 'attentionxViewer'
+
+/** The signed-in X user, beside the filters: the first page may come before a message. */
+export function writeViewerDataset(
+  doc: Document,
+  twitterId: string | undefined,
+): void {
+  const { dataset } = doc.documentElement
+  if (dataset[VIEWER_DATASET_KEY] === twitterId) return
+  if (twitterId) dataset[VIEWER_DATASET_KEY] = twitterId
+  else delete dataset[VIEWER_DATASET_KEY]
+}
+
+export function readViewerDataset(doc: Document): string | undefined {
+  const value = doc.documentElement.dataset[VIEWER_DATASET_KEY]
+  return isXNumericId(value) ? value : undefined
+}
 
 export type JsonTrustFilterConfigMessage = {
   source: typeof JSON_TRUST_FILTER_SOURCE

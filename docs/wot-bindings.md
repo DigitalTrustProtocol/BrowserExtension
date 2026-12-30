@@ -189,18 +189,19 @@ identifies:
 - E ↔ S. One npub at degree 1, with N1 and N3 both recorded. The tally is one row.
 
 Three nodes at degree 1 bind avatar T to npub X. Y's self-bind, visited at
-degree 2, names T. Votes are 3 for X and 1 for Y. X wins. The score returns
-both rows, so the client can show that Y was also claimed.
+degree 2, names T. It is farther away, so it adds no vote. X wins with 3. The
+tally has one row, X. The pair with Y stays in the list, so the client can show
+that Y was also claimed.
 
 | Claims | Result |
 | --- | --- |
-| Three nearer claims T ↔ X, self-bind T ↔ Y one degree farther | X. Votes 3 and 1. Tally shows Y. |
+| Three nearer claims T ↔ X, self-bind T ↔ Y one degree farther | X. Votes 3 and 0. The farther claim adds no vote. |
 | Self-bind for P1, four external claims for P2, same degree | P2. Votes 1 and 4. Tally shows P1. |
 | One external for P1, one external for P2, plus P1's self-bind, same degree | P1. Votes 2 and 1. |
 | Three claims for P1, one claim for P2 | P1. Votes 3 and 1. |
 | One claim for P1, one claim for P2 | No resolution. Tally shows both. |
 | P1 self-bind plus one external, P2 self-bind plus one external | No resolution. Votes 2 and 2. |
-| Degree 1 is one claim each for P1 and P2, and P1's self-bind is at degree 2 | P1. The self-bind adds one vote. Votes 2 and 1. |
+| Degree 1 is one claim each for P1 and P2, and P1's self-bind is at degree 2 | No resolution. The farther self-bind adds no vote. Votes 1 and 1. |
 
 ## Relation to kind 37910
 

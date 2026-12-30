@@ -323,4 +323,29 @@ describe('active account detection', () => {
       }).decision,
     ).toEqual({ action: 'none' })
   })
+
+  it('leaves the handle unknown when a narrow page has no Profile in its menu', () => {
+    document.body.innerHTML = `
+      <main><a href="/mira" role="link" aria-label="Mira"></a>
+        <article><a href="/mira/status/100" role="link" aria-label="Dec 29"><time>Dec 29</time></a></article></main>
+      <nav aria-label="Primary"><a href="/home" role="link" aria-label="Home"></a>
+        <a href="/notifications" role="link" aria-label="Notifications"></a></nav>`
+    expect(detectActiveAccountHandle(document)).toBeUndefined()
+    expect(resolveActiveAccount(new Map(), document, 1, 'twid=u%3D42')).toBeUndefined()
+  })
+
+  it('reads the handle from the main menu of the newer layout', () => {
+    document.body.innerHTML = `
+      <main><a href="/mira/photo" role="link" aria-label="Opens profile photo"></a>
+        <nav aria-label="Profile timelines"><a href="/mira" aria-label="Posts"></a></nav></main>
+      <nav aria-label="Primary"><a href="/home" aria-label="Home"></a>
+        <a href="/i/chat" aria-label="Chat"></a><a href="/Jo" aria-label="Profile"></a></nav>`
+    expect(detectActiveAccountHandle(document)).toBe('jo')
+    const menu = document.querySelector('[aria-label="Primary"]')!
+    menu.insertAdjacentHTML('beforeend', '<a href="/jobs" aria-label="Jobs"></a>')
+    expect(detectActiveAccountHandle(document)).toBe('jo')
+    // Another link that can be a person: not certain, so unknown.
+    menu.insertAdjacentHTML('beforeend', '<a href="/mira" aria-label="Mira"></a>')
+    expect(detectActiveAccountHandle(document)).toBeUndefined()
+  })
 })

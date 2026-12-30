@@ -121,7 +121,7 @@ describe('createRatingStar', () => {
     const score = root?.querySelector<HTMLButtonElement>('button.score')
     const glyph = root?.querySelector<HTMLButtonElement>('button.star')
     expect(score?.textContent).toBe('4')
-    expect(score?.getAttribute('aria-label')).toBe('Open in Notes: 4')
+    expect(score?.getAttribute('aria-label')).toBe('Open in the panel: 4')
     expect(score?.hidden).toBe(false)
 
     score?.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))

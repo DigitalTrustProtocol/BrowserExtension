@@ -48,9 +48,11 @@ export function openPostRatingOrPanel(options: {
   target: Target
   anchor: HTMLElement
   title?: string
+  /** Of a protected account: its words do not leave the page. */
+  locked?: boolean
   onCommitted?: () => void
 }): void {
-  const chrome = postPanelChrome(options.target, options.title)
+  const chrome = postPanelChrome(options.target, options.title, options.locked)
   if (!hasWritableOperatorKey()) {
     openPanelForTarget(options.target, chrome)
     return

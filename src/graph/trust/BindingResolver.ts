@@ -28,6 +28,7 @@ import {
   IndexScoreMap,
   ITrustScore,
   AvatarScore,
+  ScoreFactory,
   SignerScore,
   type IScore,
   type ISignerScore,
@@ -206,6 +207,8 @@ export class BindingResolver implements IResolveStrategy {
     }))
     const scoreContextIndexes = graph.getContextIndexes(options.scoreContext ?? '', this.scoreKind) // in the future, it should graph.getContextIndexes(context, scoreKind)
 
+    // A subject can also be a hop, for itself or for the others. The two scores stay apart.
+    const subjectScores = new Map<number, ITrustScore>()
     for (const rawSubjectId of subjectIds) {
       const subjectId = rawSubjectId.toLowerCase().trim()
 
@@ -213,7 +216,8 @@ export class BindingResolver implements IResolveStrategy {
       if (!subjectNode) continue
 
 
-      const subjectScore = this.scoreMap.getOrCreate({ kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements }) as ITrustScore
+      const subjectScore = subjectScores.get(subjectNode.index) ?? ScoreFactory({ kind: this.scoreKind, nodeIndex: subjectNode.index, degree: 0, keepEdges: this.includeStatements }) as ITrustScore
+      subjectScores.set(subjectNode.index, subjectScore)
       subjectScore.keepEdges = true // Keep the edges for subjects by default, avoid double counting of delegated edges
       subjectScore.subject = subjectId
 
@@ -223,6 +227,7 @@ export class BindingResolver implements IResolveStrategy {
         this.scoreKind,
         this.time,
         scoreContextIndexes,
+        subjectId,
       )
       subjectScore.incomingEdges = subjectIncomingEdges
       this.subjects.push(subjectScore)
@@ -872,6 +877,7 @@ export class BindingResolver implements IResolveStrategy {
     scoreKind: number,
     time: number,
     contextIndexes: number[],
+    subjectId = subjectNode.id,
   ): Map<number, IEdge> {
     const subjectIncomingEdges = new Map<number, IEdge>()
     for (const ctxIdx of contextIndexes) {
@@ -883,6 +889,8 @@ export class BindingResolver implements IResolveStrategy {
           const edge = graph.edgesList[edgeIndex]
           if (!edge || edge.kind !== scoreKind || !isValidAt(edge, time)) continue
           if (!this.allowsScope(edge)) continue
+          // The user's own X accounts share one node. Each keeps its own statements.
+          if (scoreKind !== TRUST_STATEMENT_KIND && edge.i.toLowerCase() !== subjectId) continue
           subjectIncomingEdges.set(aIndex, edge)
           break
         }

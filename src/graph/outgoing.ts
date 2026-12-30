@@ -1,12 +1,13 @@
 import { parseCanonicalTwitterSubject } from '../shared/x-identity'
 import { cloneLabelHints } from '../lib/nostr/kind-37909'
 import { eventRecordSubject } from '../lib/nostr/nip37909'
+import { newestFirst } from './incoming'
 import { trustEdgeValue } from './trust/Edge'
 import type { EventRecord } from '../storage/types'
 import type { ResolvedStatement } from './types'
 
-/** Cap for outgoing statements about people returned to Notes. */
-export const MAX_OUTGOING_TRUST_STATEMENTS = 200
+/** Cap for outgoing statements about people returned to Notes, newest first. */
+export const MAX_OUTGOING_TRUST_STATEMENTS = 1_000
 
 function authorKey(author: string): string {
   return author.trim().toLowerCase()
@@ -74,11 +75,15 @@ export function selectOutgoingUserStatements(
   if (authors.size === 0) {
     return { statements: [], truncated: false }
   }
-  const matched: ResolvedStatement[] = []
+  // About one subject the author's most specific context counts, like in the walk.
+  const current = new Map<string, EventRecord>()
   for (const statement of statements) {
     if (!isOutgoingUserStatement(statement, authors)) continue
-    matched.push(toOutgoingResolvedStatement(statement))
+    const slot = `${authorKey(statement.pubkey)}:${statement.kind}:${statement.p || statement.i}`
+    const known = current.get(slot)
+    if (!known || statement.c.length > known.c.length) current.set(slot, statement)
   }
+  const matched = newestFirst([...current.values()]).map(toOutgoingResolvedStatement)
   const truncated = matched.length > MAX_OUTGOING_TRUST_STATEMENTS
   return {
     statements: truncated

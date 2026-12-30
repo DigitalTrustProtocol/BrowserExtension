@@ -52,7 +52,7 @@ The kinds are specified in [NIP-37909.md](NIP-37909.md),
 | Graph | A hop only when `delegate` is `"1"`. An Avatar hop also needs a Signer the avatar resolves to. | **Never** a hop; never grants access |
 | Feel | Hard, controllable | Soft, familiar (stars) |
 
-A named context can open a door (`c=security:access:…`) or expand whose
+A named context can open a door (`c=access:door:front`) or expand whose
 judgments you read. A four-star review must never do either. Product trust
 on X uses `c=rate:information`. Publishing trust and a rating about
 related subjects is allowed; they mean different things.

@@ -166,10 +166,9 @@ Stop after step 1 and let the user test it.
 
 ## Step 2: relays
 
-- Accept a kind `37911` whose `p` tag has extra elements, as
-  [NIP-37911](NIP-37911.md) already says. The two checks are in
-  `src/lib/nostr/kind-37911.ts` and `fillKind37911Columns` in
-  `src/lib/nostr/nip37909.ts`.
+- Nothing to do for the event itself: a kind `37911` whose `p` tag has extra
+  elements is already accepted (`readBindingTags` in
+  `src/lib/nostr/kind-37911.ts`). They are not stored in a column yet.
 - Add an optional column for suggested relays to `SignerRecord`
   (`src/storage/types.ts`, table `signers`).
   - Do not index it and do not raise `ATTENTIONX_DB_VERSION`. A new version

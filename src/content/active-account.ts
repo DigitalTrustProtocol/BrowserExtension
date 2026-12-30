@@ -8,6 +8,11 @@ import {
   normalizeXProfileIconPath,
 } from '../shared/x-profile-display'
 import { twitterIdFromTwidCookie as parseTwidCookie } from '../shared/x-twid'
+import { parseProfileHref } from './scanner'
+
+/** The main menu of X's newer layout has no test ids. It is the one with Home. */
+const MENU_LINK_SELECTOR =
+  'nav:has(a[href="/home"]) a[aria-label][href^="/"]'
 
 /** Content-script wrapper: defaults to `document.cookie`. */
 export function twitterIdFromTwidCookie(
@@ -24,7 +29,6 @@ export function detectActiveAccountHandle(
     'a[data-testid="AppTabBar_Profile_Link"]',
     'a[data-testid="AppTabBar_Profile_Link"][href]',
     '[data-testid="SideNav_AccountSwitcher_Button"] a[href^="/"]',
-    'a[aria-label][href^="/"][role="link"]',
   ]
 
   for (const selector of selectors) {
@@ -33,6 +37,14 @@ export function detectActiveAccountHandle(
       if (handle) return handle
     }
   }
+
+  // A narrow page has a menu without Profile. A link elsewhere is somebody else.
+  const inMenu = new Set<string>()
+  for (const link of doc.querySelectorAll(MENU_LINK_SELECTOR)) {
+    const handle = parseProfileHref(link.getAttribute('href'))
+    if (handle) inMenu.add(handle)
+  }
+  if (inMenu.size === 1) return [...inMenu][0]
 
   const switcher = doc.querySelector<HTMLElement>(
     '[data-testid="SideNav_AccountSwitcher_Button"]',

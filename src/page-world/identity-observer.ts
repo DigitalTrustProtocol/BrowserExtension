@@ -30,6 +30,7 @@ import {
 import { ensurePageWorldPagePort } from './page-world-port'
 import { createJsonTrustFilterController } from './json-trust-filter'
 import { isTimelineJsonFilterOperation } from '../shared/timeline-json-filter'
+import { readConsentDataset } from '../shared/data-consent'
 import {
   createObservedXPostMessage,
   extractXPostChromeFromTweet,
@@ -491,12 +492,14 @@ function isEscapedAt(text: string, index: number): boolean {
 export function watchServerAnswers(
   document: Document,
   accept: (payload: unknown, operation: string) => void,
+  mayRead: () => boolean = () => true,
 ): () => void {
   if (document.readyState !== 'loading') return () => undefined
   const operations = new Map<string, string>()
   let queue: HTMLScriptElement[] = []
 
   const read = (complete: boolean): void => {
+    if (!mayRead()) return // They stay in the queue until the user's yes is known.
     const waiting: HTMLScriptElement[] = []
     for (const [index, script] of queue.entries()) {
       // The parser may still be adding text to the newest script. X's scripts
@@ -529,16 +532,30 @@ export function watchServerAnswers(
 
   const stop = (): void => {
     observer.disconnect()
+    clearTimeout(timer)
     document.removeEventListener('DOMContentLoaded', finish)
     queue = []
   }
+  let retries = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
   const finish = (): void => {
+    // Storage can be slower than the page. Without a yes the scripts are let go.
+    if (!mayRead() && retries < 50) {
+      retries += 1
+      observer.disconnect()
+      timer = setTimeout(finish, 100)
+      return
+    }
     read(true)
     stop()
   }
   document.addEventListener('DOMContentLoaded', finish)
   return stop
 }
+
+/** The content script reads the yes from storage, normally within a few milliseconds. */
+const CONSENT_WAIT_MS = 5_000
+const MAX_WAITING_ANSWERS = 20
 
 export function installXIdentityObserver(
   target: Window = window,
@@ -691,7 +708,33 @@ export function installXIdentityObserver(
     }
   }
 
-  const stopServerAnswers = watchServerAnswers(target.document, acceptPayload)
+  // The content script says so once the user has agreed.
+  const mayRead = (): boolean => readConsentDataset(target.document)
+  // X's first answers can be faster than that. They wait unread, and are let go
+  // when no yes comes. Without them the authors on the first page stay unknown.
+  const waitUntil = Date.now() + CONSENT_WAIT_MS
+  let waiting: Array<() => void> = []
+  let waitTimer: number | undefined
+  const whenMayRead = (read: () => void): void => {
+    if (mayRead()) return read()
+    if (Date.now() >= waitUntil || waiting.length >= MAX_WAITING_ANSWERS) return
+    waiting.push(read)
+    waitTimer ??= target.setTimeout(checkWaiting, 50)
+  }
+  const checkWaiting = (): void => {
+    waitTimer = undefined
+    if (stopped) return
+    if (mayRead()) {
+      const ready = waiting
+      waiting = []
+      for (const read of ready) read()
+    } else if (Date.now() < waitUntil) {
+      waitTimer = target.setTimeout(checkWaiting, 50)
+    } else {
+      waiting = []
+    }
+  }
+  const stopServerAnswers = watchServerAnswers(target.document, acceptPayload, mayRead)
 
   const originalFetch = target.fetch
 
@@ -704,9 +747,13 @@ export function installXIdentityObserver(
           : input.url
     const response = await originalFetch.call(target, input, init)
     const operation = operationNameFromUrl(requestUrl, target.location.href)
-    if (operation) {
+    if (operation && (mayRead() || Date.now() < waitUntil)) {
       // Observe identities on the original payload (before hide filtering).
-      void inspectOperation(response, operation)
+      if (mayRead()) void inspectOperation(response, operation)
+      else {
+        const copy = response.clone()
+        whenMayRead(() => void inspectOperation(copy, operation))
+      }
       return jsonTrustFilter.maybeFilterResponse(response, operation, target)
     }
     return response
@@ -804,7 +851,7 @@ export function installXIdentityObserver(
       }
       this.addEventListener(
         'loadend',
-        () => inspectXhrOperation(this, operation),
+        () => whenMayRead(() => inspectXhrOperation(this, operation)),
         { once: true },
       )
     }
@@ -815,6 +862,8 @@ export function installXIdentityObserver(
     uninstall(): void {
       stopped = true
       stopServerAnswers()
+      waiting = []
+      if (waitTimer !== undefined) target.clearTimeout(waitTimer)
       jsonTrustFilter.uninstall()
       if (flushTimer !== undefined) target.clearTimeout(flushTimer)
       if (target.fetch === wrappedFetch) target.fetch = originalFetch

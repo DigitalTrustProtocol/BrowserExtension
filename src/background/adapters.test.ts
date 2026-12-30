@@ -127,6 +127,7 @@ describe('SimplePoolAdapter', () => {
     pool.callbacks?.onevent(event)
     pool.callbacks?.oneose()
     expect(events).toEqual([event])
+    await Promise.resolve() // A failure would follow at once.
     expect(eose).toBe(true)
     expect(pool.close).not.toHaveBeenCalled()
     sub.close('done')

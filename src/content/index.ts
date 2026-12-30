@@ -59,6 +59,15 @@ import {
   isRatingsOnlyGraphUpdate,
 } from '../shared/trust-graph-updated'
 import { APP_MODE_CHANGED_MESSAGE } from '../shared/app-mode'
+import {
+  clearConsentDataset,
+  DATA_CONSENT_KEY,
+  isDataConsent,
+  onDataConsent,
+  readConsentDataset,
+  writeConsentDataset,
+} from '../shared/data-consent'
+import { writeViewerDataset } from '../shared/json-trust-filter-messages'
 import { WOT_MAX_DEGREE_CHANGED_MESSAGE } from '../shared/wot-max-degree'
 import { WOT_FOLLOW_TRUST_THRESHOLD_CHANGED_MESSAGE } from '../shared/wot-follow-trust-threshold'
 import { initContentAppMode } from './app-mode'
@@ -404,6 +413,7 @@ async function forwardIdentityBatch(
 ): Promise<void> {
   const changed = applyIdentityObservations(batch.observations)
   if (changed && document.documentElement) scanner?.schedule()
+  if (changed) hoverCard.onIdentities()
   scheduleActiveAccountReport()
   // Profile UserDescription may have been visible before twitterId was known.
   profileBioObserver?.scan()
@@ -598,6 +608,9 @@ function shutDown(): void {
 const pageServices: Array<() => void> = []
 let activeAccountTimer: number | undefined
 let lastReportedAccountKey = ''
+let handleMissingSince: number | undefined
+/** X draws its menu within this time. */
+const HANDLE_WAIT_MS = 3_000
 
 function scheduleActiveAccountReport(): void {
   if (!augmentationEnabled) return
@@ -608,8 +621,16 @@ function scheduleActiveAccountReport(): void {
 }
 
 async function reportActiveAccount(): Promise<void> {
-  const account = resolveActiveAccount(identitiesByHandle)
   const twid = twitterIdFromTwidCookie()
+  let account = resolveActiveAccount(identitiesByHandle)
+  if (!account && twid && lastReportedAccountKey === '') {
+    // A narrow page never shows the handle. The numeric ID is enough.
+    handleMissingSince ??= Date.now()
+    if (Date.now() - handleMissingSince >= HANDLE_WAIT_MS) {
+      account = { handle: '', twitterId: twid, detectedAt: Date.now() }
+    }
+  }
+  writeViewerDataset(document, twid)
   const { decision, nextKey } = decideActiveAccountReport({
     account: account ?? null,
     twid,
@@ -630,9 +651,8 @@ async function reportActiveAccount(): Promise<void> {
   }
 }
 
+/** Everything Attention does on X. Only after the user has agreed to it. */
 function bootstrap(): void {
-  // Install the page-world MessagePort handshake before any bridge traffic.
-  ensurePageWorldContentPort()
   // Keep Graph / extension pages aware of X light vs dark chrome.
   pageServices.push(startXPageColorSchemeSync())
 
@@ -668,6 +688,7 @@ function bootstrap(): void {
     onPostTrustResolved(postId)
   })
   jsonFilterBridge = startJsonTrustFilterBridge()
+  writeViewerDataset(document, twitterIdFromTwidCookie())
   pageServices.push(() => jsonFilterBridge?.stop())
   // Push filters ASAP so page-world can rewrite the first HomeTimeline fetch.
   void chrome.storage.local.get(X_AUGMENTATION_FEATURES_KEY).then((data) => {
@@ -684,7 +705,12 @@ function bootstrap(): void {
     if (message?.type === 'GET_ACTIVE_X_ACCOUNT') {
       try {
         const account = resolveActiveAccount(identitiesByHandle)
-        sendResponse({ account: account ?? null })
+        const twitterId = twitterIdFromTwidCookie()
+        sendResponse({
+          account:
+            account ??
+            (twitterId ? { handle: '', twitterId, detectedAt: Date.now() } : null),
+        })
       } catch {
         sendResponse({ account: null })
       }
@@ -712,9 +738,23 @@ function bootstrap(): void {
     }
     return
   })
+  chrome.storage.onChanged.addListener((changes, area) => {
+    // "Delete all" also takes the user's yes back. After a new one the page starts over.
+    if (area !== 'local' || !changes[DATA_CONSENT_KEY]) return
+    if (isDataConsent(changes[DATA_CONSENT_KEY].newValue)) {
+      if (!readConsentDataset(document)) location.reload()
+      return
+    }
+    clearConsentDataset(document)
+    shutDown()
+  })
+  // Last: the bridges above must be there for what the page script reads.
+  writeConsentDataset(document)
   void initializeUi()
 }
 
 if (typeof window !== 'undefined' && typeof chrome !== 'undefined') {
-  bootstrap()
+  // The page script asks for this port only while the page loads.
+  ensurePageWorldContentPort()
+  onDataConsent(bootstrap)
 }

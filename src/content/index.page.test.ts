@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKGROUND_API_VERSION } from '../shared/contracts'
 import { TRUST_GRAPH_UPDATED_MESSAGE } from '../shared/trust-graph-updated'
+import { clearConsentDataset, DATA_CONSENT_KEY, readConsentDataset } from '../shared/data-consent'
 import { X_AUGMENTATION_FEATURES_KEY } from '../shared/x-augmentation'
 
 type Item = { key: string; subject: { type: string; value: string } }
@@ -124,6 +125,7 @@ beforeEach(() => {
   requests = []
   messageListeners = []
   storageListeners = []
+  clearConsentDataset(document)
   articleObserver = undefined
   window.history.replaceState({}, '', '/home')
   document.body.innerHTML = '<main></main>'
@@ -165,10 +167,14 @@ beforeEach(() => {
   vi.stubGlobal('chrome', {
     runtime,
     storage: {
-      local: { get: vi.fn(async () => ({})), set: vi.fn(async () => undefined) },
+      local: {
+        get: vi.fn(async () => ({ [DATA_CONSENT_KEY]: { version: 1, at: 1 } })),
+        set: vi.fn(async () => undefined),
+      },
       onChanged: {
         addListener: (listener: (changes: unknown, area: string) => void) =>
           void storageListeners.push(listener),
+        removeListener: () => undefined,
       },
     },
   })
@@ -287,6 +293,37 @@ describe('content script on an X page', () => {
     }
     await tick(400)
     expect(scoreText(article)).toContain('2°')
+  })
+
+  it('reads and sends nothing before the user agrees', async () => {
+    vi.mocked(chrome.storage.local.get).mockImplementation(async () => ({}))
+    await startPage()
+    addPost()
+    await tick(6_000)
+    expect(runtime.sendMessage).not.toHaveBeenCalled()
+    expect(readConsentDataset(document)).toBe(false)
+    expect(messageListeners).toHaveLength(0)
+    for (const listener of storageListeners) {
+      listener({ [DATA_CONSENT_KEY]: { newValue: { version: 1, at: 1 } } }, 'local')
+    }
+    expect(readConsentDataset(document)).toBe(true)
+    await tick(1_000)
+    expect(document.querySelector('[data-attentionx-chip]')).not.toBeNull()
+  })
+
+  it('names the signed-in user by number when a narrow page shows no handle', async () => {
+    document.cookie = 'twid=u%3D42'
+    await startPage()
+    const reports = () =>
+      requests.filter((request) => request.type === 'REPORT_ACTIVE_X_ACCOUNT')
+    await tick(1_000)
+    expect(reports()).toEqual([])
+    const later = Date.now() + 5_000
+    vi.spyOn(Date, 'now').mockReturnValue(later)
+    await tick(8_000)
+    expect(reports()).toHaveLength(1)
+    expect(reports()[0]).toMatchObject({ account: { handle: '', twitterId: '42' } })
+    document.cookie = 'twid=; max-age=0'
   })
 
   it('stops all work and takes its chrome away once the extension is gone', async () => {

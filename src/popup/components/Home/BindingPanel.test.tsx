@@ -123,6 +123,21 @@ describe('BindingPanel', () => {
   }
   const published = () => sent.filter((row) => row.type === 'PUBLISH_AVATAR_BIND')
 
+  it('does not come back when the user left before the statement was sent', async () => {
+    await show(verified, ADA)
+    const { sendMessage } = chrome.runtime
+    let done!: () => void
+    chrome.runtime.sendMessage = ((request: ExtensionRequest) =>
+      request.type === 'PUBLISH_AVATAR_BIND'
+        ? new Promise<unknown>((resolve) => (done = () => resolve({ ok: true, data: {} })))
+        : sendMessage(request)) as unknown as typeof sendMessage
+    await click('Remove binding')
+    act(() => root.render(null))
+    done()
+    await settle()
+    expect(onSelectSigner).not.toHaveBeenCalled()
+  })
+
   it('says plainly when both sides confirm the pair', async () => {
     await show(verified, ADA)
     expect(host.textContent).toContain('Confirmed by both sides')

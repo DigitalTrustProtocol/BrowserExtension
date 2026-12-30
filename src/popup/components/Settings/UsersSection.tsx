@@ -192,14 +192,16 @@ export function UserKeyHub(props: {
     setRemoving(true)
     setRemoveError('')
     try {
-      let loggedOut = false
-      try {
+      // The worker also updates the list. Only a watched key can be without a vault.
+      if (isWriteAccount || vault.exists) {
         const result = await rpc<{ loggedOut?: boolean }>('vault_removeAccount', {
           accountId: account.id,
         })
-        loggedOut = !!result?.loggedOut
-      } catch {
-        /* vault may already be empty / locked */
+        setConfirmRemove(false)
+        reload()
+        if (result?.loggedOut) window.location.reload()
+        setRemoving(false)
+        return
       }
       const data: Record<string, unknown> = await browser.storage.local.get([
         'accounts',
@@ -220,7 +222,7 @@ export function UserKeyHub(props: {
       if (data.activeAccountId === account.id) {
         updates.activeAccountId = remaining[0]?.id || null
       }
-      if (remaining.length === 0 || loggedOut) {
+      if (remaining.length === 0) {
         await browser.storage.sync.remove('myPubkey')
         updates.accounts = []
         updates.activeAccountId = null
@@ -233,7 +235,7 @@ export function UserKeyHub(props: {
       await browser.storage.local.set(updates)
       setConfirmRemove(false)
       reload()
-      if (loggedOut || remaining.length === 0) {
+      if (remaining.length === 0) {
         window.location.reload()
       }
     } catch (error: unknown) {

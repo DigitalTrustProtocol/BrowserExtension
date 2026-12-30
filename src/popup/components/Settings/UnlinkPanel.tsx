@@ -5,7 +5,6 @@ import {
   BACKGROUND_API_VERSION,
   type ExtensionRequest,
   type ExtensionResponse,
-  type PublicExtensionState,
   type XBioEditPreview,
   X_EDIT_PROFILE_URL,
 } from '../../../shared/contracts'
@@ -50,19 +49,11 @@ export default function UnlinkPanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [copied, setCopied] = useState(false)
-  const [activeNpub, setActiveNpub] = useState('')
   const [bioPreview, setBioPreview] = useState<XBioEditPreview | null>(null)
 
   const resolvedHandle = handle?.replace(/^@/, '') || ''
 
   useEffect(() => {
-    void axRequest<PublicExtensionState>({
-      type: 'GET_STATE',
-    })
-      .then((s) => {
-        if (typeof s.npub === 'string') setActiveNpub(s.npub)
-      })
-      .catch(() => undefined)
     if (!resolvedHandle) return
     void axRequest<XBioEditPreview>({
       type: 'PREPARE_X_BIO_EDIT',
@@ -75,13 +66,15 @@ export default function UnlinkPanel({
       .catch(() => setBioPreview(null))
   }, [resolvedHandle, twitterId])
 
-  const copyNpubAndOpen = async () => {
+  // Empty when the bio is only the key, or could not be read.
+  const bioWithoutKey = bioPreview?.suggestedBio.trim() ? bioPreview.suggestedBio : ''
+
+  const copyBioAndOpen = async () => {
     setBusy(true)
     setError('')
     try {
-      const text = bioPreview?.suggestedBio || activeNpub
-      if (text) {
-        await navigator.clipboard.writeText(text)
+      if (bioWithoutKey) {
+        await navigator.clipboard.writeText(bioWithoutKey)
         setCopied(true)
       }
       window.open(X_EDIT_PROFILE_URL, '_blank', 'noopener,noreferrer')
@@ -123,23 +116,25 @@ export default function UnlinkPanel({
 
       {step === 'bio' ? (
         <div className={styles.passwordSection}>
-          <SectionHint>{t('account.unlinkBioHint')}</SectionHint>
-          {bioPreview?.suggestedBio || activeNpub ? (
+          <SectionHint>
+            {t(bioWithoutKey ? 'account.unlinkBioHint' : 'account.unlinkBioByHand')}
+          </SectionHint>
+          {bioWithoutKey ? (
             <label className={styles.fieldLabel}>
               {t('account.unlinkCopyBio')}
               <textarea
                 className={styles.fieldTextarea}
                 rows={4}
                 readOnly
-                value={bioPreview?.suggestedBio || activeNpub}
+                value={bioWithoutKey}
               />
             </label>
           ) : null}
           <div className={styles.confirmActions}>
-            <Button small disabled={busy} onClick={() => void copyNpubAndOpen()}>
+            <Button small disabled={busy} onClick={() => void copyBioAndOpen()}>
               {copied
                 ? t('account.unlinkBioCopied')
-                : t('account.unlinkCopyBio')}
+                : t(bioWithoutKey ? 'account.unlinkCopyBio' : 'bio.openProfile')}
             </Button>
             <Button
               small

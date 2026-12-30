@@ -1,9 +1,11 @@
 import { generateSecretKey, getPublicKey, finalizeEvent, type Event } from 'nostr-tools'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { SimplePoolAdapter } from '../../../../background/adapters.ts'
 import { resetChromeStorage } from '../../../../background/test-chrome-mock.ts'
 import { profileCache } from './state.ts'
 import {
   dropObsoleteKind0StorageKeys,
+  loadProfileToReplace,
   peekProfileMetadata,
   resetKind0DisplayCacheForTests,
   saveKind0Event,
@@ -34,6 +36,40 @@ function memoryStore(): Kind0RecordStore & {
     },
   }
 }
+
+describe('loadProfileToReplace', () => {
+  const profile = (secret: Uint8Array, name: string, created_at: number) =>
+    finalizeEvent(
+      { kind: 0, created_at, tags: [], content: JSON.stringify({ name, bot: false }) },
+      secret,
+    )
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  it('asks the relays also when something is stored, and gives every field of the newest', async () => {
+    const secret = generateSecretKey()
+    const events: Event[] = [profile(secret, 'Newest', 20), profile(secret, 'Older', 10)]
+    vi.spyOn(SimplePoolAdapter.prototype, 'queryEvents').mockResolvedValue(events)
+    let kept = profile(secret, 'Stored', 5)
+    setKind0RecordStore({
+      read: async () => JSON.parse(kept.content) as Record<string, unknown>,
+      save: async (event) => {
+        if (event.created_at > kept.created_at) kept = event as typeof kept
+      },
+    })
+    await expect(loadProfileToReplace(getPublicKey(secret))).resolves.toEqual({
+      name: 'Newest',
+      bot: false,
+    })
+  })
+
+  it('fails when no relay answers, instead of saying that there is none', async () => {
+    vi.spyOn(SimplePoolAdapter.prototype, 'queryEvents').mockRejectedValue(new Error('no answer'))
+    await expect(loadProfileToReplace(PUBKEY)).rejects.toThrow('no answer')
+  })
+})
 
 describe('peekProfileMetadata', () => {
   it('returns in-memory metadata without reading the store', async () => {

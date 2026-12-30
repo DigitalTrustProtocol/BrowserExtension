@@ -33,6 +33,7 @@ export const ARTICLE_SELECTOR = [
 
 /** First-path segments that are never profile handles on x.com. */
 export const X_RESERVED_PATH_SEGMENTS = new Set([
+  'jobs',
   'home',
   'explore',
   'search',
@@ -321,7 +322,10 @@ export function findOpenedArticle(): HTMLElement | undefined {
   for (const article of document.querySelectorAll<HTMLElement>(ARTICLE_SELECTOR)) {
     const own = ownPermalink(article)
     if (own?.postId === page.postId) return article
-    if (!own && !article.parentElement?.closest('article')) first ??= article
+    if (first || own || article.parentElement?.closest('article')) continue
+    // An ad has no such link either, and X takes the opened post away on a long scroll.
+    const advertiser = adAuthor(article)
+    if (!advertiser || advertiser === page.handle) first = article
   }
   return first
 }
@@ -344,6 +348,17 @@ function promotedPostOf(article: HTMLElement, handle: string): string | undefine
   return findPromotedPost(seen, looks, false)
 }
 
+/** The handle of who pays, or undefined when the article is not an ad. */
+function adAuthor(article: HTMLElement): string | undefined {
+  if (article.dataset.tweetId || ownTimes(article).length > 0) return undefined
+  if (article.querySelector('meta[itemprop="identifier"]')) return undefined
+  const nameRow = findAuthorNameRow(article)
+  if (!nameRow || !findPostActionBar(article)) return undefined
+  return collectProfileLinks(nameRow, 1)
+    .map((link) => parseProfileHref(link.getAttribute('href')))
+    .find(Boolean)
+}
+
 /**
  * An ad: X writes "Ad" where the time and the link to the post would be. The author
  * stands on it as on every post. A link in its text can lead to somebody else's post, so
@@ -353,13 +368,7 @@ function parseAd(
   article: HTMLElement,
   statusLinks: readonly { handle: string; postId: string }[],
 ): ArticleTargets | undefined {
-  if (article.dataset.tweetId || ownTimes(article).length > 0) return undefined
-  if (article.querySelector('meta[itemprop="identifier"]')) return undefined
-  const nameRow = findAuthorNameRow(article)
-  if (!nameRow || !findPostActionBar(article)) return undefined
-  const handle = collectProfileLinks(nameRow, 1)
-    .map((link) => parseProfileHref(link.getAttribute('href')))
-    .find(Boolean)
+  const handle = adAuthor(article)
   if (!handle) return undefined
   const postId =
     statusLinks.find((link) => link.handle === handle)?.postId ??

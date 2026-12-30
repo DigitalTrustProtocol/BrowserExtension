@@ -10,6 +10,8 @@ import {
   type XAugmentationFeatures,
 } from '../../shared/x-augmentation'
 import type { ArticleTargets } from '../types'
+import { pendingChrome } from '../seen-posts'
+import { closePopover } from './popover'
 import { createPreset } from './presets'
 import { ensureSignalStylesheet } from './signals'
 
@@ -566,5 +568,40 @@ describe('feature-driven article presets', () => {
     preset.destroy()
     document.querySelector('[data-attentionx-popover]')?.remove()
     vi.unstubAllGlobals()
+  })
+
+  it('sends no words of a protected post when its panel or its stars open', async () => {
+    const sendMessage = vi.fn(async (_message: unknown) => ({ ok: true, version: 1, data: { results: {} } }))
+    vi.stubGlobal('chrome', { runtime: { sendMessage } })
+    const id = targets.postTarget!.id
+    pendingChrome.set(id, { postId: id, role: 'root', headline: 'Secret words', details: { text: 'Secret words' } })
+    try {
+      const article = createArticle()
+      article.insertAdjacentHTML('beforeend', '<div data-testid="tweetText">Secret words</div>')
+      const preset = createPreset({ ...DEFAULT_X_AUGMENTATION_FEATURES })
+      preset.mount(article, targets)
+      const strip = article.querySelector<HTMLElement>('[data-attentionx-gutter]')!
+      strip.click()
+      expect(JSON.stringify(sendMessage.mock.calls)).toContain('Secret words')
+
+      sendMessage.mockClear()
+      article.querySelector('[data-testid="User-Name"]')!
+        .insertAdjacentHTML('beforeend', '<svg data-testid="icon-lock"></svg>')
+      strip.click()
+      setHasWritableOperatorKeyForTests(true)
+      article.querySelector('[data-attentionx-star]')!.shadowRoot!
+        .querySelector<HTMLButtonElement>('button.star')!.click()
+      document.querySelector('[data-attentionx-popover]')!.shadowRoot!
+        .querySelector<HTMLButtonElement>('.open-panel')!.click()
+      expect(
+        sendMessage.mock.calls.filter(([message]) => (message as { type: string }).type === 'OPEN_SIDE_PANEL'),
+      ).toHaveLength(2)
+      expect(JSON.stringify(sendMessage.mock.calls)).not.toContain('Secret')
+      preset.destroy()
+    } finally {
+      closePopover()
+      pendingChrome.clear()
+      vi.unstubAllGlobals()
+    }
   })
 })

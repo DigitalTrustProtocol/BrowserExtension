@@ -25,6 +25,7 @@ import {
 import { normalizeBoundTwitterId } from '../../../accounts/x-binding'
 import {
   claimsForPolarity,
+  labelsForScore,
   type RatingClaimPolarity,
   type RatingQuickClaim,
   type RatingQuickClaimId,
@@ -404,6 +405,8 @@ export default function CurationActions(props: {
   )
   const [demoMode, setDemoMode] = useState(false)
   const [hoverStarIndex, setHoverStarIndex] = useState<number | null>(null)
+  /** What was just chosen, until the new rating is here. */
+  const [sentLabels, setSentLabels] = useState<string[] | null>(null)
   const [followTrustBand, setFollowTrustBand] = useState(
     DEFAULT_FOLLOW_TRUST_BAND,
   )
@@ -443,6 +446,10 @@ export default function CurationActions(props: {
     if (overlayIntent === 'retract') return
     setNote(panel === 'post' ? ratingContent : directContent)
   }, [panel, directId, directContent, ratingId, ratingContent, overlayIntent])
+
+  useEffect(() => {
+    setSentLabels(null)
+  }, [ratingId])
 
   useEffect(() => {
     if (!isSelf) return
@@ -506,6 +513,7 @@ export default function CurationActions(props: {
       setOverlayOpen(false)
       onChanged()
     } catch (err: unknown) {
+      setSentLabels(null)
       setError(
         err instanceof Error ? err.message : t('panel.curate.error'),
       )
@@ -537,17 +545,18 @@ export default function CurationActions(props: {
 
   const publishRating = (
     score: OverlayRatingScore,
-    labels: string[] | undefined,
+    labels: string[],
   ): void => {
     // Re-tapping the current star or claim still publishes so the note can change.
     const content = sanitizedNote()
+    setSentLabels(labels)
     void run(async () => {
       await axRequest({
         type: 'PUBLISH_RATING_STATEMENT',
         version: BACKGROUND_API_VERSION,
         subject,
         score,
-        labels: labels ?? rating?.own?.labels ?? [],
+        labels,
         ...(content ? { content } : {}),
       })
     })
@@ -611,7 +620,11 @@ export default function CurationActions(props: {
   )
 
   const overlayStars = (() => {
-    const ownLabels = rating?.own?.labels
+    const ownLabels =
+      sentLabels ??
+      (hoverStarIndex === null
+        ? rating?.own?.labels
+        : labelsForScore(rating?.own?.labels, (hoverStarIndex + 1) * 20))
     const renderClaimGroup = (polarity: RatingClaimPolarity) => (
       <div
         key={polarity}
@@ -637,7 +650,7 @@ export default function CurationActions(props: {
               type="button"
               className={overlayClaimClass(Number(claim.score), followBand)}
               aria-pressed={pressed}
-              aria-label={`${label}, ${t('content.rating.starN', {
+              aria-label={`${label}, ${t(claim.stars === 1 ? 'content.rating.starNOne' : 'content.rating.starN', {
                 n: String(claim.stars),
               })}`}
               disabled={busy}
@@ -680,9 +693,9 @@ export default function CurationActions(props: {
                 className={`${styles.starBtn}${filled ? ` ${styles.starBtnFilled}` : ''}`}
                 disabled={busy}
                 aria-pressed={filled}
-                aria-label={t('content.rating.starN', { n: String(index + 1) })}
+                aria-label={t(index === 0 ? 'content.rating.starNOne' : 'content.rating.starN', { n: String(index + 1) })}
                 onPointerEnter={() => setHoverStarIndex(index)}
-                onClick={() => publishRating(score, rating?.own?.labels)}
+                onClick={() => publishRating(score, labelsForScore(rating?.own?.labels, Number(score)))}
               >
                 <AnalogStar fill={fill} />
               </button>

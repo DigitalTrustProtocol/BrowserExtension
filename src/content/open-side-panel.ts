@@ -15,16 +15,21 @@ export interface PostPanelChrome {
   details?: XPostDetails
 }
 
-/** What is known of the post already, for the panel that opens on it. */
+/**
+ * What is known of the post already, for the panel that opens on it. The words of a
+ * protected account (`locked`) stay on the page, as in `noteDomPostChrome`.
+ */
 export function postPanelChrome(
   target: { id: string; twitterId?: string; handle?: string },
-  headline?: string,
+  pageHeadline?: string,
+  locked = false,
 ): PostPanelChrome | undefined {
   const seen = seenPostChrome(target.id)
+  const headline = seen?.restricted ? seen.headline : pageHeadline
   const chrome: PostPanelChrome = {
     ...(seen?.role ? { role: seen.role } : {}),
-    ...(seen?.details ? { details: seen.details } : {}),
-    ...(headline ? { headline } : {}),
+    ...(seen?.details && !locked ? { details: seen.details } : {}),
+    ...(headline && !locked ? { headline } : {}),
     ...(target.twitterId ? { authorTwitterId: target.twitterId } : {}),
     ...(target.handle ? { authorHandle: target.handle } : {}),
   }

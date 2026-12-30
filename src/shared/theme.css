@@ -7,8 +7,8 @@
   --bg-elevated: #ffffff;
   --text-heading: rgba(15, 23, 22, 0.88);
   --text-body: rgba(15, 23, 22, 0.72);
-  --text-secondary: rgba(15, 23, 22, 0.52);
-  --text-muted: rgba(15, 23, 22, 0.38);
+  --text-secondary: rgba(15, 23, 22, 0.66);
+  --text-muted: rgba(15, 23, 22, 0.62);
   --card-bg: rgba(13, 148, 136, 0.07);
   --card-border: rgba(13, 148, 136, 0.14);
   --card-active: rgba(13, 148, 136, 0.16);
@@ -43,7 +43,7 @@
     --text-heading: rgba(231, 233, 234, 0.94);
     --text-body: rgba(231, 233, 234, 0.78);
     --text-secondary: rgba(231, 233, 234, 0.58);
-    --text-muted: rgba(231, 233, 234, 0.42);
+    --text-muted: rgba(231, 233, 234, 0.55);
     --card-bg: rgba(45, 212, 191, 0.1);
     --card-border: rgba(45, 212, 191, 0.2);
     --card-active: rgba(45, 212, 191, 0.18);
@@ -73,7 +73,7 @@
   --text-heading: rgba(231, 233, 234, 0.94);
   --text-body: rgba(231, 233, 234, 0.78);
   --text-secondary: rgba(231, 233, 234, 0.58);
-  --text-muted: rgba(231, 233, 234, 0.42);
+  --text-muted: rgba(231, 233, 234, 0.55);
   --card-bg: rgba(45, 212, 191, 0.1);
   --card-border: rgba(45, 212, 191, 0.2);
   --card-active: rgba(45, 212, 191, 0.18);

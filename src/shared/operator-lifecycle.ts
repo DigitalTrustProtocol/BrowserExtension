@@ -20,6 +20,8 @@ export interface OperatorLifecycleRecord {
   revision: number
   everHadAccounts: boolean
   restoreSuppressed: boolean
+  /** An X account was disconnected here. From then on the user connects. */
+  xDisconnected?: true
   changedAt: number
   reason?: OperatorLifecycleReason
 }
@@ -62,6 +64,7 @@ export function operatorLifecycleFromUnknown(
     revision: Math.max(0, Math.floor(row.revision)),
     everHadAccounts: row.everHadAccounts,
     restoreSuppressed: row.restoreSuppressed,
+    ...(row.xDisconnected === true ? { xDisconnected: true as const } : {}),
     changedAt: row.changedAt,
     ...(typeof reason === 'string' &&
     known.includes(reason as OperatorLifecycleReason)
@@ -89,6 +92,7 @@ export function nextLifecycleOnPersist(
     revision: (previous?.revision ?? 0) + 1,
     everHadAccounts: true,
     restoreSuppressed: false,
+    ...(previous?.xDisconnected ? { xDisconnected: true as const } : {}),
     changedAt: now,
     reason: 'accountPersisted',
   }

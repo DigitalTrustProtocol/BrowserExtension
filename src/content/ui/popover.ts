@@ -73,13 +73,27 @@ function place(anchor: HTMLElement): void {
   })
 }
 
+/** A smaller window must not leave the popover outside. */
+function moveInside(): void {
+  if (!shell) return
+  const box = shell.getBoundingClientRect()
+  if (box.right > window.innerWidth - MARGIN) {
+    shell.style.left = `${Math.max(MARGIN, window.innerWidth - box.width - MARGIN)}px`
+  }
+  if (box.bottom > window.innerHeight - MARGIN) {
+    shell.style.top = `${Math.max(MARGIN, window.innerHeight - box.height - MARGIN)}px`
+  }
+}
+
 /**
  * Opens the single shared popover anchored to `anchorEl`. `mount` may return a
- * cleanup function that runs when the popover closes.
+ * cleanup function that runs when the popover closes. While `keepOpen` says so,
+ * scrolling and resizing do not close it, and it keeps its place on the screen.
  */
 export function openPopover(
   anchorEl: HTMLElement,
   mount: (container: HTMLElement) => void | (() => void),
+  keepOpen: () => boolean = () => false,
 ): void {
   if (currentAnchor === anchorEl && teardown) {
     closePopover()
@@ -105,7 +119,13 @@ export function openPopover(
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') closePopover()
   }
-  const onScroll = () => closePopover()
+  const onScroll = () => {
+    if (!keepOpen()) closePopover()
+  }
+  const onResize = () => {
+    if (!keepOpen()) closePopover()
+    else moveInside()
+  }
 
   // Defer outside-close so the opening gesture cannot immediately dismiss.
   outsideCloseTimer = setTimeout(() => {
@@ -114,7 +134,7 @@ export function openPopover(
   }, 0)
   window.addEventListener('keydown', onKeyDown, true)
   window.addEventListener('scroll', onScroll, true)
-  window.addEventListener('resize', onScroll)
+  window.addEventListener('resize', onResize)
 
   teardown = () => {
     if (outsideCloseTimer !== undefined) {
@@ -124,7 +144,7 @@ export function openPopover(
     window.removeEventListener('pointerdown', onPointerDown, true)
     window.removeEventListener('keydown', onKeyDown, true)
     window.removeEventListener('scroll', onScroll, true)
-    window.removeEventListener('resize', onScroll)
+    window.removeEventListener('resize', onResize)
     if (typeof cleanup === 'function') cleanup()
   }
 }

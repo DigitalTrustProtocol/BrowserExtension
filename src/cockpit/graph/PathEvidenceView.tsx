@@ -87,6 +87,9 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
     const [error, setError] = useState<string>()
     const [truncated, setTruncated] = useState(false)
     const [columnPage, setColumnPage] = useState<Record<number, number>>({})
+    /** Only the newest load may write; a slow answer is about someone else. */
+    const loadRun = useRef(0)
+    const loadedFor = useRef<string>(undefined)
     const rootPubkeyRef = useRef(rootPubkey)
     rootPubkeyRef.current = rootPubkey
 
@@ -146,8 +149,12 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
     )
 
     const loadPath = useCallback(async () => {
+      const run = ++loadRun.current
       setBusy(true)
       setError(undefined)
+      const person = `${pathSubject.type}:${pathSubject.value}`
+      if (loadedFor.current !== person) setRawData({ nodes: [], links: [] })
+      loadedFor.current = person
       try {
         const trustContext = trustQueryContextForSubject(pathSubject)
         const ratingContext = ratingQueryContextForSubject(pathSubject)
@@ -166,6 +173,7 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
             : Promise.resolve(null),
           loadGraphSnapshot(),
         ])
+        if (run !== loadRun.current) return
         setRootPubkey(snap.rootPubkey)
         setRootIndex(snap.rootIndex)
         rootPubkeyRef.current = snap.rootPubkey
@@ -177,6 +185,7 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
         clearDisplayRequestCaches()
         const path = pathsToGraph(result, snap.rootPubkey)
         await resolveSignerAvatars(path.nodes)
+        if (run !== loadRun.current) return
         const data = hydrateFromCache(path)
         setRawData(data)
         setColumnPage({})
@@ -189,11 +198,12 @@ const PathEvidenceView = forwardRef<GraphViewHandle, PathEvidenceViewProps>(
         )
         void applyResolutions(data.nodes)
       } catch (err) {
+        if (run !== loadRun.current) return
         setError(
           err instanceof Error ? err.message : t('graph.pathLoadError'),
         )
       } finally {
-        setBusy(false)
+        if (run === loadRun.current) setBusy(false)
       }
     }, [
       applyResolutions,

@@ -41,6 +41,7 @@ X now serves another app with almost no test ids. Both layouts are supported.
 | Host | How to find it |
 |------|----------------|
 | Profile header | `main h1[dir="auto"]` with `@handle` on the next line. Never fall back to `body`: the left menu links to the reader's own profile |
+| Signed-in user | The one profile link in the menu, the `nav` that also links to `/home`. A narrow page has no such link: then the handle is unknown. Never a link elsewhere |
 | User row | `[role="link"][data-href="/<handle>"]` with a button whose label names the `@handle`. The same card with a `/status/` link is a quoted post |
 | Words of a post | `[dir="auto"]` after the line with the names, one for each paragraph (`readPostText`) |
 | Right rail | `aside` |
@@ -97,7 +98,9 @@ count for less (`MOUNT_STYLE` in `profile-header.ts`), so the header keeps its h
 
 **The page of one post** begins with the posts it answers, so the opened post is often not
 the first one. It is the one whose time links to the page (`findOpenedArticle`). Never
-take the first article for it: text, rating, and trust would go to another post.
+take the first article for it: text, rating, and trust would go to another post. X
+removes the opened post on a long scroll, and an ad has no such link, so an ad is never
+taken for it.
 
 **Display settings.** Each part has its own switch (`X_AUGMENTATION_PANEL_KEYS`): the icon
 (`chip`), the star (`star`), the underline (`ambient`), the pill (`detailText`,

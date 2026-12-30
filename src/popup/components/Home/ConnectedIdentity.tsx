@@ -13,6 +13,7 @@ import {
   type SerializableTrustSubject,
   type XIdentityDisplay,
 } from '../../../shared/contracts'
+import { subscribeStateTopic } from '../../../shared/state-topics'
 import { connectionFor, connectionNote } from './connection-state'
 import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
 import { IdentityFace } from './PanelKind'
@@ -21,6 +22,28 @@ import { signerBindingNote, xIdentityToAuthorDisplay } from './StatementScan'
 import styles from './ConnectedIdentity.module.css'
 
 const COLLAPSED_ROWS = 3
+/** A sync reports many changes in a row. */
+const REFRESH_DELAY_MS = 1_000
+
+/** Another number after new statements: they can change who belongs to whom. */
+function useGraphChange(): number {
+  const [change, setChange] = useState(0)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = subscribeStateTopic('trustGraph', (message) => {
+      if (message.scope === 'ratings') return
+      timer ??= setTimeout(() => {
+        timer = undefined
+        setChange((count) => count + 1)
+      }, REFRESH_DELAY_MS)
+    })
+    return () => {
+      clearTimeout(timer)
+      stop()
+    }
+  }, [])
+  return change
+}
 
 async function axRequest<T>(request: ExtensionRequest): Promise<T> {
   const response = (await chrome.runtime.sendMessage(
@@ -72,6 +95,7 @@ export function ConnectedOnNostr(props: {
   onOpenBinding: (signer: string) => void
 }) {
   const subjectKey = `${props.subject.type}:${props.subject.value}`
+  const graphChange = useGraphChange()
   const [loaded, setLoaded] = useState<{
     key: string
     binding: BindingQueryResult | null
@@ -106,7 +130,7 @@ export function ConnectedOnNostr(props: {
     return () => {
       cancelled = true
     }
-  }, [props.subject, props.viewerPubkey, subjectKey])
+  }, [props.subject, props.viewerPubkey, subjectKey, graphChange])
 
   if (loaded?.key !== subjectKey) return null
   if (loaded.failed) {
@@ -162,6 +186,7 @@ export function ConnectedOnX(props: {
   onOpenAvatar: (avatar: string) => void
 }) {
   const subjectKey = `${props.subject.type}:${props.subject.value}`
+  const graphChange = useGraphChange()
   const [expanded, setExpanded] = useState(false)
   const [loaded, setLoaded] = useState<{
     key: string
@@ -204,7 +229,7 @@ export function ConnectedOnX(props: {
     return () => {
       cancelled = true
     }
-  }, [props.subject, subjectKey])
+  }, [props.subject, subjectKey, graphChange])
 
   if (loaded?.key !== subjectKey) return null
   const rows = expanded

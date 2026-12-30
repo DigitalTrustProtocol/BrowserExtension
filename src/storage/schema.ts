@@ -94,8 +94,11 @@ export async function openAttentionXDatabase(
   try {
     await db.open()
     return db
-  } catch {
+  } catch (error) {
     db.close()
+    // Only a wrong version is worth starting over. After a full disk or a read
+    // error the data is still there, and the next try finds it.
+    if ((error as Error | undefined)?.name !== 'VersionError') throw error
     await Dexie.delete(name)
     const fresh = new AttentionXDB(name)
     await fresh.open()

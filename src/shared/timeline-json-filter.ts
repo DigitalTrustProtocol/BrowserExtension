@@ -83,6 +83,8 @@ export interface TimelineTweetRef {
   promoted: boolean
   displayName?: string
   handle?: string
+  /** The post inside a repost. The author above is who reposted it. */
+  original?: TimelineTweetRef
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -156,12 +158,17 @@ function readTweetRefFromTweetResults(tweetResults: unknown): TimelineTweetRef |
   const tweet = unwrapTweetResult(tweetResults.result)
   if (!tweet) return undefined
   const profile = readUserProfileFromTweet(tweet)
+  const legacy = isRecord(tweet.legacy) ? tweet.legacy : undefined
+  const original = readTweetRefFromTweetResults(
+    tweet.retweeted_status_result ?? legacy?.retweeted_status_result,
+  )
   return {
     postId: coerceId(tweet.rest_id) ?? coerceId(isRecord(tweet.legacy) ? tweet.legacy.id_str : undefined),
     userId: profile.userId ?? readUserIdFromTweet(tweet),
     promoted: false,
     ...(profile.displayName ? { displayName: profile.displayName } : {}),
     ...(profile.handle ? { handle: profile.handle } : {}),
+    ...(original ? { original } : {}),
   }
 }
 
@@ -309,14 +316,21 @@ export function collectTimelineTweetSubjects(payload: unknown): Array<{
   id: string
 }> {
   const found = new Map<string, { kind: 'user' | 'post'; id: string }>()
+  const add = (ref: TimelineTweetRef): void => {
+    if (ref.userId) found.set(resolutionKey('user', ref.userId), { kind: 'user', id: ref.userId })
+    if (ref.postId) found.set(resolutionKey('post', ref.postId), { kind: 'post', id: ref.postId })
+  }
+  const originals: TimelineTweetRef[] = []
   visitTimelineEntries(payload, (entry) => {
     if (isTimelineCursorEntry(entry)) return 'keep'
     const ref = readTimelineEntryTweetRef(entry)
     if (!ref || ref.promoted) return 'keep'
-    if (ref.userId) found.set(resolutionKey('user', ref.userId), { kind: 'user', id: ref.userId })
-    if (ref.postId) found.set(resolutionKey('post', ref.postId), { kind: 'post', id: ref.postId })
+    add(ref)
+    if (ref.original) originals.push(ref.original)
     return 'keep'
   })
+  // Last, as a request has a limit.
+  originals.forEach(add)
   return [...found.values()]
 }
 
@@ -328,6 +342,8 @@ export function processTimelineGraphqlPayload(
   options: {
     filters: TrustFilters
     resolutions: JsonFilterResolutionMap
+    /** The signed-in X user, whose own posts always stay. */
+    viewerId?: string
   },
 ): {
   payload: unknown
@@ -344,30 +360,37 @@ export function processTimelineGraphqlPayload(
   const working = structuredClone(payload)
   let removed = 0
 
+  const hides = (ref: TimelineTweetRef, filters: TrustFilters): boolean =>
+    shouldHideTimelineJsonItem({
+      filters,
+      authorResolution: ref.userId
+        ? options.resolutions[resolutionKey('user', ref.userId)]
+        : undefined,
+      postResolution: ref.postId
+        ? options.resolutions[resolutionKey('post', ref.postId)]
+        : undefined,
+      promoted: false,
+    })
+  const isOwn = (ref: TimelineTweetRef): boolean =>
+    options.viewerId !== undefined && ref.userId === options.viewerId
+  // Nothing known about the original is no reason to hide what somebody reposts.
+  const originalFilters = { ...options.filters, none: false }
+
   const decide = (entry: unknown): 'keep' | 'remove' => {
     if (isTimelineCursorEntry(entry)) return 'keep'
     const ref = readTimelineEntryTweetRef(entry)
     if (!ref) return 'keep'
-    if (ref.promoted) return 'keep'
-
-    const authorResolution = ref.userId
-      ? options.resolutions[resolutionKey('user', ref.userId)]
-      : undefined
-    const postResolution = ref.postId
-      ? options.resolutions[resolutionKey('post', ref.postId)]
-      : undefined
+    if (ref.promoted || isOwn(ref)) return 'keep'
 
     if (stripAllOrganic) {
       removed += 1
       return 'remove'
     }
-    const hide = shouldHideTimelineJsonItem({
-      filters: options.filters,
-      authorResolution,
-      postResolution,
-      promoted: false,
-    })
-    if (hide) {
+    const { original } = ref
+    if (
+      hides(ref, options.filters) ||
+      (original && !isOwn(original) && hides(original, originalFilters))
+    ) {
       removed += 1
       return 'remove'
     }

@@ -245,6 +245,8 @@ export default function ProblemsPage() {
   const [pageIndex, setPageIndex] = useState(0)
   const [selected, setSelected] = useState<ProblemIssue>()
   const [writing, setWriting] = useState(false)
+  // Here, so that a look at a similar report does not lose it.
+  const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
@@ -342,22 +344,27 @@ export default function ProblemsPage() {
 
   const openId = writing ? undefined : selected?.id
   const [thread, setThread] = useState<ProblemThread>()
-  const loadThread = useCallback(
-    async (id: string) =>
-      setThread(
-        await request<ProblemThread>({
-          type: 'GET_PROBLEM_THREAD',
-          version: BACKGROUND_API_VERSION,
-          issueId: id,
-        }),
-      ),
-    [],
-  )
+  const shownId = useRef(openId)
+  shownId.current = openId
+  const newestThread = useRef(0)
+  const loadThread = useCallback(async (id: string) => {
+    if (id !== shownId.current) return
+    const turn = ++newestThread.current
+    const next = await request<ProblemThread>({
+      type: 'GET_PROBLEM_THREAD',
+      version: BACKGROUND_API_VERSION,
+      issueId: id,
+    })
+    // The user may have opened another report in the meantime.
+    if (turn === newestThread.current) setThread(next)
+  }, [])
   useEffect(() => {
     if (!openId) return
-    void loadThread(openId).catch((caught: unknown) =>
-      setError(t('problems.listFailed', { reason: messageOf(caught) })),
-    )
+    void loadThread(openId).catch((caught: unknown) => {
+      if (openId === shownId.current) {
+        setError(t('problems.listFailed', { reason: messageOf(caught) }))
+      }
+    })
   }, [openId, trustVersion, loadThread])
   const read = thread?.issue.id === openId ? thread : undefined
   const entries = read?.entries
@@ -605,12 +612,18 @@ export default function ProblemsPage() {
           {writing ? (
             <ReportForm
               info={info}
+              text={draft}
+              onText={setDraft}
               onOpen={openIssue}
-              onCancel={() => setWriting(false)}
+              onCancel={() => {
+                setWriting(false)
+                setDraft('')
+              }}
               onSent={() => {
                 setWriting(false)
+                setDraft('')
                 setNotice(t('problems.sent'))
-                void load(true)
+                void latestLoad.current(true)
               }}
             />
           ) : open ? (
@@ -623,7 +636,7 @@ export default function ProblemsPage() {
               canMark={info?.canPublish === true}
               onSaid={async () => {
                 await loadThread(open.id)
-                await load()
+                await latestLoad.current()
               }}
             />
           ) : (
@@ -836,12 +849,13 @@ function IssueId({ id }: { id: string }) {
 
 function ReportForm(props: {
   info: ProblemReportInfo | undefined
+  text: string
+  onText: (text: string) => void
   onOpen: (issue: ProblemIssue) => void
   onCancel: () => void
   onSent: () => void
 }) {
-  const { info } = props
-  const [text, setText] = useState('')
+  const { info, text } = props
   const [withDetails, setWithDetails] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -897,7 +911,7 @@ function ReportForm(props: {
           maxLength={PROBLEM_TEXT_MAX}
           value={text}
           onChange={(event) => {
-            setText(event.target.value)
+            props.onText(event.target.value)
             setCopied(false)
           }}
         />

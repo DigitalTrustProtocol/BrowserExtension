@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, ChangeEvent, KeyboardEvent } f
 import { rpc } from '@shared/rpc.js';
 import { t } from '@lib/i18n.js';
 import { useAccount } from '../../context/AccountContext';
+import { usePanelSession } from '../../context/PanelSessionContext';
 import { useVault } from '../../context/VaultContext';
 import useVaultUnlock from '@shared/hooks/useVaultUnlock.js';
 import { useAnimatedVisible } from '@shared/hooks/useAnimatedVisible.js';
@@ -17,6 +18,9 @@ interface UnlockModalProps {
 export default function UnlockModal({ visible, fullScreen }: UnlockModalProps) {
   const { displayName, avatarUrl, initial } = useAccount();
   const vault = useVault();
+  const vaultState = usePanelSession().snapshot?.vault;
+  // The vault context starts empty. An empty password counts as a wrong one.
+  const neverLock = vaultState !== undefined && vaultState.kind !== 'absent' && vaultState.neverLock;
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
 
   const handleSuccess = useCallback(() => {
@@ -37,12 +41,12 @@ export default function UnlockModal({ visible, fullScreen }: UnlockModalProps) {
 
   // Auto-unlock for "Never" mode vaults (encrypted with empty password)
   useEffect(() => {
-    if (visible && !vault.autoLockEnabled && vault.locked) {
+    if (visible && neverLock && vault.locked) {
       rpc<boolean>('vault_unlock', { password: '' }).then((ok) => {
         if (ok) handleSuccess();
       }).catch(() => {});
     }
-  }, [visible, vault.autoLockEnabled, vault.locked, handleSuccess]);
+  }, [visible, neverLock, vault.locked, handleSuccess]);
 
   const { shouldRender, animating } = useAnimatedVisible(visible);
 

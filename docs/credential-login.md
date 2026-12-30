@@ -16,6 +16,9 @@ phrase (Advanced) when possible.
 8. Login checksum: `SHA-256(SHA-256(entropy))`, stored as
    `{ checksum, iterations }` (never email/password/PIN).
 
+**Create account** asks for the password and the PIN twice: a typing mistake would
+make a key that nobody can make again. **Log in** asks once.
+
 ## X binding (One X = One Nostr)
 
 After create/login, if a signed-in X `twitterId` is known, the account is bound

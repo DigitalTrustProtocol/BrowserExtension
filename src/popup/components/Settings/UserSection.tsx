@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
+import { rpc } from '@shared/rpc.ts'
 import { t } from '@lib/i18n.js'
 import Card from '@components/Card/Card'
 import Button from '@components/Button/Button'
@@ -15,6 +16,7 @@ import {
 import EditProfileOverlay from '../EditProfile/EditProfileOverlay'
 import {
   compareKind0ToX,
+  type Kind0Metadata,
   type XProfilePrefill,
 } from '../EditProfile/edit-profile-state.ts'
 import styles from './SecuritySection.module.css'
@@ -52,6 +54,9 @@ async function readLiveXBio(handle: string): Promise<string | undefined> {
 export default function UserSection(props: { accountId: string }) {
   const [editOpen, setEditOpen] = useState(false)
   const [xPrefill, setXPrefill] = useState<XProfilePrefill | null>(null)
+  const [known, setKnown] = useState<Kind0Metadata | null>(null)
+  const [opening, setOpening] = useState(false)
+  const [openError, setOpenError] = useState('')
   const vault = useVault()
   const {
     accounts,
@@ -108,7 +113,20 @@ export default function UserSection(props: { accountId: string }) {
     [cachedProfile, xName, xPicture, xBanner],
   )
 
+  const pubkey = account?.pubkey
   const openSync = useCallback(async () => {
+    setOpening(true)
+    setOpenError('')
+    try {
+      setKnown(
+        await rpc<Kind0Metadata | null>('loadProfileToReplace', { pubkey }),
+      )
+    } catch {
+      setOpenError(t('account.kind0Unknown'))
+      return
+    } finally {
+      setOpening(false)
+    }
     const about = xHandle ? await readLiveXBio(xHandle) : undefined
     setXPrefill({
       ...(xName ? { name: xName } : {}),
@@ -117,7 +135,7 @@ export default function UserSection(props: { accountId: string }) {
       ...(about !== undefined ? { about, aboutProvided: true } : {}),
     })
     setEditOpen(true)
-  }, [xHandle, xName, xPicture, xBanner])
+  }, [pubkey, xHandle, xName, xPicture, xBanner])
 
   return (
     <div className={styles.section}>
@@ -163,7 +181,7 @@ export default function UserSection(props: { accountId: string }) {
             {compare === 'missing' ? (
               <Button
                 small
-                disabled={!vault.exists || vault.locked || !canPublish}
+                disabled={!vault.exists || vault.locked || !canPublish || opening}
                 onClick={() => void openSync()}
               >
                 {t('account.kind0Create')}
@@ -171,11 +189,16 @@ export default function UserSection(props: { accountId: string }) {
             ) : compare === 'mismatch' ? (
               <Button
                 small
-                disabled={!vault.exists || vault.locked || !canPublish}
+                disabled={!vault.exists || vault.locked || !canPublish || opening}
                 onClick={() => void openSync()}
               >
                 {t('account.kind0Sync')}
               </Button>
+            ) : null}
+            {openError ? (
+              <div className={styles.error} role="alert">
+                {openError}
+              </div>
             ) : null}
           </>
         )}
@@ -196,6 +219,8 @@ export default function UserSection(props: { accountId: string }) {
           setXPrefill(null)
         }}
         xPrefill={xPrefill}
+        pubkey={pubkey}
+        known={known}
       />
     </div>
   )

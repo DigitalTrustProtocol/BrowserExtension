@@ -106,6 +106,13 @@ export default function BindingPanel(props: {
   const [picking, setPicking] = useState(false)
   const [busy, setBusy] = useState(false)
   const loadGen = useRef(0)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const subjectValue = props.subject.value
   const parsed = parseCanonicalTwitterSubject(subjectValue)
   const accountId = parsed?.type === 'account' ? parsed.twitterId : ''
@@ -208,8 +215,10 @@ export default function BindingPanel(props: {
         ...statement,
       })
       props.onChanged()
+      // The user went to somebody else in the meantime.
+      if (!mounted.current) return
       const next = await load()
-      if (follow && next) props.onSelectSigner(currentHeroPubkey(next) ?? '')
+      if (follow && next && mounted.current) props.onSelectSigner(currentHeroPubkey(next) ?? '')
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t('common.error'))
     } finally {

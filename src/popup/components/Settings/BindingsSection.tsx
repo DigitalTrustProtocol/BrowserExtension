@@ -449,6 +449,13 @@ export default function BindingsSection(props: {
         twitterId={bioRow.twitterId}
         bioOk={bioRow.completeness.bioOk}
         bioMismatch={bioRow.completeness.bioMismatch}
+        confirmed={bioRow.completeness.selfBindOk}
+        confirmNote={publishMessageByTid[bioRow.twitterId]}
+        onConfirm={
+          vaultReady && bioRow.signedIn
+            ? () => runPublish(bioRow.twitterId)
+            : undefined
+        }
         activeNpub={npubFromPubkey(bioRow.pubkey)}
         onRecheck={reloadOperatorBindings}
       />

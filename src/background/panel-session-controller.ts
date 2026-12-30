@@ -45,6 +45,7 @@ import {
   easyRestoreAvailableFromSyncValues,
 } from '../shared/easy-restore-available.ts'
 import { setVaultLockListener } from '../vault/vault.ts'
+import { DATA_CONSENT_KEY } from '../shared/data-consent.ts'
 import {
   clearCachedFocusedProductTab,
   hydrateFocusedProductTab,
@@ -69,6 +70,7 @@ const LOCAL_WATCH = new Set([
   AUTO_LOCK_MS,
   OPERATOR_LIFECYCLE_KEY,
   APP_MODE_STORAGE_KEY,
+  DATA_CONSENT_KEY,
 ])
 const SESSION_WATCH = new Set([
   ACTIVE_X_TAB_REGISTRY_KEY,
@@ -164,7 +166,11 @@ function vaultAccountCountSafe(next: PanelSessionSnapshot): number {
 }
 
 function maybeKickJustWorks(next: PanelSessionSnapshot): void {
-  if (next.route !== 'justWorks') return
+  if (next.route !== 'justWorks') {
+    // Done, or not wanted now. The next setup in this worker counts as a new one.
+    justWorksAttemptedKey = null
+    return
+  }
   if (next.vault.kind === 'locked') return
   const listener = justWorksListener
   if (!listener) return
@@ -248,6 +254,7 @@ async function readLocalBundle(): Promise<{
   activeAccountId: string | null
   lifecycleRaw: unknown
   appModeRaw: unknown
+  consentRaw: unknown
 }> {
   try {
     const local = (await chrome.storage.local.get([
@@ -257,6 +264,7 @@ async function readLocalBundle(): Promise<{
       AUTO_LOCK_MS,
       OPERATOR_LIFECYCLE_KEY,
       APP_MODE_STORAGE_KEY,
+      DATA_CONSENT_KEY,
     ])) as Record<string, unknown>
     const autoLockMs =
       typeof local[AUTO_LOCK_MS] === 'number' &&
@@ -272,6 +280,7 @@ async function readLocalBundle(): Promise<{
         typeof local[ACTIVE_ID] === 'string' ? (local[ACTIVE_ID] as string) : null,
       lifecycleRaw: local[OPERATOR_LIFECYCLE_KEY],
       appModeRaw: local[APP_MODE_STORAGE_KEY],
+      consentRaw: local[DATA_CONSENT_KEY],
     }
   } catch {
     return {
@@ -282,6 +291,7 @@ async function readLocalBundle(): Promise<{
       activeAccountId: null,
       lifecycleRaw: null,
       appModeRaw: null,
+      consentRaw: null,
     }
   }
 }
@@ -372,7 +382,8 @@ function resolvedVaultLocked(vaultExists: boolean): boolean {
 
 /**
  * A newly opened X tab is `xUnknown` until ENSURE identifies it. Do not
- * unmount an already-mounted full panel for that gap — keep the last
+ * unmount an already-mounted full panel for that gap (nor the consent screen,
+ * where the X user becomes known only after the yes) — keep the last
  * broadcast snapshot. Cold start (nothing mounted, or the last broadcast
  * was itself a message-only route) still shows `xUnknown`.
  */
@@ -454,6 +465,7 @@ async function recomputeNow(): Promise<PanelSessionSnapshot> {
       justWorksFailed: sessionBits.justWorksFailed,
       easyRestoreAvailable: syncBits.easyRestoreAvailable,
       appMode: parseAppMode(local.appModeRaw),
+      consentRaw: local.consentRaw,
       now,
     },
     nextRevision,

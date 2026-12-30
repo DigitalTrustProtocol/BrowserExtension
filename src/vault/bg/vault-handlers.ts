@@ -103,9 +103,16 @@ async function readSessionActiveXContext(): Promise<{
   }
 }
 
-async function readSessionActiveXTwitterId(): Promise<string | null> {
+export async function readSessionActiveXTwitterId(): Promise<string | null> {
   const ctx = await readSessionActiveXContext();
   return ctx.twitterId;
+}
+
+/** The vault account bound to the signed-in X user. On X that one is active. */
+export async function accountIdOfSignedInX(): Promise<string | undefined> {
+  const twitterId = await readSessionActiveXTwitterId();
+  if (!twitterId) return undefined;
+  return findAccountByBoundTwitterId(vault.listAccounts(), twitterId)?.id;
 }
 
 function vaultAccountsAsBoundViews(): BoundAccountView[] {
@@ -202,13 +209,15 @@ async function recordUnlockFailure(): Promise<void> {
 
 export const handlers = new Map<string, HandlerFn>([
     ['vault_unlock', async (params) => {
+        // An empty password only asks whether the vault has one. It is no attempt.
+        const attempt = params.password !== '';
         const guard = await readUnlockGuard();
-        if (guard.lockedUntil > Date.now()) {
+        if (attempt && guard.lockedUntil > Date.now()) {
             const secondsLeft = Math.ceil((guard.lockedUntil - Date.now()) / 1000);
             throw new Error(`Too many failed attempts. Try again in ${secondsLeft}s`);
         }
         const unlockResult = await vault.unlock(params.password as string);
-        if (!unlockResult) {
+        if (!unlockResult && attempt) {
             await recordUnlockFailure();
         }
         if (unlockResult) {
@@ -268,19 +277,19 @@ export const handlers = new Map<string, HandlerFn>([
         const willBeNever = ms === 0;
 
         if (wasNever !== willBeNever) {
-            const payload = vault.getDecryptedPayload();
+            if (vault.isLocked()) throw new Error('Vault is locked');
             if (wasNever) {
                 if (!params.password || (params.password as string).length < 8) {
                     throw new Error('Password required (min 8 characters)');
                 }
-                await vault.create(params.password as string, payload!);
+                await vault.reEncrypt(params.password as string, ms);
             } else {
                 if (!params.currentPassword) {
                     throw new Error('Current password required');
                 }
                 const ok = await vault.unlock(params.currentPassword as string);
                 if (!ok) throw new Error('Current password is incorrect');
-                await vault.create('', payload!);
+                await vault.reEncrypt('', ms);
             }
         }
 
@@ -399,15 +408,18 @@ export const handlers = new Map<string, HandlerFn>([
             }
         }
         // Activate the bound account so publishes pass #assertActiveNostrBoundToX.
+        // Another X user than the signed-in one does not take their key away.
+        const activeId = (await accountIdOfSignedInX()) ?? accountId;
         try {
-            await vault.setActiveAccount(accountId);
+            await vault.setActiveAccount(activeId);
         } catch {
             /* account may be read-only edge — binding still stored */
         }
-        await browser.storage.local.set({ activeAccountId: accountId });
-        if (acct?.pubkey) {
-            config.myPubkey = acct.pubkey;
-            await browser.storage.sync.set({ myPubkey: acct.pubkey });
+        await browser.storage.local.set({ activeAccountId: activeId });
+        const activePubkey = vault.getAccountById(activeId)?.pubkey;
+        if (activePubkey) {
+            config.myPubkey = activePubkey;
+            await browser.storage.sync.set({ myPubkey: activePubkey });
         }
         await notifyOperatorBindingChanged(twitterId);
         return { ok: true, boundTwitterId: twitterId, boundUpdatedAt: now };
@@ -490,6 +502,7 @@ export const handlers = new Map<string, HandlerFn>([
         await writeLocalAccounts({
             accounts: remaining,
             activeAccountId: nextActive,
+            xDisconnected: previousTids.length > 0,
         });
         return { ok: true, loggedOut: false };
     }],

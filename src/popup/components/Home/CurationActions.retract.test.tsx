@@ -19,6 +19,50 @@ const { default: CurationActions } = await import('./CurationActions')
 
 afterEach(() => vi.unstubAllGlobals())
 
+describe('changing the stars in the panel', () => {
+  it('drops a label that no longer fits, and shows that at once', async () => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    let labels: string[] | undefined
+    vi.stubGlobal('chrome', {
+      runtime: {
+        sendMessage: (request: { type: string; labels?: string[] }) => {
+          if (request.type !== 'PUBLISH_RATING_STATEMENT') return Promise.resolve({ ok: true, data: {} })
+          labels = request.labels
+          return new Promise(() => undefined)
+        },
+        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const own = { eventId: 'own', score: 0, labels: ['spam', 'from-another-app'], content: '' }
+    await act(async () => {
+      root.render(
+        <CurationActions
+          panel="post"
+          subject={{ type: 'i', value: 'post:id:1' }}
+          trust={null}
+          rating={{ own } as unknown as RatingQueryResult}
+          onChanged={() => undefined}
+          onOpenSigner={() => undefined}
+        />,
+      )
+    })
+    await act(async () => host.querySelector('button')!.click())
+    const spam = () => document.querySelector(`[aria-label^="${en['content.rating.labelSpam']}"]`)
+    expect(spam()!.getAttribute('aria-pressed')).toBe('true')
+    const stars = document.querySelectorAll<HTMLButtonElement>(
+      `[aria-label="${en['content.rating.stars']}"] button`,
+    )
+    await act(async () => stars[4]!.click())
+    expect(labels).toEqual(['from-another-app'])
+    expect(spam()!.getAttribute('aria-pressed')).toBe('false')
+    await act(async () => root.unmount())
+    host.remove()
+  })
+})
+
 describe('retracting a rating from the panel', () => {
   it('does not send the saved note as the reason', async () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

@@ -25,6 +25,22 @@
   text-wrap: pretty;
 }
 
+/* What Attention reads and sends. Longer than a hint, so left and in full colour. */
+.consent {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: left;
+  color: var(--text-body);
+}
+
+.consent a {
+  color: var(--brand);
+}
+
 /* Site controls */
 .siteControls {
   padding: 0;

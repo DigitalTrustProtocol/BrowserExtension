@@ -205,8 +205,8 @@ stranger to everyone on X, and their warnings carry no familiar face.
 1. Attention creates the key.
 2. You save the recovery file.
 3. You add the key to your X bio. Attention never edits your bio by itself.
-4. Attention confirms from the key's side when it sees the bio match. This is
-   the self-bind, and it is on by default.
+4. When the bio matches, Attention asks: "Confirm publicly that this account is
+   yours?" The yes is the self-bind. A setting does it without asking.
 
 Then you are Signed.
 

@@ -652,7 +652,7 @@ async function reportActiveAccount(): Promise<void> {
 }
 
 /** Everything Attention does on X. Only after the user has agreed to it. */
-function bootstrap(): void {
+function bootstrap(savedFeatures: Promise<unknown>): void {
   // Keep Graph / extension pages aware of X light vs dark chrome.
   pageServices.push(startXPageColorSchemeSync())
 
@@ -691,8 +691,8 @@ function bootstrap(): void {
   writeViewerDataset(document, twitterIdFromTwidCookie())
   pageServices.push(() => jsonFilterBridge?.stop())
   // Push filters ASAP so page-world can rewrite the first HomeTimeline fetch.
-  void chrome.storage.local.get(X_AUGMENTATION_FEATURES_KEY).then((data) => {
-    const next = normalizeXAugmentationFeatures(data[X_AUGMENTATION_FEATURES_KEY])
+  void savedFeatures.then((saved) => {
+    const next = normalizeXAugmentationFeatures(saved)
     jsonFilterBridge?.pushConfig(next.trustFilters)
   })
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
@@ -756,5 +756,10 @@ function bootstrap(): void {
 if (typeof window !== 'undefined' && typeof chrome !== 'undefined') {
   // The page script asks for this port only while the page loads.
   ensurePageWorldContentPort()
-  onDataConsent(bootstrap)
+  // Asked for together with the user's yes, not after it. X's first page is filtered
+  // when it arrives: one more wait, and it can be there before the hide settings.
+  const savedFeatures = chrome.storage.local
+    .get(X_AUGMENTATION_FEATURES_KEY)
+    .then((data) => data[X_AUGMENTATION_FEATURES_KEY], () => undefined)
+  onDataConsent(() => bootstrap(savedFeatures))
 }

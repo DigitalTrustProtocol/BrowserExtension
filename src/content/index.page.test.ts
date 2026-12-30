@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKGROUND_API_VERSION } from '../shared/contracts'
 import { TRUST_GRAPH_UPDATED_MESSAGE } from '../shared/trust-graph-updated'
 import { clearConsentDataset, DATA_CONSENT_KEY, readConsentDataset } from '../shared/data-consent'
+import { readTrustFiltersDataset, TRUST_FILTERS_DATASET_KEY } from '../shared/trust-filters-dataset'
 import { X_AUGMENTATION_FEATURES_KEY } from '../shared/x-augmentation'
 
 type Item = { key: string; subject: { type: string; value: string } }
@@ -309,6 +310,28 @@ describe('content script on an X page', () => {
     expect(readConsentDataset(document)).toBe(true)
     await tick(1_000)
     expect(document.querySelector('[data-attentionx-chip]')).not.toBeNull()
+  })
+
+  it('has the hide settings as soon as the yes is known, before the first page of X arrives', async () => {
+    delete document.documentElement.dataset[TRUST_FILTERS_DATASET_KEY]
+    const trustFilters = { trusted: false, mixed: false, distrusted: true, none: false }
+    vi.mocked(chrome.storage.local.get).mockImplementation(
+      () =>
+        new Promise((resolve) =>
+          setTimeout(
+            () =>
+              resolve({
+                [DATA_CONSENT_KEY]: { version: 1, at: 1 },
+                [X_AUGMENTATION_FEATURES_KEY]: { trustFilters },
+              }),
+            1_000,
+          ),
+        ),
+    )
+    await import('./index')
+    await tick(1_200)
+    expect(readConsentDataset(document)).toBe(true)
+    expect(readTrustFiltersDataset(document)).toEqual(trustFilters)
   })
 
   it('names the signed-in user by number when a narrow page shows no handle', async () => {

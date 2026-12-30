@@ -4,6 +4,12 @@
  */
 
 import { coerceXNumericId, isXNumericId } from './observed-x-identity'
+import {
+  mergeXPostDetails,
+  sanitizeXPostDetails,
+  xPostDetailsFromTweet,
+  type XPostDetails,
+} from './x-post-details'
 import type { XPostRole } from '../storage/types'
 
 export type { XPostRole }
@@ -20,6 +26,10 @@ export interface XPostChromeInput {
   role?: XPostRole
   parentPostId?: string
   observedAt?: number
+  /** Stored for posts the user opens or rates. */
+  details?: XPostDetails
+  /** X shows this only to some, or behind a warning. Then the page is not read for more. */
+  restricted?: true
 }
 
 export function isXPostRole(value: unknown): value is XPostRole {
@@ -137,7 +147,12 @@ export function extractXPostChromeFromTweet(
   const { role, parentPostId } = classifyXPostRole(tweet)
   const author = readAuthorFromTweet(tweet)
   const text = readTweetText(tweet)
-  const headline = text ? capXPostHeadline(text) : undefined
+  // The words of a protected account are for its followers. They are not kept.
+  const isProtected = authorIsProtected(tweet)
+  const headline = text && !isProtected ? capXPostHeadline(text) : undefined
+  const details = isProtected ? undefined : xPostDetailsFromTweet(tweet, text)
+  const restricted =
+    isProtected || (isRecord(tweet.legacy) && tweet.legacy.possibly_sensitive === true)
 
   return {
     postId,
@@ -146,7 +161,18 @@ export function extractXPostChromeFromTweet(
     ...(headline ? { headline } : {}),
     role,
     ...(parentPostId ? { parentPostId } : {}),
+    ...(details ? { details } : {}),
+    ...(restricted ? { restricted: true as const } : {}),
   }
+}
+
+function authorIsProtected(tweet: Record<string, unknown>): boolean {
+  const core = isRecord(tweet.core) ? tweet.core : {}
+  const results = isRecord(core.user_results) ? core.user_results : {}
+  const user = isRecord(results.result) ? results.result : {}
+  return [user.legacy, user.privacy].some(
+    (from) => isRecord(from) && from.protected === true,
+  )
 }
 
 function readAuthorFromTweet(tweet: Record<string, unknown>): {
@@ -182,6 +208,11 @@ export function readTweetText(tweet: Record<string, unknown>): string | undefine
   }
   if (typeof tweet.full_text === 'string' && tweet.full_text.trim()) {
     return tweet.full_text
+  }
+  // X's newer app keeps the same fields in other places of the post.
+  for (const [key, part] of Object.entries(tweet)) {
+    if (/^(?:legacy|core|card|note_tweet|quoted|retweeted)/.test(key) || !isRecord(part)) continue
+    if (typeof part.full_text === 'string' && part.full_text.trim()) return part.full_text
   }
   const noteTweet = isRecord(tweet.note_tweet) ? tweet.note_tweet : undefined
   const noteResults = isRecord(noteTweet?.note_tweet_results)
@@ -226,6 +257,7 @@ export function sanitizeXPostChromeInput(
     value.observedAt > 0
       ? value.observedAt
       : undefined
+  const details = sanitizeXPostDetails(value.details)
 
   return {
     postId: value.postId,
@@ -235,6 +267,8 @@ export function sanitizeXPostChromeInput(
     ...(role ? { role } : {}),
     ...(parentPostId ? { parentPostId } : {}),
     ...(observedAt !== undefined ? { observedAt } : {}),
+    ...(details ? { details } : {}),
+    ...(value.restricted === true ? { restricted: true as const } : {}),
   }
 }
 
@@ -282,6 +316,15 @@ export function parseObservedXPostMessage(
   }
 }
 
+/**
+ * X's own answer about a post (it has a `role`) is always right about its text. The page is
+ * only a help where that says nothing: a longer text there may be that of a quoted post.
+ */
+function bestDetails(...seen: readonly XPostChromeInput[]): XPostDetails | undefined {
+  const answer = seen.find((chrome) => chrome.role !== undefined && chrome.details?.text)
+  return answer?.details ?? seen.map((chrome) => chrome.details).reduce(mergeXPostDetails)
+}
+
 /** Merge two chrome payloads; prefer newer observedAt and non-empty fields. */
 export function mergeXPostChrome(
   previous: XPostChromeInput | undefined,
@@ -299,6 +342,8 @@ export function mergeXPostChrome(
     headline: next.headline ?? previous.headline,
     role: next.role ?? previous.role,
     parentPostId: next.parentPostId ?? previous.parentPostId,
+    details: bestDetails(next, previous),
+    ...(next.restricted || previous.restricted ? { restricted: true as const } : {}),
     ...(observedAt > 0 ? { observedAt } : {}),
   }
 }

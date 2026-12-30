@@ -171,6 +171,7 @@ import {
 import {
   MAX_X_POST_CHROME_PER_MESSAGE,
   sanitizeXPostChromeInput,
+  type XPostChromeInput,
 } from '../shared/x-post-chrome'
 import { config } from '../lib/nostr/nip07/bg/state.ts'
 import {
@@ -214,6 +215,8 @@ import {
   SELECTED_SUBJECT_HISTORY_STORAGE_KEY,
   SELECTED_SUBJECT_STORAGE_KEY,
   OPEN_NOTES_ON_LAUNCH_KEY,
+  PANEL_POST_MESSAGE,
+  type PanelPostMessage,
   emptySelectedSubjectHistory,
   isSelectedSubject,
   isSelectedSubjectHistory,
@@ -1640,6 +1643,7 @@ export class AttentionXBackend {
       case 'GET_PANEL_SESSION':
         return getPanelSessionSnapshot()
       case 'CLOSE_PANEL_NOTES':
+        this.#markPanelPost(undefined)
         return closePanelNotes()
       case 'GET_COCKPIT_STATE':
         return this.getCockpitState()
@@ -1761,7 +1765,7 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid xPosts display batch')
         }
-        return this.#getXPostDisplays(request.postIds)
+        return this.#getXPostDisplays(request.postIds, request.details === true)
       case 'UPSERT_X_POST_CHROME':
         assertVersion(request)
         if (
@@ -2142,6 +2146,14 @@ export class AttentionXBackend {
           context.senderTabId,
           request.postChrome,
         )
+      case 'SIDE_PANEL_STATE':
+        assertVersion(request)
+        this.#markPanelPost(
+          request.open === true
+            ? ((await this.#readSelectedSubject()) ?? undefined)
+            : undefined,
+        )
+        return { ok: true }
       case 'SELECT_SUBJECT':
         assertVersion(request)
         return this.#selectSubject(request.subject, request.context)
@@ -3385,6 +3397,8 @@ export class AttentionXBackend {
           ...(chrome.parentPostId
             ? { parentPostId: chrome.parentPostId }
             : {}),
+          // Not of every post that somebody rated, only of what the user rated.
+          ...(chrome.details && rating.own ? { details: chrome.details } : {}),
         },
         chrome.observedAt ?? this.#now(),
       )
@@ -5986,6 +6000,7 @@ export class AttentionXBackend {
 
   async #getXPostDisplays(
     postIds: readonly string[],
+    details = false,
   ): Promise<Record<string, XPostDisplay>> {
     const unique = [
       ...new Set(
@@ -5997,7 +6012,8 @@ export class AttentionXBackend {
     ].slice(0, 50)
     const displays: Record<string, XPostDisplay> = {}
     for (const postId of unique) {
-      const fromGraph = this.#ctx.graphManager.postDisplay(postId)
+      // The graph is in memory, so it has no texts.
+      const fromGraph = details ? undefined : this.#ctx.graphManager.postDisplay(postId)
       if (fromGraph) {
         displays[postId] = fromGraph
         continue
@@ -6011,6 +6027,8 @@ export class AttentionXBackend {
           ? { authorTwitterId: row.authorTwitterId }
           : {}),
         ...(row.role ? { role: row.role } : {}),
+        ...(details && row.details ? { details: row.details } : {}),
+        ...(row.prunedAt !== undefined ? { prunedAt: row.prunedAt } : {}),
       }
     }
     return displays
@@ -9708,6 +9726,7 @@ export class AttentionXBackend {
       headline?: string
       role?: PostRecord['role']
       parentPostId?: string
+      details?: PostRecord['details']
     },
     observedAt?: number,
   ): Promise<PostRecord> {
@@ -9732,11 +9751,7 @@ export class AttentionXBackend {
     subject: TrustSubject,
     context: string | undefined,
     tabId: number | undefined,
-    postChrome?: {
-      headline?: string
-      authorTwitterId?: string
-      authorHandle?: string
-    },
+    postChrome?: Omit<XPostChromeInput, 'postId'>,
   ): Promise<{ opened: boolean; subject: TrustSubject }> {
     const selected = this.#selectedSubjectFromRequest(subject, context)
 
@@ -9748,8 +9763,9 @@ export class AttentionXBackend {
     } catch {
       /* session storage unavailable */
     }
-    await this.#commitSelectedSubject(selected)
+    // First, so the panel finds it when it hears of the new subject.
     await this.#rememberOpenedPost(selected.subject, postChrome)
+    await this.#commitSelectedSubject(selected)
     return { opened: typeof tabId === 'number', subject: selected.subject }
   }
 
@@ -9760,11 +9776,7 @@ export class AttentionXBackend {
    */
   async #rememberOpenedPost(
     subject: TrustSubject,
-    postChrome?: {
-      headline?: string
-      authorTwitterId?: string
-      authorHandle?: string
-    },
+    postChrome?: Omit<XPostChromeInput, 'postId'>,
   ): Promise<void> {
     if (subject.type !== 'i') return
     const parsed = parseCanonicalTwitterSubject(subject.value)
@@ -9782,6 +9794,8 @@ export class AttentionXBackend {
           : {}),
         ...(chrome.authorHandle ? { authorHandle: chrome.authorHandle } : {}),
         ...(chrome.headline ? { headline: chrome.headline } : {}),
+        ...(chrome.role ? { role: chrome.role } : {}),
+        ...(chrome.details ? { details: chrome.details } : {}),
       },
       this.#now(),
     )
@@ -9833,6 +9847,7 @@ export class AttentionXBackend {
     if (!selected) return this.#getSelectedSubjectSnapshot()
     await this.#persistSelectedSubject(selected, moved)
     this.#publishStateChange('selectedSubject', selected)
+    this.#markPanelPost(selected)
     return { selected, ...selectedSubjectHistoryFlags(moved) }
   }
 
@@ -9849,6 +9864,18 @@ export class AttentionXBackend {
     history = pushSelectedSubjectHistory(history, selected)
     await this.#persistSelectedSubject(selected, history)
     this.#publishStateChange('selectedSubject', selected)
+    this.#markPanelPost(selected)
+  }
+
+  #markPanelPost(selected: SelectedSubject | undefined): void {
+    const parsed =
+      selected?.subject.type === 'i'
+        ? parseCanonicalTwitterSubject(selected.subject.value)
+        : undefined
+    this.#sendToXTabs({
+      type: PANEL_POST_MESSAGE,
+      ...(parsed?.type === 'post' ? { postId: parsed.postId } : {}),
+    } satisfies PanelPostMessage)
   }
 
   async #persistSelectedSubject(

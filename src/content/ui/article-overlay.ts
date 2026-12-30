@@ -218,20 +218,23 @@ export function createGutterControl(options: {
   }
 }
 
-let selectedArticle: HTMLElement | undefined
+/** The post the side panel is open on. X removes and redraws posts, so it is known by id. */
+let selectedPostId: string | undefined
 
-export function selectArticlePost(article: HTMLElement): void {
-  if (selectedArticle && selectedArticle !== article) {
-    delete selectedArticle.dataset.attentionxPostSelected
-  }
-  selectedArticle = article
-  article.dataset.attentionxPostSelected = 'true'
+export function setSelectedPost(postId: string | undefined): void {
+  selectedPostId = postId
+}
+
+export function paintPostSelection(article: HTMLElement, postId: string | undefined): boolean {
+  const selected = postId !== undefined && postId === selectedPostId
+  if (selected) article.dataset.attentionxPostSelected = 'true'
+  else clearArticlePostSelection(article)
+  return selected
 }
 
 export function clearArticlePostSelection(article: HTMLElement): void {
   if (article.dataset.attentionxPostSelected !== undefined) {
     delete article.dataset.attentionxPostSelected
   }
-  if (selectedArticle === article) selectedArticle = undefined
 }
 

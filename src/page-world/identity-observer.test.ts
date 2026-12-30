@@ -25,6 +25,18 @@ describe('ads', () => {
     __typename: 'Tweet', rest_id: id, core: author, legacy: { full_text }, ...more,
   })
 
+  it('are compared by the words the page shows, not by the names before them', () => {
+    const full_text = '@mira @jo Buy our hats'
+    const itemContent = {
+      tweet_results: {
+        result: { ...tweet('2', user('20', 'acme'), full_text), legacy: { full_text, display_text_range: [10, full_text.length] } },
+      },
+      promotedMetadata: {},
+    }
+    const [found] = extractObservedXIdentities({ data: { itemContent } }, 'HomeTimeline')
+    expect(found?.promoted).toEqual([{ postId: '2', textKey: 'buyourhats' }])
+  })
+
   it('are known by post and text, but not what they quote', () => {
     const quoted = { quoted_status_result: { result: tweet('3', user('30', 'quoted'), 'Quoted') } }
     const entries = [

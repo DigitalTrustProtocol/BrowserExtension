@@ -1,6 +1,6 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it } from 'vitest'
-import { capCardTitle, readPostHeadline } from './card-title'
+import { capCardTitle, readPostDetails, readPostHeadline } from './card-title'
 
 describe('capCardTitle', () => {
   it('leaves short titles alone', () => {
@@ -41,5 +41,44 @@ describe('readPostHeadline', () => {
     expect(readPostHeadline(article, '2080659774136291424')).toBe(
       '2080659774136…',
     )
+  })
+})
+
+describe('readPostDetails', () => {
+  const PHOTO = 'https://pbs.twimg.com/media/GabcDEF123?format=jpg'
+  const newer = (body: string) => {
+    const article = document.createElement('article')
+    article.innerHTML = `
+      <div><div data-anchor-to-hovered-child=""><a href="/mira"><img src="https://pbs.twimg.com/profile_images/1/a.jpg"></a>
+        <span><a href="/mira"><div dir="auto">Mira</div></a></span><span><a href="/mira"><span dir="ltr">@mira</span></a></span></div>
+        <a href="/mira/status/5"><time>3m</time></a></div>
+      <div>${body}</div>
+      <div><button><svg><use href="#icon-reply"></use></svg></button><button><svg><use href="#icon-heart"></use></svg></button><div dir="auto">12</div></div>`
+    document.body.append(article)
+    return article
+  }
+
+  it('reads the words of the newer page, which has no labels', () => {
+    const quoted = `<div role="link"><div dir="auto">Somebody else</div><img src="${PHOTO}x"></div>`
+    const article = newer(
+      `<div dir="auto"><span>First sentence. </span><img alt="🌊" src="https://abs.twimg.com/emoji/a.svg"><span>Second.</span></div><div dir="auto">A new paragraph</div>${quoted}<img src="${PHOTO}">`,
+    )
+    expect(readPostDetails(article)).toEqual({
+      text: 'First sentence. 🌊Second.\nA new paragraph',
+      media: [{ kind: 'photo', url: PHOTO }],
+    })
+    expect(readPostHeadline(article, '5')).toMatch(/^First sentence\./)
+  })
+
+  it('does not take the words or the picture of a quoted post, however its card is built', () => {
+    for (const card of ['role="link"', 'data-href="/jo/status/7"', 'class="card"']) {
+      const quoted = `<div ${card}><div><img src="https://pbs.twimg.com/profile_images/2/b.jpg"><time>2h</time></div><div dir="auto">A much longer text of somebody else</div><img src="${PHOTO}x"></div>`
+      expect(readPostDetails(newer(`<div dir="auto">Short</div>${quoted}`))).toEqual({ text: 'Short' })
+      expect(readPostDetails(newer(quoted))).toBeUndefined()
+    }
+  })
+
+  it('has no words when there are none', () => {
+    expect(readPostDetails(newer(`<img src="${PHOTO}">`))).toEqual({ media: [{ kind: 'photo', url: PHOTO }] })
   })
 })

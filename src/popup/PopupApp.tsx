@@ -19,6 +19,7 @@ import type { WizardStart } from '../shared/wizardMachine.ts'
 import { isWritableNostrAccount } from '../accounts/x-binding.ts'
 import '@shared/theme.css'
 import { setAppMode } from './app-mode'
+import { usePanelOpenSignal } from './usePanelOpenSignal'
 import { shouldAskStarters } from './starter-pending'
 import styles from './PopupApp.module.css'
 import { AccountProvider, useAccount } from './context/AccountContext'
@@ -382,6 +383,7 @@ function PopupDirector() {
 }
 
 export default function PopupApp() {
+  usePanelOpenSignal()
   return (
     <PanelSessionProvider>
       <ViewerProvider>

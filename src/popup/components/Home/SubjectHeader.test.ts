@@ -2,13 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   avatarFallbackLetter,
   formatAtHandle,
-  formatPostAuthorName,
-  formatPostSubjectHeader,
   formatSignerSubjectHeader,
   formatUserSubjectHeader,
   nameTrustTone,
   postHeaderRatingView,
-  postRoleLabel,
   subjectAvatarUrl,
   subjectHeaderKind,
   subjectHeroPictureUrl,
@@ -169,129 +166,6 @@ describe('formatSignerSubjectHeader', () => {
     expect(lines).toEqual({ title: 'npub1example', subtitle: 'npub1example' })
     expect(lines.subtitle.startsWith('@')).toBe(false)
     expect(lines.title.startsWith('@')).toBe(false)
-  })
-})
-
-describe('postRoleLabel', () => {
-  const labels = { reply: 'Reply', quote: 'Quote', repost: 'Repost' }
-
-  it('omits root and unknown-empty, labels the rest', () => {
-    expect(postRoleLabel(undefined, labels)).toBeUndefined()
-    expect(postRoleLabel('root', labels)).toBeUndefined()
-    expect(postRoleLabel('reply', labels)).toBe('Reply')
-    expect(postRoleLabel('quote', labels)).toBe('Quote')
-    expect(postRoleLabel('repost', labels)).toBe('Repost')
-  })
-})
-
-describe('formatPostAuthorName', () => {
-  it('prefers display name, then @handle', () => {
-    expect(
-      formatPostAuthorName({ displayName: 'NASA', handle: 'nasa' }),
-    ).toBe('NASA')
-    expect(formatPostAuthorName({ handle: 'nasa' })).toBe('@nasa')
-    expect(formatPostAuthorName({})).toBeUndefined()
-  })
-})
-
-describe('formatPostSubjectHeader', () => {
-  it('leads with headline, then a smaller author name, then @handle', () => {
-    expect(
-      formatPostSubjectHeader({
-        postId: '2080659774136291424',
-        headline: 'We are go for launch',
-        displayName: 'NASA',
-        authorHandle: 'nasa',
-        postNoun: 'Post',
-        handleAndRole: '{handle} · {role}',
-      }),
-    ).toEqual({
-      title: 'We are go for launch',
-      authorName: 'NASA',
-      subtitle: '@nasa',
-    })
-  })
-
-  it('uses @handle as the author name when display name is missing', () => {
-    expect(
-      formatPostSubjectHeader({
-        postId: '2080659774136291424',
-        headline: 'We are go for launch',
-        authorHandle: 'nasa',
-        postNoun: 'Post',
-        handleAndRole: '{handle} · {role}',
-      }),
-    ).toEqual({
-      title: 'We are go for launch',
-      authorName: '@nasa',
-      subtitle: '',
-    })
-  })
-
-  it('adds a non-root role beside the author handle when the name is shown', () => {
-    expect(
-      formatPostSubjectHeader({
-        postId: '2080659774136291424',
-        headline: 'We are go for launch',
-        displayName: 'NASA',
-        authorHandle: 'nasa',
-        roleLabel: 'Reply',
-        postNoun: 'Post',
-        handleAndRole: '{handle} · {role}',
-      }),
-    ).toEqual({
-      title: 'We are go for launch',
-      authorName: 'NASA',
-      subtitle: '@nasa · Reply',
-    })
-  })
-
-  it('keeps a role under @handle when there is no display name', () => {
-    expect(
-      formatPostSubjectHeader({
-        postId: '2080659774136291424',
-        headline: 'We are go for launch',
-        authorHandle: 'nasa',
-        roleLabel: 'Reply',
-        postNoun: 'Post',
-        handleAndRole: '{handle} · {role}',
-      }),
-    ).toEqual({
-      title: 'We are go for launch',
-      authorName: '@nasa',
-      subtitle: 'Reply',
-    })
-  })
-
-  it('falls back to Post plus the numeric id, never a protocol subject', () => {
-    const lines = formatPostSubjectHeader({
-      postId: '2080659774136291424',
-      postNoun: 'Post',
-      handleAndRole: '{handle} · {role}',
-    })
-    expect(lines).toEqual({
-      title: 'Post',
-      authorName: '',
-      subtitle: '2080659774136291424',
-    })
-    expect(lines.title).not.toMatch(/post:id:/)
-    expect(lines.subtitle).not.toMatch(/post:id:/)
-    expect(`${lines.title} ${lines.subtitle}`).not.toContain('i:post:id:')
-  })
-
-  it('keeps Post as the title when only author chrome exists', () => {
-    expect(
-      formatPostSubjectHeader({
-        postId: '2080659774136291424',
-        authorHandle: 'nasa',
-        postNoun: 'Post',
-        handleAndRole: '{handle} · {role}',
-      }),
-    ).toEqual({
-      title: 'Post',
-      authorName: '@nasa',
-      subtitle: '',
-    })
   })
 })
 

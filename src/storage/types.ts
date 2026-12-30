@@ -1,3 +1,4 @@
+import type { XPostDetails } from '../shared/x-post-details'
 import type { XVerifiedType } from '../shared/x-verified'
 
 export interface SignedNostrEvent {
@@ -149,6 +150,8 @@ export interface PostRecord {
   role?: XPostRole
   /** Parent / quoted / reposted post id when role is reply|quote|repost. */
   parentPostId?: string
+  /** Only of posts the user opened or rated. */
+  details?: XPostDetails
   createdAt: number
   updatedAt: number
   lastSeen: number

@@ -16,6 +16,13 @@ timeline or detail response the page loaded. Raw response bodies, bearer
 tokens, and cookie strings remain in page-world; only a validated proof match
 (`postId`, handle, proof text) may cross the content/background boundary.
 
+When the user opens a post in the panel or rates it, its text (up to 1,000
+characters), the addresses of its pictures (up to four), and the handle it answers are stored in the local
+database, so the panel can show which post it is. Of other posts that have a rating, only
+the first 40 characters are stored. Nothing of this is in any Nostr event, and it goes to
+no relay. The picture itself is loaded from X when the panel shows it. Posts of protected
+accounts are not stored, and neither are pictures that X hides behind a warning.
+
 The page observer applies response-size, traversal, queue, and batch limits.
 Only validated, normalized identity tuples—numeric account ID, lowercase
 handle, related post IDs, observation time, and source operation—cross the

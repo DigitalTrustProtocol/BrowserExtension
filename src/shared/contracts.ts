@@ -19,6 +19,7 @@ import type {
 import type { ViewerState } from './session-actor.ts'
 import type { ObservedXBioCandidate } from './observed-x-bio'
 import type { ObservedXIdentity } from './observed-x-identity'
+import type { XPostDetails } from './x-post-details'
 import type { ProblemQuery, ProblemStatus } from './problem-reports'
 import type { ActiveXAccountReport } from './x-account'
 import type {
@@ -484,6 +485,7 @@ export interface XPostDisplay {
   authorHandle?: string
   authorTwitterId?: string
   role?: 'root' | 'reply' | 'quote' | 'repost'
+  details?: XPostDetails
   /** Events were pruned for storage; see `PostRecord.prunedAt`. */
   prunedAt?: number
 }
@@ -761,6 +763,8 @@ export type ExtensionRequest =
   | (VersionedRequest & {
       type: 'GET_X_POST_DISPLAYS'
       postIds: string[]
+      /** Text and picture as well, for the panel of one post. */
+      details?: boolean
     })
   | (VersionedRequest & {
       type: 'UPSERT_X_POST_CHROME'
@@ -772,6 +776,7 @@ export type ExtensionRequest =
         role?: 'root' | 'reply' | 'quote' | 'repost'
         parentPostId?: string
         observedAt?: number
+        details?: XPostDetails
       }>
     })
   | { type: 'SAVE_RELAYS'; relays: string[] }
@@ -993,8 +998,12 @@ export type ExtensionRequest =
         headline?: string
         authorTwitterId?: string
         authorHandle?: string
+        role?: 'root' | 'reply' | 'quote' | 'repost'
+        details?: XPostDetails
       }
     })
+  /** The post in the panel has a mark in the timeline, as long as the panel is open. */
+  | (VersionedRequest & { type: 'SIDE_PANEL_STATE'; open: boolean })
   | (VersionedRequest & {
       /** Focus Notes on a subject without calling `sidePanel.open`. */
       type: 'SELECT_SUBJECT'

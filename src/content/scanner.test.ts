@@ -90,6 +90,9 @@ describe('an ad', () => {
     const parsed = parseArticle(ad('Look at this', link))
     expect(parsed?.profileTarget.handle).toBe('acme')
     expect(parsed?.postTarget).toBeUndefined()
+    // A quoted post has a time and a link, but they are not those of the ad.
+    const card = '<div role="link"><a href="/other/status/9"><time>2h</time></a></div>'
+    expect(parseArticle(ad('Look at this', card))?.profileTarget.handle).toBe('acme')
     // Its own picture leads to its own post.
     const photo = '<a href="/acme/status/8/photo/1">photo</a>'
     expect(parseArticle(ad('Look at this', link + photo))?.postTarget?.id).toBe('8')
@@ -147,6 +150,45 @@ describe('classifyPage', () => {
 })
 
 describe('parseArticle on status pages', () => {
+  const post = (handle: string, id: string, text: string, more = '') => `
+    <article><div data-testid="User-Name"><a href="/${handle}">${handle}</a><a href="/${handle}">@${handle}</a>
+      ${id ? `<a href="/${handle}/status/${id}"><time>1m</time></a>` : ''}</div>
+      <div data-testid="tweetText">${text}</div>${more}</article>`
+  const open = (html: string) => {
+    window.history.replaceState({}, '', '/jonas/status/99')
+    document.body.innerHTML = html
+    return [...document.querySelectorAll<HTMLElement>(ARTICLE_SELECTOR)].map((article) => {
+      const parsed = parseArticle(article)
+      return [parsed?.postTarget?.id, parsed?.postTarget?.handle, parsed?.profileTarget.handle]
+    })
+  }
+
+  it('does not take the post that is answered for the one that is opened', () => {
+    const page = post('mira', '77', 'The question') + post('jonas', '99', 'The answer') + post('zoe', '100', 'Thanks')
+    expect(open(page)).toEqual([
+      ['77', 'mira', 'mira'],
+      ['99', 'jonas', 'jonas'],
+      ['100', 'zoe', 'zoe'],
+    ])
+    // The opened one without a link of its own.
+    const bare = post('mira', '77', 'The question') + post('jonas', '', 'The answer <a href="/mira/status/5">5</a>')
+    expect(open(bare)).toEqual([
+      ['77', 'mira', 'mira'],
+      ['99', 'jonas', 'jonas'],
+    ])
+  })
+
+  it('is not misled by a quoted post, or by a link to the opened one', () => {
+    const card = '<div role="link"><a href="/mira/status/77"><time>2h</time></a></div>'
+    // On its own page X writes the time below the card.
+    const quoting = post('jonas', '', 'Look', `${card}<a href="/jonas/status/99"><time>7:02 PM</time></a>`)
+    const linking = post('zoe', '100', 'See <a href="/jonas/status/99">this</a>')
+    expect(open(quoting + linking)).toEqual([
+      ['99', 'jonas', 'jonas'],
+      ['100', 'zoe', 'zoe'],
+    ])
+  })
+
   it('uses the page URL for the focused primary article without a self link', () => {
     window.history.replaceState(
       {},
@@ -220,16 +262,16 @@ describe('parseArticle on status pages', () => {
 
     // Correct context: the focused article resolves from the page URL.
     expect(
-      parseArticle(primary, { firstArticle: primary })?.postTarget,
+      parseArticle(primary, { openedArticle: primary })?.postTarget,
     ).toMatchObject({ id: '2081627240777895998', handle: 'elonmusk' })
-    expect(parseArticle(reply, { firstArticle: primary })?.postTarget).toMatchObject({
+    expect(parseArticle(reply, { openedArticle: primary })?.postTarget).toMatchObject({
       id: '999',
       handle: 'alice',
     })
 
     // A wrong context proves the hint is authoritative (no fallback query):
     // the focused article is no longer primary and falls to its parent link.
-    expect(parseArticle(primary, { firstArticle: reply })?.postTarget?.id).toBe(
+    expect(parseArticle(primary, { openedArticle: reply })?.postTarget?.id).toBe(
       '2081600000000000000',
     )
   })

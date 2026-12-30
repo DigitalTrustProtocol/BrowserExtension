@@ -278,11 +278,49 @@ export function collectProfileLinks(
 
 export interface ArticleParseContext {
   /**
-   * First timeline article in the document, looked up once per scan pass.
-   * `null` means "looked, none"; `undefined` (or no context) falls back to
-   * a per-call document query.
+   * On the page of one post, the article of that post, looked up once per scan pass.
+   * `null` means "looked, none"; `undefined` (or no context) looks it up again.
    */
-  firstArticle?: HTMLElement | null
+  openedArticle?: HTMLElement | null
+}
+
+/** Without the time of a post that is quoted: that is inside the card of that post. */
+function ownTimes(article: HTMLElement): Element[] {
+  return [...article.querySelectorAll('time')].filter((time) => {
+    if (inNestedArticle(time, article)) return false
+    const card = time.closest('[role="link"]:not(a)')
+    return !card || card === article || !article.contains(card)
+  })
+}
+
+/**
+ * The link to the post itself is the one on its time. Others lead to posts it quotes,
+ * mentions, or answers.
+ */
+function ownPermalink(
+  article: HTMLElement,
+): { handle: string; postId: string } | undefined {
+  for (const time of ownTimes(article)) {
+    const own = parseStatusHref(time.closest('a')?.getAttribute('href'))
+    if (own) return own
+  }
+  return undefined
+}
+
+/**
+ * The page of one post begins with the posts it answers. So the opened one is the one
+ * whose time links to this page, or else the first that has no such link at all.
+ */
+export function findOpenedArticle(): HTMLElement | undefined {
+  const page = parseStatusPathname()
+  if (!page) return undefined
+  let first: HTMLElement | undefined
+  for (const article of document.querySelectorAll<HTMLElement>(ARTICLE_SELECTOR)) {
+    const own = ownPermalink(article)
+    if (own?.postId === page.postId) return article
+    if (!own && !article.parentElement?.closest('article')) first ??= article
+  }
+  return first
 }
 
 /**
@@ -294,7 +332,7 @@ function parseAd(
   article: HTMLElement,
   statusLinks: readonly { handle: string; postId: string }[],
 ): ArticleTargets | undefined {
-  if (article.dataset.tweetId || findOwnElement(article, 'time')) return undefined
+  if (article.dataset.tweetId || ownTimes(article).length > 0) return undefined
   if (article.querySelector('meta[itemprop="identifier"]')) return undefined
   const nameRow = findAuthorNameRow(article)
   if (!nameRow || !findPostActionBar(article)) return undefined
@@ -322,17 +360,18 @@ function parseArticleUnsafe(
     )
 
   const pageStatus = parseStatusPathname()
-  // On a status page the focused post is the first timeline article. Replies
-  // below often link to the parent first, so prefer the page URL for primary.
-  const firstArticle = pageStatus
-    ? context && context.firstArticle !== undefined
-      ? context.firstArticle
-      : document.querySelector<HTMLElement>(ARTICLE_SELECTOR)
-    : undefined
-  const primaryArticle = Boolean(pageStatus && firstArticle === article)
-  const selfLink = pageStatus
-    ? statusLinks.find((link) => link.postId === pageStatus.postId)
-    : undefined
+  const ownLink = ownPermalink(article)
+  const openedArticle = !pageStatus
+    ? undefined
+    : context?.openedArticle !== undefined
+      ? context.openedArticle
+      : findOpenedArticle()
+  const primaryArticle = Boolean(pageStatus && openedArticle === article)
+  const selfLink =
+    ownLink ??
+    (primaryArticle
+      ? statusLinks.find((link) => link.postId === pageStatus?.postId)
+      : undefined)
   const statusMatch = selfLink ?? statusLinks[0]
   const semanticPostId = metaContent(article, 'meta[itemprop="identifier"]')
 
@@ -1244,12 +1283,10 @@ export class ArticleScanner {
     // raced ahead of the first tweet paint.
     this.#needsFullScan = false
 
-    // Hoist the status-page first-article lookup: one document query per
+    // Hoist the lookup of the opened post: one document query per
     // pass instead of one per article.
     const parseContext: ArticleParseContext = {
-      firstArticle: parseStatusPathname()
-        ? document.querySelector<HTMLElement>(ARTICLE_SELECTOR)
-        : undefined,
+      openedArticle: findOpenedArticle() ?? null,
     }
 
     const seen = new Set<HTMLElement>()

@@ -3,11 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./ui/card-title', () => ({
   readPostHeadline: vi.fn(() => 'cached headline'),
+  readPostDetails: vi.fn(() => ({ text: 'The whole text' })),
 }))
 
 import {
   noteDomPostChrome,
   onPostTrustResolved,
+  seenPostChrome,
   startPostChromeBridge,
 } from './post-chrome-bridge'
 import { ratingStore } from './rating-store'
@@ -76,6 +78,35 @@ describe('noteDomPostChrome', () => {
         },
       ])
     }
+
+    it('sends text and picture only of what the user rated', async () => {
+      const article = document.createElement('article')
+      rate('910')
+      noteDomPostChrome('910', article, { handle: 'nasa' })
+      await vi.advanceTimersByTimeAsync(200)
+      expect(sentPosts()).toEqual([expect.not.objectContaining({ details: expect.anything() })])
+      expect(seenPostChrome('910')?.details).toEqual({ text: 'The whole text' })
+
+      const descriptor = trustDescriptor({ type: 'post', id: '910', url: '' })!
+      ratingStore.seed([
+        { key: descriptorKey(descriptor), descriptor, result: { claimCount: 1, own: { score: 80 } } as never },
+      ])
+      for (let pass = 0; pass < 3; pass += 1) {
+        onPostTrustResolved('910')
+        await vi.advanceTimersByTimeAsync(200)
+      }
+      expect(sentPosts()).toHaveLength(2)
+      expect(sentPosts()[1]).toMatchObject({ postId: '910', details: { text: 'The whole text' } })
+    })
+
+    it('keeps no words of a protected account', () => {
+      const article = document.createElement('article')
+      article.innerHTML = '<svg data-testid="icon-lock"></svg>'
+      noteDomPostChrome('920', article, { handle: 'nasa' })
+      expect(seenPostChrome('920')).toMatchObject({ postId: '920', authorHandle: 'nasa' })
+      expect(seenPostChrome('920')).not.toHaveProperty('headline')
+      expect(seenPostChrome('920')).not.toHaveProperty('details')
+    })
 
     it('sends a rated post once, and again only when something new is known', async () => {
       const article = document.createElement('article')

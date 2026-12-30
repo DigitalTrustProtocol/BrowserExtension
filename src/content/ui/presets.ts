@@ -22,7 +22,8 @@ import {
   clearArticlePostSelection,
   createGutterControl,
   ensureArticleOverlay,
-  selectArticlePost,
+  paintPostSelection,
+  setSelectedPost,
   type GutterControl,
 } from './article-overlay'
 import { createTrustChip, type TrustChip } from './chip'
@@ -83,6 +84,8 @@ export interface ArticlePreset {
     summaries: PresetSummaries,
   ): void
   unmount(article: HTMLElement): void
+  /** After `setSelectedPost`. */
+  paintSelection(): void
   destroy(): void
 }
 
@@ -145,7 +148,6 @@ function openPostPath(article: HTMLElement, targets: ArticleTargets): void {
   if (!targets.postTarget) return
   const descriptor = trustDescriptor(targets.postTarget)
   if (!descriptor) return
-  selectArticlePost(article)
   const chrome = postPanelChrome(
     targets.postTarget,
     readPostHeadline(article, targets.postTarget.id),
@@ -177,6 +179,19 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
     clearArticlePostSelection(article)
     states.delete(article)
     clearArticleSignals(article)
+  }
+
+  function paintSelection(): void {
+    for (const [article, state] of states) {
+      state.gutter?.setSelected(paintPostSelection(article, state.targets.postTarget?.id))
+    }
+  }
+
+  /** The mark is there at once. The panel tells later when it shows something else. */
+  function openPost(article: HTMLElement, targets: ArticleTargets): void {
+    openPostPath(article, targets)
+    setSelectedPost(targets.postTarget?.id)
+    paintSelection()
   }
 
   return {
@@ -226,10 +241,7 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
       state.overlay = overlay
       state.gutter = createGutterControl({
         onClick: () => {
-          openPostPath(article, state.targets)
-          for (const [other, otherState] of states) {
-            otherState.gutter?.setSelected(other === article)
-          }
+          openPost(article, state.targets)
         },
       })
       overlay.append(state.gutter.host)
@@ -278,7 +290,7 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
             openRating(article, state.targets, anchor, () => {
               state.postStar?.flashConfirm()
             }),
-          onScoreClick: () => openPostPath(article, state.targets),
+          onScoreClick: () => openPost(article, state.targets),
         })
         placePostActionStar(article, state.postStar.host)
       }
@@ -319,9 +331,7 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
         state.gutter?.setTone('neutral')
       }
 
-      state.gutter?.setSelected(
-        article.dataset.attentionxPostSelected === 'true',
-      )
+      state.gutter?.setSelected(paintPostSelection(article, targets.postTarget?.id))
 
       if (features.chip) {
         const authorChipTone = summaries.author
@@ -379,6 +389,8 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
     unmount(article) {
       tearDown(article)
     },
+
+    paintSelection,
 
     destroy() {
       for (const article of [...states.keys()]) tearDown(article)

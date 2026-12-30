@@ -343,7 +343,7 @@ and the protocol say Avatar and Signer. **The UI never does.** It says
 | Avatar | X user, X mark | X banner, **round** photo |
 | Signer | Nostr user, key mark | No banner, **square** photo, purple. Without a kind 0 picture: the generic Nostr picture, never an initial |
 | Binding | Binding, link mark | A question with both sides next to each other. No banner, trust score, or trust button |
-| Post | X post, post mark | X banner, author photo, stars |
+| Post | X post, post mark | The post itself, small, in a card. No banner, no large photo, no title |
 
 Round is always an X user and square purple is always a Nostr user, in lists
 and in the graph as well.
@@ -450,6 +450,18 @@ Back returns to the X user. It is not a third profile.
   avatar. Each opens to the people who named it.
 
 ### 4.4 Post panel
+
+A post has no title and no face, so its panel shows the post itself, small, like X shows
+one that is quoted (`PostHeader`): author, date, whom it answers, nine lines of text
+or all of it, and its pictures. The author opens the Avatar panel, the rest opens the post on X.
+While the panel is open the post has corner marks in the timeline (`SIDE_PANEL_STATE`,
+`PANEL_POST_CHANGED`).
+
+The text (1,000 characters) and the addresses of up to four pictures are stored in the `posts` row
+(`XPostDetails`), only for posts the user opens or rates. Every other row has the first 40
+characters, for the graph and the lists. All of it is local: no event has a word of a
+post, so none of it goes to a relay. The picture stays on X. A picture that X hides
+behind a warning is not taken.
 
 The post panel rates the artifact with kind `37914`. Stars, labels, and an
 optional collapsed note stay as they are. The author control opens the Avatar

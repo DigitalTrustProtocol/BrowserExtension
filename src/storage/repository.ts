@@ -973,6 +973,7 @@ export class AttentionXRepository {
       headline?: string
       role?: PostRecord['role']
       parentPostId?: string
+      details?: PostRecord['details']
     },
     observedAt = Date.now(),
   ): Promise<PostRecord> {
@@ -988,7 +989,9 @@ export class AttentionXRepository {
       (input.headline !== undefined && input.headline !== existing?.headline) ||
       (input.role !== undefined && input.role !== existing?.role) ||
       (input.parentPostId !== undefined &&
-        input.parentPostId !== existing?.parentPostId)
+        input.parentPostId !== existing?.parentPostId) ||
+      (input.details !== undefined &&
+        JSON.stringify(input.details) !== JSON.stringify(existing?.details))
     const record: PostRecord = {
       postId: input.postId,
       ...(input.authorTwitterId || existing?.authorTwitterId
@@ -1008,6 +1011,9 @@ export class AttentionXRepository {
         : {}),
       ...(input.parentPostId || existing?.parentPostId
         ? { parentPostId: input.parentPostId ?? existing?.parentPostId }
+        : {}),
+      ...(input.details || existing?.details
+        ? { details: input.details ?? existing?.details }
         : {}),
       createdAt,
       updatedAt: dataChanged

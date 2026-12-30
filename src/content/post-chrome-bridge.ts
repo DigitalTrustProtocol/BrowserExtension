@@ -14,8 +14,9 @@ import type { TrustQueryResult } from '../graph'
 import { ensurePageWorldContentPort } from './page-world-port'
 import { descriptorKey, sendMessage, trustStore } from './trust-store'
 import { ratingStore } from './rating-store'
-import { readPostHeadline } from './ui/card-title'
+import { readPostDetails, readPostHeadline } from './ui/card-title'
 import { isXNumericId } from '../shared/observed-x-identity'
+import { mergeXPostDetails } from '../shared/x-post-details'
 
 const MAX_PENDING = 400
 const UPSERT_COALESCE_MS = 120
@@ -24,6 +25,8 @@ const pendingChrome = new Map<string, XPostChromeInput>()
 const pendingUpsert = new Map<string, XPostChromeInput>()
 /** Records the worker already has. A merge makes a new one, so it is sent. */
 let sent = new WeakSet<XPostChromeInput>()
+/** Text and picture go to the worker only for posts the user rated or opened. */
+const sentDetails = new Set<string>()
 let upsertTimer: ReturnType<typeof setTimeout> | undefined
 let stopped = false
 let unsubscribePort: (() => void) | undefined
@@ -43,6 +46,15 @@ function hasTrustEvidence(result: TrustQueryResult | undefined): boolean {
   if (!result) return false
   if (result.resolution !== 'none') return true
   return result.direct?.value === 1 || result.direct?.value === -1
+}
+
+function isRatedByUser(postId: string): boolean {
+  return ratingStore.get(postSubjectKey(postId))?.own !== undefined
+}
+
+/** What was seen of this post, for the panel that is about to show it. */
+export function seenPostChrome(postId: string): XPostChromeInput | undefined {
+  return pendingChrome.get(postId)
 }
 
 function hasRatingEvidence(postId: string): boolean {
@@ -73,18 +85,27 @@ function scheduleUpsertFlush(): void {
 async function flushUpserts(): Promise<void> {
   if (stopped || pendingUpsert.size === 0) return
   const batch = [...pendingUpsert.values()].slice(0, 40)
-  for (const item of batch) {
+  const posts = batch.map((item) => {
     pendingUpsert.delete(item.postId)
     sent.add(item)
-  }
+    if (item.details && isRatedByUser(item.postId)) {
+      sentDetails.add(item.postId)
+      return item
+    }
+    const { details: _unrated, ...rest } = item
+    return rest
+  })
   try {
     await sendMessage<{ upserted: number }>({
       type: 'UPSERT_X_POST_CHROME',
       version: BACKGROUND_API_VERSION,
-      posts: batch,
+      posts,
     })
   } catch (error) {
-    for (const item of batch) sent.delete(item)
+    for (const item of batch) {
+      sent.delete(item)
+      sentDetails.delete(item.postId)
+    }
     console.info('Attention xPosts chrome upsert failed', error)
   }
   if (pendingUpsert.size > 0) scheduleUpsertFlush()
@@ -95,9 +116,16 @@ function queueUpsertIfTrusted(postId: string): void {
   const result = trustStore.get(postSubjectKey(postId))
   if (!hasTrustEvidence(result) && !hasRatingEvidence(postId)) return
   const chrome = pendingChrome.get(postId) ?? { postId }
-  if (sent.has(chrome)) return
+  const newlyRated =
+    chrome.details !== undefined && !sentDetails.has(postId) && isRatedByUser(postId)
+  if (sent.has(chrome) && !newlyRated) return
   pendingUpsert.set(postId, chrome)
   scheduleUpsertFlush()
+}
+
+/** The lock beside the name of a protected account. */
+function hasLock(article: HTMLElement): boolean {
+  return article.querySelector('svg[data-testid="icon-lock"], use[href^="#icon-lock"]') !== null
 }
 
 export function noteDomPostChrome(
@@ -113,19 +141,25 @@ export function noteDomPostChrome(
     : undefined
   // Every scan pass lands here. Nothing new, so nothing to merge or send.
   if (
-    previous?.headline &&
+    (previous?.headline || previous?.restricted) &&
     (!authorTwitterId || previous.authorTwitterId === authorTwitterId) &&
     (!author?.handle || previous.authorHandle === author.handle)
   ) {
     queueUpsertIfTrusted(postId)
     return
   }
-  const headline = previous?.headline ?? readPostHeadline(article, postId)
+  const closed = previous?.restricted === true || hasLock(article)
+  const headline = previous?.headline ?? (closed ? undefined : readPostHeadline(article, postId))
+  const details =
+    closed || (previous?.role !== undefined && previous.details?.text)
+      ? previous?.details
+      : mergeXPostDetails(previous?.details, readPostDetails(article))
   const next: XPostChromeInput = {
     postId,
     ...(authorTwitterId ? { authorTwitterId } : {}),
     ...(author?.handle ? { authorHandle: author.handle } : {}),
     ...(headline ? { headline } : {}),
+    ...(details ? { details } : {}),
     observedAt: Date.now(),
   }
   keepChrome(next)
@@ -172,6 +206,7 @@ export function startPostChromeBridge(
       }
       pendingChrome.clear()
       sent = new WeakSet()
+      sentDetails.clear()
       pendingUpsert.clear()
     },
   }

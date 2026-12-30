@@ -7,7 +7,8 @@ import {
   clearArticlePostSelection,
   createGutterControl,
   ensureArticleOverlay,
-  selectArticlePost,
+  paintPostSelection,
+  setSelectedPost,
 } from './article-overlay'
 
 describe('article overlay', () => {
@@ -78,11 +79,18 @@ describe('article overlay', () => {
     const first = document.createElement('article')
     const second = document.createElement('article')
     document.body.append(first, second)
-    selectArticlePost(first)
+    const paint = () => [paintPostSelection(first, '1'), paintPostSelection(second, '2')]
+    setSelectedPost('1')
+    expect(paint()).toEqual([true, false])
     expect(first.dataset.attentionxPostSelected).toBe('true')
-    selectArticlePost(second)
+    // X drew the post again, in another element.
+    expect(paintPostSelection(document.createElement('article'), '1')).toBe(true)
+    setSelectedPost('2')
+    expect(paint()).toEqual([false, true])
     expect(first.dataset.attentionxPostSelected).toBeUndefined()
     expect(second.dataset.attentionxPostSelected).toBe('true')
+    setSelectedPost(undefined)
+    expect(paint()).toEqual([false, false])
     clearArticlePostSelection(second)
     expect(second.dataset.attentionxPostSelected).toBeUndefined()
   })

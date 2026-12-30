@@ -116,3 +116,10 @@ export function moveSelectedSubjectHistory(
     }
   }
 }
+
+/** To the X tabs: the post the panel shows, or none. It has a mark in the timeline. */
+export const PANEL_POST_MESSAGE = 'PANEL_POST_CHANGED' as const
+export interface PanelPostMessage {
+  type: typeof PANEL_POST_MESSAGE
+  postId?: string
+}

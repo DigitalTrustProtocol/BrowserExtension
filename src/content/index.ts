@@ -35,6 +35,8 @@ import { summarizeRating } from './rating-summary'
 import type { ArticleTargets } from './types'
 import { HoverCardAugmentor } from './ui/hovercard'
 import { destroyPopover } from './ui/popover'
+import { setSelectedPost } from './ui/article-overlay'
+import { PANEL_POST_MESSAGE, type PanelPostMessage } from '../shared/selected-subject'
 import {
   createPreset,
   DEFAULT_TRUST_FILTERS,
@@ -544,6 +546,11 @@ async function initializeUi(): Promise<void> {
       // Popup hears every ingest. The page waits for the coalesced tab message.
       if (!isPageTrustGraphUpdate(message)) return
       scheduleTrustChrome(message)
+    }
+    if (message?.type === PANEL_POST_MESSAGE) {
+      const { postId } = message as PanelPostMessage
+      setSelectedPost(typeof postId === 'string' ? postId : undefined)
+      preset?.paintSelection()
     }
     if (message?.type === APP_MODE_CHANGED_MESSAGE) {
       redrawTrustChrome()

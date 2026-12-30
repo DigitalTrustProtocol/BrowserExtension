@@ -12,8 +12,6 @@ import {
   IconLayers,
   IconNostrProfile,
   IconMerge,
-  IconPost,
-  IconStar,
   IconUndo,
   IconUser,
   IconWarning,
@@ -28,14 +26,13 @@ import {
   type SerializableTrustSubject,
   type XPostDisplay,
 } from '../../../shared/contracts'
-import type { RatingQueryResult, TrustQueryResult,
-  TrustResolution } from '../../../graph'
+import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
 import {
   formatTrustScore,
   trustWarningText,
 } from '../../../shared/trust-score-format'
 import { parseCanonicalTwitterSubject } from '../../../shared/x-identity'
-import { canonicalTwitterPostUrl, canonicalTwitterProfileUrl } from '../../../shared/x-identity'
+import { canonicalTwitterProfileUrl } from '../../../shared/x-identity'
 import {
   RATE_INFORMATION_CONTEXT,
 } from '../../../shared/trust-context'
@@ -46,12 +43,11 @@ import {
 import { useUser } from '../../../shared/hooks/useUser'
 import { npubFromPubkey } from '../../../identity/x-identity-row'
 import type { XPostRole } from '../../../shared/x-post-chrome'
+import type { XPostDetails } from '../../../shared/x-post-details'
 import type { XVerifiedType } from '../../../shared/x-verified'
 import { subscribeStateTopic } from '../../../shared/state-topics.ts'
 import {
   avatarFallbackLetter,
-  formatAtHandle,
-  formatPostSubjectHeader,
   formatSignerSubjectHeader,
   formatUserSubjectHeader,
   unidentifiedAccountHeader,
@@ -62,12 +58,11 @@ import {
   subjectHeaderKind,
   subjectHeroPictureUrl,
   trustScoreSummaryFromQuery,
-  postHeaderRatingView,
-  postRoleLabel,
 } from './subjectHeaderFormat'
 import type { ImpersonateControlKind } from './impersonateControl'
 import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
 import { PanelKindBadge } from './PanelKind'
+import PostHeader from './PostHeader'
 import TrustPill from '@components/TrustPill/TrustPill'
 import TrustScoreBoard from './TrustScoreBoard'
 import styles from './SubjectHeader.module.css'
@@ -186,24 +181,6 @@ function underlineToneClass(tone: NameTrustTone | undefined): string {
   }
 }
 
-/** A rating has the colors of trust. */
-function resolutionOfTone(tone: NameTrustTone | undefined): TrustResolution {
-  switch (tone) {
-    case 'trust':
-      return 'trusted'
-    case 'question':
-      return 'mixed'
-    case 'misleading':
-      return 'distrusted'
-    case undefined:
-      return 'none'
-    default: {
-      const _exhaustive: never = tone
-      return _exhaustive
-    }
-  }
-}
-
 interface DisplayChrome {
   displayName?: string
   handle?: string
@@ -213,9 +190,9 @@ interface DisplayChrome {
   affiliationBadgePath?: string
   affiliationLabel?: string
   headline?: string
-  authorHandle?: string
   authorTwitterId?: string
   role?: XPostRole
+  details?: XPostDetails
 }
 
 function accountProfileHref(input: {
@@ -414,6 +391,7 @@ export default function SubjectHeader(props: {
             type: 'GET_X_POST_DISPLAYS',
             version: BACKGROUND_API_VERSION,
             postIds: [parsed.postId],
+            details: true,
           })
           if (!stillCurrent()) return
           const postDisplay = displays[parsed.postId]
@@ -445,9 +423,7 @@ export default function SubjectHeader(props: {
           setAuthorTrust(nextAuthorTrust)
           setDisplay({
             ...(postDisplay.headline ? { headline: postDisplay.headline } : {}),
-            ...(postDisplay.authorHandle
-              ? { authorHandle: postDisplay.authorHandle }
-              : {}),
+            ...(postDisplay.details ? { details: postDisplay.details } : {}),
             ...(postDisplay.role ? { role: postDisplay.role } : {}),
             ...(authorTwitterId ? { authorTwitterId } : {}),
             ...(identity?.displayName
@@ -498,18 +474,22 @@ export default function SubjectHeader(props: {
       if (message.scope === 'ratings') return
       void loadChrome()
     })
+    // A post that is opened on X is stored first. Then its text is here.
+    const stopSelected = subscribeStateTopic('selectedSubject', () => {
+      if (parsed?.type === 'post') void loadChrome()
+    })
     const stopIdentity = subscribeStateTopic('identity', (message) => {
       if (!twitterId || message.twitterId !== twitterId) return
       void loadChrome()
     })
     return () => {
       stopTrustGraph()
+      stopSelected()
       stopIdentity()
     }
   }, [display.authorTwitterId, loadChrome, subject.value])
 
   const userNoun = t('panel.subjectHeader.user')
-  const postNoun = t('panel.subjectHeader.post')
   const unknownNoun = t('panel.subjectHeader.unknown')
   const parsed = parseCanonicalTwitterSubject(subject.value)
   const accountChrome: DisplayChrome =
@@ -540,7 +520,6 @@ export default function SubjectHeader(props: {
     : undefined
   let title = unknownNoun
   let subtitle = ''
-  let authorName = ''
   let hint = ''
   let profileHref: string | undefined
   if (isSigner && signerNpub) {
@@ -589,33 +568,9 @@ export default function SubjectHeader(props: {
       })
       break
     }
-    case 'post': {
-      if (loading || parsed?.type !== 'post') {
-        title = postNoun
-        break
-      }
-      const lines = formatPostSubjectHeader({
-        postId: parsed.postId,
-        headline: display.headline,
-        authorHandle: display.authorHandle ?? display.handle,
-        displayName: display.displayName,
-        roleLabel: postRoleLabel(display.role, {
-          reply: t('panel.subjectHeader.role.reply'),
-          quote: t('panel.subjectHeader.role.quote'),
-          repost: t('panel.subjectHeader.role.repost'),
-        }),
-        postNoun,
-        handleAndRole: t('panel.subjectHeader.handleAndRole'),
-      })
-      title = lines.title
-      subtitle = lines.subtitle
-      authorName = lines.authorName
-      profileHref = accountProfileHref({
-        twitterId: display.authorTwitterId,
-        handle: display.handle,
-      })
+    case 'post':
+      // `PostHeader` shows it.
       break
-    }
     case 'unknown':
       if (unboundPubkey) {
         const external = unboundPubkeyHeader(
@@ -648,28 +603,8 @@ export default function SubjectHeader(props: {
       ? undefined
       : subjectAvatarUrl(renderedDisplay.iconPath)
   const isAccount = kind === 'account'
-  const isPost = kind === 'post'
-  const postHandle = isPost ? formatAtHandle(display.handle) : undefined
-  const namedAuthor = Boolean(display.displayName?.trim())
-  const handleProfile =
-    isPost && namedAuthor && postHandle && profileHref ? postHandle : undefined
-  const authorPanelId =
-    isPost && /^\d+$/.test(display.authorTwitterId?.trim() ?? '')
-      ? display.authorTwitterId?.trim()
-      : undefined
-  const postPageHref =
-    parsed?.type === 'post' && /^\d+$/.test(parsed.postId)
-      ? canonicalTwitterPostUrl(parsed.postId)
-      : undefined
-  const showProfileChrome = isAccount || isPost
-  const letter = avatarFallbackLetter(isPost ? authorName || title : title)
-  const nameTone = isPost
-    ? authorTrust
-      ? nameTrustTone(authorTrust.resolution)
-      : undefined
-    : trust
-      ? nameTrustTone(trust.resolution)
-      : undefined
+  const letter = avatarFallbackLetter(title)
+  const nameTone = trust ? nameTrustTone(trust.resolution) : undefined
   const scoreSummary =
     (isAccount || isSigner) && trust && !chromeLoading
       ? trustScoreSummaryFromQuery(trust)
@@ -686,20 +621,54 @@ export default function SubjectHeader(props: {
       aria-hidden="true"
     />
   ) : null
-  const ratingView =
-    isPost && !chromeLoading ? postHeaderRatingView(rating, t) : undefined
   const ariaLabel = chromeLoading
     ? t('panel.subjectHeader.loading')
-    : [title, authorName, subtitle, hint].filter(Boolean).join(', ')
+    : [title, subtitle, hint].filter(Boolean).join(', ')
   const titleClass = [
     styles.titleText,
     isAccount ? underlineToneClass(nameTone) : '',
   ]
     .filter(Boolean)
     .join(' ')
-  const authorClass = [styles.authorName, underlineToneClass(nameTone)]
-    .filter(Boolean)
-    .join(' ')
+  const bar = (
+    <div className={styles.signerBar}>
+      {showHistory ? (
+        <SubjectHistory
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          onGoBack={onGoBack}
+          onGoForward={onGoForward}
+        />
+      ) : null}
+      {demoMode ? (
+        <p className={styles.demoModeLabel} role="status">
+          {t('panel.demoMode')}
+        </p>
+      ) : null}
+    </div>
+  )
+
+  if (parsed?.type === 'post') {
+    return (
+      <PostHeader
+        postId={parsed.postId}
+        display={display}
+        loading={loading}
+        rating={rating}
+        authorTrust={authorTrust}
+        bar={bar}
+        onAuthor={(author) =>
+          void axRequest({
+            type: 'SELECT_SUBJECT',
+            version: BACKGROUND_API_VERSION,
+            subject: { type: 'i', value: `user:id:${author}` },
+          }).catch(() => undefined)
+        }
+        onPath={onPath}
+        onGraph={onGraph}
+      />
+    )
+  }
 
   // Kind 0 picture and name. A cover banner would reuse the Avatar frame.
   if (isSigner) {
@@ -721,21 +690,7 @@ export default function SubjectHeader(props: {
         aria-label={signerLabel}
         aria-busy={loading}
       >
-        <div className={styles.signerBar}>
-          {showHistory ? (
-            <SubjectHistory
-              canGoBack={canGoBack}
-              canGoForward={canGoForward}
-              onGoBack={onGoBack}
-              onGoForward={onGoForward}
-            />
-          ) : null}
-          {demoMode ? (
-            <p className={styles.demoModeLabel} role="status">
-              {t('panel.demoMode')}
-            </p>
-          ) : null}
-        </div>
+        {bar}
         <PanelKindBadge kind="signer" />
         <div className={styles.signerIdentity}>
           <div className={styles.signerFace}>
@@ -842,8 +797,8 @@ export default function SubjectHeader(props: {
       aria-label={ariaLabel}
       aria-busy={chromeLoading}
     >
-      <div className={showProfileChrome ? styles.heroAccount : styles.hero}>
-        {showProfileChrome ? (
+      <div className={isAccount ? styles.heroAccount : styles.hero}>
+        {isAccount ? (
           <div className={styles.bannerClip}>
             <CoverPhoto
               key={picture ?? subject.value}
@@ -876,7 +831,7 @@ export default function SubjectHeader(props: {
           </div>
         ) : null}
       </div>
-      {showProfileChrome ? (
+      {isAccount ? (
         <div className={styles.avatarRow}>
           <div className={styles.avatarWrap}>
             <FacePhoto
@@ -887,11 +842,11 @@ export default function SubjectHeader(props: {
             />
           </div>
           <span className={styles.kindBadge}>
-            <PanelKindBadge kind={isPost ? 'post' : 'avatar'} />
+            <PanelKindBadge kind="avatar" />
           </span>
         </div>
       ) : null}
-      <div className={showProfileChrome ? styles.textAccount : styles.text}>
+      <div className={isAccount ? styles.textAccount : styles.text}>
         <div className={styles.nameRow}>
           <div className={styles.titleCluster}>
             <h2 className={styles.title} title={title}>
@@ -939,60 +894,8 @@ export default function SubjectHeader(props: {
                 <TrustScoreBoard summary={scoreSummary} />
               </span>
             </span>
-          ) : ratingView ? (
-            <span
-              className={styles.scoreWrap}
-              {...(ratingView.popup
-                ? { tabIndex: 0, 'aria-describedby': scoreBoardId }
-                : {})}
-            >
-              <TrustPill large resolution={resolutionOfTone(ratingView.tone)}>
-                {ratingView.label}
-                <span className={styles.scoreStars}>
-                  {ratingView.stars}
-                  <IconStar size={14} />
-                </span>
-              </TrustPill>
-              {ratingView.popup ? (
-                <span
-                  id={scoreBoardId}
-                  className={styles.scoreBoard}
-                  role="tooltip"
-                >
-                  {ratingView.popup}
-                </span>
-              ) : null}
-            </span>
           ) : null}
         </div>
-        {isPost && authorName ? (
-          <p className={authorClass} title={authorName}>
-            {profileHref && !namedAuthor ? (
-              <a
-                className={`${styles.authorNameText} ${styles.titleProfileLink}`}
-                href={profileHref}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {authorName}
-              </a>
-            ) : (
-              <span className={styles.authorNameText}>{authorName}</span>
-            )}
-            <XUserBadges
-              size={16}
-              {...(renderedDisplay.verifiedType
-                ? { verifiedType: renderedDisplay.verifiedType }
-                : {})}
-              {...(renderedDisplay.affiliationBadgePath
-                ? { affiliationBadgePath: renderedDisplay.affiliationBadgePath }
-                : {})}
-              {...(renderedDisplay.affiliationLabel
-                ? { affiliationLabel: renderedDisplay.affiliationLabel }
-                : {})}
-            />
-          </p>
-        ) : null}
         {chromeLoading ? (
           <span className={`${styles.subtitleSkeleton} ${styles.pulse}`} />
         ) : isAccount && subtitle && profileHref ? (
@@ -1005,20 +908,6 @@ export default function SubjectHeader(props: {
           >
             {subtitle}
           </a>
-        ) : handleProfile && profileHref ? (
-          <p className={styles.subtitle} title={subtitle}>
-            <a
-              className={styles.profileLink}
-              href={profileHref}
-              target="_blank"
-              rel="noreferrer"
-            >
-              {handleProfile}
-            </a>
-            {subtitle.startsWith(handleProfile)
-              ? subtitle.slice(handleProfile.length)
-              : ''}
-          </p>
         ) : subtitle ? (
           <p className={styles.subtitle} title={subtitle}>
             {subtitle}
@@ -1028,37 +917,11 @@ export default function SubjectHeader(props: {
           <p className={styles.hint}>{hint}</p>
         ) : null}
         <div className={styles.actionRow}>
-          {authorPanelId ? (
-            <button
-              type="button"
-              className={styles.graphAction}
-              onClick={() => {
-                void axRequest({
-                  type: 'SELECT_SUBJECT',
-                  version: BACKGROUND_API_VERSION,
-                  subject: { type: 'i', value: `user:id:${authorPanelId}` },
-                }).catch(() => undefined)
-              }}
-            >
-              <IconUser size={14} aria-hidden="true" />
-              <span>{t('panel.role.avatar')}</span>
-            </button>
-          ) : control !== 'hidden' ? (
+          {control !== 'hidden' ? (
             impersonateControlButton(control, onImpersonate, onRevert)
-          ) : postPageHref ? null : (
+          ) : (
             <span className={styles.actionSpacer} />
           )}
-          {postPageHref ? (
-            <a
-              className={styles.graphAction}
-              href={postPageHref}
-              target="_blank"
-              rel="noreferrer"
-            >
-              <IconPost size={14} aria-hidden="true" />
-              <span>{t('panel.subjectHeader.post')}</span>
-            </a>
-          ) : null}
           <div className={styles.graphActions}>
             <button
               type="button"

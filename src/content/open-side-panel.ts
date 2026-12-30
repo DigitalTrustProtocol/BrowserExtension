@@ -1,3 +1,6 @@
+import type { XPostDetails } from '../shared/x-post-details'
+import type { XPostRole } from '../shared/x-post-chrome'
+import { seenPostChrome } from './post-chrome-bridge'
 import {
   BACKGROUND_API_VERSION,
   type ExtensionResponse,
@@ -8,22 +11,24 @@ export interface PostPanelChrome {
   headline?: string
   authorTwitterId?: string
   authorHandle?: string
+  role?: XPostRole
+  details?: XPostDetails
 }
 
-/** Headline and author already on the article, for a Notes open. */
+/** What is known of the post already, for the panel that opens on it. */
 export function postPanelChrome(
-  target: { twitterId?: string; handle?: string },
+  target: { id: string; twitterId?: string; handle?: string },
   headline?: string,
 ): PostPanelChrome | undefined {
+  const seen = seenPostChrome(target.id)
   const chrome: PostPanelChrome = {
+    ...(seen?.role ? { role: seen.role } : {}),
+    ...(seen?.details ? { details: seen.details } : {}),
     ...(headline ? { headline } : {}),
     ...(target.twitterId ? { authorTwitterId: target.twitterId } : {}),
     ...(target.handle ? { authorHandle: target.handle } : {}),
   }
-  if (!chrome.headline && !chrome.authorTwitterId && !chrome.authorHandle) {
-    return undefined
-  }
-  return chrome
+  return Object.keys(chrome).length > 0 ? chrome : undefined
 }
 
 /** Open the Chrome Side Panel Notes view bound to a subject. */

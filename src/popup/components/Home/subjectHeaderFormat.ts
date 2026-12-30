@@ -132,27 +132,6 @@ export function trustScoreSummaryFromQuery(
   }
 }
 
-export function postRoleLabel(
-  role: XPostRole | undefined,
-  labels: { reply: string; quote: string; repost: string },
-): string | undefined {
-  switch (role) {
-    case undefined:
-    case 'root':
-      return undefined
-    case 'reply':
-      return labels.reply
-    case 'quote':
-      return labels.quote
-    case 'repost':
-      return labels.repost
-    default: {
-      const _exhaustive: never = role
-      return _exhaustive
-    }
-  }
-}
-
 export function formatUserSubjectHeader(input: {
   twitterId: string
   displayName?: string
@@ -274,6 +253,24 @@ function ownRatingPopup(
   return parts.join(' · ')
 }
 
+/** A rating has the colors of trust. */
+export function resolutionOfTone(tone: NameTrustTone | undefined): TrustResolution {
+  switch (tone) {
+    case 'trust':
+      return 'trusted'
+    case 'question':
+      return 'mixed'
+    case 'misleading':
+      return 'distrusted'
+    case undefined:
+      return 'none'
+    default: {
+      const _exhaustive: never = tone
+      return _exhaustive
+    }
+  }
+}
+
 /** Title-slot rating for a post. Own rating wins. No claims → nothing. */
 export function postHeaderRatingView(
   rating: Pick<
@@ -308,50 +305,5 @@ export function postHeaderRatingView(
     popup: t('panel.subjectHeader.ratingCount', {
       count: rating.claimCount,
     }),
-  }
-}
-
-export function formatPostAuthorName(input: {
-  displayName?: string
-  handle?: string
-}): string | undefined {
-  const name = input.displayName?.trim()
-  if (name) return name
-  return formatAtHandle(input.handle)
-}
-
-export function formatPostSubjectHeader(input: {
-  postId: string
-  headline?: string
-  authorHandle?: string
-  displayName?: string
-  roleLabel?: string
-  postNoun: string
-  handleAndRole: string
-}): SubjectHeaderLines & { authorName: string } {
-  const headline = input.headline?.trim()
-  const handle = formatAtHandle(input.authorHandle)
-  const roleLabel = input.roleLabel?.trim()
-  const authorName = formatPostAuthorName({
-    displayName: input.displayName,
-    handle: input.authorHandle,
-  })
-  const named = Boolean(input.displayName?.trim())
-  let subtitle = ''
-  if (named && handle && roleLabel) {
-    subtitle = input.handleAndRole
-      .replaceAll('{handle}', handle)
-      .replaceAll('{role}', roleLabel)
-  } else if (named && handle) {
-    subtitle = handle
-  } else if (roleLabel) {
-    subtitle = roleLabel
-  } else if (!headline && !authorName) {
-    subtitle = input.postId
-  }
-  return {
-    title: headline || input.postNoun,
-    authorName: authorName ?? '',
-    subtitle,
   }
 }

@@ -58,6 +58,7 @@
   <ul>
     <li>An encrypted vault of your Nostr secret key, plus public account metadata such as an optional binding to an X account ID</li>
     <li>Relay URLs, the interface language, and small settings</li>
+    <li>Of posts you open in the panel or rate: the text (up to 1,000 characters), the addresses of the pictures (up to four), and whom the post answers, so the panel can show which post it is. Of other rated posts, only the first 40 characters. This stays in this browser. It is never sent to a relay. Posts of protected accounts are not stored.</li>
     <li>A list of which public keys you have backed up</li>
     <li>Credential checksums used to recognize a login</li>
     <li>Signed Nostr events you create or sync, including trust statements (kinds 37909 and 37910), binds between an X account and a key (37911), and ratings (37914), plus indexes, sync cursors, X identity records, and pending relay delivery state</li>
@@ -142,7 +143,8 @@
       <strong>X</strong> (<code>x.com</code> and <code>twitter.com</code>).
       Attention reads public posts and profiles that X already loaded in the
       page. It does not search X, fetch profile pages, or request post text
-      from X.
+      from X. Pictures of users and posts are loaded from X when the panel
+      shows them.
       <a href="https://x.com/en/privacy">X Privacy Policy</a>.
     </li>
     <li>

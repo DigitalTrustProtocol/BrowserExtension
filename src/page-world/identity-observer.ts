@@ -14,6 +14,7 @@ import {
   readXVerifiedChrome,
   spreadObservedXVerifiedChrome,
 } from '../shared/x-verified'
+import { xPostDetailsFromTweet } from '../shared/x-post-details'
 import {
   mergePromotedPosts,
   postTextKey,
@@ -1015,7 +1016,10 @@ function readAd(
     value.promotedMetadata != null ||
     (typeof value.entryId === 'string' && value.entryId.toLowerCase().startsWith('promoted-'))
   if (!isAd) return undefined
-  return postId ? { postId, textKey: postTextKey(readTweetText(value) ?? '') } : (outer ?? true)
+  if (!postId) return outer ?? true
+  // As the page shows it: without the names a post starts with.
+  const text = xPostDetailsFromTweet(value, readTweetText(value))?.text
+  return { postId, textKey: postTextKey(text ?? '') }
 }
 
 function readPostId(value: Record<string, unknown>): string | undefined {

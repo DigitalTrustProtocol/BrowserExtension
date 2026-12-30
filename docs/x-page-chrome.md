@@ -42,6 +42,7 @@ X now serves another app with almost no test ids. Both layouts are supported.
 |------|----------------|
 | Profile header | `main h1[dir="auto"]` with `@handle` on the next line. Never fall back to `body`: the left menu links to the reader's own profile |
 | User row | `[role="link"][data-href="/<handle>"]` with a button whose label names the `@handle`. The same card with a `/status/` link is a quoted post |
+| Words of a post | `[dir="auto"]` after the line with the names, one for each paragraph (`readPostText`) |
 | Right rail | `aside` |
 | Verified badge | `use[href*="icon-verified"]`. The `aria-label` is translated |
 
@@ -93,6 +94,10 @@ a pill is never used for it.
 
 On a profile X's name line is 24px. The pill and the icon are 20px there, and their mounts
 count for less (`MOUNT_STYLE` in `profile-header.ts`), so the header keeps its height.
+
+**The page of one post** begins with the posts it answers, so the opened post is often not
+the first one. It is the one whose time links to the page (`findOpenedArticle`). Never
+take the first article for it: text, rating, and trust would go to another post.
 
 **Display settings.** Each part has its own switch (`X_AUGMENTATION_PANEL_KEYS`): the icon
 (`chip`), the star (`star`), the underline (`ambient`), the pill (`detailText`,

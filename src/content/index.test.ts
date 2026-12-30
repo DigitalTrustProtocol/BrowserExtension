@@ -87,7 +87,7 @@ describe('content trust integration', () => {
     const validArticle = {
       dataset: {},
       querySelectorAll() {
-        return [{ getAttribute: () => '/NASA/status/123' }]
+        return [{ getAttribute: () => '/NASA/status/123', closest: () => null }]
       },
       querySelector() {
         return null
@@ -96,7 +96,9 @@ describe('content trust integration', () => {
     const invalidArticle = {
       dataset: { tweetId: 'not-a-post-id' },
       querySelectorAll() {
-        return [{ getAttribute: () => '/invalid-handle!/status/not-an-id' }]
+        return [
+          { getAttribute: () => '/invalid-handle!/status/not-an-id', closest: () => null },
+        ]
       },
       querySelector() {
         return null

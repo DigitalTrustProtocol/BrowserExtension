@@ -1,3 +1,6 @@
+import { sanitizeXPostDetails, type XPostDetails } from '../../shared/x-post-details'
+import { findAuthorNameRow, findPostActionBar } from '../scanner'
+
 /** Soft cap for trust-card titles so the popup layout stays compact. */
 export const CARD_TITLE_MAX_CHARS = 40
 
@@ -36,12 +39,7 @@ export function readPostHeadline(
   article: HTMLElement,
   postId?: string,
 ): string {
-  const textNode = article.querySelector<HTMLElement>(
-    '[data-testid="tweetText"]',
-  )
-  // textContent only: innerText forces layout, and this runs on the scan
-  // hot path. The whitespace collapse below already normalizes the output.
-  const body = (textNode?.textContent ?? '').replace(/\s+/g, ' ').trim()
+  const body = readPostText(article).replace(/\s+/g, ' ').trim()
   if (body) return capCardTitle(firstWords(body, 8))
 
   for (const img of article.querySelectorAll<HTMLImageElement>('img[alt]')) {
@@ -77,4 +75,84 @@ export function readPostHeadline(
   if (id) return capCardTitle(id, 14)
 
   return ''
+}
+
+/** Not a part of a post that is quoted: that is one link, or has a face and a time of its own. */
+function isOwn(article: HTMLElement, element: Element): boolean {
+  if (element.closest('article') !== article) return false
+  const names = findAuthorNameRow(article)
+  let around = element.parentElement
+  while (around && around !== article && !(names && around.contains(names))) {
+    if (around.matches('[role="link"]:not(a), [data-href*="/status/"]')) return false
+    // The face stands before the words it belongs to.
+    const face = around.querySelector('img[src*="/profile_images/"]')
+    if (
+      face &&
+      around.querySelector('time') &&
+      face.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING
+    ) {
+      return false
+    }
+    around = around.parentElement
+  }
+  return true
+}
+
+/**
+ * The words of a post. The older page of X labels them. The newer one has only a text
+ * element (`dir="auto"`) after the line with the names, and one more for each paragraph.
+ */
+export function readPostText(article: HTMLElement): string {
+  const labelled = [...article.querySelectorAll('[data-testid="tweetText"]')].find((element) =>
+    isOwn(article, element),
+  )
+  if (labelled) return textWithEmoji(labelled)
+  const names = findAuthorNameRow(article)
+  const actions = findPostActionBar(article)
+  const texts = [...article.querySelectorAll('[dir="auto"]')].filter(
+    (element) =>
+      isOwn(article, element) &&
+      !names?.contains(element) &&
+      !element.contains(names ?? null) &&
+      !actions?.contains(element) &&
+      !element.closest('a, button, h1, h2, time') &&
+      !element.parentElement?.closest('[dir="auto"]') &&
+      Boolean(element.textContent?.trim()),
+  )
+  const place = texts[0]?.parentElement
+  return texts
+    .filter((element) => element.parentElement === place)
+    .map(textWithEmoji)
+    .join('\n')
+}
+
+/** X draws emoji as pictures. `textContent` alone would lose them, and line breaks. */
+function textWithEmoji(element: Element): string {
+  let text = ''
+  for (const node of element.childNodes) {
+    if (node instanceof HTMLImageElement) text += node.alt
+    else if (node instanceof HTMLBRElement) text += '\n'
+    else if (node instanceof Element) text += textWithEmoji(node)
+    else if (node.nodeType === Node.TEXT_NODE) text += node.textContent ?? ''
+  }
+  return text
+}
+
+/** Text and pictures as the page shows them, for what X's answer did not say. */
+export function readPostDetails(article: HTMLElement): XPostDetails | undefined {
+  const own = <T extends Element>(selector: string): T[] =>
+    [...article.querySelectorAll<T>(selector)].filter((element) => isOwn(article, element))
+  return sanitizeXPostDetails({
+    text: readPostText(article),
+    media: [
+      ...own<HTMLImageElement>('img[src^="https://pbs.twimg.com/media/"]').map((image) => ({
+        kind: 'photo',
+        url: image.src,
+      })),
+      ...own<HTMLVideoElement>('video[poster]').map((video) => ({
+        kind: 'video',
+        url: video.poster,
+      })),
+    ],
+  })
 }

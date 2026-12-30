@@ -8937,10 +8937,14 @@ export class AttentionXBackend {
     return [...ids]
   }
 
-  /** Alias the current signed-in X onto the vault person node (same heap index). */
+  /**
+   * Alias the X users of the active key onto its person node (same heap index).
+   * An X user who is only signed in has no key yet, or another one.
+   */
   async #bindOperatorHeapIdentities(): Promise<void> {
     if (this.#appMode() === 'demo') return
-    const ids = await this.#demoWotExcludedTwitterIds()
+    const activeAccount = vault.getActiveAccount()
+    const ids = activeAccount ? boundTwitterIdsOf(activeAccount) : []
     const vaultPubkey = this.#operator().pubkey
     for (const twitterId of ids) {
       if (!vaultPubkey) continue

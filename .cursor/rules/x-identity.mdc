@@ -22,7 +22,7 @@ This column is the verified list. The walk applies the three cases in the design
 
 ## Discovery
 
-- Passive allowlisted GraphQL may emit bio candidates (`REPORT_X_BIO_CANDIDATES`). Bio writes go through the observer ingest path. A newer observation does not lose to an older one.
+- X's answers may emit bio candidates (`REPORT_X_BIO_CANDIDATES`). Bio writes go through the observer ingest path. A newer observation does not lose to an older one.
 - Do not request a post from X, and do not start an X search, to discover an npub. `REPORT_X_PROOF_CANDIDATES` does not write `identityLink`.
 - Forward only validated tuples — never raw bio text, GraphQL bodies, cookies, or bearer tokens — except the ephemeral `READ_ACTIVE_X_BIO` / `PREPARE_X_BIO_EDIT` path, which returns visible bio text to the popup only and must not persist it. `INGEST_SAVED_X_BIO` reads that saved description, classifies npubs, and writes `identityLink` through the same ingest path.
 - Primary linking CTA is **Update bio** (`PREPARE_X_BIO_EDIT` with `savedBioOnly`, `confirmReplace: true`): open the X profile, click Edit profile (`OPEN_X_PROFILE_EDIT`), suggest the bound `npub (nostr)` / bare npub within 160 chars from the saved description, and copy. Completion is the profile observer writing `identityLink`. Overlay **Check again** is a user kick (`INGEST_SAVED_X_BIO`) through that same ingest path. Do not auto-edit the X profile.

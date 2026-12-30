@@ -5,7 +5,8 @@ import {
   collectTimelineTweetSubjects,
   filterTimelineGraphqlPayload,
   isTimelineCursorEntry,
-  isTimelineJsonFilterOperation,
+  isFeedPayload,
+  mayBeFeed,
   mergeTimelineJsonFilterResolutions,
   postTimelineFilterResolution,
   processTimelineGraphqlPayload,
@@ -91,15 +92,23 @@ const homePayload = {
 }
 
 describe('timeline-json-filter', () => {
-  it('recognizes feed operations', () => {
-    expect(isTimelineJsonFilterOperation('HomeTimeline')).toBe(true)
-    expect(isTimelineJsonFilterOperation('HomeLatestTimeline')).toBe(true)
-    expect(isTimelineJsonFilterOperation('UserTweets')).toBe(true)
-    expect(isTimelineJsonFilterOperation('UserOriginalsTimeline')).toBe(true)
-    expect(isTimelineJsonFilterOperation('UserRepliesTimeline')).toBe(true)
-    expect(isTimelineJsonFilterOperation('SearchByRawQuery')).toBe(true)
-    expect(isTimelineJsonFilterOperation('TweetDetail')).toBe(false)
-    expect(isTimelineJsonFilterOperation('CreateTweet')).toBe(false)
+  it('knows a list of posts by what it holds, whatever it is called', () => {
+    expect(mayBeFeed(JSON.stringify(homePayload))).toBe(true)
+    expect(isFeedPayload(homePayload)).toBe(true)
+    const { instructions } = homePayload.data.home.home_timeline_urt
+    expect(isFeedPayload({ data: { anything: { new: { instructions } } } })).toBe(true)
+    expect(isFeedPayload({ data: { user: { name: 'nasa' } } })).toBe(false)
+    expect(isFeedPayload({ data: { x: { instructions: [{ entries: [] }] } } })).toBe(false)
+  })
+
+  it('does not take a post with its answers for a list', () => {
+    const { instructions } = homePayload.data.home.home_timeline_urt
+    expect(
+      isFeedPayload({ data: { threaded_conversation_with_injections_v2: { instructions } } }),
+    ).toBe(false)
+    const thread = structuredClone(instructions) as Array<{ entries: Array<{ entryId: string }> }>
+    thread[0]!.entries[0]!.entryId = 'conversationthread-1'
+    expect(isFeedPayload({ data: { renamed: { instructions: thread } } })).toBe(false)
   })
 
   it('treats hide toggles as active for JSON hide', () => {

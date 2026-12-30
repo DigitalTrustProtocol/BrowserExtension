@@ -95,7 +95,7 @@ describe('identity bridge', () => {
           twitterId: '1',
           handle: 'a',
           observedAt: 9_999_999,
-          sourceOperation: 'NotAllowed',
+          sourceOperation: 'not a label',
         },
         {
           twitterId: '11348282',

@@ -2,17 +2,22 @@
 
 Attention processes public X post IDs, handles, and numeric account IDs in the
 browser. It discovers these values from semantic page markup and through a
-`MAIN`-world observer that passively inspects cloned successful JSON responses
-from an explicit operation allowlist. Original X requests are not changed.
+`MAIN`-world observer that passively inspects copies of the successful JSON
+responses of X, and the data X puts into its page. It looks for accounts and posts
+in them, not at what a request is called. It never opens what is private: messages,
+bookmarks, notifications, settings, likes, blocked and muted accounts, drafts,
+payments, and chats with Grok (`src/shared/x-data-source.ts`). Of everything else it
+takes the fields named below and drops the rest at once.
+Original X requests are not changed.
 Responses are left unchanged except for the intentional timeline JSON rewrite:
-when user hide/trust filters are active, allowlisted home/timeline GraphQL JSON
+when user hide/trust filters are active, lists of posts
 may be filtered (hide-only) so X never mounts removed
 items (timeline render optimization). That rewrite stays in page-world and does
 not forward raw response bodies across the content boundary.
 
 Attention does not start X searches or other X account actions. A linking
-post is recorded only when that post is already present in an allowlisted
-timeline or detail response the page loaded. Raw response bodies, bearer
+post is recorded only when that post is already present in a
+response the page loaded. Raw response bodies, bearer
 tokens, and cookie strings remain in page-world; only a validated proof match
 (`postId`, handle, proof text) may cross the content/background boundary.
 
@@ -26,7 +31,7 @@ accounts are not stored, and neither are pictures that X hides behind a warning.
 
 The page observer applies response-size, traversal, queue, and batch limits.
 Only validated, normalized identity tuples—numeric account ID, lowercase
-handle, related post IDs, observation time, and source operation—cross the
+handle, related post IDs, observation time, and a label of where it was seen—cross the
 page/content boundary from passive observation. Protected content, direct
 messages, and unrelated personalized fields are neither forwarded nor
 persisted. The content script may derive the signed-in account's numeric ID

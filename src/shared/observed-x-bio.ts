@@ -1,6 +1,6 @@
 /**
  * Bio (primary X) npub discovery: extract npubs from a GraphQL user's
- * `legacy.description` (profile bio) on allowlisted timeline payloads.
+ * `legacy.description` (profile bio) in X's answers.
  * Only the structured candidate below is forwarded — the raw bio text never
  * leaves page-world. Becomes `avatars.identityLink` only after
  * service-worker acceptance (see `x-identity.mdc`).

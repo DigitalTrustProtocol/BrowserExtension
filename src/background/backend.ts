@@ -446,7 +446,6 @@ import {
 import { sanitizeTrustContent } from '../shared/trust-content'
 import {
   MAX_OBSERVATIONS_PER_MESSAGE,
-  isAllowedXOperation,
   normalizeObservedHandle,
   sanitizeObservedXIdentity,
 } from '../shared/observed-x-identity'
@@ -1840,12 +1839,7 @@ export class AttentionXBackend {
               ...value,
               observedAt: receivedAt,
             })
-            if (
-              !observation ||
-              !isAllowedXOperation(observation.sourceOperation)
-            ) {
-              return undefined
-            }
+            if (!observation) return undefined
             return { ...observation, observedAt: receivedAt }
           })
           if (observations.some((observation) => !observation)) {

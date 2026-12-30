@@ -11,16 +11,16 @@ relays are untrusted.
 - The extension does not modify X requests. X responses are left unchanged except
   for the intentional timeline JSON rewrite in page-world
   (`json-trust-filter.ts` / shared `timeline-json-filter`): when user hide/trust
-  filters are active, allowlisted home/timeline GraphQL JSON may be filtered
+  filters are active, lists of posts in X's JSON may be filtered
   (hide-only) so X never mounts removed items. **Paid ads are X's business
   model: they are never hidden, changed, or relabelled**, also when nothing else
   is left on the page. Attention does not request another timeline page. That
   path exists to optimize timeline rendering; prefer fail-open on rewrite
   failure. The extension does not start X searches or other X account actions.
-  A linking post is recorded only when that post is already in an allowlisted
-  timeline or detail response the page loaded. The signed-in numeric X user id
+  A linking post is recorded only when that post is already in a
+  response the page loaded. The signed-in numeric X user id
   may also be derived from the public `twid` cookie (`u=<id>`).
-- The page-world observer handles cloned allowlisted responses for identity
+- The page-world observer handles copies of X's JSON answers for identity
   extraction, Bio npub candidates from `legacy.description`
   (`REPORT_X_BIO_CANDIDATES`), opportunistic post-proof candidates from tweet
   bodies (loose wording; recorded from that payload, with no follow-up request
@@ -43,21 +43,24 @@ relays are untrusted.
 
 A manifest-declared script starts at `document_start` on `x.com` and
 `twitter.com` in the page's `MAIN` world. It wraps `fetch` and
-`XMLHttpRequest` without changing requests. Successful JSON responses for
-allowlisted X operation names are cloned and inspected for identity tuples.
-Separately, when timeline hide filters are active, allowlisted home/timeline
-GraphQL response bodies may be rewritten (hide-only) so filtered items never
+`XMLHttpRequest` without changing requests. Copies of successful JSON responses are
+inspected for identity tuples, and so is the JSON in the scripts of a page that X drew
+on its server. **What an answer holds decides, not what it is called**
+(`src/shared/x-data-source.ts`): X renames its requests and repacks its data. The
+address is used only to stay out of what is private, such as messages and bookmarks.
+Separately, when timeline hide filters are active, lists of posts, known by their
+content too (`isFeedPayload`), may be rewritten (hide-only) so filtered items never
 enter X's renderer. Attention does not request another timeline page.
 
 The parser has byte, depth, object, key, array, queue, rate, and batch limits.
-Allowlisted reads include timeline feeds and `TweetDetail` (the conversation /
-reply endpoint, including cursor pagination for more comments). It recognizes
-user objects that pair a numeric `rest_id` with a username and may associate
+A text without a username is not even parsed. The parser recognizes
+user objects that pair a number (`rest_id`, `id_str`, or X's typed id `User:42`) with a
+username, takes none when two numbers disagree, and may associate
 numeric post IDs, including reply authors nested under
 `VerticalConversation` modules. It posts only normalized
 `{ twitterId, handle, postIds?, observedAt, sourceOperation }` records to the
-isolated world. Unknown operations, malformed shapes, and oversized responses
-are ignored.
+isolated world. The last one is only a label for people who look for a fault. Malformed
+shapes and oversized responses are ignored.
 
 ### Isolated content script
 
@@ -444,7 +447,7 @@ numeric X id; npub only at the Nostr boundary) are in
 ### X content first (display chrome)
 
 Attention shows trust **when a subject is visible on X** (timeline, TweetDetail,
-and related allowlisted surfaces). Display chrome for users and posts is
+and related surfaces). Display chrome for users and posts is
 captured from that X content path — not by taking an arbitrary Nostr event and
 looking up what it means on x.com. Which **on-page** user/post chrome mounts
 where (UserHero, UserAuthor, UserRow, UserRail, UserHover, PostFeed) is in
@@ -456,7 +459,7 @@ author chrome).
 Principles:
 
 1. **Subjects appear on X first.** `avatars` and `posts` rows are written
-   from timeline / allowlisted GraphQL observations (and DOM headlines for
+   from observations in X's answers (and DOM headlines for
    posts) when the subject is in view. The local event store answers trust
    *resolution* for those subjects; it is not a catalog that drives reverse
    lookups on X.

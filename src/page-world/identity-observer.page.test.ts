@@ -6,7 +6,6 @@ import { tweetDetailFixture } from './__fixtures__/tweet-detail'
 import {
   extractObservedXIdentities,
   installXIdentityObserver,
-  readServerAnswers,
   watchServerAnswers,
 } from './identity-observer'
 
@@ -20,31 +19,6 @@ describe('identity observer on the page', () => {
       `$R[7]($R[1],$R[45]={kind:1,requestId:${requestId},key:"k",result:$R[46]={kind:0,value:${JSON.stringify(
         JSON.stringify(payload),
       ).replaceAll('<', '\\x3C')}}});document.currentScript.remove()`
-
-    it('reads allowlisted answers only, and keeps the names between scripts', () => {
-      const names = new Map<string, string>()
-      expect(readServerAnswers(REQUEST, names)).toEqual([])
-      const payload = { data: { text: 'a "quoted" <b> \\ back\\x3C\nslash\\' } }
-      expect(
-        readServerAnswers(answer(0, { private: 1 }) + answer(4, payload), names),
-      ).toEqual([{ operation: 'TweetDetail', payload }])
-    })
-
-    it('ignores an answer it cannot read', () => {
-      const names = new Map([['4', 'TweetDetail']])
-      expect(
-        readServerAnswers(
-          '{kind:1,requestId:4,key:"k",result:$R[1]={kind:0,value:"{\\"broken"}}',
-          names,
-        ),
-      ).toEqual([])
-      expect(
-        readServerAnswers(
-          '{kind:1,requestId:4,key:"k",result:$R[1]={kind:0,value:"no end',
-          names,
-        ),
-      ).toEqual([])
-    })
 
     it('reads each script once and stops when the page has loaded', async () => {
       // happy-dom holds observer callbacks weakly only. Keep ours alive.

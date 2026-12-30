@@ -46,12 +46,12 @@ independently verifiable from signed source events.
 X is an untrusted and frequently changing host page.
 
 - The extension may read rendered semantic page data.
-- A dedicated page-world observer may passively inspect allowlisted X JSON
-  responses to extract public post IDs, handles, and numeric user `rest_id`
+- A dedicated page-world observer may passively inspect X's JSON
+  responses, except private ones, to extract public post IDs, handles, and numeric user `rest_id`
   values that X uses to render the current page.
 - The observer clones responses for identity extraction. It does not modify X
   requests. The only intentional response rewrite is the timeline JSON trust
-  filter (hide-only on allowlisted home/timeline GraphQL) so filtered items
+  filter (hide-only on lists of posts) so filtered items
   never mount. That path exists for timeline render performance.
 - Only normalized identity observations are forwarded to the isolated content
   script. Raw response bodies, request headers, cookies, authorization tokens,
@@ -71,8 +71,8 @@ X is an untrusted and frequently changing host page.
 
 Although X account IDs and public posts are public identifiers, intercepted
 responses can also contain personalized, protected, or unrelated data. The
-implementation uses operation and field allowlists and immediately discards
-everything except the minimum public identity tuple.
+implementation stays out of private areas (`x-data-source.ts`), takes only the fields it
+knows, and immediately discards everything except the minimum public identity tuple.
 
 ## 3. Protocols and identifiers
 
@@ -165,7 +165,7 @@ Rules:
   Attention does not publish a durable profile statement keyed only by handle.
 
 The numeric id comes from an `avatars` row already stored, or from a sanitized
-observation in an allowlisted response that contains both `rest_id` and the
+observation in a response that contains both `rest_id` and the
 username, or from semantic metadata already rendered on the page. Timeline
 post DOM normally contains the handle and post ID, and it does not contain the
 numeric user ID. Avatar asset IDs, React IDs, generated classes, and
@@ -658,8 +658,8 @@ streams.
 
 The page-world observer starts before X initializes its network clients. It
 wraps `fetch` and `XMLHttpRequest` only to inspect cloned successful JSON
-responses from an allowlist of X operation names and response content types.
-That allowlist includes timeline feeds and `TweetDetail`. Original requests
+responses for accounts and posts. The content decides, not the name of the request, as X
+renames them; private areas are never opened (`src/shared/x-data-source.ts`). Original requests
 and responses continue unchanged, except the timeline JSON hide filter.
 
 The observer recognizes versioned user-object shapes, including objects that
@@ -683,7 +683,7 @@ background. The bridge never receives extension secrets and never gives page
 code direct access to extension APIs.
 
 Values received from the page are untrusted and validated again in the
-background before they are stored. Unknown operations and response shapes are
+background before they are stored. Unknown response shapes are
 ignored. Parsing has strict byte, depth, object-count, and rate limits.
 
 ### 6.2 Identity records
@@ -924,8 +924,8 @@ origins and validates lengths, numeric ids, contexts, and Nostr identifiers.
   them before they are stored.
 - Apply strict size limits before parsing or storing data.
 - Never expose secret-key material to content scripts.
-- Observe only explicitly allowlisted X JSON operations and successful JSON
-  responses needed to render public users or posts.
+- Open no X response from a private area (`isPrivateXPath`), and take only public users
+  and posts from the others.
 - Copy only the public identity tuple from intercepted data. Discard raw
   payloads immediately.
 - Never collect request headers, cookies, authorization tokens, direct

@@ -312,6 +312,16 @@ describe('content script on an X page', () => {
     expect(document.querySelector('[data-attentionx-chip]')).not.toBeNull()
   })
 
+  it('keeps the yes on the page when X draws its outermost element again', async () => {
+    await startPage()
+    expect(readConsentDataset(document)).toBe(true)
+    const root = document.documentElement
+    while (root.attributes.length > 0) root.removeAttribute(root.attributes[0]!.name)
+    expect(readConsentDataset(document)).toBe(false)
+    await tick(200)
+    expect(readConsentDataset(document)).toBe(true)
+  })
+
   it('has the hide settings as soon as the yes is known, before the first page of X arrives', async () => {
     delete document.documentElement.dataset[TRUST_FILTERS_DATASET_KEY]
     const trustFilters = { trusted: false, mixed: false, distrusted: true, none: false }

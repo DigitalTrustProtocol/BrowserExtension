@@ -12,7 +12,8 @@ import {
   anyJsonTimelineFilterActive,
   collectTimelineTweetSubjects,
   hidesAllOrganicTimelineItems,
-  isTimelineJsonFilterOperation,
+  isFeedPayload,
+  mayBeFeed,
   processTimelineGraphqlPayload,
   resolutionKey,
   type JsonFilterResolutionMap,
@@ -52,11 +53,9 @@ export interface JsonTrustFilterController {
   filterPayloadSync(
     payload: unknown,
   ): { payload: unknown; removed: number } | undefined
-  maybeFilterResponse(
-    response: Response,
-    operation: string,
-    target: Window,
-  ): Promise<Response>
+  /** False when nothing is hidden. Then no answer of X has to wait or be unpacked. */
+  mayHide(): boolean
+  maybeFilterResponse(response: Response): Promise<Response>
   uninstall(): void
 }
 
@@ -235,6 +234,7 @@ export function createJsonTrustFilterController(
       }
       if (!state.receivedConfig || !state.enabled) return undefined
       if (!anyJsonTimelineFilterActive(state.filters)) return undefined
+      if (!isFeedPayload(payload)) return undefined
 
       const processed = processTimelineGraphqlPayload(payload, {
         filters: state.filters,
@@ -253,9 +253,24 @@ export function createJsonTrustFilterController(
       return { payload: processed.payload, removed: processed.removed }
     },
 
-    async maybeFilterResponse(response, operation) {
-      if (!isTimelineJsonFilterOperation(operation)) return response
-      if (!response.ok) return response
+    mayHide() {
+      const filters = readTrustFiltersDataset(target.document)
+      return filters ? anyJsonTimelineFilterActive(filters) : !state.receivedConfig
+    },
+
+    async maybeFilterResponse(response) {
+      // Every answer of X comes through here. One that is no list of posts may not wait.
+      if (!response.ok || !this.mayHide()) return response
+      const contentType = response.headers.get('content-type') ?? ''
+      if (!/json/i.test(contentType)) return response
+
+      let text: string
+      try {
+        text = await response.clone().text()
+      } catch {
+        return response
+      }
+      if (!mayBeFeed(text)) return response
 
       await waitForConfig()
 
@@ -268,22 +283,13 @@ export function createJsonTrustFilterController(
       if (!state.enabled) return response
       if (!anyJsonTimelineFilterActive(state.filters)) return response
 
-      const contentType = response.headers.get('content-type') ?? ''
-      if (!/json/i.test(contentType)) return response
-
-      let text: string
-      try {
-        text = await response.clone().text()
-      } catch {
-        return response
-      }
-
       let payload: unknown
       try {
         payload = JSON.parse(text)
       } catch {
         return response
       }
+      if (!isFeedPayload(payload)) return response
 
       if (!hidesAllOrganicTimelineItems(state.filters)) {
         const subjects = collectTimelineTweetSubjects(payload)

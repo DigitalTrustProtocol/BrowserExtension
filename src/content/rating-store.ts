@@ -5,6 +5,7 @@ import {
   type QueryRatingBatchResult,
 } from '../shared/contracts'
 import { sendMessage } from './trust-store'
+import { AskAgain } from './ask-again'
 import type { TrustDescriptor } from './types'
 
 export type RatingStoreListener = (
@@ -42,6 +43,13 @@ export class RatingStore {
   #flushing = false
   #graphVersion = 0
   #generation = 0
+  readonly #askAgain = new AskAgain(() => {
+    for (const key of this.#errors.keys()) {
+      const descriptor = this.#listeners.has(key) && this.#descriptors.get(key)
+      if (descriptor) this.#pending.set(key, descriptor)
+    }
+    if (this.#pending.size > 0) this.#scheduleFlush()
+  })
 
   get graphVersion(): number {
     return this.#graphVersion
@@ -254,6 +262,7 @@ export class RatingStore {
         })),
       })
       this.#graphVersion = response.graphVersion
+      this.#askAgain.answered()
       for (const [key, descriptor] of batch) {
         const result = response.results[key]
         const error = response.errors?.[key]
@@ -284,6 +293,7 @@ export class RatingStore {
         this.#errors.set(key, message)
         this.#notify(key)
       }
+      this.#askAgain.failed()
     }
   }
 

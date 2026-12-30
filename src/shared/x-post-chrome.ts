@@ -1,6 +1,6 @@
 /**
  * Normalized X post display chrome for trust-gated `xPosts` rows.
- * Role classification uses allowlisted GraphQL tweet shapes only.
+ * Role classification uses the shapes of X's posts only.
  */
 
 import { coerceXNumericId, isXNumericId } from './observed-x-identity'

@@ -3,6 +3,7 @@
  */
 
 import { isXNumericId } from './observed-x-identity'
+import { writePageNote } from './page-notes'
 import type { TrustFilters } from './x-augmentation'
 import type { JsonTrustResolution } from './timeline-json-filter'
 
@@ -20,10 +21,7 @@ export function writeViewerDataset(
   doc: Document,
   twitterId: string | undefined,
 ): void {
-  const { dataset } = doc.documentElement
-  if (dataset[VIEWER_DATASET_KEY] === twitterId) return
-  if (twitterId) dataset[VIEWER_DATASET_KEY] = twitterId
-  else delete dataset[VIEWER_DATASET_KEY]
+  writePageNote(doc, VIEWER_DATASET_KEY, twitterId || undefined)
 }
 
 export function readViewerDataset(doc: Document): string | undefined {

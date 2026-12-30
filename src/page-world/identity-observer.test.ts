@@ -6,9 +6,8 @@ import {
   extractObservedXIdentities,
   inspectFetchResponse,
   inspectXhrResponse,
-  operationNameFromUrl,
 } from './identity-observer'
-import { isAllowedXOperation, sanitizeObservedXIdentity } from '../shared/observed-x-identity'
+import { sanitizeObservedXIdentity } from '../shared/observed-x-identity'
 import {
   tweetDetailFixture,
   tweetDetailConversationFixture,
@@ -75,38 +74,25 @@ describe('ads', () => {
 })
 
 describe('page-world identity observer', () => {
-  it('observes the lists of the newer X app, not the personal ones', () => {
-    for (const name of [
-      'SearchByRawQuery',
-      'UserRepliesTimeline',
-      'UserPhotoTimeline',
-      'followersQuery',
-      'followingQuery',
-      'connectQuery',
-      'whoToFollowListQuery',
-    ]) {
-      expect(isAllowedXOperation(name)).toBe(true)
-    }
-    for (const name of ['viewerQuery', 'sidebarPaymentsQuery', 'BookmarkTimeline']) {
-      expect(isAllowedXOperation(name)).toBe(false)
-    }
+  it('reads an account by what it is, whatever the answer is called', () => {
+    const base64 = btoa('User:42')
+    const read = (value: unknown) =>
+      extractObservedXIdentities({ any: [{ thing: value }] }, 'SomethingNew', 1).map(
+        ({ twitterId, handle }) => `${handle} ${twitterId}`,
+      )
+    expect(read({ rest_id: '42', core: { screen_name: 'NASA' } })).toEqual(['nasa 42'])
+    expect(read({ id_str: '42', screen_name: 'nasa' })).toEqual(['nasa 42'])
+    expect(read({ id: base64, core: { screen_name: 'nasa' } })).toEqual(['nasa 42'])
+    expect(read({ id: base64, rest_id: '42', legacy: { screen_name: 'nasa' } })).toEqual(['nasa 42'])
   })
 
-  it('allowlists operation names parsed from GraphQL URLs', () => {
-    expect(
-      operationNameFromUrl(
-        'https://x.com/i/api/graphql/hash/TweetDetail?variables=x',
-      ),
-    ).toBe('TweetDetail')
-    expect(
-      operationNameFromUrl('https://x.com/i/api/graphql/hash/AccountSettings'),
-    ).toBeUndefined()
-    expect(isAllowedXOperation('UserByScreenName')).toBe(true)
-    expect(isAllowedXOperation('TweetResultsByRestIds')).toBe(true)
-    expect(isAllowedXOperation('UserOriginalsTimeline')).toBe(true)
-    expect(isAllowedXOperation('Bookmarks')).toBe(false)
-    expect(isAllowedXOperation('Likes')).toBe(false)
-    expect(isAllowedXOperation('CreateTweet')).toBe(false)
+  it('takes no number that may belong to something else', () => {
+    const read = (value: unknown) => extractObservedXIdentities({ value }, 'x', 1)
+    expect(read({ id: btoa('User:43'), rest_id: '42', core: { screen_name: 'nasa' } })).toEqual([])
+    expect(read({ id: btoa('Tweet:42'), core: { screen_name: 'nasa' } })).toEqual([])
+    expect(read({ id: '42', username: 'nasa' })).toEqual([])
+    expect(read({ id_str: '42', username: 'nasa' })).toEqual([])
+    expect(read({ rest_id: '42', in_reply_to_screen_name: 'nasa' })).toEqual([])
   })
 
   it('extracts only paired, normalized identity tuples from a fixture', () => {
@@ -442,12 +428,9 @@ describe('page-world identity observer', () => {
     ).not.toContain('must-not-be-forwarded')
   })
 
-  it('ignores unpaired identities and non-allowlisted operations', () => {
+  it('ignores unpaired identities', () => {
     expect(
       extractObservedXIdentities(unrelatedJsonFixture, 'TweetDetail'),
-    ).toEqual([])
-    expect(
-      extractObservedXIdentities(tweetDetailFixture, 'CreateTweet'),
     ).toEqual([])
   })
 
@@ -561,10 +544,10 @@ describe('page-world identity observer', () => {
     ])
   })
 
-  it('ignores Bio candidates from non-allowlisted operations', () => {
-    expect(
-      extractObservedXBioCandidates(tweetDetailBioNpubFixture, 'CreateTweet'),
-    ).toEqual([])
+  it('finds the key in a bio, whatever the answer is called', () => {
+    const known = extractObservedXBioCandidates(tweetDetailBioNpubFixture, 'TweetDetail', 1)
+    expect(known.some((candidate) => candidate.npub)).toBe(true)
+    expect(extractObservedXBioCandidates(tweetDetailBioNpubFixture, 'RenamedByX', 1)).toEqual(known)
   })
 
   it('inspects a cloned successful JSON fetch response', async () => {

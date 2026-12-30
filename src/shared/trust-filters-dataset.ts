@@ -1,3 +1,4 @@
+import { writePageNote } from './page-notes'
 import {
   DEFAULT_TRUST_FILTERS,
   normalizeTrustFilters,
@@ -11,8 +12,7 @@ export function writeTrustFiltersDataset(
   doc: Document,
   filters: TrustFilters,
 ): void {
-  doc.documentElement.dataset[TRUST_FILTERS_DATASET_KEY] =
-    JSON.stringify(filters)
+  writePageNote(doc, TRUST_FILTERS_DATASET_KEY, JSON.stringify(filters))
 }
 
 export function readTrustFiltersDataset(

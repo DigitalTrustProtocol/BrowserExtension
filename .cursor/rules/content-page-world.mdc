@@ -11,7 +11,7 @@ alwaysApply: false
 - Content script and page-world are vanilla TypeScript — never mount React on x.com.
 - Keep the Nostr secret key and signing imports out of these packages.
 - Isolate injected UI with Shadow DOM; styles stay inside the shadow root.
-- Do not modify X's existing requests. Do not modify X responses except the intentional timeline JSON rewrite (`json-trust-filter.ts`): allowlisted home/timeline GraphQL JSON may be filtered (hide-only) so X never mounts removed items — required for timeline render performance. Never hide, change, or relabel a paid ad (`promotedMetadata`), also when nothing else is left on the page. Do not request another timeline page. Do not start GraphQL searches or other X account actions.
+- Do not modify X's existing requests. Do not modify X responses except the intentional timeline JSON rewrite (`json-trust-filter.ts`): lists of posts may be filtered (hide-only) so X never mounts removed items — required for timeline render performance. Never hide, change, or relabel a paid ad (`promotedMetadata`), also when nothing else is left on the page. Do not request another timeline page. Do not start GraphQL searches or other X account actions.
 
 ## DOM and SPA
 
@@ -24,11 +24,11 @@ alwaysApply: false
 
 ## Page-world → content bridge
 
-- Passive observer: clone allowlisted successful JSON only; discard raw payloads after extracting public tuples.
-- First page: X draws it on the server and sends no request. `watchServerAnswers` reads the inline stream scripts once, until `DOMContentLoaded`, with the same operation allowlist and validation. No extra request, no observer after load.
-- Timeline trust filter (exception): when hide filters are active, rewrite allowlisted timeline GraphQL response bodies in place. Do not fetch another page. Prefer fail-open (pass through the original body) on parse/rewrite failure. Keep rewrite scoped to hide/filter of timeline entries — do not invent posts, mutate non-timeline operations, or perform X account actions. A missing verdict is not "No evidence": keep the post. "No evidence" hides only when the author is known to have none and no rating is known. Posts in the server-drawn first page are not filtered.
+- Passive observer: the content of an answer decides, never the name of the request (`src/shared/x-data-source.ts`). Never add a list of names again: X renames them. Never open a private area. Copy successful JSON only; discard raw payloads after extracting public tuples.
+- First page: X draws it on the server and sends no request. `watchServerAnswers` reads the inline stream scripts once, until `DOMContentLoaded`, with the same content rule and validation. No extra request, no observer after load.
+- Timeline trust filter (exception): when hide filters are active, rewrite lists of posts (`isFeedPayload`) in place. Do not fetch another page. Prefer fail-open (pass through the original body) on parse/rewrite failure. Keep rewrite scoped to hide/filter of timeline entries — do not invent posts, mutate non-timeline operations, or perform X account actions. A missing verdict is not "No evidence": keep the post. "No evidence" hides only when the author is known to have none and no rating is known. Posts in the server-drawn first page are not filtered.
 - Forward only validated, normalized records (`twitterId`, handle, post IDs, etc.) — never raw GraphQL bodies, cookies, or bearer tokens.
-- Do not start an X search. Forward validated proof matches only when the post is already in an allowlisted response.
+- Do not start an X search. Forward validated proof matches only when the post is already in a response.
 - Page↔content identity / proof / JSON-filter traffic uses a capability-bound `MessageChannel` (`page-world-bridge-protocol.ts`); do not put application payloads on public `window.postMessage` after handshake. Persist `post*` identity fields from the passive candidate. Do not request the post from X.
 
 ## Timeline CPU

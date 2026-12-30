@@ -51,14 +51,38 @@ A user row there has no numeric id. The id comes from the page's data, see below
 
 ### Where the numeric ids come from
 
-- **Requests.** The page-world observer reads allowlisted answers of X's own
-  requests (`ALLOWED_X_OPERATIONS`).
+**The content decides, never a name** (`src/shared/x-data-source.ts`). An account is an
+object with a username and a number, wherever it stands. The bio stands in the same
+object.
+
+- **Requests.** Every JSON answer of X is looked at, except private areas.
 - **First page.** When a profile, search, post, or list is opened directly, X
-  draws it on the server and sends no request. The same answers then stand in
-  inline scripts. `watchServerAnswers` reads each script once until the page has
-  loaded, with the same allowlist and the same validation.
+  draws it on the server and sends no request. The same data then stands in the
+  scripts of the page. `watchServerAnswers` reads each script once until the page has
+  loaded, and `jsonInScript` finds the JSON in it: as the whole script, assigned to
+  something, or as a string in other code.
+
+Until the end of December 2026 there was a list of allowed request names and one known
+format for the page. Then X renamed `HomeLatestTimeline` to `HomeLatestTimelineQuery` and
+changed that format, and no post had a mark after a page load.
+
+What this still needs from X: the field for the username (`screen_name`, `username`) and
+for the number (`rest_id`, `id_str`, or the typed id `User:42`). **When posts have no
+marks after a page load, but get them after a hover on a user card,** look there first.
 
 Hide filters rewrite request answers only, so posts drawn by the server stay.
+
+### Notes on the outermost element
+
+The page script cannot read storage. The content script writes what it must know at once
+on `<html>`: the user's yes, the signed-in user, and the hide settings
+(`src/shared/page-notes.ts`). X's newer app draws that element itself while it starts, and
+can take away every attribute it does not know. Without the yes the page script reads no
+answer any more, so no author has a number and no post a mark, until X's user card names
+one. `keepPageNotes` puts a missing note back at once. It never corrects a different one:
+after an update two copies of Attention can be on one page, and they would never stop.
+
+The page also asks again by itself when the worker gave no answer (`ask-again.ts`).
 
 ## User chrome catalog
 

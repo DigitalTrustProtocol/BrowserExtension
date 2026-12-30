@@ -4,7 +4,6 @@ import {
   OBSERVED_X_IDENTITY_SOURCE,
   OBSERVED_X_IDENTITY_VERSION,
   coerceXNumericId,
-  isAllowedXOperation,
   normalizeObservedHandle,
   type ObservedXIdentity,
   type ObservedXIdentityMessage,
@@ -29,7 +28,13 @@ import {
 } from '../shared/x-profile-display'
 import { ensurePageWorldPagePort } from './page-world-port'
 import { createJsonTrustFilterController } from './json-trust-filter'
-import { isTimelineJsonFilterOperation } from '../shared/timeline-json-filter'
+import {
+  isPrivateXPage,
+  isXDataLabel,
+  jsonInScript,
+  mayHoldAccounts,
+  xDataLabel,
+} from '../shared/x-data-source'
 import { readConsentDataset } from '../shared/data-consent'
 import {
   createObservedXPostMessage,
@@ -103,41 +108,12 @@ interface InstalledObserver {
   uninstall(): void
 }
 
-export function operationNameFromUrl(
-  value: string,
-  baseUrl = 'https://x.com/',
-): string | undefined {
-  let url: URL
-  try {
-    url = new URL(value, baseUrl)
-  } catch {
-    return undefined
-  }
-
-  const segments = url.pathname.split('/').filter(Boolean)
-  const graphqlIndex = segments.indexOf('graphql')
-  const operation =
-    graphqlIndex >= 0 ? segments[graphqlIndex + 2] : url.searchParams.get('operationName')
-  if (!operation) return undefined
-
-  let decoded: string
-  try {
-    decoded = decodeURIComponent(operation)
-  } catch {
-    return undefined
-  }
-  if (isAllowedXOperation(decoded)) {
-    return decoded
-  }
-  return undefined
-}
-
 export function extractObservedXIdentities(
   payload: unknown,
   sourceOperation: string,
   observedAt = Date.now(),
 ): ObservedXIdentity[] {
-  if (!isAllowedXOperation(sourceOperation) || !Number.isSafeInteger(observedAt)) {
+  if (!isXDataLabel(sourceOperation) || !Number.isSafeInteger(observedAt)) {
     return []
   }
 
@@ -170,7 +146,7 @@ export function extractObservedXIdentities(
     const currentPostId = readPostId(item.value)
     const postIds = currentPostId ? [currentPostId] : item.postIds
     const ad = readAd(item.value, currentPostId, item.ad)
-    const twitterId = coerceXNumericId(item.value.rest_id)
+    const twitterId = readAccountId(item.value)
     const handle = readUsername(item.value)
     const displayName = readDisplayName(item.value)
     const iconPath = readProfileIconPath(item.value)
@@ -292,13 +268,13 @@ function mergeDocumentBanners(
   })
 }
 
-/** Extract trust-gated candidate chrome (role/author/text) from allowlisted GraphQL. */
+/** Extract trust-gated candidate chrome (role/author/text). */
 export function extractObservedXPosts(
   payload: unknown,
   sourceOperation: string,
   observedAt = Date.now(),
 ): XPostChromeInput[] {
-  if (!isAllowedXOperation(sourceOperation) || !Number.isSafeInteger(observedAt)) {
+  if (!isXDataLabel(sourceOperation) || !Number.isSafeInteger(observedAt)) {
     return []
   }
 
@@ -357,13 +333,13 @@ export function extractObservedXPosts(
   return [...posts.values()]
 }
 
-/** Extract Bio (primary X) npub candidates from allowlisted GraphQL tweets. */
+/** Extract Bio (primary X) npub candidates from posts. */
 export function extractObservedXBioCandidates(
   payload: unknown,
   sourceOperation: string,
   observedAt = Date.now(),
 ): ObservedXBioCandidate[] {
-  if (!isAllowedXOperation(sourceOperation) || !Number.isSafeInteger(observedAt)) {
+  if (!isXDataLabel(sourceOperation) || !Number.isSafeInteger(observedAt)) {
     return []
   }
 
@@ -431,71 +407,17 @@ export function extractObservedXBioCandidates(
   return [...candidates.values()]
 }
 
-const STREAM_REQUEST =
-  /kind:0,requestId:(\d+),key:"(?:[^"\\]|\\.)*"[^}]{0,400}?name:"(\w+)"/g
-const STREAM_ANSWER =
-  /kind:1,requestId:(\d+),key:"(?:[^"\\]|\\.)*",result:\$R\[\d+\]=\{kind:0,value:"/g
-
 /**
- * X draws the first page on its server. The answers to the page's own requests
- * then stand as JSON strings in inline stream scripts, and no request is sent.
- * `operations` keeps the request names between the scripts of one page.
+ * X draws the first page on its server. Its posts then stand in the scripts of the page,
+ * and no request is sent. Each inline script is read once while the page loads.
  */
-export function readServerAnswers(
-  script: string,
-  operations: Map<string, string>,
-): Array<{ operation: string; payload: unknown }> {
-  if (!script.includes('requestId:')) return []
-  for (const [, requestId, operation] of script.matchAll(STREAM_REQUEST)) {
-    if (isAllowedXOperation(operation!)) operations.set(requestId!, operation!)
-  }
-  const answers: Array<{ operation: string; payload: unknown }> = []
-  STREAM_ANSWER.lastIndex = 0
-  for (
-    let match = STREAM_ANSWER.exec(script);
-    match;
-    match = STREAM_ANSWER.exec(script)
-  ) {
-    const operation = operations.get(match[1]!)
-    if (!operation) continue
-    const start = STREAM_ANSWER.lastIndex
-    let end = script.indexOf('"', start)
-    while (end > 0 && isEscapedAt(script, end)) end = script.indexOf('"', end + 1)
-    if (end < 0) break
-    STREAM_ANSWER.lastIndex = end
-    if (end - start > OBSERVER_LIMITS.maxResponseBytes) continue
-    try {
-      // A JS string, so `<` is written as \x3C. JSON only knows \u003C.
-      const text = script
-        .slice(start, end)
-        .replace(/\\(?:x([\da-f]{2})|[^])/gi, (escape, hex?: string) =>
-          hex ? `\\u00${hex}` : escape,
-        )
-      answers.push({
-        operation,
-        payload: JSON.parse(JSON.parse(`"${text}"`) as string),
-      })
-    } catch {
-      // Another format than we know. The page works without us.
-    }
-  }
-  return answers
-}
-
-function isEscapedAt(text: string, index: number): boolean {
-  let slashes = 0
-  while (text[index - 1 - slashes] === '\\') slashes += 1
-  return slashes % 2 === 1
-}
-
-/** Read each inline script once while X's page is loading, then stop. */
 export function watchServerAnswers(
   document: Document,
   accept: (payload: unknown, operation: string) => void,
   mayRead: () => boolean = () => true,
 ): () => void {
   if (document.readyState !== 'loading') return () => undefined
-  const operations = new Map<string, string>()
+  if (isPrivateXPage(document.location?.pathname ?? '/')) return () => undefined
   let queue: HTMLScriptElement[] = []
 
   const read = (complete: boolean): void => {
@@ -508,12 +430,9 @@ export function watchServerAnswers(
         waiting.push(script)
         continue
       }
-      for (const { operation, payload } of readServerAnswers(
-        script.textContent ?? '',
-        operations,
-      )) {
-        accept(payload, operation)
-      }
+      const text = script.textContent ?? ''
+      if (text.length > OBSERVER_LIMITS.maxResponseBytes) continue
+      for (const payload of jsonInScript(text)) accept(payload, 'page')
     }
     queue = waiting
   }
@@ -698,6 +617,7 @@ export function installXIdentityObserver(
     operation: string,
   ): void => {
     try {
+      if (xhr.responseType !== 'json' && !mayHoldAccounts(xhr.responseText)) return
       const payload =
         xhr.responseType === 'json'
           ? xhr.response
@@ -746,7 +666,7 @@ export function installXIdentityObserver(
           ? input.href
           : input.url
     const response = await originalFetch.call(target, input, init)
-    const operation = operationNameFromUrl(requestUrl, target.location.href)
+    const operation = xDataLabel(requestUrl, target.location.href)
     if (operation && (mayRead() || Date.now() < waitUntil)) {
       // Observe identities on the original payload (before hide filtering).
       if (mayRead()) void inspectOperation(response, operation)
@@ -754,7 +674,7 @@ export function installXIdentityObserver(
         const copy = response.clone()
         whenMayRead(() => void inspectOperation(copy, operation))
       }
-      return jsonTrustFilter.maybeFilterResponse(response, operation, target)
+      return jsonTrustFilter.maybeFilterResponse(response)
     }
     return response
   }
@@ -773,7 +693,7 @@ export function installXIdentityObserver(
     ...rest: unknown[]
   ): void {
     const href = String(url)
-    const operation = operationNameFromUrl(href, target.location.href)
+    const operation = xDataLabel(href, target.location.href)
     xhrMetadata.set(this, { operation })
     Reflect.apply(originalOpen, this, [method, url, ...rest])
   } as typeof xhrPrototype.open
@@ -799,7 +719,7 @@ export function installXIdentityObserver(
       // X loads HomeTimeline over XHR. Install lazy getters before send so the
       // first responseText/response read (any listener order) sees filtered JSON.
       if (
-        isTimelineJsonFilterOperation(operation) &&
+        jsonTrustFilter.mayHide() &&
         nativeResponseTextGet &&
         nativeResponseGet
       ) {
@@ -885,7 +805,7 @@ async function readJsonPayload(response: Response): Promise<unknown> {
       response.clone(),
       OBSERVER_LIMITS.maxResponseBytes,
     )
-    if (text === undefined) return undefined
+    if (text === undefined || !mayHoldAccounts(text)) return undefined
     return JSON.parse(text) as unknown
   } catch {
     return undefined
@@ -979,6 +899,30 @@ function isInspectableResponse(
   contentType: string | null,
 ): boolean {
   return status >= 200 && status < 300 && Boolean(contentType?.match(JSON_CONTENT_TYPE))
+}
+
+/** X's own kind of id: `User:42`, plain or in base64. It says that it is an account. */
+function readTypedAccountId(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 64) return undefined
+  let text = value
+  if (/^VXNlcj[\w+/=-]+$/.test(value)) {
+    try {
+      text = atob(value)
+    } catch {
+      return undefined
+    }
+  }
+  return coerceXNumericId(/^User:(\d+)$/.exec(text)?.[1])
+}
+
+/** The number of an account. A wrong one would show the trust of somebody else. */
+function readAccountId(value: Record<string, unknown>): string | undefined {
+  const plain =
+    coerceXNumericId(value.rest_id) ??
+    (typeof value.screen_name === 'string' ? coerceXNumericId(value.id_str) : undefined)
+  const typed = readTypedAccountId(value.id)
+  if (plain && typed && plain !== typed) return undefined
+  return plain ?? typed
 }
 
 function readUsername(value: Record<string, unknown>): string | undefined {

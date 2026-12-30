@@ -17,16 +17,27 @@ import {
 
 export type JsonTrustResolution = TrustFilterResolution
 
-/** Feed-style ops safe to rewrite before render. */
-export function isTimelineJsonFilterOperation(operation: string): boolean {
-  return (
-    /^(?:Home|HomeLatest|Search|ListLatestTweets)Timeline$/.test(operation) ||
-    /^(?:UserTweets|UserTweetsAndReplies)$/.test(operation) ||
-    // The same lists under the names X's current app uses.
-    /^(?:UserOriginalsTimeline|UserRepliesTimeline|SearchByRawQuery)$/.test(
-      operation,
-    )
-  )
+/** A quick look at the text, before it is unpacked. */
+export function mayBeFeed(text: string): boolean {
+  return text.includes('"entries"') && text.includes('tweet_results')
+}
+
+/**
+ * A list of posts, by what it holds. A post with its answers is a list of the same shape,
+ * but there nothing is hidden: the opened post itself could go.
+ */
+export function isFeedPayload(payload: unknown): boolean {
+  const data = isRecord(payload) && isRecord(payload.data) ? payload.data : payload
+  if (isRecord(data) && Object.keys(data).some((key) => /conversation/i.test(key))) return false
+  let posts = false
+  let conversation = false
+  visitTimelineEntries(payload, (entry) => {
+    const id = isRecord(entry) && typeof entry.entryId === 'string' ? entry.entryId : ''
+    if (/^conversationthread-/i.test(id)) conversation = true
+    if (!posts && readTimelineEntryTweetRef(entry)?.postId) posts = true
+    return 'keep'
+  })
+  return posts && !conversation
 }
 
 /** True when any hide toggle is on. */

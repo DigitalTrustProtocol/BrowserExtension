@@ -68,6 +68,7 @@ import {
   writeConsentDataset,
 } from '../shared/data-consent'
 import { writeViewerDataset } from '../shared/json-trust-filter-messages'
+import { keepPageNotes } from '../shared/page-notes'
 import { WOT_MAX_DEGREE_CHANGED_MESSAGE } from '../shared/wot-max-degree'
 import { WOT_FOLLOW_TRUST_THRESHOLD_CHANGED_MESSAGE } from '../shared/wot-follow-trust-threshold'
 import { initContentAppMode } from './app-mode'
@@ -655,6 +656,7 @@ async function reportActiveAccount(): Promise<void> {
 function bootstrap(savedFeatures: Promise<unknown>): void {
   // Keep Graph / extension pages aware of X light vs dark chrome.
   pageServices.push(startXPageColorSchemeSync())
+  pageServices.push(keepPageNotes(document))
 
   const identityBridge = startIdentityBridge({
     forwardBatch: forwardIdentityBatch,

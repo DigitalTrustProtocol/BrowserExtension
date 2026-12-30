@@ -15,6 +15,7 @@ import {
   normalizeXAffiliationLabel,
   type ObservedXVerifiedType,
 } from './x-verified'
+import { isXDataLabel } from './x-data-source'
 
 export const OBSERVED_X_IDENTITY_VERSION = 1 as const
 export const OBSERVED_X_IDENTITY_SOURCE = 'attentionx-page-observer' as const
@@ -25,25 +26,12 @@ export const MAX_POST_IDS_PER_OBSERVATION = 20
 
 const HANDLE_PATTERN = /^[a-z0-9_]{1,15}$/
 const NUMERIC_ID_PATTERN = /^\d{1,24}$/
-const ALLOWED_X_OPERATIONS = [
-  /^UserBy(?:ScreenName|RestId)$/,
-  /^UsersByRestIds$/,
-  // TweetDetail is the conversation/reply endpoint (including cursor pagination).
-  /^TweetDetail$/,
-  /^TweetResultByRestId$/,
-  /^TweetResultsByRestIds$/,
-  /^(?:Home|HomeLatest|Search|ListLatestTweets)Timeline$/,
-  // UserOriginalsTimeline is the profile Posts tab in X's newer layout.
-  /^(?:UserTweets|UserTweetsAndReplies|UserOriginalsTimeline)$/,
-  // More lists of X's newer app. Personal ones (bookmarks, the viewer) stay out.
-  /^(?:UserRepliesTimeline|UserPhotoTimeline|UserHighlightsTweets|SearchByRawQuery)$/,
-  /^(?:connect|explorePage|followers|following|tweetRetweeters|userFollowers|verifiedFollowers|whoToFollowList)Query$/,
-] as const
 
 export interface ObservedXIdentity {
   twitterId: string
   handle: string
   observedAt: number
+  /** A label for people who look for a fault. Nothing depends on it. */
   sourceOperation: string
   postIds?: string[]
   /** Ads of this account. Used on the page only, never stored. */
@@ -93,13 +81,6 @@ export function coerceXNumericId(value: unknown): string | undefined {
   return undefined
 }
 
-export function isAllowedXOperation(operationName: unknown): operationName is string {
-  return (
-    typeof operationName === 'string' &&
-    ALLOWED_X_OPERATIONS.some((pattern) => pattern.test(operationName))
-  )
-}
-
 export function sanitizeObservedXIdentity(
   value: unknown,
 ): ObservedXIdentity | undefined {
@@ -116,7 +97,7 @@ export function sanitizeObservedXIdentity(
     typeof observedAt !== 'number' ||
     !Number.isSafeInteger(observedAt) ||
     observedAt <= 0 ||
-    !isAllowedXOperation(value.sourceOperation)
+    !isXDataLabel(value.sourceOperation)
   ) {
     return undefined
   }

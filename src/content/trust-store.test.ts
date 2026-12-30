@@ -67,6 +67,38 @@ describe('TrustStore', () => {
     expect(store.graphVersion).toBe(7)
   })
 
+  it('asks again by itself when the worker gave no answer, for what is on screen', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('chrome', { runtime: { id: 'attention', sendMessage } })
+    sendMessage.mockRejectedValueOnce(new Error('Could not establish connection'))
+    const store = new TrustStore()
+    store.subscribe('a', () => undefined)
+    store.request('a', descriptorFor('user:id:1'))
+    store.request('gone', descriptorFor('user:id:2'))
+    await store.flushNow()
+    expect(store.getError('a')).toBeDefined()
+    await vi.advanceTimersByTimeAsync(1_100)
+    expect(store.get('a')?.resolution).toBe('trusted')
+    expect(store.get('gone')).toBeUndefined()
+    vi.useRealTimers()
+  })
+
+  it('gives up when nobody answers, and does not start when the extension is gone', async () => {
+    vi.useFakeTimers()
+    sendMessage.mockRejectedValue(new Error('Could not establish connection'))
+    for (const [id, times] of [['attention', 6], [undefined, 1]] as const) {
+      sendMessage.mockClear()
+      vi.stubGlobal('chrome', { runtime: { id, sendMessage } })
+      const store = new TrustStore()
+      store.subscribe('a', () => undefined)
+      store.request('a', descriptorFor('user:id:1'))
+      await store.flushNow()
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(sendMessage).toHaveBeenCalledTimes(times)
+    }
+    vi.useRealTimers()
+  })
+
   it('serves subscribers from cache without a second round trip', async () => {
     const store = new TrustStore()
     store.request('a', descriptorFor('user:id:1'))

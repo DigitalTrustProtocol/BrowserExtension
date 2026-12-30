@@ -41,15 +41,17 @@
   <p>On x.com and twitter.com, Attention reads public information already on the page:</p>
   <ul>
     <li>Numeric X account IDs, lowercase handles, and related post IDs</li>
-    <li>The time of that observation and which allowlisted X operation it came from</li>
+    <li>The time of that observation and where on X it was seen</li>
     <li>The signed-in account’s numeric ID, taken from the public <code>twid</code> cookie value (<code>u=&lt;id&gt;</code>). The raw cookie string is not stored.</li>
   </ul>
   <p>
-    A page script may inspect copies of allowlisted X responses to read those
-    public IDs. Direct messages, protected content, authorization tokens, and
+    A page script looks for accounts and posts in copies of the data that X sends to
+    the page. It never opens what is private: messages, bookmarks, notifications,
+    settings, likes, blocked and muted accounts, drafts, payments, and chats with Grok.
+    Of the rest it takes only what this page names. Direct messages, protected content, authorization tokens, and
     other personalized fields are not forwarded or saved. When you turn on a
-    hide or trust filter, that same page script may hide matching items in
-    allowlisted home-timeline responses so X does not draw them. The raw
+    hide or trust filter, that same page script may hide matching posts in
+    lists of posts so X does not draw them. The raw
     response stays in the page.
   </p>
   <p>

@@ -5,6 +5,8 @@
  * @module shared/data-consent
  */
 
+import { writePageNote } from './page-notes'
+
 export const DATA_CONSENT_KEY = 'dataConsent'
 /** Raise this when Attention reads or sends more than the start screen says. */
 export const DATA_CONSENT_VERSION = 1
@@ -55,11 +57,11 @@ const CONSENT_DATASET_KEY = 'attentionxAgreed'
 
 /** Tells the page script, which cannot read storage, that it may read. */
 export function writeConsentDataset(doc: Document): void {
-  doc.documentElement.dataset[CONSENT_DATASET_KEY] = 'true'
+  writePageNote(doc, CONSENT_DATASET_KEY, 'true')
 }
 
 export function clearConsentDataset(doc: Document): void {
-  delete doc.documentElement.dataset[CONSENT_DATASET_KEY]
+  writePageNote(doc, CONSENT_DATASET_KEY, undefined)
 }
 
 export function readConsentDataset(doc: Document): boolean {

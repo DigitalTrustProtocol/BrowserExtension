@@ -67,6 +67,8 @@ export class ProfileHeaderAugmentor {
   #chipMount?: HTMLElement
   #scoreMount?: HTMLElement
   #handle?: string
+  /** X can draw a new header for the same person. That one is not painted yet. */
+  #paintedRoot: HTMLElement | undefined
   #watchedHandle?: string
   #unsubscribe?: () => void
   #observer?: MutationObserver
@@ -154,6 +156,7 @@ export class ProfileHeaderAugmentor {
     const sameHandle = this.#handle === handle
 
     const nameRoot = findHeaderOf(handle)
+    if (nameRoot && nameRoot !== this.#paintedRoot) this.#watchedHandle = undefined
     if (sameHandle && !needsChip && !needsScore) {
       if (nameRoot) {
         if (this.#scoreMount) {
@@ -269,6 +272,7 @@ export class ProfileHeaderAugmentor {
       ? chipToneForSummary(summary)
       : 'neutral'
     const nameRoot = this.#handle ? findHeaderOf(this.#handle) : undefined
+    this.#paintedRoot = nameRoot
 
     if (this.#ambientEnabled && nameRoot) {
       setProfileTone(nameRoot, tone)

@@ -33,6 +33,7 @@ export const ARTICLE_SELECTOR = [
 
 /** First-path segments that are never profile handles on x.com. */
 export const X_RESERVED_PATH_SEGMENTS = new Set([
+  'jobs',
   'home',
   'explore',
   'search',
@@ -321,10 +322,10 @@ export function findOpenedArticle(): HTMLElement | undefined {
   for (const article of document.querySelectorAll<HTMLElement>(ARTICLE_SELECTOR)) {
     const own = ownPermalink(article)
     if (own?.postId === page.postId) return article
+    if (first || own || article.parentElement?.closest('article')) continue
     // An ad has no such link either, and X takes the opened post away on a long scroll.
-    if (!first && !own && !article.parentElement?.closest('article') && !adAuthor(article)) {
-      first = article
-    }
+    const advertiser = adAuthor(article)
+    if (!advertiser || advertiser === page.handle) first = article
   }
   return first
 }

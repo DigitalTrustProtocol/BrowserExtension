@@ -341,8 +341,11 @@ describe('active account detection', () => {
       <nav aria-label="Primary"><a href="/home" aria-label="Home"></a>
         <a href="/i/chat" aria-label="Chat"></a><a href="/Jo" aria-label="Profile"></a></nav>`
     expect(detectActiveAccountHandle(document)).toBe('jo')
-    // Another page of X in the menu: not certain, so unknown.
-    document.querySelector('[aria-label="Primary"]')!.insertAdjacentHTML('beforeend', '<a href="/jobs" aria-label="Jobs"></a>')
+    const menu = document.querySelector('[aria-label="Primary"]')!
+    menu.insertAdjacentHTML('beforeend', '<a href="/jobs" aria-label="Jobs"></a>')
+    expect(detectActiveAccountHandle(document)).toBe('jo')
+    // Another link that can be a person: not certain, so unknown.
+    menu.insertAdjacentHTML('beforeend', '<a href="/mira" aria-label="Mira"></a>')
     expect(detectActiveAccountHandle(document)).toBeUndefined()
   })
 })

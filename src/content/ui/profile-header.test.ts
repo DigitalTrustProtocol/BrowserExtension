@@ -306,4 +306,26 @@ describe('ProfileHeaderAugmentor', () => {
     expect(document.getElementById('bob')!.dataset.attentionxProfileTone).toBe('misleading')
     augmentor.stop()
   })
+
+  it('underlines a redrawn header also when only the underline is on', () => {
+    identitiesByHandle.set('bob', { handle: 'bob', twitterId: '2', observedAt: 1 })
+    const descriptor = trustDescriptor(profileTargetForHandle('bob'))!
+    trustStore.seed([{
+      key: descriptorKey(descriptor),
+      descriptor,
+      result: { ...descriptor, resolution: 'distrusted', distrust: 1, trust: 0, degree: 1, connected: true, statements: [] },
+    } as never])
+    window.history.replaceState({}, '', '/bob')
+    const header = `<main><div data-testid="UserName"><div><span>Bob</span></div><div><span>@bob</span></div></div></main>`
+    const tone = () =>
+      document.querySelector<HTMLElement>('[data-testid="UserName"]')!.dataset.attentionxProfileTone
+    document.body.innerHTML = header
+    const augmentor = new ProfileHeaderAugmentor()
+    augmentor.start({ chip: false, ambient: true, detailText: false, detailDegree: false })
+    expect(tone()).toBe('misleading')
+    document.body.innerHTML = header
+    augmentor.sync()
+    expect(tone()).toBe('misleading')
+    augmentor.stop()
+  })
 })

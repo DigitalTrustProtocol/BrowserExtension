@@ -1469,9 +1469,13 @@ export class AttentionXBackend {
         operatorLifecycleFromUnknown(changes[OPERATOR_LIFECYCLE_KEY]?.newValue)
           ?.restoreSuppressed
       ) {
-        void this.#enterProduction('demo').catch((error: unknown) => {
-          console.info('Attention could not leave Demo', error)
-        })
+        void this.#modeLock
+          .run(async () => {
+            if (this.#appMode() === 'demo') await this.#enterProduction('demo')
+          })
+          .catch((error: unknown) => {
+            console.info('Attention could not leave Demo', error)
+          })
       }
       if (!changes.accounts) return
       const next = changes.accounts.newValue
@@ -2191,10 +2195,10 @@ export class AttentionXBackend {
       }
       case 'SEED_DEMO_WOT':
         assertVersion(request)
-        return this.#seedDemoWot()
+        return this.#modeLock.run(() => this.#seedDemoWot())
       case 'CLEAR_DEMO_WOT':
         assertVersion(request)
-        return this.#clearDemoWot({ clearOverlay: true })
+        return this.#modeLock.run(() => this.#clearDemoWot({ clearOverlay: true }))
       case 'GET_DEMO_WOT_STATUS':
         assertVersion(request)
         return this.#getDemoWotStatus()
@@ -2203,7 +2207,7 @@ export class AttentionXBackend {
         return { mode: this.#appMode() }
       case 'SET_APP_MODE':
         assertVersion(request)
-        return this.#setAppMode(request.mode)
+        return this.#modeLock.run(() => this.#setAppMode(request.mode))
       case 'GET_GRAPH_SERVERS':
         assertVersion(request)
         return this.#graphServerState()
@@ -8642,6 +8646,7 @@ export class AttentionXBackend {
     }
   }
 
+  /** Call this and `#enterProduction` through `#modeLock`. */
   async #setAppMode(mode: unknown): Promise<{ mode: AppMode; seeded: boolean }> {
     const next = parseAppMode(mode)
     const previous = this.#appMode()
@@ -8680,7 +8685,8 @@ export class AttentionXBackend {
       this.#settings.mode = 'demo'
       try {
         const existing = await this.#ctx.repository.getEventIdsByState(DEMO_EVENT_STATE)
-        if (existing.length === 0) {
+        // Rows found when coming from Live are left from a fill that stopped halfway.
+        if (existing.length === 0 || previous === 'production') {
           await this.#seedDemoWot()
           seeded = true
         }
@@ -8713,9 +8719,14 @@ export class AttentionXBackend {
 
   async #enterProduction(previous: AppMode): Promise<void> {
     // Enter production: wipe all demo data; production rows stay.
-    await this.#clearDemoWot()
-    await this.#dropDemoIdentityLinks()
-    this.#settings.mode = 'production'
+    this.#leavingDemo = true
+    try {
+      await this.#clearDemoWot()
+      await this.#dropDemoIdentityLinks()
+      this.#settings.mode = 'production'
+    } finally {
+      this.#leavingDemo = false
+    }
     await this.#persistSettings()
     await this.#mirrorAppMode('production')
     await this.#flushModeCaches()
@@ -9327,7 +9338,7 @@ export class AttentionXBackend {
   #demoGrower(): DemoWotGrower {
     if (!this.#demoGrow) {
       this.#demoGrow = createDemoWotGrower({
-        isDemo: () => this.#appMode() === 'demo',
+        isDemo: () => this.#appMode() === 'demo' && !this.#leavingDemo,
         currentPubkey: () => this.#operator().pubkey ?? '',
         currentTwitterId: () => this.#operatorTwitterId(),
         statementCount: () => this.#demoTrustEdges().length,

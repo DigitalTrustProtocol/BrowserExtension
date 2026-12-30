@@ -514,6 +514,8 @@ const DEFAULT_OPERATOR_METADATA_TIMEOUT_MS = 1_500
 const MAX_RELAYS = 20
 /** A pull that no relay answered is not repeated sooner while connected. */
 const PULL_RETRY_MS = 5 * 60_000
+/** An aborted relay read ends almost at once. Never wait longer than this. */
+const SYNC_END_WAIT_MS = 5_000
 /** One question to the relay for so many names. */
 const PROFILE_BATCH = 20
 /** Wait for more clicks before asking for the history of new authors. */
@@ -2367,7 +2369,7 @@ export class AttentionXBackend {
         }))
       case 'DELETE_USER_DATA':
         assertVersion(request)
-        return this.#deleteUserData(request.mode)
+        return this.#modeLock.run(() => this.#deleteUserData(request.mode))
       case 'CLEAR_SYNC_DATA':
         assertVersion(request)
         return this.#clearSyncData()
@@ -3657,6 +3659,26 @@ export class AttentionXBackend {
       age >= 0 &&
       age < this.#syncIntervalMinutes() * 60_000 - SYNC_ALARM_TOLERANCE_MS
     )
+  }
+
+  /** Remember a relay read until it is over. See `#syncRunsEnded`. */
+  #trackSync<T>(run: Promise<T>): Promise<T> {
+    this.#syncRuns.add(run)
+    const done = () => void this.#syncRuns.delete(run)
+    run.then(done, done)
+    return run
+  }
+
+  /** After an abort: a read that still runs would write its cursors again. */
+  async #syncRunsEnded(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    await Promise.race([
+      Promise.allSettled(this.#syncRuns),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, SYNC_END_WAIT_MS)
+      }),
+    ])
+    clearTimeout(timer)
   }
 
   async #forgetLastSync(): Promise<void> {
@@ -7281,13 +7303,15 @@ export class AttentionXBackend {
       startedAt,
       strategy,
     }
-    void this.#runSync(
-      controller,
-      startedAt,
-      overlapSeconds,
-      limits,
-      strategy,
-      live,
+    void this.#trackSync(
+      this.#runSync(
+        controller,
+        startedAt,
+        overlapSeconds,
+        limits,
+        strategy,
+        live,
+      ),
     )
     void this.reconcileMaintenanceAlarm()
     return structuredClone(this.#syncStatus)
@@ -7493,7 +7517,7 @@ export class AttentionXBackend {
       this.#notifyLiveFrontier()
     }
     // The pull before an automatic connection did this already.
-    if (strategy !== 'frontier-interval') void this.#pullAuthorSources()
+    if (strategy !== 'frontier-interval') void this.#trackSync(this.#pullAuthorSources())
   }
 
   /**
@@ -7980,7 +8004,7 @@ export class AttentionXBackend {
     }
     this.#backfillTimer = setTimeout(() => {
       this.#backfillTimer = undefined
-      void this.#followNewAuthors().catch(() => undefined)
+      void this.#trackSync(this.#followNewAuthors()).catch(() => undefined)
     }, BACKFILL_DEBOUNCE_MS)
   }
 
@@ -8127,7 +8151,7 @@ export class AttentionXBackend {
       await chrome.storage.local.get(STORAGE_KEY)
     }
     if (this.#isSyncBusy()) {
-      void this.#pullAuthorSources()
+      void this.#trackSync(this.#pullAuthorSources())
       return
     }
     if (await this.#readSyncRootPubkey()) {
@@ -9426,7 +9450,11 @@ export class AttentionXBackend {
     this.#publishStateChange('viewer', this.#viewerState())
 
     if (deleteMode === 'cache' || deleteMode === 'all') {
-      await this.#clearCachedData()
+      await this.#clearCachedData({ keepUnsent: deleteMode === 'cache' })
+      // Demo lives in the cache. Without its rows every answer would be "none".
+      if (deleteMode === 'cache' && this.#appMode() === 'demo') {
+        await this.#seedDemoWot()
+      }
     }
     if (deleteMode === 'keys' || deleteMode === 'all') {
       await this.#destroyKeysAndLogout()
@@ -9463,6 +9491,7 @@ export class AttentionXBackend {
     this.#liveSupervisor?.stop()
     this.#liveSupervisor = undefined
     previous?.abort()
+    await this.#syncRunsEnded()
     this.#syncStatus = { state: 'idle' }
     this.#trustMemo.clear()
     this.#trustMemoVersion = 0
@@ -9480,19 +9509,21 @@ export class AttentionXBackend {
     return counts
   }
 
-  async #clearCachedData(): Promise<void> {
+  async #clearCachedData(options: { keepUnsent: boolean }): Promise<void> {
     this.#liveSupervisor?.stop()
     this.#liveSupervisor = undefined
     this.#syncController?.abort()
     this.#syncController = undefined
+    await this.#syncRunsEnded()
     this.#syncStatus = { state: 'idle' }
     this.#activeXAccount = undefined
     this.#trustMemo.clear()
     this.#trustMemoVersion = 0
-    await this.#ctx.repository.clearAllStores()
+    await this.#ctx.repository.clearAllStores(options)
     await this.#forgetLastSync()
     await dropObsoleteKind0StorageKeys().catch(() => undefined)
     this.#ctx.graphManager.clear()
+    if (options.keepUnsent) await this.#ctx.graphManager.load()
     void chrome.storage.session
       .remove([ACTIVE_X_ACCOUNT_SESSION_KEY, VIEWER_OVERLAY_SESSION_KEY])
       .catch(() => undefined)
@@ -9538,7 +9569,10 @@ export class AttentionXBackend {
       'dismissedRelays',
       'relayFlags',
       SERVER_HOLD_KEY,
+      'inactiveRelays',
     ])
+    // The next worker start reads this list, not the settings below.
+    await this.#writeStoredRelays(DEFAULT_RELAYS.join(',')).catch(() => undefined)
     await removeOperatorLifecycle()
     await this.#settingsStore.write({
       relays: [...DEFAULT_RELAYS],

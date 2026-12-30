@@ -12,6 +12,7 @@ import {
   readTimelineEntryTweetRef,
   resolutionKey,
   shouldHideTimelineJsonItem,
+  type JsonTrustResolution,
 } from './timeline-json-filter'
 
 const homePayload = {
@@ -327,6 +328,63 @@ describe('mergeTimelineJsonFilterResolutions', () => {
     ).toEqual({
       [resolutionKey('user', '1')]: 'mixed',
       [resolutionKey('post', '111')]: 'distrusted',
+    })
+  })
+
+  describe('own posts and reposts', () => {
+    const tweet = (postId: string, userId: string, legacy: object = {}) => ({
+      tweet_results: {
+        result: { __typename: 'Tweet', rest_id: postId, core: { user_results: { result: { rest_id: userId } } }, legacy },
+      },
+    })
+    const entry = (postId: string, userId: string, legacy?: object, ad?: object) => ({
+      entryId: `tweet-${postId}`,
+      content: { itemContent: { ...tweet(postId, userId, legacy), ...ad } },
+    })
+    const repost = (original: [string, string], ad?: object) =>
+      entry('1', '10', { retweeted_status_result: tweet(...original).tweet_results }, ad)
+    const removed = (
+      item: object,
+      filters: object,
+      resolutions: Record<string, JsonTrustResolution>,
+      viewerId?: string,
+    ) =>
+      processTimelineGraphqlPayload(
+        { instructions: [{ entries: [item] }] },
+        { filters: { ...DEFAULT_TRUST_FILTERS, ...filters }, resolutions, viewerId },
+      ).removed
+
+    it('never hides the posts of the signed-in user', () => {
+      const own = entry('7', '42')
+      const all = { trusted: true, mixed: true, distrusted: true, none: true }
+      const known = { 'user:42': 'none', 'post:7': 'distrusted' } as const
+      expect(removed(own, { none: true, distrusted: true }, known)).toBe(1)
+      expect(removed(own, { none: true, distrusted: true }, known, '42')).toBe(0)
+      expect(removed(own, all, {}, '42')).toBe(0)
+      expect(removed(own, all, {}, '43')).toBe(1)
+    })
+
+    it('hides a repost for its original author or post as well as for who reposts', () => {
+      const on = { distrusted: true, none: true }
+      const item = repost(['2', '66'])
+      expect(removed(item, on, { 'user:10': 'trusted', 'user:66': 'distrusted' })).toBe(1)
+      expect(removed(item, on, { 'user:10': 'trusted', 'post:2': 'distrusted' })).toBe(1)
+      expect(removed(item, on, { 'user:10': 'distrusted', 'user:66': 'trusted' })).toBe(1)
+      // "No evidence" is about who reposts only.
+      expect(removed(item, on, { 'user:10': 'trusted', 'user:66': 'none', 'post:2': 'none' })).toBe(0)
+      expect(removed(item, on, { 'user:10': 'none', 'user:66': 'trusted' })).toBe(1)
+      // An ad, and the own post in somebody's repost.
+      const ad = repost(['2', '66'], { promotedMetadata: {} })
+      expect(removed(ad, on, { 'user:66': 'distrusted' })).toBe(0)
+      expect(removed(repost(['2', '42']), on, { 'post:2': 'distrusted' }, '42')).toBe(0)
+    })
+
+    it('asks about the originals too, after everybody else', () => {
+      expect(
+        collectTimelineTweetSubjects({
+          instructions: [{ entries: [repost(['2', '66']), entry('3', '11')] }],
+        }).map(({ kind, id }) => `${kind}:${id}`),
+      ).toEqual(['user:10', 'post:1', 'user:11', 'post:3', 'user:66', 'post:2'])
     })
   })
 })

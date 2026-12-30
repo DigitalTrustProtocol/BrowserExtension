@@ -298,7 +298,7 @@ describe('HoverCardAugmentor', () => {
       '[data-attentionx-hovercard] .ax-open-panel',
     )
     expect(icon?.disabled).toBe(false)
-    expect(icon?.getAttribute('aria-label')).toBe('Open in Notes')
+    expect(icon?.getAttribute('aria-label')).toBe('Open in the panel')
     icon?.click()
     await vi.waitFor(() => {
       expect(sendMessage).toHaveBeenCalledWith(
@@ -437,5 +437,31 @@ describe('HoverCardAugmentor', () => {
     expect(strip?.textContent).not.toContain('Total')
 
     augmentor.stop()
+  })
+
+  it('becomes usable when the numeric id arrives after the card', async () => {
+    vi.useFakeTimers()
+    const augmentor = new HoverCardAugmentor()
+    try {
+      const card = buildHoverCard({ handle: 'newbie' })
+      augmentor.start()
+      expect(trustUserButton(card)?.disabled).toBe(true)
+
+      identitiesByHandle.set('newbie', { handle: 'newbie', twitterId: '55', observedAt: 1 })
+      seedUserTrust('55', 'newbie', {})
+      augmentor.onIdentities()
+      await vi.advanceTimersByTimeAsync(200)
+      expect(card.querySelectorAll('[data-attentionx-hovercard]')).toHaveLength(1)
+      expect(trustUserButton(card)?.disabled).toBe(false)
+
+      // Nothing is waited for any more.
+      await vi.advanceTimersByTimeAsync(200)
+      const waiting = vi.getTimerCount()
+      augmentor.onIdentities()
+      expect(vi.getTimerCount()).toBe(waiting)
+    } finally {
+      augmentor.stop()
+      vi.useRealTimers()
+    }
   })
 })

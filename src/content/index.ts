@@ -59,6 +59,7 @@ import {
   isRatingsOnlyGraphUpdate,
 } from '../shared/trust-graph-updated'
 import { APP_MODE_CHANGED_MESSAGE } from '../shared/app-mode'
+import { writeViewerDataset } from '../shared/json-trust-filter-messages'
 import { WOT_MAX_DEGREE_CHANGED_MESSAGE } from '../shared/wot-max-degree'
 import { WOT_FOLLOW_TRUST_THRESHOLD_CHANGED_MESSAGE } from '../shared/wot-follow-trust-threshold'
 import { initContentAppMode } from './app-mode'
@@ -404,6 +405,7 @@ async function forwardIdentityBatch(
 ): Promise<void> {
   const changed = applyIdentityObservations(batch.observations)
   if (changed && document.documentElement) scanner?.schedule()
+  if (changed) hoverCard.onIdentities()
   scheduleActiveAccountReport()
   // Profile UserDescription may have been visible before twitterId was known.
   profileBioObserver?.scan()
@@ -610,6 +612,7 @@ function scheduleActiveAccountReport(): void {
 async function reportActiveAccount(): Promise<void> {
   const account = resolveActiveAccount(identitiesByHandle)
   const twid = twitterIdFromTwidCookie()
+  writeViewerDataset(document, twid)
   const { decision, nextKey } = decideActiveAccountReport({
     account: account ?? null,
     twid,
@@ -668,6 +671,7 @@ function bootstrap(): void {
     onPostTrustResolved(postId)
   })
   jsonFilterBridge = startJsonTrustFilterBridge()
+  writeViewerDataset(document, twitterIdFromTwidCookie())
   pageServices.push(() => jsonFilterBridge?.stop())
   // Push filters ASAP so page-world can rewrite the first HomeTimeline fetch.
   void chrome.storage.local.get(X_AUGMENTATION_FEATURES_KEY).then((data) => {

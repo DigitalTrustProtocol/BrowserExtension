@@ -512,6 +512,8 @@ export class HoverCardAugmentor {
     card: HTMLElement
     host: HTMLElement
     key: string
+    /** X's answer with the numeric id can come after the card. */
+    waitsForId: boolean
     destroy(): void
   }
 
@@ -576,6 +578,11 @@ export class HoverCardAugmentor {
     this.setEnabled(false)
   }
 
+  /** The page learned numeric ids. An open card may have waited for one. */
+  onIdentities(): void {
+    if (this.#mounted?.waitsForId) this.#scheduleScan()
+  }
+
   /** Non-resetting 120 ms debounce — same pattern as ArticleScanner. */
   #scheduleScan(): void {
     if (!this.#enabled) return
@@ -608,7 +615,8 @@ export class HoverCardAugmentor {
     const twitterId =
       twitterIdFromFollowButton(card) ?? twitterIdFromBanner(card)
     if (twitterId) rememberObservedHandle(handle, twitterId)
-    const key = `${handle}:${twitterId ?? ''}`
+    const target = profileTargetForHandle(handle, twitterId)
+    const key = `${handle}:${target.twitterId ?? ''}`
     if (
       this.#mounted?.card === card &&
       this.#mounted.key === key &&
@@ -617,7 +625,6 @@ export class HoverCardAugmentor {
       return
     }
     this.#tearDown()
-    const target = profileTargetForHandle(handle, twitterId)
     const strip = createTrustStrip(target, () => {
       const displayName = readDisplayName(card)
       const verifiedBadge = cloneAuthorVerifiedBadge(card)
@@ -634,6 +641,7 @@ export class HoverCardAugmentor {
       card,
       host: strip.host,
       key,
+      waitsForId: target.twitterId === undefined,
       destroy: () => strip.destroy(),
     }
   }

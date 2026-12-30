@@ -21,7 +21,9 @@ import {
 import {
   JSON_TRUST_FILTER_SOURCE,
   JSON_TRUST_FILTER_VERSION,
+  MAX_JSON_TRUST_FILTER_SUBJECTS,
   parseJsonTrustFilterPageMessage,
+  readViewerDataset,
   type JsonTrustFilterResolveRequest,
 } from '../shared/json-trust-filter-messages'
 import { readTrustFiltersDataset } from '../shared/trust-filters-dataset'
@@ -193,7 +195,7 @@ export function createJsonTrustFilterController(
       version: JSON_TRUST_FILTER_VERSION,
       type: 'resolve-request',
       requestId,
-      subjects: missing.slice(0, 80),
+      subjects: missing.slice(0, MAX_JSON_TRUST_FILTER_SUBJECTS),
     }
 
     return new Promise((resolve) => {
@@ -237,6 +239,7 @@ export function createJsonTrustFilterController(
       const processed = processTimelineGraphqlPayload(payload, {
         filters: state.filters,
         resolutions: state.resolutions,
+        viewerId: readViewerDataset(target.document),
       })
 
       // HomeTimeline is XHR/sync — cannot await trust here. Fire resolve so
@@ -290,6 +293,7 @@ export function createJsonTrustFilterController(
       const processed = processTimelineGraphqlPayload(payload, {
         filters: state.filters,
         resolutions: state.resolutions,
+        viewerId: readViewerDataset(target.document),
       })
       if (processed.removed === 0) return response
 

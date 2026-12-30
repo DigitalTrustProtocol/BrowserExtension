@@ -17,6 +17,8 @@ export default function CredentialLoginStep({ onSuccess }: CredentialLoginStepPr
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [pin, setPin] = useState('');
+  const [passwordAgain, setPasswordAgain] = useState('');
+  const [pinAgain, setPinAgain] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [probed, setProbed] = useState(false);
@@ -44,6 +46,15 @@ export default function CredentialLoginStep({ onSuccess }: CredentialLoginStepPr
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    // A typing mistake would make a key that nobody can make again.
+    if (mode === 'create' && password !== passwordAgain) {
+      setError(t('key.passwordsNoMatch'));
+      return;
+    }
+    if (mode === 'create' && pin !== pinAgain) {
+      setError(t('wizard.credentialPinNoMatch'));
+      return;
+    }
     setBusy(true);
     try {
       const method =
@@ -151,6 +162,25 @@ export default function CredentialLoginStep({ onSuccess }: CredentialLoginStepPr
             />
             <div className={styles.hint}>{t('wizard.credentialPassword')}</div>
           </div>
+          {mode === 'create' ? (
+            <div className={styles.formGroup}>
+              <label htmlFor="credential-password-again">{t('key.confirmPassword')}</label>
+              <Input
+                id="credential-password-again"
+                type="password"
+                autoComplete="new-password"
+                enterKeyHint="next"
+                required
+                className={`${styles.credentialInput} ${styles.credentialPassword}`}
+                value={passwordAgain}
+                onChange={(ev) => {
+                  setPasswordAgain(ev.target.value);
+                  setError('');
+                }}
+                disabled={busy}
+              />
+            </div>
+          ) : null}
           <div className={styles.formGroup}>
             <label htmlFor="credential-pin">{t('wizard.credentialPin')}</label>
             <Input
@@ -159,7 +189,7 @@ export default function CredentialLoginStep({ onSuccess }: CredentialLoginStepPr
               type="text"
               inputMode="numeric"
               autoComplete="off"
-              enterKeyHint="done"
+              enterKeyHint={mode === 'create' ? 'next' : 'done'}
               required
               minLength={4}
               maxLength={8}
@@ -173,6 +203,27 @@ export default function CredentialLoginStep({ onSuccess }: CredentialLoginStepPr
               disabled={busy}
             />
           </div>
+          {mode === 'create' ? (
+            <div className={styles.formGroup}>
+              <label htmlFor="credential-pin-again">{t('wizard.credentialPinConfirm')}</label>
+              <Input
+                id="credential-pin-again"
+                type="text"
+                inputMode="numeric"
+                autoComplete="off"
+                enterKeyHint="done"
+                required
+                maxLength={8}
+                className={styles.credentialInput}
+                value={pinAgain}
+                onChange={(ev) => {
+                  setPinAgain(ev.target.value.replace(/\D/g, '').slice(0, 8));
+                  setError('');
+                }}
+                disabled={busy}
+              />
+            </div>
+          ) : null}
 
           {error ? (
             <div className={styles.error} role="alert">

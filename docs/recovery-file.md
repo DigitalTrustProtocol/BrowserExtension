@@ -15,6 +15,10 @@ Nothing is copied to Google. See [Google copy](#google-copy-off).
 | Settings → Nostr Keys | Save again at any time, with a password if wanted. Each key says whether it is backed up |
 | Settings → Bindings | Step 1 of the setup list |
 
+A download can be cancelled or blocked, and the browser does not tell. So after
+each save Attention asks **Did you save the file?** Only **Yes, I have it** marks
+the keys as backed up. Without an answer the reminder stays.
+
 A password is optional and off by default. Without one, anyone who has the file
 can use the keys, and the screen says so. With one, a forgotten password means
 the file is useless. For version 1 a lost key is the bigger risk.
@@ -67,7 +71,7 @@ the file is useless. For version 1 a lost key is the bigger risk.
 `attentionxSavedKeys` in `chrome.storage.local` lists public keys. A new key is
 not on it, so the reminder returns. A key is added when:
 
-- a recovery file with it is saved or opened;
+- a recovery file with it is opened, or saved and the user says so;
 - the user pasted the key, or was shown its phrase while creating it;
 - it was made from email, password, and PIN, which make the same key again;
 - the user says so in Bindings.

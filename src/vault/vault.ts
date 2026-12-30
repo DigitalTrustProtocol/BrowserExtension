@@ -25,6 +25,7 @@ import type { VaultPayload, Account, SafeAccount, MemoryAccount, MemoryVaultPayl
 import { assertValidAutoLockMs, isValidAutoLockMs } from './auto-lock-bounds.ts';
 import { hexToBytes, bytesToHex, arrayToBase64, base64ToArray } from './crypto/utils.ts';
 import browser from './browser.ts';
+import { AsyncLock } from './utils/async-lock.ts';
 import { sortAccountsByGeneration } from '../accounts/account-order.ts';
 import {
   boundTwitterIdsOf,
@@ -41,6 +42,13 @@ const KEEPALIVE_ALARM = 'vault-keepalive';
 const KEEPALIVE_PERIOD_MIN = 0.5;
 
 let _cryptoKey: CryptoKey | null = null;
+/** Belongs to `_cryptoKey`. A vault written with the salt of another key never opens again. */
+let _salt: Uint8Array | null = null;
+/**
+ * One change of the vault at a time. Not re-entrant: what runs inside must not
+ * call an exported function that takes the lock.
+ */
+const vaultLock = new AsyncLock();
 let _decrypted: MemoryVaultPayload | null = null;
 let _autoLockTimer: ReturnType<typeof setTimeout> | null = null;
 let _autoLockMs: number = AUTO_LOCK_DEFAULT_MS;
@@ -199,9 +207,8 @@ async function decrypt(key: CryptoKey, iv: Uint8Array, ciphertext: Uint8Array): 
 
 /**
  * Zero all in-memory key material in the current decrypted payload (if any).
- * Called on lock() and before any code path REPLACES `_decrypted` (create()
- * during password/lock-mode transitions, unlock() while already unlocked) so
- * stale key bytes never linger in the heap.
+ * Called on lock() and before create() replaces `_decrypted`, so stale key
+ * bytes never linger in the heap.
  */
 function zeroDecryptedKeys(): void {
   if (!_decrypted) return;
@@ -266,7 +273,11 @@ function clearKeepAlive(): void {
  * @param password - vault password (empty string for "Never lock" mode)
  * @param payload - { accounts: [...], activeAccountId: string }
  */
-export async function create(password: string, payload: VaultPayload): Promise<void> {
+export function create(password: string, payload: VaultPayload): Promise<void> {
+  return vaultLock.run(() => createNow(password, payload));
+}
+
+async function createNow(password: string, payload: VaultPayload): Promise<void> {
   // Enforce minimum password length when lockable (non-empty password)
   if (password.length > 0 && password.length < 8) {
     throw new Error('Password must be at least 8 characters');
@@ -282,10 +293,13 @@ export async function create(password: string, payload: VaultPayload): Promise<v
       salt: arrayToBase64(salt),
       iv: arrayToBase64(iv),
       ciphertext: arrayToBase64(ciphertext)
-    }
+    },
+    // Together, or a worker that stops here asks for a password there is not.
+    ...(password === '' ? { autoLockMs: 0 } : {}),
   });
 
   _cryptoKey = key;
+  _salt = salt;
   // Password-change / lock-mode transitions call create() while already
   // unlocked: zero the old key buffers before dropping the reference.
   zeroDecryptedKeys();
@@ -299,11 +313,16 @@ export async function create(password: string, payload: VaultPayload): Promise<v
 }
 
 /**
- * Unlock the vault with a password
+ * Unlock the vault with a password. On an open vault this only checks the
+ * password: what is in memory can be newer than what was read here.
  * @param password
  * @returns true if unlock succeeded
  */
-export async function unlock(password: string): Promise<boolean> {
+export function unlock(password: string): Promise<boolean> {
+  return vaultLock.run(() => unlockNow(password));
+}
+
+async function unlockNow(password: string): Promise<boolean> {
   const data = await browser.storage.local.get(STORAGE_KEY);
   const vault = data[STORAGE_KEY] as { salt: string; iv: string; ciphertext: string } | undefined;
   if (!vault) throw new Error('No vault found');
@@ -316,16 +335,17 @@ export async function unlock(password: string): Promise<boolean> {
 
   try {
     const json = await decrypt(key, iv, ciphertext);
+    if (_decrypted) {
+      resetAutoLock();
+      return true;
+    }
     const parsed = JSON.parse(json) as VaultPayload;
-    // Password re-verification while already unlocked (e.g. change-password
-    // flow) replaces _decrypted: zero the old buffers first. Only done AFTER a
-    // successful decrypt — a failed unlock must not wipe the current session.
-    zeroDecryptedKeys();
     _decrypted = {
       accounts: parsed.accounts.map(toMemoryAccount),
       activeAccountId: parsed.activeAccountId,
     };
     _cryptoKey = key;
+    _salt = salt;
     resetAutoLock();
     armKeepAlive();
     emitLockState();
@@ -366,6 +386,7 @@ export function lock(): void {
   zeroDecryptedKeys();
   _decrypted = null;
   _cryptoKey = null;
+  _salt = null;
   if (_autoLockTimer) {
     clearTimeout(_autoLockTimer);
     _autoLockTimer = null;
@@ -385,7 +406,11 @@ export function isLocked(): boolean {
  * Destroy the vault -- wipe encrypted data from storage and clear memory.
  * This is irreversible: all accounts and keys are permanently lost.
  */
-export async function destroy(): Promise<void> {
+export function destroy(): Promise<void> {
+  return vaultLock.run(destroyNow);
+}
+
+async function destroyNow(): Promise<void> {
   lock();
   await browser.storage.local.remove(STORAGE_KEY);
 }
@@ -403,19 +428,21 @@ export async function exists(): Promise<boolean> {
  * Never-lock empty shells left after removing the last account are destroyed.
  * Password-locked vaults are treated as usable (cannot inspect without unlock).
  */
-export async function hasUsableAccounts(): Promise<boolean> {
-  if (!(await exists())) return false;
+export function hasUsableAccounts(): Promise<boolean> {
+  return vaultLock.run(async () => {
+    if (!(await exists())) return false;
 
-  if (isLocked()) {
-    const unlocked = await unlock('');
-    if (!unlocked) return true;
-  }
+    if (isLocked()) {
+      const unlocked = await unlockNow('');
+      if (!unlocked) return true;
+    }
 
-  if (listAccounts().length === 0) {
-    await destroy();
-    return false;
-  }
-  return true;
+    if (listAccounts().length === 0) {
+      await destroyNow();
+      return false;
+    }
+    return true;
+  });
 }
 
 /**
@@ -551,10 +578,21 @@ function applyBindingsToAccount(
  * with `removeTwitterId` removes that one id; passing null alone clears all
  * (legacy). Silent auto-bind is gone, so suppressXAutoBind is not set.
  */
-export async function setAccountXBinding(
+export function setAccountXBinding(
   accountId: string,
   boundTwitterId: string | null,
   boundUpdatedAt: number | null = Date.now(),
+  options?: { removeTwitterId?: string },
+): Promise<void> {
+  return vaultLock.run(() =>
+    setAccountXBindingNow(accountId, boundTwitterId, boundUpdatedAt, options),
+  )
+}
+
+async function setAccountXBindingNow(
+  accountId: string,
+  boundTwitterId: string | null,
+  boundUpdatedAt: number | null,
   options?: { removeTwitterId?: string },
 ): Promise<void> {
   if (!_decrypted) throw new Error('Vault is locked')
@@ -607,14 +645,23 @@ export async function setAccountXBinding(
  * Persist Bio / Published Binding setup timestamps for one X binding.
  * Pass `null` to clear a field; omit to leave unchanged.
  */
-export async function setAccountBindingSetup(
+export function setAccountBindingSetup(
   accountId: string,
-  patch: {
-    twitterId?: string
-    bioUpdatedAt?: number | null
-    bioMismatchNpub?: string | null
-    publishedBindingAt?: number | null
-  },
+  patch: BindingSetupPatch,
+): Promise<void> {
+  return vaultLock.run(() => setAccountBindingSetupNow(accountId, patch))
+}
+
+interface BindingSetupPatch {
+  twitterId?: string
+  bioUpdatedAt?: number | null
+  bioMismatchNpub?: string | null
+  publishedBindingAt?: number | null
+}
+
+async function setAccountBindingSetupNow(
+  accountId: string,
+  patch: BindingSetupPatch,
 ): Promise<void> {
   if (!_decrypted) throw new Error('Vault is locked')
   const acct = _decrypted.accounts.find((a) => a.id === accountId)
@@ -668,38 +715,44 @@ export async function setAccountBindingSetup(
  * Add an account to the vault
  * @param account
  */
-export async function addAccount(account: Account): Promise<void> {
-  if (!_decrypted) throw new Error('Vault is locked');
-  if (_decrypted.accounts.some(a => a.id === account.id)) {
-    throw new Error('Account already exists in vault');
-  }
-  _decrypted.accounts.push(toMemoryAccount(account));
-  await save();
+export function addAccount(account: Account): Promise<void> {
+  return vaultLock.run(async () => {
+    if (!_decrypted) throw new Error('Vault is locked');
+    if (_decrypted.accounts.some(a => a.id === account.id)) {
+      throw new Error('Account already exists in vault');
+    }
+    _decrypted.accounts.push(toMemoryAccount(account));
+    await save();
+  });
 }
 
 /**
  * Remove an account from the vault
  * @param accountId
  */
-export async function removeAccount(accountId: string): Promise<void> {
-  if (!_decrypted) throw new Error('Vault is locked');
-  _decrypted.accounts = _decrypted.accounts.filter(a => a.id !== accountId);
-  if (_decrypted.activeAccountId === accountId) {
-    _decrypted.activeAccountId = _decrypted.accounts[0]?.id || null;
-  }
-  await save();
+export function removeAccount(accountId: string): Promise<void> {
+  return vaultLock.run(async () => {
+    if (!_decrypted) throw new Error('Vault is locked');
+    _decrypted.accounts = _decrypted.accounts.filter(a => a.id !== accountId);
+    if (_decrypted.activeAccountId === accountId) {
+      _decrypted.activeAccountId = _decrypted.accounts[0]?.id || null;
+    }
+    await save();
+  });
 }
 
 /**
  * Set the active account
  * @param accountId
  */
-export async function setActiveAccount(accountId: string): Promise<void> {
-  if (!_decrypted) throw new Error('Vault is locked');
-  const acct = _decrypted.accounts.find(a => a.id === accountId);
-  if (!acct) throw new Error('Account not found');
-  _decrypted.activeAccountId = accountId;
-  await save();
+export function setActiveAccount(accountId: string): Promise<void> {
+  return vaultLock.run(async () => {
+    if (!_decrypted) throw new Error('Vault is locked');
+    const acct = _decrypted.accounts.find(a => a.id === accountId);
+    if (!acct) throw new Error('Account not found');
+    _decrypted.activeAccountId = accountId;
+    await save();
+  });
 }
 
 /**
@@ -716,12 +769,14 @@ export function clearActiveAccount(): void {
 /**
  * Update the local nickname for a vault account (persists to the encrypted vault).
  */
-export async function updateAccountName(accountId: string, name: string): Promise<void> {
-  if (!_decrypted) throw new Error('Vault is locked');
-  const acct = _decrypted.accounts.find(a => a.id === accountId);
-  if (!acct) throw new Error('Account not found');
-  acct.name = name;
-  await save();
+export function updateAccountName(accountId: string, name: string): Promise<void> {
+  return vaultLock.run(async () => {
+    if (!_decrypted) throw new Error('Vault is locked');
+    const acct = _decrypted.accounts.find(a => a.id === accountId);
+    if (!acct) throw new Error('Account not found');
+    acct.name = name;
+    await save();
+  });
 }
 
 /**
@@ -748,8 +803,13 @@ export function setAutoLockTimeout(ms: number): void {
  * Re-encrypt the vault with a new password.
  * Avoids JSON round-trip of private keys (no intermediate hex strings).
  * @param newPassword - new vault password
+ * @param autoLockMs - stored in the same write, when the password comes or goes
  */
-export async function reEncrypt(newPassword: string): Promise<void> {
+export function reEncrypt(newPassword: string, autoLockMs?: number): Promise<void> {
+  return vaultLock.run(() => reEncryptNow(newPassword, autoLockMs));
+}
+
+async function reEncryptNow(newPassword: string, autoLockMs?: number): Promise<void> {
   if (!_cryptoKey || !_decrypted) throw new Error('Vault is locked');
   if (newPassword.length > 0 && newPassword.length < 8) {
     throw new Error('Password must be at least 8 characters');
@@ -757,6 +817,7 @@ export async function reEncrypt(newPassword: string): Promise<void> {
 
   const salt = crypto.getRandomValues(new Uint8Array(32));
   const newKey = await deriveKey(newPassword, salt);
+  if (!_decrypted) throw new Error('Vault is locked');
   const json = JSON.stringify(toStoragePayload(_decrypted));
   const { iv, ciphertext } = await encrypt(newKey, json);
 
@@ -766,23 +827,24 @@ export async function reEncrypt(newPassword: string): Promise<void> {
       salt: arrayToBase64(salt),
       iv: arrayToBase64(iv),
       ciphertext: arrayToBase64(ciphertext)
-    }
+    },
+    ...(autoLockMs === undefined ? {} : { autoLockMs }),
   });
 
+  // Locked in the meantime: the new key must not stay behind.
+  if (!_decrypted) return;
   _cryptoKey = newKey;
+  _salt = salt;
   resetAutoLock();
 }
 
 /**
- * Re-encrypt and save vault to storage
+ * Re-encrypt and save vault to storage. Only inside `vaultLock`.
  */
 async function save(): Promise<void> {
-  if (!_cryptoKey || !_decrypted) throw new Error('Vault is locked');
+  if (!_cryptoKey || !_decrypted || !_salt) throw new Error('Vault is locked');
 
-  const data = await browser.storage.local.get(STORAGE_KEY);
-  const vault = data[STORAGE_KEY] as { salt: string };
-  const salt = base64ToArray(vault.salt);
-
+  const salt = _salt;
   const json = JSON.stringify(toStoragePayload(_decrypted));
   const { iv, ciphertext } = await encrypt(_cryptoKey, json);
 

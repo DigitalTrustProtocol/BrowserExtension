@@ -624,7 +624,7 @@
   "graph.expandError": "Não foi possível expandir o nó",
   "graph.mode.path": "Caminho",
   "graph.mode.graph": "Grafo",
-  "graph.counts": "Nós {nodes} · Ligações {edges}",
+  "graph.counts": "{nodes} nós · {edges} ligações",
   "graph.truncated": "Truncado",
   "graph.refresh": "Atualizar grafo",
   "graph.staleHint": "Foram feitas novas declarações. Esta vista pode estar desatualizada.",

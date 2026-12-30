@@ -743,7 +743,7 @@
   "graph.expandError": "Knuden kunne ikke foldes ud",
   "graph.mode.path": "Sti",
   "graph.mode.graph": "Graf",
-  "graph.counts": "Knuder {nodes} · Forbindelser {edges}",
+  "graph.counts": "{nodes} knuder · {edges} forbindelser",
   "graph.truncated": "Afkortet",
   "graph.refresh": "Opdater graf",
   "graph.staleHint": "Der er lavet nye erklæringer. Denne visning kan være forældet.",

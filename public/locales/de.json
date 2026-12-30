@@ -624,7 +624,7 @@
   "graph.expandError": "Knoten konnte nicht erweitert werden",
   "graph.mode.path": "Pfad",
   "graph.mode.graph": "Graph",
-  "graph.counts": "Knoten {nodes} · Verbindungen {edges}",
+  "graph.counts": "{nodes} Knoten · {edges} Verbindungen",
   "graph.truncated": "Gekürzt",
   "graph.refresh": "Graph aktualisieren",
   "graph.staleHint": "Es gibt neue Aussagen. Diese Ansicht kann veraltet sein.",

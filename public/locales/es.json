@@ -624,7 +624,7 @@
   "graph.expandError": "No se pudo expandir el nodo",
   "graph.mode.path": "Ruta",
   "graph.mode.graph": "Grafo",
-  "graph.counts": "Nodos {nodes} · Conexiones {edges}",
+  "graph.counts": "{nodes} nodos · {edges} conexiones",
   "graph.truncated": "Recortado",
   "graph.refresh": "Actualizar grafo",
   "graph.staleHint": "Se han hecho nuevas declaraciones. Esta vista puede estar desactualizada.",

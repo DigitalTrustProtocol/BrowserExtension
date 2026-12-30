@@ -624,7 +624,7 @@
   "graph.expandError": "Impossible de déplier le nœud",
   "graph.mode.path": "Chemin",
   "graph.mode.graph": "Graphe",
-  "graph.counts": "Nœuds {nodes} · Liens {edges}",
+  "graph.counts": "{nodes} nœuds · {edges} liens",
   "graph.truncated": "Tronqué",
   "graph.refresh": "Actualiser le graphe",
   "graph.staleHint": "De nouvelles déclarations ont été faites. Cette vue peut être obsolète.",

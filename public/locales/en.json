@@ -743,7 +743,7 @@
   "graph.expandError": "Failed to expand node",
   "graph.mode.path": "Path",
   "graph.mode.graph": "Graph",
-  "graph.counts": "Nodes {nodes} · Edges {edges}",
+  "graph.counts": "{nodes} nodes · {edges} edges",
   "graph.truncated": "Truncated",
   "graph.refresh": "Refresh Graph",
   "graph.staleHint": "New statements have been made. This view may be out of date.",

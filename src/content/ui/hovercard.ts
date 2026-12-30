@@ -25,6 +25,7 @@ import { trustPillStyle, trustPillTones, X_TEXT } from '../../shared/trust-pill'
 import { trustLaunchLabelKey } from '../../shared/trust-score-format'
 import { cloneAuthorVerifiedBadge } from './verified-badge'
 import { openAuthorTrustOrPanel } from './operator-gate'
+import { createSaysList, saysListCss, saysOfTrust } from './says-list'
 
 const HOST_ATTR = 'data-attentionx-hovercard'
 const STYLE_ID = 'attentionx-hovercard-style'
@@ -201,6 +202,7 @@ export function trustStripCss(): string {
       font-weight: 600;
       line-height: 1.2;
     }
+    [${HOST_ATTR}] .ax-score-text { display: contents; }
     [${HOST_ATTR}] .ax-score-label { grid-column: 1; grid-row: 1; }
     [${HOST_ATTR}] .ax-score-count {
       grid-column: 2;
@@ -292,6 +294,33 @@ export function trustStripCss(): string {
     [${HOST_ATTR}] .ax-open-panel:hover:not(:disabled) { opacity: 1; }
     [${HOST_ATTR}] .ax-open-panel:disabled { opacity: .4; cursor: not-allowed; }
     [${HOST_ATTR}] .ax-open-panel svg { display: block; pointer-events: none; }
+    /* With the people below it, the count is one line and one bar. */
+    [${HOST_ATTR}].ax-with-says {
+      max-height: calc(100vh - 16px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    [${HOST_ATTR}].ax-with-says :is(.ax-score-percent, .ax-score-total) { display: none; }
+    [${HOST_ATTR}].ax-with-says .ax-body { margin-bottom: 12px; }
+    [${HOST_ATTR}].ax-with-says .ax-score-rows:not([hidden]) {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px 0;
+    }
+    [${HOST_ATTR}].ax-with-says .ax-score-row { display: contents; }
+    [${HOST_ATTR}].ax-with-says .ax-score-text {
+      grid-row: 1;
+      display: flex;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.2;
+    }
+    [${HOST_ATTR}].ax-with-says .distrust .ax-score-text { justify-content: flex-end; }
+    [${HOST_ATTR}].ax-with-says .ax-score-track { grid-row: 2; }
+    [${HOST_ATTR}].ax-with-says .distrust .ax-score-track { background: transparent; }
+    [${HOST_ATTR}].ax-with-says .distrust .ax-score-fill { margin-inline-start: auto; }
+    [${HOST_ATTR}] .ax-says { margin-top: 10px; }
   `
 }
 
@@ -379,10 +408,14 @@ function paintScoreBoard(host: HTMLElement, summary: TrustSummary): void {
   )
 }
 
-/** The score board with its Trust and Notes buttons, for one user. */
+/**
+ * The score board with its Trust and Notes buttons, for one user. With `says` it also
+ * lists the people behind the count, which X's own user card has no room for.
+ */
 export function createTrustStrip(
   target: Target,
   onTrust: () => void,
+  options: { says?: boolean } = {},
 ): {
   host: HTMLElement
   destroy(): void
@@ -401,13 +434,11 @@ export function createTrustStrip(
         <div class="ax-score-percent"></div>
         <div class="ax-score-rows">
           <div class="ax-score-row trust">
-            <span class="ax-score-label"></span>
-            <span class="ax-score-count"></span>
+            <span class="ax-score-text"><span class="ax-score-label"></span><span class="ax-score-count"></span></span>
             <span class="ax-score-track" aria-hidden="true"><span class="ax-score-fill"></span></span>
           </div>
           <div class="ax-score-row distrust">
-            <span class="ax-score-label"></span>
-            <span class="ax-score-count"></span>
+            <span class="ax-score-text"><span class="ax-score-label"></span><span class="ax-score-count"></span></span>
             <span class="ax-score-track" aria-hidden="true"><span class="ax-score-fill"></span></span>
           </div>
         </div>
@@ -422,6 +453,25 @@ export function createTrustStrip(
   let summary = emptyTrustSummary()
   const descriptor = trustDescriptor(target)
   let unsubscribe: (() => void) | undefined
+  const openPanel = () => {
+    if (!descriptor) return
+    void openSidePanel({
+      subject: descriptor.subject,
+      ...(descriptor.context !== undefined
+        ? { context: descriptor.context }
+        : {}),
+    }).catch(() => {
+      /* Notes surfaces the failure after the panel opens. */
+    })
+  }
+  const says = options.says ? createSaysList({ onSeeAll: openPanel, onHover: true }) : undefined
+  if (says) {
+    host.classList.add('ax-with-says')
+    const style = document.createElement('style')
+    style.textContent = saysListCss()
+    host.prepend(style)
+    host.querySelector('.ax-scoreboard')?.after(says.host)
+  }
 
   const paint = () => {
     const board = host.querySelector<HTMLElement>('.ax-scoreboard')
@@ -453,8 +503,10 @@ export function createTrustStrip(
     const key = descriptorKey(descriptor)
     const cached = trustStore.get(key)
     if (cached) summary = summarizeTrust(cached)
+    says?.set(saysOfTrust(cached))
     unsubscribe = trustStore.subscribe(key, (result) => {
       summary = result ? summarizeTrust(result) : emptyTrustSummary()
+      says?.set(saysOfTrust(result))
       paint()
     })
     trustStore.request(key, descriptor)
@@ -470,15 +522,7 @@ export function createTrustStrip(
     if (panel) {
       event.preventDefault()
       event.stopPropagation()
-      if (panel.disabled || !descriptor) return
-      void openSidePanel({
-        subject: descriptor.subject,
-        ...(descriptor.context !== undefined
-          ? { context: descriptor.context }
-          : {}),
-      }).catch(() => {
-        /* Notes surfaces the failure after the panel opens. */
-      })
+      if (!panel.disabled) openPanel()
       return
     }
     const button = (event.target as Element).closest<HTMLButtonElement>(
@@ -495,6 +539,7 @@ export function createTrustStrip(
     destroy() {
       unsubscribe?.()
       unsubscribeMode()
+      says?.destroy()
       host.remove()
     },
   }

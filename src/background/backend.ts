@@ -2379,7 +2379,11 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid kind 0 profile batch')
         }
-        return this.#getKind0Profiles(request.pubkeys, request.lookup === true)
+        return this.#getKind0Profiles(
+          request.pubkeys,
+          request.lookup === true,
+          request.storedOnly === true,
+        )
       case 'GET_WOT_AUTO_LOWER':
         assertVersion(request)
         return { enabled: this.#wotAutoLowerEnabled() }
@@ -8020,6 +8024,7 @@ export class AttentionXBackend {
   async #getKind0Profiles(
     pubkeys: readonly string[],
     lookup = false,
+    storedOnly = false,
   ): Promise<Record<string, Record<string, unknown> | null>> {
     const unique = [
       ...new Set(
@@ -8052,9 +8057,10 @@ export class AttentionXBackend {
         continue
       }
       if (
-        !lookup &&
-        !operatorPubkeys.has(pubkey) &&
-        !this.#externalProfilesEnabled()
+        storedOnly ||
+        (!lookup &&
+          !operatorPubkeys.has(pubkey) &&
+          !this.#externalProfilesEnabled())
       ) {
         results[pubkey] = null
         continue

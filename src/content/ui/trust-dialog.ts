@@ -31,6 +31,7 @@ import { trustWarningText } from '../../shared/trust-score-format'
 import { formatTrustScore, patternForTone, TONE_COLORS } from './signals'
 import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
 import { keepKeysInside } from './popover'
+import { createSaysList, saysListCss, saysOfTrust, type SaysList } from './says-list'
 import { applyPageColorScheme } from './theme'
 
 const DIALOG_STYLE = `
@@ -215,6 +216,7 @@ const DIALOG_STYLE = `
   }
   .nostr-user[hidden] { display: none; }
   .nostr-user:hover { text-decoration: underline; }
+  .says-place[hidden] { display: none; }
   .demo-notice {
     padding: 8px 10px;
     border-radius: 8px;
@@ -269,6 +271,7 @@ const DIALOG_STYLE = `
     accent-color: var(--ax-trust);
   }
   ${actionButtonCss()}
+  ${saysListCss()}
   .message {
     min-height: 1.2em;
     font-size: 13px;
@@ -322,6 +325,8 @@ export class TrustDialog {
   readonly #subtitle?: string
   readonly #verifiedBadge?: SVGElement
   readonly #onPublished?: () => void
+  /** What the others said. Your own note is in the field. */
+  readonly #says: SaysList
   #descriptor?: TrustDescriptor
   #unsubscribe?: () => void
   #unsubscribeMode?: () => void
@@ -375,6 +380,7 @@ export class TrustDialog {
         <div class="verdict"></div>
         <div class="warning" hidden>${warningIcon(16)}<span class="warning-text"></span></div>
         <div class="demo-notice" hidden role="status"></div>
+        <div class="says-place" hidden></div>
         <div>
           <label class="note-label" for="ax-trust-note">${t('content.dialog.noteLabel')}</label>
           <textarea
@@ -410,6 +416,9 @@ export class TrustDialog {
         <div class="footnote" hidden></div>
       </div>
     `
+
+    this.#says = createSaysList({ onSeeAll: () => void this.#openPanel() })
+    this.#root.querySelector('.says-place')?.append(this.#says.host)
 
     this.#root.addEventListener('click', (event) => {
       const el = (event.target as Element).closest<HTMLElement>(
@@ -492,6 +501,7 @@ export class TrustDialog {
     this.#unsubscribe = undefined
     this.#unsubscribeMode?.()
     this.#unsubscribeMode = undefined
+    this.#says.destroy()
     this.host.remove()
     this.#previousFocus?.focus?.()
     this.#previousFocus = null
@@ -692,6 +702,14 @@ export class TrustDialog {
       const text = author ? trustWarningText(this.#summary, t) : undefined
       warning.hidden = !text
       warning.querySelector('.warning-text')!.textContent = text ?? ''
+    }
+    const saysPlace = this.#root.querySelector<HTMLElement>('.says-place')
+    if (saysPlace) {
+      const result = this.#descriptor
+        ? trustStore.get(descriptorKey(this.#descriptor))
+        : undefined
+      this.#says.set(saysOfTrust(result).filter((row) => !row.own))
+      saysPlace.hidden = this.#says.host.hidden
     }
     const nostrUser = this.#root.querySelector<HTMLElement>('.nostr-user')
     if (nostrUser) nostrUser.hidden = !author || !this.#summary.signer

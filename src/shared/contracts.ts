@@ -1150,6 +1150,8 @@ export type ExtensionRequest =
        * automatic loading of external profiles is off.
        */
       lookup?: boolean
+      /** Ask no relay: a card on X opens while the user only reads. */
+      storedOnly?: boolean
     })
   | (VersionedRequest & { type: 'GET_WOT_AUTO_LOWER' })
   | (VersionedRequest & {

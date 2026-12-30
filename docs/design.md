@@ -477,7 +477,9 @@ post, so none of it goes to a relay. The picture stays on X. A picture that X hi
 behind a warning is not taken.
 
 The post panel rates the artifact with kind `37914`. Stars, labels, and an
-optional collapsed note stay as they are. The author control opens the Avatar
+optional collapsed note stay as they are. The list of ratings has those with a note first,
+then the others, each by name. The list about a person is by name only: it also has
+strangers, and a note must not lift them to the top. The author control opens the Avatar
 panel of the post's author.
 
 ### 4.5 Trust popup
@@ -504,6 +506,10 @@ and the field is omitted, the publish writes `delegate="1"`.
 - When a key is known behind the X user, the dialog has a link, **Go to the
   Nostr user**. It opens the Signer panel, where the key can be trusted by
   itself.
+
+The dialog on x.com lists what the others said, with their notes, above the field for your
+own. The cards on the timeline have the same list: see
+[x-page-chrome.md](x-page-chrome.md).
 
 On a subject you trust or distrust yourself, the score popup shows the degree 1
 score: what the people you trust directly say. When they have come to disagree

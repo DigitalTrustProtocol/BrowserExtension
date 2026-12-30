@@ -374,6 +374,21 @@ export function sortAuthorsByName(
   })
 }
 
+/**
+ * Those who wrote something first, each group in the order it had. Only for the ratings
+ * of a post, which are all from the network. The list about a person also has strangers,
+ * and a note must not lift them to the top.
+ */
+export function notesFirst(
+  authors: readonly string[],
+  hasNote: (author: string) => boolean,
+): string[] {
+  return [
+    ...authors.filter((author) => hasNote(author)),
+    ...authors.filter((author) => !hasNote(author)),
+  ]
+}
+
 export function matchesAuthorFilter(
   pubkey: string,
   profile: StatementAuthorDisplay | undefined,
@@ -1489,7 +1504,9 @@ function RatingStatementScan({ rating }: { rating: RatingQueryResult }) {
   }, [claims])
 
   const visibleAuthors = useMemo(() => {
-    return sortAuthorsByName(authors, profiles).filter((author) => {
+    const hasNote = (author: string) =>
+      statementContentLine(claimByAuthor.get(author.toLowerCase())?.content) !== null
+    return notesFirst(sortAuthorsByName(authors, profiles), hasNote).filter((author) => {
       const claim = claimByAuthor.get(author.toLowerCase())
       if (!claim) return false
       if (!matchesStarFilter(claim.score, starFilter)) return false

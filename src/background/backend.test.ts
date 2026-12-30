@@ -3057,6 +3057,17 @@ describe('AttentionXBackend integration', () => {
       })
     expect(await profiles(false)).toEqual({ [stranger]: null })
     expect(relay.queryEventFilters).toEqual([])
+    // A card that opens while the user only reads never asks a relay.
+    expect(
+      await backend.handleRequest({
+        type: 'GET_KIND0_PROFILES',
+        version: 1,
+        pubkeys: [stranger],
+        lookup: true,
+        storedOnly: true,
+      }),
+    ).toEqual({ [stranger]: null })
+    expect(relay.queryEventFilters).toEqual([])
     expect(await profiles(true)).toMatchObject({
       [stranger]: { name: 'Pasted Person' },
     })

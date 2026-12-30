@@ -25,6 +25,7 @@ import {
   shortenPubkey,
   signerBindingNote,
   personSubject,
+  notesFirst,
   sortAuthorsByName,
   statementPeople,
   statementRowId,
@@ -348,6 +349,18 @@ describe('sortAuthorsByName', () => {
         cc: { handle: 'bob' },
       }),
     ).toEqual(['bb', 'cc', 'aa'])
+  })
+})
+
+describe('notesFirst', () => {
+  it('lists those who wrote something first, each group in its own order', () => {
+    const wrote = new Set(['cc', 'bb'])
+    expect(notesFirst(['aa', 'bb', 'cc', 'dd'], (author) => wrote.has(author))).toEqual([
+      'bb',
+      'cc',
+      'aa',
+      'dd',
+    ])
   })
 })
 

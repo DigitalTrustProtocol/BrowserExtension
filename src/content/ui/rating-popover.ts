@@ -14,9 +14,7 @@ import { trustDescriptor } from '../trust-helpers'
 import { descriptorKey, sendMessage } from '../trust-store'
 import { ratingStore } from '../rating-store'
 import {
-  formatRatingScore,
   starRowFill,
-  summarizeRating,
   toneForRatingScore,
 } from '../rating-summary'
 import type { RatingQueryResult } from '../../graph'
@@ -25,96 +23,44 @@ import {
   type FollowTrustBand,
 } from '../../shared/wot-follow-trust-threshold'
 import type { Target } from '../types'
-import { actionIcon, notesPanelIcon, ratingStarIcon, X_FONT } from './icons'
+import { actionIcon, ratingStarIcon } from './icons'
 import { closePopover, openPopover } from './popover'
 import { capCardTitle } from './card-title'
 import { TONE_COLORS } from './signals'
+import { ratingCardCss, ratingHeader } from './rating-card'
 import {
   claimsForPolarity,
   labelsForScore,
+  quickLabelText,
   type RatingClaimPolarity,
   type RatingQuickClaim,
-  type RatingQuickClaimId,
 } from './rating-claims'
+import { createSaysList, saysOfRating } from './says-list'
 
 const STAR_SCORES = ['20', '40', '60', '80', '100'] as const
 
-function quickLabelText(id: RatingQuickClaimId): string {
-  switch (id) {
-    case 'insightful':
-      return t('content.rating.labelInsightful')
-    case 'genuine':
-      return t('content.rating.labelGenuine')
-    case 'funny':
-      return t('content.rating.labelFunny')
-    case 'ai-slop':
-      return t('content.rating.labelAiSlop')
-    case 'misleading':
-      return t('content.rating.labelMisleading')
-    case 'spam':
-      return t('content.rating.labelSpam')
-    default: {
-      const _exhaustive: never = id
-      return _exhaustive
-    }
+const popoverStyle = (): string => `
+  ${ratingCardCss()}
+  .divider {
+    height: 0;
+    border-top: 1px solid color-mix(in srgb, currentColor 16%, transparent);
   }
-}
-
-const POPOVER_STYLE = `
-  * { box-sizing: border-box; }
-  .card {
-    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-    border-radius: 12px;
-    background: #ffffff;
-    color: #0f1419;
-    font-family: ${X_FONT};
-    font-size: 13px;
-    line-height: 1.4;
-    padding: 12px 12px 10px;
-    min-width: 248px;
-    max-width: min(300px, 85vw);
+  .yours {
     display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  :host-context([data-ax-color-scheme="dark"]) .card,
-  .card.dark {
-    background: #16181c;
-    color: #e7e9ea;
-  }
-  .header {
-    display: flex;
-    align-items: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
-  }
-  .title {
+    font-size: 11px;
     font-weight: 700;
-    font-size: 14px;
+    letter-spacing: .02em;
+    opacity: .64;
+  }
+  .yours .post {
     min-width: 0;
-    flex: 1;
+    font-weight: 400;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .open-panel {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    margin: 0;
-    padding: 0;
-    border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
-    border-radius: 999px;
-    background: transparent;
-    color: inherit;
-    cursor: pointer;
-    display: inline-grid;
-    place-items: center;
-    opacity: 0.85;
-  }
-  .open-panel:hover { opacity: 1; }
-  .open-panel:disabled { opacity: .5; cursor: default; }
-  .open-panel svg { display: block; }
   .stars {
     display: flex;
     gap: 4px;
@@ -139,12 +85,13 @@ const POPOVER_STYLE = `
   .stars.tone-misleading .star-btn[aria-pressed="true"] { color: ${TONE_COLORS.misleading}; }
   .star-btn:disabled { opacity: .5; cursor: default; }
   .claims {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
   .claim-group {
     display: flex;
+    min-width: 0;
     flex-direction: column;
     gap: 4px;
   }
@@ -159,13 +106,13 @@ const POPOVER_STYLE = `
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 6px;
     width: 100%;
     border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
     background: transparent;
     color: inherit;
     border-radius: 8px;
-    padding: 6px 10px;
+    padding: 6px 8px;
     font: inherit;
     font-size: 13px;
     cursor: pointer;
@@ -195,7 +142,7 @@ const POPOVER_STYLE = `
     opacity: .88;
   }
   .claim-cancel {
-    margin-top: 2px;
+    grid-column: 1 / -1;
     color: ${TONE_COLORS.misleading};
     border-color: color-mix(in srgb, ${TONE_COLORS.misleading} 28%, transparent);
     justify-content: center;
@@ -204,7 +151,7 @@ const POPOVER_STYLE = `
   .claim-cancel svg { flex-shrink: 0; }
   .comment {
     width: 100%;
-    min-height: 56px;
+    min-height: 46px;
     resize: vertical;
     border-radius: 8px;
     border: 1px solid color-mix(in srgb, currentColor 18%, transparent);
@@ -213,24 +160,6 @@ const POPOVER_STYLE = `
     font: inherit;
     padding: 6px 8px;
   }
-  .row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .who {
-    border: 0;
-    background: transparent;
-    color: inherit;
-    font: inherit;
-    font-size: 12px;
-    text-align: left;
-    padding: 0;
-    cursor: pointer;
-    text-decoration: underline;
-  }
-  .who:disabled { opacity: .5; cursor: default; }
   .message {
     min-height: 1.2em;
     font-size: 12px;
@@ -286,7 +215,7 @@ export function openRatingPopover(options: {
   let hasTypedNote = () => false
 
   openPopover(options.anchor, (container) => {
-    container.innerHTML = `<style>${POPOVER_STYLE}</style>`
+    container.innerHTML = `<style>${popoverStyle()}</style>`
     const card = document.createElement('div')
     card.className = 'card'
     container.append(card)
@@ -296,6 +225,22 @@ export function openRatingPopover(options: {
     let closedForCommit = false
     /** The saved note in the field. Another text there is the user's own. */
     let savedNote = ''
+    /** What the others said. Your own note is in the field. */
+    const others = createSaysList({ onSeeAll: openPanel })
+
+    function openPanel(): void {
+      void openSidePanel({
+        subject,
+        context: ratingContext,
+        ...(options.postChrome ? { postChrome: options.postChrome } : {}),
+      }).catch((error: unknown) => {
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : t('content.rating.openPanelError'),
+        )
+      })
+    }
 
     function currentOwn() {
       return ratingStore.get(key)?.own
@@ -356,7 +301,7 @@ export function openRatingPopover(options: {
       band: FollowTrustBand,
       locked: boolean,
     ): HTMLButtonElement {
-      const label = quickLabelText(claim.id)
+      const label = quickLabelText(claim.id) ?? claim.id
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = `claim-btn tone-${toneForRatingScore(Number(claim.score), band)}`
@@ -388,9 +333,8 @@ export function openRatingPopover(options: {
     function paint(): void {
       const result = ratingStore.get(key)
       const band = ratingFollowTrustBand(result)
-      const summary = result ? summarizeRating(result) : undefined
       const own = result?.own
-      const avgLabel = summary ? formatRatingScore(summary) : undefined
+      const rated = (result?.claims.length ?? 0) > 0
       const title = capCardTitle(options.title ?? t('content.rating.title'))
       const liveComment = card.querySelector<HTMLTextAreaElement>('textarea')
       let commentDraft = liveComment?.value ?? options.initialNote ?? ''
@@ -410,33 +354,24 @@ export function openRatingPopover(options: {
       const commentEnd = liveComment?.selectionEnd
 
       card.replaceChildren()
-      const heading = document.createElement('div')
-      heading.className = 'header'
-      const titleEl = document.createElement('div')
-      titleEl.className = 'title'
-      titleEl.textContent = title
-      const openPanel = document.createElement('button')
-      openPanel.type = 'button'
-      openPanel.className = 'open-panel'
-      openPanel.disabled = busy
-      openPanel.title = t('content.card.openPanel')
-      openPanel.setAttribute('aria-label', t('content.card.openPanel'))
-      openPanel.innerHTML = notesPanelIcon(16)
-      openPanel.addEventListener('click', () => {
-        void openSidePanel({
-          subject,
-          context: ratingContext,
-          ...(options.postChrome ? { postChrome: options.postChrome } : {}),
-        }).catch((error: unknown) => {
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : t('content.rating.openPanelError'),
-          )
-        })
-      })
-      heading.append(titleEl, openPanel)
-      card.append(heading)
+      card.append(
+        ratingHeader({ result, title, disabled: busy, onOpenPanel: openPanel }),
+      )
+      if (rated) {
+        others.set(saysOfRating(result).filter((row) => !row.own))
+        const divider = document.createElement('div')
+        divider.className = 'divider'
+        divider.hidden = others.host.hidden
+        const yours = document.createElement('div')
+        yours.className = 'yours'
+        const yoursText = document.createElement('span')
+        yoursText.textContent = t('content.rating.yours')
+        const post = document.createElement('span')
+        post.className = 'post'
+        post.textContent = title
+        yours.append(yoursText, post)
+        card.append(others.host, divider, yours)
+      }
 
       const textarea = document.createElement('textarea')
       textarea.className = 'comment'
@@ -503,36 +438,6 @@ export function openRatingPopover(options: {
         claims.append(clear)
       }
       card.append(claims)
-
-      const row = document.createElement('div')
-      row.className = 'row'
-      const who = document.createElement('button')
-      who.type = 'button'
-      who.className = 'who'
-      who.disabled = busy
-      const count = summary?.claimCount ?? 0
-      who.textContent =
-        avgLabel !== undefined
-          ? t(count === 1 ? 'content.rating.whoRatedAvgOne' : 'content.rating.whoRatedAvg', {
-              count: String(count),
-              avg: avgLabel,
-            })
-          : t('content.rating.whoRatedEmpty')
-      who.addEventListener('click', () => {
-        void openSidePanel({
-          subject,
-          context: ratingContext,
-          ...(options.postChrome ? { postChrome: options.postChrome } : {}),
-        }).catch((error: unknown) => {
-          setMessage(
-            error instanceof Error
-              ? error.message
-              : t('content.rating.openPanelError'),
-          )
-        })
-      })
-      row.append(who)
-      card.append(row)
 
       if (message) {
         const msg = document.createElement('div')
@@ -623,6 +528,9 @@ export function openRatingPopover(options: {
     })
     ratingStore.request(key, descriptor)
     paint()
-    return () => unsub()
+    return () => {
+      unsub()
+      others.destroy()
+    }
   }, () => hasTypedNote())
 }

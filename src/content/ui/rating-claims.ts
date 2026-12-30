@@ -1,3 +1,5 @@
+import { t } from '../i18n'
+
 /**
  * Quick 37914 labels for the post star popover.
  * Each shortcut maps onto a whole-star score so the tap is obvious.
@@ -49,4 +51,29 @@ export function claimsForPolarity(
   polarity: RatingClaimPolarity,
 ): RatingQuickClaim[] {
   return RATING_QUICK_CLAIMS.filter((claim) => claim.polarity === polarity)
+}
+
+/** The word for a label. Undefined for a label of another app. */
+export function quickLabelText(label: string): string | undefined {
+  const id = RATING_QUICK_CLAIMS.find((claim) => claim.id === label)?.id
+  switch (id) {
+    case 'insightful':
+      return t('content.rating.labelInsightful')
+    case 'genuine':
+      return t('content.rating.labelGenuine')
+    case 'funny':
+      return t('content.rating.labelFunny')
+    case 'ai-slop':
+      return t('content.rating.labelAiSlop')
+    case 'misleading':
+      return t('content.rating.labelMisleading')
+    case 'spam':
+      return t('content.rating.labelSpam')
+    case undefined:
+      return undefined
+    default: {
+      const _exhaustive: never = id
+      return _exhaustive
+    }
+  }
 }

@@ -118,9 +118,31 @@ website or a video, says which post it is. Else the text up to its first link do
 hides the link when it shows the website. If X sent only one ad of the account, it is
 that one. When several fit there is no star, as a rating must never land on another post.
 
-**Hover on a post.** The name and avatar open X's user card (UserHover). Our
-trust text opens our own score card (`score-card.ts`) with the same score board.
-A click on the text opens the user panel.
+**Rest to read, click to answer.** The name and avatar open X's user card (UserHover).
+Our trust text opens our own score card (`score-card.ts`): the count, and the people
+behind it with their notes. A click on the text opens the user panel. The star opens a
+card with the rating and the notes (`rating-card.ts`), and a click on it the window to
+rate, with the same notes above your own rating. A star without a rating opens nothing
+on hover. Both cards share `rest-card.ts`: they open after 300 ms, close when the pointer
+leaves or the page scrolls, and never take the place of an open window. Touch has no
+hover, so everything in a card is in the window or the panel as well.
+
+**The list of notes** (`says-list.ts`) is the same in both cards, in the window to rate, and
+in the trust dialog:
+
+- Three rows at most: those with a note, the newest first. Without any note, the people
+  and their answers. The others are a number with three small photos, and **See all** opens
+  the panel.
+- Only the people whose answer is in the score. The panel's list about a person also has
+  strangers; they never appear on the timeline.
+- Your own answer is not listed where you can change it: its note is in the field.
+- A note is plain text on one line that wraps. No links. One of another app is cut at 144
+  characters.
+- Photos come from X only. A Nostr user has the purple mark, as a picture on another server
+  would tell that server who is reading. In the cards that open on hover a name that is not
+  stored stays an npub: nothing is asked from a relay (`storedOnly`). In the windows that
+  open on a click the setting for Nostr profiles decides, as in the panel.
+- X's own user card has the score board without the list. It has no room for it.
 
 Pick **UserRail vs UserRow** from layout, not URL:
 

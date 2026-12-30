@@ -40,7 +40,9 @@ import {
   setPostTone,
 } from './signals'
 import { createTrustScoreLabel, type TrustScoreLabel } from './score'
-import { attachScoreCard, type ScoreCardHover } from './score-card'
+import { attachRatingCard } from './rating-card'
+import type { RestCard } from './rest-card'
+import { attachScoreCard } from './score-card'
 import { openAuthorTrustOrPanel, openPostRatingOrPanel } from './operator-gate'
 
 export {
@@ -96,8 +98,9 @@ interface ArticleState {
   authorMetaMount?: HTMLElement
   authorChip?: TrustChip
   authorScore?: TrustScoreLabel
-  scoreCard?: ScoreCardHover
+  scoreCard?: RestCard
   postStar?: RatingStar
+  ratingCard?: RestCard
   targets: ArticleTargets
 }
 
@@ -177,6 +180,7 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
     state.scoreCard?.destroy()
     state.authorScore?.destroy()
     state.authorMetaMount?.remove()
+    state.ratingCard?.destroy()
     state.postStar?.destroy()
     state.overlay?.remove()
     clearArticlePostSelection(article)
@@ -289,11 +293,23 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
       if (features.star && targets.postTarget) {
         state.postStar = createRatingStar({
           title: t('content.rating.starTitle'),
-          onClick: (anchor) =>
+          hoverCard: true,
+          onClick: (anchor) => {
+            state.ratingCard?.close()
             openRating(article, state.targets, anchor, () => {
               state.postStar?.flashConfirm()
-            }),
-          onScoreClick: () => openPost(article, state.targets),
+            })
+          },
+          onScoreClick: () => {
+            state.ratingCard?.close()
+            openPost(article, state.targets)
+          },
+        })
+        // On the host, not on the star itself: that is the anchor of the window to rate,
+        // which stays open when the pointer leaves.
+        state.ratingCard = attachRatingCard(state.postStar.host, {
+          target: () => state.targets.postTarget,
+          onOpenPanel: () => openPost(article, state.targets),
         })
         placePostActionStar(article, state.postStar.host)
       }

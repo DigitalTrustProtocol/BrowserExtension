@@ -4,11 +4,8 @@ import { resetContentI18nForTests } from '../i18n'
 import { trustStore } from '../trust-store'
 import { closePopover, destroyPopover, openPopover } from './popover'
 import { profileTargetForHandle } from './profile-target'
-import {
-  attachScoreCard,
-  SCORE_CARD_CLOSE_MS,
-  SCORE_CARD_OPEN_MS,
-} from './score-card'
+import { REST_CARD_CLOSE_MS, REST_CARD_OPEN_MS } from './rest-card'
+import { attachScoreCard } from './score-card'
 
 const card = () =>
   document
@@ -44,7 +41,7 @@ describe('attachScoreCard', () => {
     const { anchor, fire } = setup()
     fire(anchor, 'pointerenter')
     expect(card()).toBeFalsy()
-    vi.advanceTimersByTime(SCORE_CARD_OPEN_MS)
+    vi.advanceTimersByTime(REST_CARD_OPEN_MS)
     expect(card()?.querySelector('.ax-scoreboard')).toBeTruthy()
   })
 
@@ -53,28 +50,28 @@ describe('attachScoreCard', () => {
     fire(anchor, 'pointerenter')
     fire(anchor, 'pointerleave')
     fire(anchor, 'pointerenter', 'touch')
-    vi.advanceTimersByTime(SCORE_CARD_OPEN_MS * 2)
+    vi.advanceTimersByTime(REST_CARD_OPEN_MS * 2)
     expect(card()).toBeFalsy()
   })
 
   it('stays open while the pointer is on the card, then closes', () => {
     const { anchor, fire } = setup()
     fire(anchor, 'pointerenter')
-    vi.advanceTimersByTime(SCORE_CARD_OPEN_MS)
+    vi.advanceTimersByTime(REST_CARD_OPEN_MS)
     const container = card()!.parentElement!
     fire(anchor, 'pointerleave')
     fire(container, 'pointerenter')
-    vi.advanceTimersByTime(SCORE_CARD_CLOSE_MS * 2)
+    vi.advanceTimersByTime(REST_CARD_CLOSE_MS * 2)
     expect(card()).toBeTruthy()
     fire(container, 'pointerleave')
-    vi.advanceTimersByTime(SCORE_CARD_CLOSE_MS)
+    vi.advanceTimersByTime(REST_CARD_CLOSE_MS)
     expect(card()).toBeFalsy()
   })
 
   it('closes and hands over when Trust is pressed', () => {
     const { anchor, fire, onTrust } = setup()
     fire(anchor, 'pointerenter')
-    vi.advanceTimersByTime(SCORE_CARD_OPEN_MS)
+    vi.advanceTimersByTime(REST_CARD_OPEN_MS)
     card()!.querySelector<HTMLButtonElement>('.ax-open-dialog')!.click()
     expect(onTrust).toHaveBeenCalledTimes(1)
     expect(card()).toBeFalsy()
@@ -87,9 +84,9 @@ describe('attachScoreCard', () => {
     const closed = vi.fn()
     openPopover(star, () => closed)
     fire(anchor, 'pointerenter')
-    vi.advanceTimersByTime(SCORE_CARD_OPEN_MS)
+    vi.advanceTimersByTime(REST_CARD_OPEN_MS)
     fire(anchor, 'pointerleave')
-    vi.advanceTimersByTime(SCORE_CARD_CLOSE_MS)
+    vi.advanceTimersByTime(REST_CARD_CLOSE_MS)
     expect(card()).toBeFalsy()
     expect(closed).not.toHaveBeenCalled()
     closePopover()
@@ -99,7 +96,7 @@ describe('attachScoreCard', () => {
     const { anchor, fire, hover } = setup()
     fire(anchor, 'pointerenter')
     hover.destroy()
-    vi.advanceTimersByTime(SCORE_CARD_OPEN_MS)
+    vi.advanceTimersByTime(REST_CARD_OPEN_MS)
     expect(card()).toBeFalsy()
   })
 })

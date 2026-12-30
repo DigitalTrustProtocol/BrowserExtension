@@ -184,6 +184,8 @@ export function createRatingStar(options: {
   onClick: (anchor: HTMLElement) => void
   /** Number beside the star. Opens the post panel; the glyph keeps `onClick`. */
   onScoreClick?: () => void
+  /** A card opens on a star with a rating, so no tooltip on top of it. */
+  hoverCard?: boolean
 }): RatingStar {
   const host = document.createElement('span')
   host.dataset.attentionxChip = 'post'
@@ -240,6 +242,12 @@ export function createRatingStar(options: {
     controls.className = `controls ${tone}`
   }
 
+  function paintTitle(): void {
+    if (options.hoverCard && currentScore !== null) button.removeAttribute('title')
+    else button.title = currentLabel
+    button.setAttribute('aria-label', currentLabel)
+  }
+
   function paintStar(): void {
     const score = currentScore
     paintButtonClasses()
@@ -248,6 +256,7 @@ export function createRatingStar(options: {
       score === null
         ? ratingStarIcon('none', 19)
         : ratingStarIcon(starFillFromAverage(score), 19)
+    paintTitle()
   }
 
   function clearConfirmTimer(): void {
@@ -315,8 +324,7 @@ export function createRatingStar(options: {
       if (label === currentLabel) return
       currentLabel = label
       if (loading) return
-      button.title = label
-      button.setAttribute('aria-label', label)
+      paintTitle()
     },
     setLoading(next, nextBusyLabel) {
       if (loading === next) {
@@ -344,8 +352,6 @@ export function createRatingStar(options: {
         button.removeAttribute('aria-busy')
       }
       paintStar()
-      button.title = currentLabel
-      button.setAttribute('aria-label', currentLabel)
     },
     flashConfirm() {
       if (!host.isConnected || loading) return

@@ -172,15 +172,25 @@ describe('identity observer on the page', () => {
     },
   )
 
-  it('looks at no answer of X before the user has agreed', async () => {
-    const answers: Response[] = []
+  it('looks at no answer of X before the user has agreed, and loses none when the yes is late', async () => {
+    const answers: Array<{ text: ReturnType<typeof vi.fn>; response: Response }> = []
     const target = Object.assign(Object.create(null) as object, {
       document,
       location: window.location,
       fetch: vi.fn(async () => {
         const response = new Response('{}', { headers: { 'content-type': 'application/json' } })
-        vi.spyOn(response, 'clone')
-        answers.push(response)
+        const text = vi.fn(() => null)
+        // What is read later is the copy. Its body tells whether anybody looked.
+        response.clone = () =>
+          Object.assign(Object.create(null) as object, {
+            status: 200,
+            headers: new Headers({ 'content-type': 'application/json' }),
+            clone() {
+              text()
+              return new Response('{}')
+            },
+          }) as Response
+        answers.push({ text, response })
         return response
       }),
       XMLHttpRequest: class extends EventTarget {
@@ -190,18 +200,28 @@ describe('identity observer on the page', () => {
       addEventListener: vi.fn(),
       removeEventListener: vi.fn(),
       postMessage: vi.fn(),
-      setTimeout: vi.fn(() => 1),
-      clearTimeout: vi.fn(),
+      setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
+      clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
     }) as unknown as Window
     clearConsentDataset(document)
     const observer = installXIdentityObserver(target)
-    const url = 'https://x.com/i/api/graphql/abc/HomeTimeline'
+    const url = 'https://x.com/i/api/graphql/abc/TweetDetail'
     await target.fetch(url)
-    expect(answers[0]!.clone).not.toHaveBeenCalled()
+    await new Promise((resolve) => setTimeout(resolve, 150))
+    expect(answers[0]!.text).not.toHaveBeenCalled()
     writeConsentDataset(document)
-    void target.fetch(url)
-    await vi.waitFor(() => expect(answers[1]?.clone).toHaveBeenCalled())
+    await vi.waitFor(() => expect(answers[0]!.text).toHaveBeenCalledOnce())
     observer.uninstall()
+
+    // No yes: after a while nothing is held any more.
     clearConsentDataset(document)
+    const later = vi.spyOn(Date, 'now')
+    const start = Date.now()
+    const second = installXIdentityObserver(target)
+    later.mockReturnValue(start + 6_000)
+    await target.fetch(url)
+    expect(answers[1]!.text).not.toHaveBeenCalled()
+    second.uninstall()
+    later.mockRestore()
   })
 })

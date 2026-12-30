@@ -27,12 +27,17 @@ interface EditProfileOverlayProps {
   onClose: () => void;
   /** When set, merge X chrome into kind 0 instead of treating kind 0 as identity. */
   xPrefill?: XProfilePrefill | null;
+  /** The key this profile is for. */
+  pubkey?: string;
+  /** The profile this one replaces. Its other fields are kept. */
+  known?: Kind0Metadata | null;
 }
 
 interface ProfileMetadata extends Kind0Metadata {}
 
-export default function EditProfileOverlay({ visible, onClose, xPrefill }: EditProfileOverlayProps) {
-  const { active, cachedProfile, reload } = useAccount();
+export default function EditProfileOverlay({ visible, onClose, xPrefill, pubkey, known }: EditProfileOverlayProps) {
+  const { active, reload } = useAccount();
+  const cachedProfile = known ?? null;
   const demo = usePanelSession().snapshot?.appMode === 'demo';
   const fileRef = useRef<HTMLInputElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,6 +88,12 @@ export default function EditProfileOverlay({ visible, onClose, xPrefill }: EditP
     // Revoke old blob URL
     if (blobUrlRef.current) { URL.revokeObjectURL(blobUrlRef.current); blobUrlRef.current = null; }
   }, [visible, xPrefill]);
+
+  // Another X account can bring another key. This profile is not for that one.
+  const otherKey = visible && active?.pubkey !== pubkey;
+  useEffect(() => {
+    if (otherKey) onClose();
+  }, [otherKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Cleanup on unmount
   useEffect(() => {
@@ -183,8 +194,9 @@ export default function EditProfileOverlay({ visible, onClose, xPrefill }: EditP
         tags: [] as string[][],
         content: JSON.stringify(previewMeta),
       };
-      await rpc('signAndPublishEvent', { event });
-      await rpc('updateProfileCache', { pubkey: active!.pubkey, metadata: previewMeta });
+      const result = await rpc<{ sent: number }>('signAndPublishEvent', { event, pubkey });
+      if (!result?.sent) throw new Error(t('profileEdit.publishFailed'));
+      await rpc('updateProfileCache', { pubkey, metadata: previewMeta });
       reload();
       setStep(STEPS.DONE);
       closeTimerRef.current = setTimeout(() => onClose(), 1500);

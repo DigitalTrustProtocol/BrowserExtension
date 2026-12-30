@@ -182,8 +182,12 @@ export const handlers = new Map<string, HandlerFn>([
         if (!privkeyBytes) throw new Error('Vault is locked');
         try {
             const signed = await signEvent(params.event as UnsignedEvent, privkeyBytes);
-            if (signed.kind === 0) await saveKind0Event(signed);
+            // The active key follows the X account, so it can change under an open dialog.
+            if (typeof params.pubkey === 'string' && params.pubkey.toLowerCase() !== signed.pubkey) {
+                throw new Error('Another key is active now');
+            }
             const result = await broadcastEvent(signed, config.relays);
+            if (signed.kind === 0 && result.sent > 0) await saveKind0Event(signed);
             return { ok: true, sent: result.sent, failed: result.failed };
         } finally {
             privkeyBytes.fill(0);

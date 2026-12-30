@@ -22,14 +22,17 @@ vi.mock('./StatementScan', async (original) => ({
   default: () => null,
 }))
 let mounts = 0
+let publishedAbout: Record<string, () => void> = {}
 vi.mock('./CurationActions', async () => {
   const { useState } = await import('react')
   return {
     default: function Actions(props: {
       subject: SerializableTrustSubject
       trust: TrustQueryResult | null
+      onChanged: () => void
     }) {
       useState(() => (mounts += 1))
+      publishedAbout[props.subject.value] ??= props.onChanged
       return (
         <p data-actions>
           {props.subject.value}={props.trust?.resolution ?? 'none yet'}
@@ -55,6 +58,7 @@ describe('SubjectNotes loading', () => {
   beforeEach(() => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     mounts = 0
+    publishedAbout = {}
     answers = new Map()
     vi.stubGlobal('chrome', {
       runtime: {
@@ -121,6 +125,15 @@ describe('SubjectNotes loading', () => {
     await select('2')
     expect(actions()).toBe('user:id:2=none yet')
     expect(mounts).toBe(before + 1)
+  })
+
+  it('stays with the next person when a statement about the last one is done', async () => {
+    await select('1')
+    await act(async () => answers.get('user:id:1')!('trusted'))
+    await select('2')
+    await act(async () => answers.get('user:id:2')!('distrusted'))
+    await act(async () => publishedAbout['user:id:1']!())
+    expect(actions()).toContain('user:id:2')
   })
 
   it('says that a load failed instead of "nobody there"', async () => {

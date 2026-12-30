@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   BACKGROUND_API_VERSION,
   type EventListRow,
@@ -111,23 +111,26 @@ export default function UserEventsPage({
   const [busy, setBusy] = useState(true)
   const [downloading, setDownloading] = useState(false)
 
+  /** A slow answer must not replace what was asked for later. */
+  const newest = useRef(0)
   const refresh = useCallback(async () => {
+    const turn = ++newest.current
     setBusy(true)
     setError(undefined)
     try {
-      setData(
-        await loadUserEvents({
-          twitterId,
-          query: appliedQuery,
-          offset,
-          sortBy,
-          sortDir,
-        }),
-      )
+      const next = await loadUserEvents({
+        twitterId,
+        query: appliedQuery,
+        offset,
+        sortBy,
+        sortDir,
+      })
+      if (turn === newest.current) setData(next)
     } catch (err) {
+      if (turn !== newest.current) return
       setError(err instanceof Error ? err.message : 'Failed to load events')
     } finally {
-      setBusy(false)
+      if (turn === newest.current) setBusy(false)
     }
   }, [twitterId, appliedQuery, offset, sortBy, sortDir])
 

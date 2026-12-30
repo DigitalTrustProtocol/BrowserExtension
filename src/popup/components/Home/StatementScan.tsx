@@ -704,15 +704,17 @@ async function loadPersonTrustScores(
     const subject = personSubject(person, lookupProfile(profiles, person))
     subjects.set(subject.value, subject)
   }
-  if (subjects.size === 0) return {}
-  const batch = await axRequest<QueryTrustBatchResult>({
-    type: 'QUERY_TRUST_BATCH',
-    version: BACKGROUND_API_VERSION,
-    items: [...subjects]
-      .slice(0, MAX_TRUST_BATCH_ITEMS)
-      .map(([key, subject]) => ({ key, subject })),
-  })
-  return batch.results
+  const items = [...subjects].map(([key, subject]) => ({ key, subject }))
+  const scores: Record<string, TrustQueryResult> = {}
+  for (let at = 0; at < items.length; at += MAX_TRUST_BATCH_ITEMS) {
+    const batch = await axRequest<QueryTrustBatchResult>({
+      type: 'QUERY_TRUST_BATCH',
+      version: BACKGROUND_API_VERSION,
+      items: items.slice(at, at + MAX_TRUST_BATCH_ITEMS),
+    })
+    Object.assign(scores, batch.results)
+  }
+  return scores
 }
 
 export function viewerScopedKey(
@@ -1015,7 +1017,7 @@ function RatingStatementRow({
       polarity={
         <span
           className={styles.starLine}
-          title={t('panel.curate.starAria', { stars: Math.max(0, stars) })}
+          title={t(stars === 1 ? 'content.rating.starNOne' : 'panel.curate.starAria', { stars: Math.max(0, stars) })}
         >
           <AnalogStars score={claim.score} />
         </span>

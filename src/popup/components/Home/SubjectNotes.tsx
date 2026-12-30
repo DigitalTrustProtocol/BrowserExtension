@@ -219,6 +219,10 @@ export default function SubjectNotes(props: {
     }
   }, [props.selected, resolveSubject])
 
+  /** For answers that come after the user has moved on to somebody else. */
+  const loadRef = useRef(load)
+  loadRef.current = load
+
   useEffect(() => {
     void load()
   }, [load])
@@ -328,7 +332,7 @@ export default function SubjectNotes(props: {
         onSelectSigner={(signer) =>
           setBindingFocus({ avatar: bindingFocus.avatar, signer })
         }
-        onChanged={() => void load()}
+        onChanged={() => void loadRef.current()}
       />
     )
   }
@@ -395,7 +399,7 @@ export default function SubjectNotes(props: {
         subject={subject}
         trust={kind === 'post' ? null : trust}
         rating={kind === 'post' ? rating : null}
-        onChanged={() => void load()}
+        onChanged={() => void loadRef.current()}
         onOpenSigner={(pubkey) => selectSubject({ type: 'p', value: pubkey })}
       />
       {kind === 'avatar' ? (

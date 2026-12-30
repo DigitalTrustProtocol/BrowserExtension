@@ -413,6 +413,38 @@ it('suggests known problems while the user writes, and asks for them only then',
   expect(host.querySelector('article h2')?.textContent).toBe('Subject old')
 })
 
+it('keeps the text of a new report while the user looks at a similar one', async () => {
+  similar = [issue('old', { text: 'The slider is missing in settings' })]
+  await show()
+  await click(button('problems.new'))
+  await type('article textarea', 'No slider in the settings')
+  await click(host.querySelector<HTMLElement>('article li button')!)
+  await click(button('problems.new'))
+  const text = () => host.querySelector<HTMLTextAreaElement>('article textarea')!.value
+  expect(text()).toBe('No slider in the settings')
+  await click(button('problems.send'))
+  await click(button('problems.new'))
+  expect(text()).toBe('')
+})
+
+it('keeps the comments of the open report when an older answer comes last', async () => {
+  await show()
+  const { sendMessage } = chrome.runtime
+  const answers: Record<string, () => void> = {}
+  chrome.runtime.sendMessage = ((message: Record<string, unknown>) =>
+    message.type === 'GET_PROBLEM_THREAD'
+      ? new Promise((resolve) => {
+          answers[message.issueId as string] = () => resolve(sendMessage(message))
+        })
+      : sendMessage(message)) as typeof sendMessage
+  await click(subject(0))
+  await click(subject(1))
+  await act(async () => answers.friend!())
+  expect(host.textContent).toContain('Fixed in 0.1.1')
+  await act(async () => answers.mine!())
+  expect(host.textContent).toContain('Fixed in 0.1.1')
+})
+
 it('only reads and copies without a key', async () => {
   info.canPublish = false
   await show()

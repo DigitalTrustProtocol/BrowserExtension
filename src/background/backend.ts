@@ -8581,10 +8581,15 @@ export class AttentionXBackend {
     this.#settings.signerVolume = next
     await this.#persistSettings()
     if (keep === 'all' && before !== 'all') {
+      // A pull that runs now has the old limit, and would write its cursors again.
+      const pulling = this.#isSyncBusy() && !this.#liveSupervisor?.running
+      if (pulling) this.#stopSync()
+      await this.#syncRunsEnded()
       // What was left out is older than the cursors.
       await this.#ctx.repository.deleteSyncCursorsForAuthors(new Set([pubkey]))
       this.#pulledAuthors?.delete(pubkey)
-      await this.#syncAfterSetting()
+      if (pulling) this.#startSync()
+      else await this.#syncAfterSetting()
     }
     return this.#signerVolumes(pubkey)
   }

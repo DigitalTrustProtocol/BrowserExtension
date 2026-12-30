@@ -351,3 +351,28 @@ it('Demo keeps the network of the signed-in X user after "Delete cached data"', 
   const elon = await call('QUERY_TRUST', { subject: { type: 'i', value: 'user:id:44196397' } })
   expect(elon.resolution).toBe('trusted')
 }, 60_000)
+
+it('"Keep everything" chosen while a pull runs reads that person in full', async () => {
+  const { call, relay } = await live('keep-all', { syncIntervalMinutes: 30 })
+  const bob = demoActorPubkey('5000')
+  await call('PUBLISH_TRUST_STATEMENT', { ...say('1', bob), delegate: true })
+  let waiting = () => {}
+  let sinceBob: unknown = 'not asked'
+  relay.query = async (request) => {
+    if (request.signal?.aborted) throw new Error('aborted')
+    if (!request.filter.authors?.includes(bob) || !request.filter.kinds?.includes(37914)) return
+    sinceBob = request.filter.since
+    await new Promise<void>((resolve, reject) => {
+      waiting = resolve
+      request.signal?.addEventListener('abort', () => reject(new Error('aborted')))
+    })
+  }
+  await call('START_WOT_SYNC')
+  await expect.poll(() => sinceBob).toBeUndefined()
+  sinceBob = 'not asked'
+  const chosen = call('SET_SIGNER_VOLUME', { pubkey: bob, keep: 'all' })
+  setTimeout(() => waiting(), 100)
+  await chosen
+  await expect.poll(() => sinceBob, { timeout: 3_000 }).toBeUndefined()
+  waiting()
+})

@@ -12,6 +12,7 @@ import {
 } from '../scanner'
 import { trustWarningText } from '../../shared/trust-score-format'
 import { openSidePanel, postPanelChrome } from '../open-side-panel'
+import { hasLock } from '../post-chrome-bridge'
 import { trustDescriptor } from '../trust-helpers'
 import type { RatingSummary } from '../rating-summary'
 import { formatRatingScore } from '../rating-summary'
@@ -139,6 +140,7 @@ function openRating(
   openPostRatingOrPanel({
     target: targets.postTarget,
     anchor,
+    locked: hasLock(article),
     ...(title ? { title } : displayName ? { title: displayName } : {}),
     ...(onCommitted ? { onCommitted } : {}),
   })
@@ -151,6 +153,7 @@ function openPostPath(article: HTMLElement, targets: ArticleTargets): void {
   const chrome = postPanelChrome(
     targets.postTarget,
     readPostHeadline(article, targets.postTarget.id),
+    hasLock(article),
   )
   void openSidePanel({
     subject: descriptor.subject,

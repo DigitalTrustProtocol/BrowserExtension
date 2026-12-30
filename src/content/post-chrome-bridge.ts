@@ -120,7 +120,7 @@ function queueUpsertIfTrusted(postId: string): void {
 }
 
 /** The lock beside the name of a protected account. */
-function hasLock(article: HTMLElement): boolean {
+export function hasLock(article: HTMLElement): boolean {
   return (findAuthorNameRow(article) ?? article).querySelector(LOCK_SELECTOR) !== null
 }
 

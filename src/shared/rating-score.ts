@@ -14,8 +14,17 @@ export function averageRatingScore(
   return sum / scores.length
 }
 
-export function roundRatingScore(score: number): number {
-  return Math.round(score)
+/** One star is 20 points. */
+const POINTS_PER_STAR = 20
+
+/**
+ * A rating as people give it: 0 to 5 stars, with one decimal when an average needs it.
+ * Every place shows this, never the points of the event: next to a star "20" looks like
+ * twenty ratings.
+ */
+export function formatRatingStars(score: number): string {
+  const stars = Math.min(Math.max(score, 0), 100) / POINTS_PER_STAR
+  return stars.toLocaleString(undefined, { maximumFractionDigits: 1 })
 }
 
 /** Same red / green knobs as user trust. No score stays gray. */

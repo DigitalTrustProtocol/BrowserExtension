@@ -9,6 +9,7 @@ import {
   type PublicExtensionState,
   type SerializableTrustSubject,
 } from '../../../shared/contracts'
+import { trustLaunchLabelKey } from '../../../shared/trust-score-format'
 import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
 import { isIdentitySubject } from '../../../graph'
 import {
@@ -159,18 +160,7 @@ export function shouldShowOpenGraph(subject: SerializableTrustSubject): boolean 
   return isIdentitySubject(subject)
 }
 
-/** When an own statement already exists, the launch control is Re-trust. */
-export function trustLaunchLabelKey(
-  panel: 'avatar' | 'signer',
-  showDelete: boolean,
-): string {
-  if (showDelete) return 'panel.curate.reTrust'
-  return panel === 'avatar'
-    ? 'panel.curate.trustAccount'
-    : 'panel.curate.trustKey'
-}
-
-/** When an own rating already exists, the launch control is Re-rate. */
+/** The button that opens the stars. */
 export function rateLaunchLabelKey(hasOwn: boolean): string {
   return hasOwn ? 'panel.curate.reRate' : 'panel.curate.rate'
 }
@@ -790,12 +780,7 @@ export default function CurationActions(props: {
   const launchLabel =
     panel === 'post'
       ? t(rateLaunchLabelKey(showDelete))
-      : t(
-          trustLaunchLabelKey(
-            panel === 'signer' ? 'signer' : 'avatar',
-            showDelete,
-          ),
-        )
+      : t(trustLaunchLabelKey(showDelete))
   const overlayTitle =
     panel === 'post'
       ? t('content.rating.title')
@@ -821,6 +806,7 @@ export default function CurationActions(props: {
       <button
         type="button"
         className={styles.trustLaunch}
+        aria-haspopup="dialog"
         disabled={busy || isSelf}
         onClick={() => openTrustOverlay('publish')}
       >

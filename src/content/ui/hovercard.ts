@@ -21,7 +21,8 @@ import {
 } from './profile-target'
 import { notesPanelIcon, warningIcon, X_FONT } from './icons'
 import { readDisplayName, TONE_COLORS } from './signals'
-import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
+import { trustPillStyle, trustPillTones, X_TEXT } from '../../shared/trust-pill'
+import { trustLaunchLabelKey } from '../../shared/trust-score-format'
 import { cloneAuthorVerifiedBadge } from './verified-badge'
 import { openAuthorTrustOrPanel } from './operator-gate'
 
@@ -118,7 +119,7 @@ export function trustStripCss(): string {
       display: block;
       position: relative;
       margin: 8px 12px 12px;
-      padding: 10px 40px 10px 12px;
+      padding: 10px 12px;
       border-radius: 12px;
       border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
       background: color-mix(in srgb, Canvas 94%, #1d9bf0 6%);
@@ -133,6 +134,7 @@ export function trustStripCss(): string {
     }
     [${HOST_ATTR}] .ax-unresolved {
       margin: 0;
+      padding-inline-end: 36px;
       font-size: 13px;
       line-height: 1.35;
       opacity: .85;
@@ -152,6 +154,8 @@ export function trustStripCss(): string {
     [${HOST_ATTR}] .ax-verdict {
       ${trustPillStyle()}
       align-self: flex-start;
+      /* The button of the panel is in this corner. */
+      max-width: calc(100% - 36px);
       margin: 0 0 6px;
       padding: 0 10px;
       height: 22px;
@@ -247,21 +251,22 @@ export function trustStripCss(): string {
       min-height: 32px;
       width: 100%;
       padding: 0 16px;
-      border: 1px solid color-mix(in srgb, ${TONE_COLORS.trust} 55%, transparent);
+      /* It only opens the dialog. The colors of an answer would say it is one. */
+      border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
       border-radius: 9999px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       background: transparent;
-      color: ${TONE_COLORS.trust};
+      color: ${X_TEXT};
       font-family: inherit;
       font-size: 14px;
       font-weight: 700;
       line-height: 1;
     }
     [${HOST_ATTR}] .ax-open-dialog:hover:not(:disabled) {
-      background: color-mix(in srgb, ${TONE_COLORS.trust} 12%, transparent);
+      background: color-mix(in srgb, currentColor 10%, transparent);
     }
     [${HOST_ATTR}] .ax-open-dialog:disabled {
       opacity: .4;
@@ -411,7 +416,7 @@ export function createTrustStrip(
       </div>
       <div class="ax-demo-notice" hidden role="status"></div>
     </div>
-    <button type="button" class="ax-open-dialog">${t('content.dialog.trustUser')}</button>
+    <button type="button" class="ax-open-dialog" aria-haspopup="dialog"></button>
   `
 
   let summary = emptyTrustSummary()
@@ -436,7 +441,10 @@ export function createTrustStrip(
       demoNotice.textContent = demo ? t('content.demoNotice') : ''
     }
     const button = host.querySelector<HTMLButtonElement>('.ax-open-dialog')
-    if (button) button.disabled = !descriptor
+    if (button) {
+      button.disabled = !descriptor
+      setText(button, t(trustLaunchLabelKey(summary.direct !== undefined)))
+    }
     const panel = host.querySelector<HTMLButtonElement>('.ax-open-panel')
     if (panel) panel.disabled = !descriptor
   }

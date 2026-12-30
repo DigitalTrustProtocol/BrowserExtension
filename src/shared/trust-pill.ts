@@ -1,7 +1,7 @@
 import { TONE_COLORS } from './trust-score-format'
 
 /** The text colors of X, light and dark. X's own theme can differ from the system's. */
-const X_TEXT = 'light-dark(#0f1419, #e7e9ea)'
+export const X_TEXT = 'light-dark(#0f1419, #e7e9ea)'
 const X_MUTED = 'light-dark(rgb(83, 100, 113), rgb(113, 118, 123))'
 
 /** A tone, darker on light and lighter on dark, so small text stays readable. */

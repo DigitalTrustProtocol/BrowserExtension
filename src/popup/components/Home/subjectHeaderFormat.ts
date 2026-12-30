@@ -9,12 +9,11 @@ import {
 } from '../../../content/ui/rating-claims'
 import {
   ratingScoreTone,
-  roundRatingScore,
+  formatRatingStars,
 } from '../../../shared/rating-score'
 import type { TrustScoreSummary } from '../../../shared/trust-score-format'
 import type { FollowTrustTone } from '../../../shared/wot-follow-trust-threshold'
 import { ratingClaimLabelKey } from './CurationActions'
-import { starsFromScore } from './SubjectRatings'
 import {
   canonicalTwitterProfileUrl,
   parseCanonicalTwitterSubject,
@@ -226,8 +225,8 @@ export function unboundPubkeyHeader(
 export interface PostHeaderRatingView {
   label: string
   tone: NameTrustTone | undefined
-  /** Your rating, as 0–5 stars. */
-  stars?: number
+  /** 0 to 5 stars, written as on the timeline. */
+  stars: string
   popup?: string
 }
 
@@ -296,16 +295,15 @@ export function postHeaderRatingView(
   if (own) {
     return {
       label: t('panel.subjectHeader.ratedByMe'),
-      stars: starsFromScore(own.score),
+      stars: formatRatingStars(own.score),
       tone: ratingTone(ratingScoreTone(own.score, band)),
       popup: ownRatingPopup(own.labels, own.content, t),
     }
   }
   if (rating.claimCount <= 0 || rating.averageScore === null) return undefined
   return {
-    label: t('panel.subjectHeader.ratedPercent', {
-      percent: roundRatingScore(rating.averageScore),
-    }),
+    label: t('panel.subjectHeader.rated'),
+    stars: formatRatingStars(rating.averageScore),
     tone: ratingTone(ratingScoreTone(rating.averageScore, band)),
     popup: t('panel.subjectHeader.ratingCount', {
       count: rating.claimCount,

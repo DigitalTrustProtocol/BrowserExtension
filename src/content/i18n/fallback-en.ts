@@ -51,7 +51,7 @@ export const CONTENT_EN: Record<string, string> = {
   'content.card.postRebuilding': 'Rebuilding web of trust for this post…',
   'content.rating.title': 'Rate this post',
   'content.rating.starTitle': 'Attention post rating',
-  'content.rating.starScored': 'Rated {score}',
+  'content.rating.starScored': 'Rated {score} of 5 stars',
   'content.rating.stars': 'Star rating',
   'content.rating.starN': '{n} stars',
   'content.rating.claimStars': '{n}★',
@@ -64,7 +64,7 @@ export const CONTENT_EN: Record<string, string> = {
   'content.rating.labelMisleading': 'Misleading',
   'content.rating.labelSpam': 'Spam',
   'content.rating.commentPlaceholder': 'Optional note (not a reply)',
-  'content.rating.whoRatedAvg': '{count} ratings · avg {avg}',
+  'content.rating.whoRatedAvg': '{count} ratings · avg {avg} ★',
   'content.rating.whoRatedEmpty': 'See who rated',
   'content.rating.clear': 'Retract my rating',
   'content.rating.openPanelError': 'Could not open Notes',
@@ -79,7 +79,8 @@ export const CONTENT_EN: Record<string, string> = {
   'content.dialog.delegate': 'Delegate',
   'content.dialog.delegateHint':
     'Also follow the people they trust. Unchecked stops here.',
-  'content.dialog.trustUser': 'Trust this user',
+  'content.dialog.answer': 'Trust or distrust…',
+  'content.dialog.changeAnswer': 'Change your answer…',
   'content.dialog.openNostrUser':
     'Go to the Nostr user',
   'content.dialog.openNostrUserHint':

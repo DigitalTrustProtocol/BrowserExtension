@@ -271,28 +271,15 @@
 }
 
 .titleMisleading {
-  text-decoration-style: double;
+  text-decoration-style: dotted;
   text-decoration-color: #e5484d;
-}
-
-.score {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 1 auto;
-  min-width: 0;
-  font-size: 14px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--text-muted);
-  white-space: nowrap;
-  text-decoration: none;
 }
 
 .scoreStars {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  margin-inline-start: 6px;
 }
 
 .scoreWrap {
@@ -334,18 +321,6 @@
 .scoreWrap:focus .scoreBoard,
 .scoreWrap:focus-within .scoreBoard {
   display: block;
-}
-
-.scoreTrust {
-  color: #00a36c;
-}
-
-.scoreQuestion {
-  color: #d49b16;
-}
-
-.scoreMisleading {
-  color: #e5484d;
 }
 
 .subtitle {

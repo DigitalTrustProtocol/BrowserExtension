@@ -89,6 +89,24 @@ describe('createRatingStar', () => {
     star.destroy()
   })
 
+  it('leaves the space around it to X', () => {
+    const onClick = vi.fn()
+    const star = createRatingStar({ title: 'Attention post rating', onClick })
+    document.body.append(star.host)
+    // The host fills the free part of X's row, so that Bookmark stays where it is.
+    expect(star.host.style.flex).toContain('1 1')
+    expect(star.host.style.pointerEvents).toBe('none')
+    star.host.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    expect(onClick).not.toHaveBeenCalled()
+    const controls = star.host.shadowRoot?.querySelector('.controls')
+    star.host.shadowRoot?.querySelector<HTMLElement>('button.star')?.click()
+    expect(onClick).toHaveBeenCalledWith(controls)
+    star.setScore(20)
+    star.setTone('misleading')
+    expect(controls?.classList.contains('tone-misleading')).toBe(true)
+    star.destroy()
+  })
+
   it('opens the score action from the number and the star action from the glyph', () => {
     const onClick = vi.fn()
     const onScoreClick = vi.fn()
@@ -102,8 +120,8 @@ describe('createRatingStar', () => {
     const root = star.host.shadowRoot
     const score = root?.querySelector<HTMLButtonElement>('button.score')
     const glyph = root?.querySelector<HTMLButtonElement>('button.star')
-    expect(score?.textContent).toBe('80')
-    expect(score?.getAttribute('aria-label')).toBe('Open in Notes: 80')
+    expect(score?.textContent).toBe('4')
+    expect(score?.getAttribute('aria-label')).toBe('Open in Notes: 4')
     expect(score?.hidden).toBe(false)
 
     score?.dispatchEvent(new MouseEvent('click', { bubbles: true, composed: true }))

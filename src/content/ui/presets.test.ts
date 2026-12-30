@@ -476,7 +476,8 @@ describe('feature-driven article presets', () => {
 
     article
       .querySelector('[data-attentionx-star]')
-      ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+      ?.shadowRoot?.querySelector<HTMLElement>('button.star')
+      ?.click()
     await vi.waitFor(() => {
       expect(sendMessage).toHaveBeenCalledWith(
         expect.objectContaining({

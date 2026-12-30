@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   averageRatingScore,
+  formatRatingStars,
   ratingScoreTone,
-  roundRatingScore,
 } from './rating-score'
 
 describe('averageRatingScore', () => {
@@ -16,10 +16,13 @@ describe('averageRatingScore', () => {
   })
 })
 
-describe('roundRatingScore', () => {
-  it('rounds to the nearest integer', () => {
-    expect(roundRatingScore(71.4)).toBe(71)
-    expect(roundRatingScore(71.5)).toBe(72)
+describe('formatRatingStars', () => {
+  it('is what people click, with one decimal for an average', () => {
+    expect([0, 20, 80, 100].map(formatRatingStars)).toEqual(['0', '1', '4', '5'])
+    // Some languages write 3,3.
+    expect(formatRatingStars(200 / 3).replace(',', '.')).toBe('3.3')
+    expect(formatRatingStars(99.9)).toBe('5')
+    expect(formatRatingStars(140)).toBe('5')
   })
 })
 

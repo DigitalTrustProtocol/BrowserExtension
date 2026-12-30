@@ -28,7 +28,8 @@ import {
   type SerializableTrustSubject,
   type XPostDisplay,
 } from '../../../shared/contracts'
-import type { RatingQueryResult, TrustQueryResult } from '../../../graph'
+import type { RatingQueryResult, TrustQueryResult,
+  TrustResolution } from '../../../graph'
 import {
   formatTrustScore,
   trustWarningText,
@@ -185,16 +186,17 @@ function underlineToneClass(tone: NameTrustTone | undefined): string {
   }
 }
 
-function scoreToneClass(tone: NameTrustTone | undefined): string {
+/** A rating has the colors of trust. */
+function resolutionOfTone(tone: NameTrustTone | undefined): TrustResolution {
   switch (tone) {
     case 'trust':
-      return styles.scoreTrust
+      return 'trusted'
     case 'question':
-      return styles.scoreQuestion
+      return 'mixed'
     case 'misleading':
-      return styles.scoreMisleading
+      return 'distrusted'
     case undefined:
-      return ''
+      return 'none'
     default: {
       const _exhaustive: never = tone
       return _exhaustive
@@ -686,11 +688,6 @@ export default function SubjectHeader(props: {
   ) : null
   const ratingView =
     isPost && !chromeLoading ? postHeaderRatingView(rating, t) : undefined
-  const scoreTone = ratingView
-    ? ratingView.tone
-    : (isAccount || isSigner) && trust
-      ? nameTrustTone(trust.resolution)
-      : undefined
   const ariaLabel = chromeLoading
     ? t('panel.subjectHeader.loading')
     : [title, authorName, subtitle, hint].filter(Boolean).join(', ')
@@ -701,9 +698,6 @@ export default function SubjectHeader(props: {
     .filter(Boolean)
     .join(' ')
   const authorClass = [styles.authorName, underlineToneClass(nameTone)]
-    .filter(Boolean)
-    .join(' ')
-  const scoreClass = [styles.score, scoreToneClass(scoreTone)]
     .filter(Boolean)
     .join(' ')
 
@@ -952,15 +946,13 @@ export default function SubjectHeader(props: {
                 ? { tabIndex: 0, 'aria-describedby': scoreBoardId }
                 : {})}
             >
-              <span className={scoreClass}>
+              <TrustPill large resolution={resolutionOfTone(ratingView.tone)}>
                 {ratingView.label}
-                {ratingView.stars !== undefined ? (
-                  <span className={styles.scoreStars}>
-                    {ratingView.stars}
-                    <IconStar size={14} />
-                  </span>
-                ) : null}
-              </span>
+                <span className={styles.scoreStars}>
+                  {ratingView.stars}
+                  <IconStar size={14} />
+                </span>
+              </TrustPill>
               {ratingView.popup ? (
                 <span
                   id={scoreBoardId}

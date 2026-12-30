@@ -28,7 +28,7 @@ import {
 } from './icons'
 import { capCardTitle } from './card-title'
 import { trustWarningText } from '../../shared/trust-score-format'
-import { formatTrustScore, TONE_COLORS } from './signals'
+import { formatTrustScore, patternForTone, TONE_COLORS } from './signals'
 import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
 import { keepKeysInside } from './popover'
 import { applyPageColorScheme } from './theme'
@@ -112,18 +112,21 @@ const DIALOG_STYLE = `
   }
   .title-name.tone-trust {
     text-decoration: underline;
+    text-decoration-style: ${patternForTone('trust')};
     text-decoration-color: ${TONE_COLORS.trust};
     text-underline-offset: 3px;
     text-decoration-thickness: 2px;
   }
   .title-name.tone-question {
     text-decoration: underline;
+    text-decoration-style: ${patternForTone('question')};
     text-decoration-color: ${TONE_COLORS.question};
     text-underline-offset: 3px;
     text-decoration-thickness: 2px;
   }
   .title-name.tone-misleading {
     text-decoration: underline;
+    text-decoration-style: ${patternForTone('misleading')};
     text-decoration-color: ${TONE_COLORS.misleading};
     text-underline-offset: 3px;
     text-decoration-thickness: 2px;

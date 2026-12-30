@@ -7,12 +7,12 @@ describe('starFillFromAverage', () => {
   })
 
   it('uses a left half for low scores through 2½ (50)', () => {
-    expect(starFillFromAverage(0)).toBe('half')
-    expect(starFillFromAverage(50)).toBe('half')
+    expect(starFillFromAverage(0)).toBe('none')
+    expect(starFillFromAverage(20)).toBe('full')
   })
 
   it('fills the star above 2½', () => {
-    expect(starFillFromAverage(51)).toBe('full')
+    expect(starFillFromAverage(50)).toBe('full')
     expect(starFillFromAverage(100)).toBe('full')
   })
 })

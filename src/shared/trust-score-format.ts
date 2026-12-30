@@ -246,3 +246,8 @@ export function trustScoreBoardView(
   }
   return view
 }
+
+/** The button that opens the trust dialog, on X and in the side panel. */
+export function trustLaunchLabelKey(answered: boolean): string {
+  return answered ? 'content.dialog.changeAnswer' : 'content.dialog.answer'
+}

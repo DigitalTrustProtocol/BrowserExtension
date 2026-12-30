@@ -12,9 +12,12 @@ export const SIGNAL_STYLE_ID = 'attentionx-signals'
 
 export { TONE_COLORS }
 
-export type TonePattern = 'solid' | 'dashed' | 'double'
+export type TonePattern = 'solid' | 'dashed' | 'dotted'
 
-/** Colorblind-safe underline / sideline pattern for a non-neutral tone. */
+/**
+ * One line for each answer, told apart by its pattern as well as its color, as many people
+ * see red and green alike. Never two lines: X cuts a name off below its own line of text.
+ */
 export function patternForTone(
   tone: keyof typeof TONE_COLORS,
 ): TonePattern {
@@ -24,7 +27,7 @@ export function patternForTone(
     case 'question':
       return 'dashed'
     case 'misleading':
-      return 'double'
+      return 'dotted'
     default: {
       const _exhaustive: never = tone
       return _exhaustive
@@ -38,7 +41,7 @@ export function patternForTone(
  * `span > span` inside the name `<a>`, so they would match the leaf without
  * the exclusions. Driven by tone on article/profile root — do not stamp
  * attributes onto React-managed name nodes (X strips them → flicker).
- * Pattern (solid / dashed / double) is the colorblind channel; color stays.
+ * Pattern (solid / dashed / dotted) is the colorblind channel; color stays.
  */
 function displayNameRule(tone: keyof typeof TONE_COLORS): string {
   const axHost =

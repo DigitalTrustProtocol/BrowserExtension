@@ -117,18 +117,17 @@ function gutterStyle(): string {
     );
   }
   button.tone-misleading .bar {
-    width: 5px;
-    background: linear-gradient(
-      to right,
-      ${TONE_COLORS.misleading} 0 2px,
-      transparent 2px 3px,
-      ${TONE_COLORS.misleading} 3px 5px
+    width: 3px;
+    background: repeating-linear-gradient(
+      to bottom,
+      ${TONE_COLORS.misleading} 0 3px,
+      transparent 3px 6px
     );
   }
   button:hover .bar { filter: brightness(1.15); }
   button.tone-trust:hover .bar { width: 4px; }
   button.tone-question:hover .bar { width: 4px; }
-  button.tone-misleading:hover .bar { width: 6px; }
+  button.tone-misleading:hover .bar { width: 4px; }
   button.is-selected { cursor: default; }
 `
 }

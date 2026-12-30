@@ -233,7 +233,7 @@ describe('tone pattern', () => {
   it('maps tones to underline/sideline patterns', () => {
     expect(patternForTone('trust')).toBe('solid')
     expect(patternForTone('question')).toBe('dashed')
-    expect(patternForTone('misleading')).toBe('double')
+    expect(patternForTone('misleading')).toBe('dotted')
   })
 })
 

@@ -123,7 +123,7 @@ Pick **UserRail vs UserRow** from layout, not URL:
 
 Home right rail: a few `UserCell`s, display name consumes the column, Follow on the right. A chip would collide or wrap.
 
-- Color underline on the display-name leaf (solid / dashed / double by tone)
+- Color underline on the display-name leaf (solid / dashed / dotted by tone, never two lines: X cuts off what is below the name's own line)
 - Degree only (`1°`, `2°`) last on the name line — after the display name and verified/affiliation icons, `flex: 0 0 auto` — not “Trusted · 1°”
 - No brand chip
 - “Show more” → `/i/connect_people` is a wide list → **UserRow** (score + chip on the name line)
@@ -171,7 +171,7 @@ Home right rail: a few `UserCell`s, display name consumes the column, Follow on 
 
 ## The post's action row
 
-The star goes before Bookmark. Find the row by X's icons (`use[href^="#icon-bookmark"]`, `-reply`, `-repost`, `-heart`), which are the same in every language. Do not use `role="group"`: a post without counts has no role on its row, and a video player is a group with labelled buttons.
+The star goes before Bookmark. Find the row by X's icons (`use[href^="#icon-bookmark"]`, `-reply`, `-repost`, `-heart`), which are the same in every language. Do not use `role="group"`: a post without counts has no role on its row, and a video player is a group with labelled buttons. It takes the same share of the row as Reply or Like, so Bookmark stays where it is, but only the part that lights up can be clicked: 8px around the star and its number, like X's own hover circle. The rest of its share belongs to X.
 
 ## Out of scope
 

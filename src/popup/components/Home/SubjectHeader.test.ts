@@ -330,7 +330,7 @@ describe('unidentified subject headers', () => {
 })
 
 const t = (key: string, params?: Record<string, string | number>): string => {
-  if (key === 'panel.subjectHeader.ratedPercent') return `Rated ${params?.percent}%`
+  if (key === 'panel.subjectHeader.rated') return 'Rated'
   if (key === 'panel.subjectHeader.ratedByMe') return 'Rated by me'
   if (key === 'panel.subjectHeader.ratingCount') return `${params?.count} ratings`
   if (key === 'panel.subjectHeader.noStatement') return 'No statement'
@@ -342,14 +342,15 @@ const t = (key: string, params?: Record<string, string | number>): string => {
 const band = { followTrustRed: 25, followTrustThreshold: 75 }
 
 describe('postHeaderRatingView', () => {
-  it('shows the average percent and rating count', () => {
+  it('shows the average in stars and the rating count', () => {
     expect(
       postHeaderRatingView(
-        { ...band, averageScore: 80.4, claimCount: 3, own: undefined },
+        { ...band, averageScore: 80, claimCount: 3, own: undefined },
         t,
       ),
     ).toEqual({
-      label: 'Rated 80%',
+      label: 'Rated',
+      stars: '4',
       tone: 'trust',
       popup: '3 ratings',
     })
@@ -393,7 +394,7 @@ describe('postHeaderRatingView', () => {
       ),
     ).toEqual({
       label: 'Rated by me',
-      stars: 1,
+      stars: '1',
       tone: 'misleading',
       popup: 'Misleading · Too thin.',
     })
@@ -422,7 +423,7 @@ describe('postHeaderRatingView', () => {
       ),
     ).toEqual({
       label: 'Rated by me',
-      stars: 5,
+      stars: '5',
       tone: 'trust',
       popup: 'No statement',
     })

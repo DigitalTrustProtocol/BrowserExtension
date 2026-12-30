@@ -1,19 +1,21 @@
 import type { RatingQueryResult } from '../graph'
 import type { TrustTone } from './types'
-import { ratingScoreTone, roundRatingScore } from '../shared/rating-score'
+import { formatRatingStars, ratingScoreTone } from '../shared/rating-score'
 import {
   DEFAULT_FOLLOW_TRUST_BAND,
   type FollowTrustBand,
 } from '../shared/wot-follow-trust-threshold'
 
-/** Discrete fill for the compact post star (too small for 0–100 clip). */
+/** Discrete fill of a star. */
 export type StarFill = 'none' | 'half' | 'full'
 
-/** Map a 0–100 average to none / left-half / full. `0` is an active rating. */
+/**
+ * The one star beside the number. It says that there is a rating; the number says how
+ * many stars, so half a star here would only contradict it. No star at all is a rating
+ * too (Spam): the number `0` beside an empty one.
+ */
 export function starFillFromAverage(score: number | null): StarFill {
-  if (score === null) return 'none'
-  if (score <= 50) return 'half'
-  return 'full'
+  return score === null || score <= 0 ? 'none' : 'full'
 }
 
 /**
@@ -71,5 +73,5 @@ export function summarizeRating(result: RatingQueryResult): RatingSummary {
 
 export function formatRatingScore(summary: RatingSummary): string | undefined {
   if (summary.averageScore === null) return undefined
-  return String(roundRatingScore(summary.averageScore))
+  return formatRatingStars(summary.averageScore)
 }

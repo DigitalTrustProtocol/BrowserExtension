@@ -395,8 +395,9 @@ photo, display name, @handle, and the **X user** label.
   behind it.
 - **Trusts** lists what the key behind this X user has said. Without such a
   key it says that outgoing trust is unavailable.
-- **Trust this X user** publishes about the key when there is one, else about
-  the account. The panel shows one trust and does not say which.
+- **Trust or distrust…** (after an answer **Change your answer…**) opens the dialog. The
+  button has no color of an answer, as it is not one yet. The answer is about the key when
+  there is one, else about the account. The panel shows one trust and does not say which.
 
 An avatar still authors nothing. The list is the key's statements, shown under
 the person who made them.
@@ -415,7 +416,7 @@ shows the npub inside that Signer frame.
   binds the avatar, and the claim count when it has claims.
 - **Trusted by** lists incoming kind `37909` statements.
 - **Trusts** lists the statements this key authored.
-- **Trust this Nostr user** publishes kind `37909` only.
+- **Trust or distrust…** publishes kind `37909` only.
 
 ### 4.3 Binding panel
 

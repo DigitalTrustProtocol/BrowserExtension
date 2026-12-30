@@ -183,7 +183,7 @@ confirmed it. You can confirm, withdraw, or choose another key here and nowhere
 else. It has no trust button.
 
 **Key details** (the Nostr user panel). For people who want it. Square photo,
-purple, the npub, and the X accounts it signs for. "Trust this key" lives here.
+purple, the npub, and the X accounts it signs for. Trust in the key alone is given here.
 It says that the name and photo come from Nostr. The way in is the signature
 view. It is not offered as an equal of the X user panel.
 

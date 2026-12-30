@@ -78,7 +78,7 @@ afterEach(() => {
 })
 
 describe('HoverCardAugmentor', () => {
-  it('enables Trust this user from the HoverCard Follow id', () => {
+  it('enables the trust button from the HoverCard Follow id', () => {
     const card = buildHoverCard({ handle: 'newbie', twitterId: '424242' })
     const augmentor = new HoverCardAugmentor()
     augmentor.start()
@@ -86,12 +86,13 @@ describe('HoverCardAugmentor', () => {
     const button = trustUserButton(card)
     expect(button).toBeTruthy()
     expect(button?.disabled).toBe(false)
+    expect(button?.textContent).toBe('Trust or distrust…')
     expect(identitiesByHandle.get('newbie')?.twitterId).toBe('424242')
 
     augmentor.stop()
   })
 
-  it('keeps Trust this user disabled until a numeric id is known', () => {
+  it('keeps the trust button disabled until a numeric id is known', () => {
     const card = buildHoverCard({ handle: 'newbie' })
     const augmentor = new HoverCardAugmentor()
     augmentor.start()
@@ -101,7 +102,7 @@ describe('HoverCardAugmentor', () => {
     augmentor.stop()
   })
 
-  it('enables Trust this user from a prior handle observation (timeline)', () => {
+  it('enables the trust button from a prior handle observation (timeline)', () => {
     identitiesByHandle.set('nasa', {
       twitterId: '11348282',
       handle: 'nasa',
@@ -116,7 +117,7 @@ describe('HoverCardAugmentor', () => {
     augmentor.stop()
   })
 
-  it('enables Trust this user when the Follow id is inserted later', async () => {
+  it('enables the trust button when the Follow id is inserted later', async () => {
     const card = buildHoverCard({ handle: 'newbie' })
     const augmentor = new HoverCardAugmentor()
     augmentor.start()
@@ -134,7 +135,7 @@ describe('HoverCardAugmentor', () => {
     augmentor.stop()
   })
 
-  it('enables Trust this user from a HoverCard Subscribe id', () => {
+  it('enables the trust button from a HoverCard Subscribe id', () => {
     const card = document.createElement('div')
     card.dataset.testid = 'HoverCard'
     card.innerHTML = `
@@ -253,6 +254,7 @@ describe('HoverCardAugmentor', () => {
         sign: strip.querySelector<HTMLElement>('.ax-warn-sign')?.hidden === false,
         text: strip.querySelector<HTMLElement>('.ax-warning')?.textContent,
       }
+      expect(trustUserButton(card)?.textContent).toBe('Change your answer…')
       augmentor.stop()
       card.remove()
       return seen

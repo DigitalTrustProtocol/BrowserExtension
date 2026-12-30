@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { starFillFromAverage } from '../rating-summary'
+import { formatRatingStars } from '../../shared/rating-score'
 import type { TrustTone } from '../types'
 import { CHIP_LOADING_DELAY_MS } from './chip'
 import { ratingStarIcon, X_FONT } from './icons'
@@ -11,6 +12,11 @@ function starSpinnerIcon(size: number): string {
       stroke-dasharray="24" stroke-dashoffset="6" stroke-linecap="round"/>
   </svg>`
 }
+
+/** X's own color for actions that are not Repost or Like. Yellow would say "mixed". */
+const X_BLUE = '#1d9bf0'
+/** How far X's hover circle goes beyond its icon. */
+const REACH = 8
 
 function starStyle(): string {
   return `
@@ -47,6 +53,7 @@ function starStyle(): string {
     /* X's own theme, which can differ from the system's. */
     color: light-dark(rgb(83, 100, 113), rgb(113, 118, 123));
     opacity: .84;
+    transition: color .2s;
     font-family: ${X_FONT};
     font-size: 12px;
     font-weight: 700;
@@ -55,13 +62,42 @@ function starStyle(): string {
     position: relative;
     z-index: 1;
   }
-  button:hover { transform: scale(1.06); }
-  button:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; }
+  button:focus-visible { outline: 2px solid ${X_BLUE}; outline-offset: 1px; }
+  /* As X does it for Reply, Repost and Like: the color of the action, and a tint of it
+     ${REACH}px around the icon. The number is part of it, so a scored star has a pill. */
   .controls {
     display: inline-flex;
     align-items: center;
     gap: 3px;
+    position: relative;
+    pointer-events: auto;
+    color: ${X_BLUE};
   }
+  .controls::before {
+    content: '';
+    position: absolute;
+    inset: -${REACH}px;
+    border-radius: 999px;
+    background: currentColor;
+    opacity: 0;
+    transition: opacity .2s;
+    pointer-events: none;
+  }
+  .controls:not(.is-loading):hover::before { opacity: .1; }
+  .controls:not(.is-loading):active::before { opacity: .2; }
+  .controls:not(.is-loading):hover button { opacity: 1; }
+  .controls:not(.is-loading):hover button.tone-neutral { color: ${X_BLUE}; }
+  .controls.tone-trust { color: ${TONE_COLORS.trust}; }
+  .controls.tone-question { color: ${TONE_COLORS.question}; }
+  .controls.tone-misleading { color: ${TONE_COLORS.misleading}; }
+  /* What can be clicked is what lights up, and nothing else. */
+  button::after {
+    content: '';
+    position: absolute;
+    inset: -${REACH}px;
+  }
+  button.star.has-score::after { left: -1px; }
+  button.score::after { right: -1px; }
   button svg { display: block; pointer-events: none; }
   button.star.has-score,
   button.score {
@@ -86,7 +122,6 @@ function starStyle(): string {
     cursor: default;
     opacity: .72;
   }
-  button.is-loading:hover { transform: none; }
   button.is-loading .spinner {
     display: block;
     animation: ax-star-spin .75s linear infinite;
@@ -111,7 +146,10 @@ function starStyle(): string {
 `
 }
 
-/** Same flex share as Reply / Repost / Like / Views. Icon stays at the start, so free space sits before Bookmark. Height stays the icon line. */
+/**
+ * Same flex share as Reply / Repost / Like / Views. Icon stays at the start, so free space
+ * sits before Bookmark. That space is not the star: a click there belongs to X.
+ */
 const ACTION_HOST_STYLE = [
   'display:flex',
   'flex:1 1 0%',
@@ -127,7 +165,7 @@ const ACTION_HOST_STYLE = [
   'line-height:1',
   'position:relative',
   'z-index:7',
-  'pointer-events:auto',
+  'pointer-events:none',
 ].join(';')
 
 export interface RatingStar {
@@ -162,6 +200,7 @@ export function createRatingStar(options: {
       </button>
     </span>
   `
+  const controls = root.querySelector('.controls') as HTMLElement
   const scoreButton = root.querySelector('button.score') as HTMLButtonElement
   const button = root.querySelector('button.star') as HTMLButtonElement
 
@@ -182,12 +221,12 @@ export function createRatingStar(options: {
       scoreButton.removeAttribute('aria-label')
       return
     }
-    const rounded = String(Math.round(currentScore))
+    const stars = formatRatingStars(currentScore)
     scoreButton.hidden = false
-    scoreButton.textContent = rounded
+    scoreButton.textContent = stars
     scoreButton.setAttribute(
       'aria-label',
-      `${t('content.card.openPanel')}: ${rounded}`,
+      `${t('content.card.openPanel')}: ${stars}`,
     )
   }
 
@@ -198,6 +237,7 @@ export function createRatingStar(options: {
     if (confirming) classes.push('is-confirm')
     button.className = classes.join(' ')
     scoreButton.className = `score ${tone}`
+    controls.className = `controls ${tone}`
   }
 
   function paintStar(): void {
@@ -220,6 +260,7 @@ export function createRatingStar(options: {
     const label = busyLabel ?? t('content.checking')
     scoreButton.hidden = true
     button.className = 'star is-loading'
+    controls.className = 'controls is-loading'
     button.innerHTML = starSpinnerIcon(19)
     button.title = label
     button.setAttribute('aria-label', label)
@@ -246,22 +287,15 @@ export function createRatingStar(options: {
       options.onScoreClick?.()
       return
     }
-    options.onClick(host)
+    options.onClick(controls)
   }
 
   const onHostPointerDown = (event: PointerEvent) => {
     if (event.button !== 0) return
     event.stopPropagation()
   }
-  // Inside the shadow, composedPath still names the score button. Clicks that
-  // land on the host itself (X hit-testing) keep the glyph action.
-  const onHostClick = (event: MouseEvent) => {
-    if (event.target !== host) return
-    activate(event)
-  }
   root.addEventListener('click', activate)
   host.addEventListener('pointerdown', onHostPointerDown)
-  host.addEventListener('click', onHostClick)
 
   return {
     host,
@@ -334,7 +368,6 @@ export function createRatingStar(options: {
       clearConfirmTimer()
       root.removeEventListener('click', activate)
       host.removeEventListener('pointerdown', onHostPointerDown)
-      host.removeEventListener('click', onHostClick)
       host.remove()
     },
   }

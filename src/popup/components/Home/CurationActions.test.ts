@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { trustLaunchLabelKey } from '../../../shared/trust-score-format'
 import en from '../../../../public/locales/en.json'
 import type { ResolvedStatement, TrustQueryResult } from '../../../graph'
 import type { SerializableTrustSubject } from '../../../shared/contracts'
@@ -10,7 +11,6 @@ import {
   selfCheckIdentity,
   shouldShowDelete,
   shouldShowOpenGraph,
-  trustLaunchLabelKey,
   rateLaunchLabelKey,
     ratingClaimLabelKey,
     TRUST_OVERLAY_POLARITIES,
@@ -117,19 +117,18 @@ describe('isAlreadySelected', () => {
 })
 
 describe('trustLaunchLabelKey', () => {
-  it('uses Re-trust when Delete is available', () => {
-    expect(trustLaunchLabelKey('avatar', false)).toBe('panel.curate.trustAccount')
-    expect(trustLaunchLabelKey('signer', false)).toBe('panel.curate.trustKey')
-    expect(trustLaunchLabelKey('avatar', true)).toBe('panel.curate.reTrust')
+  it('asks for an answer, or for another one', () => {
+    expect(trustLaunchLabelKey(false)).toBe('content.dialog.answer')
+    expect(trustLaunchLabelKey(true)).toBe('content.dialog.changeAnswer')
   })
 })
 
 describe('rateLaunchLabelKey', () => {
-  it('uses Re-rate when an own rating exists', () => {
+  it('asks for a rating, or for another one', () => {
     expect(rateLaunchLabelKey(false)).toBe('panel.curate.rate')
     expect(rateLaunchLabelKey(true)).toBe('panel.curate.reRate')
-    expect(en['panel.curate.rate']).toBe('Rate')
-    expect(en['panel.curate.reRate']).toBe('Re-rate')
+    expect(en['panel.curate.rate']).toBe('Rate this post…')
+    expect(en['panel.curate.reRate']).toBe('Change your rating…')
     expect(en['panel.curate.deleteRatingHint']).toBe('Retract your own rating')
     expect(en['content.rating.title']).toBe('Rate this post')
     expect(en['content.rating.clear']).toBe('Retract my rating')

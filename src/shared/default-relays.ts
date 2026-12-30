@@ -1,15 +1,15 @@
 /**
  * The relays a new user starts with. Two builds, two lists.
  *
- * `npm run build` is for development. It knows only the project's own relay, by its
- * address on the home network, so tests never publish to anybody else.
+ * `npm run build` is for development. It knows only the project's own relay, so tests
+ * never publish to anybody else.
  * `npm run build:live` is for users. It adds public relays, so statements spread and
  * stay available when one relay is down.
  *
  * `PRIVACY.md` and `docs/privacy.html` name the live relays. Keep them the same.
  */
 
-const DEVELOPMENT_RELAYS = ['ws://relay.trust.dance:7777'] as const
+const DEVELOPMENT_RELAYS = ['wss://relay.trust.dance'] as const
 
 export const LIVE_RELAYS = [
   'wss://relay.trust.dance',

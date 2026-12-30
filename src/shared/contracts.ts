@@ -42,7 +42,6 @@ export { DEFAULT_RELAYS }
  * added that are not in this set.
  */
 export const RELAY_CATALOG: readonly string[] = [
-  'ws://relay.trust.dance:7777',
   'wss://relay.trust.dance',
   'wss://relay.primal.net',
   'wss://nos.lol',

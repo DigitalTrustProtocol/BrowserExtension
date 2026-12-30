@@ -3,6 +3,8 @@ import { DEFAULT_RELAYS } from '../shared/default-relays'
 import { LOCAL_TEST_RELAY, removeLocalTestRelay } from './local-test-relay'
 import { resetChromeStorage } from './test-chrome-mock'
 
+const OLD_OWN_RELAY = 'ws://relay.trust.dance:7777'
+
 describe('removeLocalTestRelay', () => {
   beforeEach(() => {
     resetChromeStorage()
@@ -31,6 +33,17 @@ describe('removeLocalTestRelay', () => {
   it('runs once: added again later, it stays', async () => {
     await removeLocalTestRelay([...DEFAULT_RELAYS])
     expect(await removeLocalTestRelay([LOCAL_TEST_RELAY])).toEqual([LOCAL_TEST_RELAY])
+  })
+
+  it('replaces the old address of the own relay, also after the first time', async () => {
+    await removeLocalTestRelay([...DEFAULT_RELAYS])
+    expect(
+      await removeLocalTestRelay(['wss://other.example', OLD_OWN_RELAY]),
+    ).toEqual(['wss://other.example', ...DEFAULT_RELAYS])
+    expect(await removeLocalTestRelay([OLD_OWN_RELAY, ...DEFAULT_RELAYS])).toEqual([
+      ...DEFAULT_RELAYS,
+    ])
+    expect(await removeLocalTestRelay([OLD_OWN_RELAY], 'live')).toEqual([OLD_OWN_RELAY])
   })
 
   it('does nothing in the build for users', async () => {

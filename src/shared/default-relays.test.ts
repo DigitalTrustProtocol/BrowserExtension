@@ -6,9 +6,9 @@ import { DEFAULT_RELAYS, LIVE_RELAYS, defaultRelaysFor } from './default-relays'
 describe('default relays', () => {
   it('publishes to nobody else unless the build is live', () => {
     for (const mode of [undefined, '', 'production', 'development', 'test']) {
-      expect(defaultRelaysFor(mode)).toEqual(['ws://relay.trust.dance:7777'])
+      expect(defaultRelaysFor(mode)).toEqual(['wss://relay.trust.dance'])
     }
-    expect(DEFAULT_RELAYS).toEqual(['ws://relay.trust.dance:7777'])
+    expect(DEFAULT_RELAYS).toEqual(['wss://relay.trust.dance'])
   })
 
   it('gives users the own relay and public ones, all encrypted', () => {

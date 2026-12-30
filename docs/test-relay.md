@@ -1,6 +1,6 @@
 # Local Nostr test relay
 
-Everyday tests use the project's own relay, `ws://relay.trust.dance:7777`: the development build starts with it. This page is about a separate tool for cases that relay can't produce, such as a slow or failing relay.
+Everyday tests use the project's own relay, `wss://relay.trust.dance`: the development build starts with it. This page is about a separate tool for cases that relay can't produce, such as a slow or failing relay.
 
 A localhost-only relay for load, publish, and live-event tests. It is not a public relay. It binds to `127.0.0.1` and does not authenticate clients.
 

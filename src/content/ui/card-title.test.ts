@@ -59,7 +59,7 @@ describe('readPostDetails', () => {
   }
 
   it('reads the words of the newer page, which has no labels', () => {
-    const quoted = `<div role="link"><div dir="auto">Somebody else</div><img src="${PHOTO}x"></div>`
+    const quoted = `<div role="link"><svg data-testid="icon-lock"></svg><div dir="auto">Somebody else</div><img src="${PHOTO}x"></div>`
     const article = newer(
       `<div dir="auto"><span>First sentence. </span><img alt="🌊" src="https://abs.twimg.com/emoji/a.svg"><span>Second.</span></div><div dir="auto">A new paragraph</div>${quoted}<img src="${PHOTO}">`,
     )
@@ -73,8 +73,13 @@ describe('readPostDetails', () => {
   it('does not take the words or the picture of a quoted post, however its card is built', () => {
     for (const card of ['role="link"', 'data-href="/jo/status/7"', 'class="card"']) {
       const quoted = `<div ${card}><div><img src="https://pbs.twimg.com/profile_images/2/b.jpg"><time>2h</time></div><div dir="auto">A much longer text of somebody else</div><img src="${PHOTO}x"></div>`
-      expect(readPostDetails(newer(`<div dir="auto">Short</div>${quoted}`))).toEqual({ text: 'Short' })
-      expect(readPostDetails(newer(quoted))).toBeUndefined()
+      const { text, media, quoted: inside } = readPostDetails(newer(`<div dir="auto">Short</div>${quoted}`)) ?? {}
+      expect([text, media]).toEqual(['Short', undefined])
+      // A card without any sign of being one is left out, never taken for the post.
+      const isCard = card !== 'class="card"'
+      expect(inside?.text).toBe(isCard ? 'A much longer text of somebody else' : undefined)
+      expect(inside?.postId).toBe(card.includes('status') ? '7' : undefined)
+      expect(readPostDetails(newer(quoted))?.text).toBeUndefined()
     }
   })
 

@@ -5,14 +5,27 @@
  * is never a part of an event, so it never goes to a relay. The picture stays on X: this
  * has its address, and it is gone when X no longer has it.
  */
-import { normalizeObservedHandle } from './observed-x-identity'
+import { isXNumericId, normalizeObservedHandle } from './observed-x-identity'
+import { normalizeXDisplayName } from './x-profile-display'
 
 export const X_POST_TEXT_MAX = 1_000
 export const X_POST_MEDIA_MAX = 4
+const QUOTED_TEXT_MAX = 280
 
 export interface XPostMedia {
   kind: 'photo' | 'video'
   url: string
+}
+
+/** The post inside a post, as much as its small card shows. */
+export interface XQuotedPost {
+  /** Missing when only the page was read, and it did not say. */
+  postId?: string
+  authorHandle?: string
+  authorTwitterId?: string
+  authorName?: string
+  text?: string
+  media?: XPostMedia[]
 }
 
 export interface XPostDetails {
@@ -20,21 +33,22 @@ export interface XPostDetails {
   media?: XPostMedia[]
   /** Handle of the account it answers. */
   replyTo?: string
+  quoted?: XQuotedPost
 }
 
 const MEDIA_URL =
   /^https:\/\/pbs\.twimg\.com\/(?:media|ext_tw_video_thumb|amplify_video_thumb|tweet_video_thumb)\/[\w./-]{1,200}(?:\?[\w=&-]{0,80})?$/
 
 /** Keeps the lines of the post, but no empty space, and ends at a word. */
-export function capXPostText(text: string): string {
+export function capXPostText(text: string, max = X_POST_TEXT_MAX): string {
   const clean = text
     .replace(/[^\S\n]+/g, ' ')
     .replace(/ ?\n ?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
   const signs = [...clean]
-  if (signs.length <= X_POST_TEXT_MAX) return clean
-  const cut = signs.slice(0, X_POST_TEXT_MAX - 1).join('')
+  if (signs.length <= max) return clean
+  const cut = signs.slice(0, max - 1).join('')
   const word = cut.search(/\s\S*$/)
   return `${word > cut.length / 2 ? cut.slice(0, word) : cut}…`
 }
@@ -50,16 +64,38 @@ export function xPostMediaPreviewUrl(media: XPostMedia): string {
 export function sanitizeXPostDetails(value: unknown): XPostDetails | undefined {
   if (!isRecord(value)) return undefined
   const text = typeof value.text === 'string' ? capXPostText(value.text) : ''
-  const media = (Array.isArray(value.media) ? value.media : [])
-    .flatMap((item) => readMedia(item) ?? [])
-    .slice(0, X_POST_MEDIA_MAX)
+  const media = readMediaList(value.media)
+  const quoted = sanitizeXQuotedPost(value.quoted)
   const replyTo =
     typeof value.replyTo === 'string' ? normalizeObservedHandle(value.replyTo) : undefined
-  if (!text && media.length === 0 && !replyTo) return undefined
+  if (!text && media.length === 0 && !replyTo && !quoted) return undefined
   return {
     ...(text ? { text } : {}),
     ...(media.length > 0 ? { media } : {}),
     ...(replyTo ? { replyTo } : {}),
+    ...(quoted ? { quoted } : {}),
+  }
+}
+
+export function sanitizeXQuotedPost(value: unknown): XQuotedPost | undefined {
+  if (!isRecord(value)) return undefined
+  const text = typeof value.text === 'string' ? capXPostText(value.text, QUOTED_TEXT_MAX) : ''
+  const media = readMediaList(value.media)
+  // A card without words or a picture shows nothing.
+  if (!text && media.length === 0) return undefined
+  const handle =
+    typeof value.authorHandle === 'string'
+      ? normalizeObservedHandle(value.authorHandle)
+      : undefined
+  const name =
+    typeof value.authorName === 'string' ? normalizeXDisplayName(value.authorName) : undefined
+  return {
+    ...(isXNumericId(value.postId) ? { postId: value.postId } : {}),
+    ...(handle ? { authorHandle: handle } : {}),
+    ...(isXNumericId(value.authorTwitterId) ? { authorTwitterId: value.authorTwitterId } : {}),
+    ...(name ? { authorName: name } : {}),
+    ...(text ? { text } : {}),
+    ...(media.length > 0 ? { media } : {}),
   }
 }
 
@@ -72,10 +108,12 @@ export function mergeXPostDetails(
   const [text = ''] = [one.text ?? '', other.text ?? ''].sort((a, b) => b.length - a.length)
   const media = one.media ?? other.media
   const replyTo = one.replyTo ?? other.replyTo
+  const quoted = one.quoted ?? other.quoted
   return {
     ...(text ? { text } : {}),
     ...(media ? { media } : {}),
     ...(replyTo ? { replyTo } : {}),
+    ...(quoted ? { quoted } : {}),
   }
 }
 
@@ -152,6 +190,12 @@ function allMedia(legacy: Record<string, unknown>): unknown[] | undefined {
     }))
   }
   return undefined
+}
+
+function readMediaList(value: unknown): XPostMedia[] {
+  return (Array.isArray(value) ? value : [])
+    .flatMap((item) => readMedia(item) ?? [])
+    .slice(0, X_POST_MEDIA_MAX)
 }
 
 function readMedia(value: unknown): XPostMedia | undefined {

@@ -10,6 +10,7 @@ import {
   xPostTime,
   type XPostDetails,
   type XPostMedia,
+  type XQuotedPost,
 } from '../../../shared/x-post-details'
 import type { XVerifiedType } from '../../../shared/x-verified'
 import { canonicalTwitterPostUrl } from '../../../shared/x-identity'
@@ -35,6 +36,13 @@ export interface PostHeaderDisplay {
   authorTwitterId?: string
   role?: XPostRole
   details?: XPostDetails
+  /** Known about the author of the quoted post, besides what the post itself says. */
+  quotedAuthor?: {
+    displayName?: string
+    handle?: string
+    iconPath?: string
+    trust?: TrustQueryResult | null
+  }
 }
 
 const DAY_MS = 24 * 60 * 60 * 1_000
@@ -57,7 +65,10 @@ export function postContextLine(display: Pick<PostHeaderDisplay, 'role' | 'detai
   const replyTo = formatAtHandle(display.details?.replyTo)
   if (replyTo) return t('panel.post.replyingTo', { handle: replyTo })
   if (display.role === 'reply') return t('panel.subjectHeader.role.reply')
-  if (display.role === 'quote') return t('panel.subjectHeader.role.quote')
+  // The card of the quoted post says it, if there is one.
+  if (display.role === 'quote' && !display.details?.quoted) {
+    return t('panel.subjectHeader.role.quote')
+  }
   return ''
 }
 
@@ -79,6 +90,62 @@ function Picture({ media }: { media: XPostMedia }) {
   )
 }
 
+/** A post inside the post, as X shows it. A click opens it in the panel. */
+function QuotedCard(props: {
+  quoted: XQuotedPost
+  author: PostHeaderDisplay['quotedAuthor']
+  onOpen: () => void
+}) {
+  const { quoted, author } = props
+  const handle = formatAtHandle(author?.handle ?? quoted.authorHandle)
+  const name =
+    author?.displayName?.trim() || quoted.authorName || handle || t('panel.subjectHeader.user')
+  const time = quoted.postId ? xPostTime(quoted.postId) : undefined
+  const picture = quoted.media?.[0]
+  const content = (
+    <>
+      <span className={styles.quotedTop}>
+        <IdentityFace
+          network="x"
+          src={subjectAvatarUrl(author?.iconPath)}
+          name={name.replace(/^@_*/, '')}
+        />
+        <span
+          className={styles.name}
+          data-tone={author?.trust ? nameTrustTone(author.trust.resolution) : undefined}
+        >
+          {name}
+        </span>
+        <span className={styles.handle}>
+          {[handle === name ? '' : handle, time === undefined ? '' : formatPostTime(time)]
+            .filter(Boolean)
+            .join(' · ')}
+        </span>
+      </span>
+      <span className={styles.quotedBody}>
+        {quoted.text ? (
+          <span className={`${styles.text} ${styles.quotedText}`} dir="auto">
+            {quoted.text}
+          </span>
+        ) : null}
+        {picture ? <Picture key={picture.url} media={picture} /> : null}
+      </span>
+    </>
+  )
+  return quoted.postId ? (
+    <button
+      type="button"
+      className={styles.quoted}
+      title={t('panel.post.openQuoted')}
+      onClick={props.onOpen}
+    >
+      {content}
+    </button>
+  ) : (
+    <div className={styles.quoted}>{content}</div>
+  )
+}
+
 /**
  * The panel of a post shows the post, small, like X shows one that is quoted. It has no
  * banner, no large photo, and no title: those are for people, and a post has no title.
@@ -92,6 +159,7 @@ export default function PostHeader(props: {
   /** History buttons and the word Demo. */
   bar: React.ReactNode
   onAuthor: (twitterId: string) => void
+  onQuoted: (quoted: XQuotedPost) => void
   onPath: () => void
   onGraph: () => void
 }) {
@@ -101,6 +169,7 @@ export default function PostHeader(props: {
   const name = display.displayName?.trim() || handle || t('panel.subjectHeader.user')
   const time = xPostTime(postId)
   const context = postContextLine(display)
+  const quoted = display.details?.quoted
   // Before there could be several, there was one.
   const media = [display.details?.media ?? []].flat()
   // A post that was never opened on X has only its first words.
@@ -203,6 +272,13 @@ export default function PostHeader(props: {
             </span>
           ) : null}
         </a>
+        {quoted ? (
+          <QuotedCard
+            quoted={quoted}
+            author={display.quotedAuthor}
+            onOpen={() => props.onQuoted(quoted)}
+          />
+        ) : null}
         <div className={styles.more}>
           {cut || whole ? (
             <button

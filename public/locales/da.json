@@ -556,6 +556,7 @@
   "panel.binding.cancelAll": "Træk alle mine bekræftelser tilbage",
   "panel.post.replyingTo": "Svar til {handle}",
   "panel.post.openOnX": "Åbn på X",
+  "panel.post.openQuoted": "Vis dette opslag i panelet",
   "panel.post.openAuthor": "Vis {name} i panelet",
   "panel.post.showMore": "Vis mere",
   "panel.post.showLess": "Vis mindre",

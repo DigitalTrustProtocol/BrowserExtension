@@ -454,6 +454,7 @@ Back returns to the X user. It is not a third profile.
 A post has no title and no face, so its panel shows the post itself, small, like X shows
 one that is quoted (`PostHeader`): author, date, whom it answers, nine lines of text
 or all of it, and its pictures. The author opens the Avatar panel, the rest opens the post on X.
+A quoted post is a small card inside. It opens in the panel, where it can be rated.
 While the panel is open the post has corner marks in the timeline (`SIDE_PANEL_STATE`,
 `PANEL_POST_CHANGED`).
 

@@ -18,6 +18,7 @@ describe('PostHeader', () => {
   let host: HTMLDivElement
   let root: Root
   const onAuthor = vi.fn()
+  const onQuoted = vi.fn()
 
   beforeEach(() => {
     host = document.createElement('div')
@@ -37,6 +38,7 @@ describe('PostHeader', () => {
           authorTrust={{ resolution: 'distrusted' } as never}
           bar={null}
           onAuthor={onAuthor}
+          onQuoted={onQuoted}
           onPath={() => {}}
           onGraph={() => {}}
         />,
@@ -69,6 +71,29 @@ describe('PostHeader', () => {
     show({ ...author, headline: `${POST.slice(0, 13)}…` })
     expect(host.textContent).not.toContain(POST.slice(0, 8))
     expect(host.textContent).toContain('panel.post.openOnX')
+  })
+
+  it('shows a quoted post as a card that opens it', () => {
+    const quoted = { postId: '2080659774136291000', authorHandle: 'esa', authorTwitterId: '7', text: 'A comet' }
+    show({
+      ...author,
+      role: 'quote',
+      details: { text: 'Look', quoted },
+      quotedAuthor: { displayName: 'ESA', handle: 'esa', trust: { resolution: 'trusted' } as never },
+    })
+    const card = host.querySelector<HTMLButtonElement>('[title="panel.post.openQuoted"]')!
+    expect(card.textContent).toMatch(/ESA@esa · .*A comet/)
+    expect(card.querySelector('[data-tone="trust"]')?.textContent).toBe('ESA')
+    expect(body().textContent).toBe('Look')
+    act(() => card.click())
+    expect(onQuoted).toHaveBeenCalledWith(quoted)
+    // Without its number there is nothing to open.
+    show({ ...author, role: 'quote', details: { text: 'Look', quoted: { text: 'A comet' } } })
+    expect(host.querySelector('[title="panel.post.openQuoted"]')).toBeNull()
+    expect(host.textContent).toContain('A comet')
+    // It is gone on X: only the word is left.
+    show({ ...author, role: 'quote', details: { text: 'Look' } })
+    expect(body().textContent).toContain('role.quote')
   })
 
   it('drops a picture that X no longer has', () => {

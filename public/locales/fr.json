@@ -441,6 +441,7 @@
   "panel.binding.cancelAll": "Retirer toutes mes confirmations",
   "panel.post.replyingTo": "En réponse à {handle}",
   "panel.post.openOnX": "Ouvrir sur X",
+  "panel.post.openQuoted": "Afficher ce post dans le panneau",
   "panel.post.openAuthor": "Afficher {name} dans le panneau",
   "panel.post.showMore": "Afficher plus",
   "panel.post.showLess": "Afficher moins",

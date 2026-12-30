@@ -227,8 +227,11 @@ export function setSelectedPost(postId: string | undefined): void {
 
 export function paintPostSelection(article: HTMLElement, postId: string | undefined): boolean {
   const selected = postId !== undefined && postId === selectedPostId
-  if (selected) article.dataset.attentionxPostSelected = 'true'
-  else clearArticlePostSelection(article)
+  if (selected) {
+    if (article.dataset.attentionxPostSelected !== 'true') {
+      article.dataset.attentionxPostSelected = 'true'
+    }
+  } else clearArticlePostSelection(article)
   return selected
 }
 

@@ -673,6 +673,9 @@ export function findProfileNameRoot(
   return display?.parentElement ?? display
 }
 
+/** Beside the name of a protected account. */
+export const LOCK_SELECTOR = 'svg[data-testid="icon-lock"], use[href^="#icon-lock"]'
+
 /** The icon name of the newer layout is the same in every language of X. */
 const NAME_BADGE_SELECTOR = [
   'svg[data-testid="icon-verified"]',

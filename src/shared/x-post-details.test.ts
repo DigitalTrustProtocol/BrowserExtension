@@ -89,3 +89,37 @@ it('believes what X says about a post, not a longer text on the page', () => {
   // An answer without any text needs the page.
   expect(mergeXPostChrome({ postId: '5', role: 'root' }, page).details).toEqual(page.details)
 })
+
+describe('a quoted post', () => {
+  const quoting = (quoted: unknown) =>
+    extractXPostChromeFromTweet({
+      rest_id: '5',
+      legacy: { full_text: 'Look at this', is_quote_status: true },
+      quoted_status_result: { result: quoted },
+    })?.details
+  const quoted = {
+    rest_id: '7',
+    core: { user_results: { result: { rest_id: '70', legacy: { screen_name: 'Mira' } } } },
+    legacy: {
+      full_text: `${'Sheep '.repeat(80)}https://t.co/pic`,
+      extended_entities: { media: [{ type: 'photo', media_url_https: PHOTO }] },
+    },
+  }
+
+  it('is a small part of the post, also in the wrapper X has for some posts', () => {
+    for (const result of [quoted, { __typename: 'TweetWithVisibilityResults', tweet: quoted }]) {
+      const details = quoting(result)
+      expect(details).toMatchObject({
+        text: 'Look at this',
+        quoted: { postId: '7', authorHandle: 'mira', authorTwitterId: '70', media: [{ url: PHOTO }] },
+      })
+      expect(details!.quoted!.text!.length).toBeLessThanOrEqual(280)
+    }
+  })
+
+  it('has no card when it is gone, or from a protected account', () => {
+    expect(quoting({ __typename: 'TweetTombstone' })).toEqual({ text: 'Look at this' })
+    const user = { rest_id: '70', legacy: { screen_name: 'Mira', protected: true } }
+    expect(quoting({ ...quoted, core: { user_results: { result: user } } })).toEqual({ text: 'Look at this' })
+  })
+})

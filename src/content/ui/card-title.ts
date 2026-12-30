@@ -1,5 +1,10 @@
 import { sanitizeXPostDetails, type XPostDetails } from '../../shared/x-post-details'
-import { findAuthorNameRow, findPostActionBar } from '../scanner'
+import {
+  findAuthorNameRow,
+  findPostActionBar,
+  LOCK_SELECTOR,
+  parseStatusHref,
+} from '../scanner'
 
 /** Soft cap for trust-card titles so the popup layout stays compact. */
 export const CARD_TITLE_MAX_CHARS = 40
@@ -138,12 +143,38 @@ function textWithEmoji(element: Element): string {
   return text
 }
 
+/** The card of a quoted post. The newer page has a link to it, the older one only its look. */
+function readQuotedPost(article: HTMLElement): unknown {
+  const card = [
+    ...article.querySelectorAll<HTMLElement>('[role="link"]:not(a), [data-href*="/status/"]'),
+  ].find((element) => element.closest('article') === article)
+  if (!card || card.querySelector(LOCK_SELECTOR)) return undefined
+  const link =
+    parseStatusHref(card.dataset.href) ??
+    parseStatusHref(card.querySelector('a[href*="/status/"]')?.getAttribute('href'))
+  const words = [...card.querySelectorAll('[data-testid="tweetText"], [dir="auto"]')].filter(
+    (element) => !element.closest('a, time') && !element.parentElement?.closest('[dir="auto"]'),
+  )
+  const handle = [...card.querySelectorAll('span')]
+    .map((element) => element.textContent?.trim() ?? '')
+    .find((text) => /^@\w{1,15}$/.test(text))
+  return {
+    postId: link?.postId,
+    authorHandle: link?.handle ?? handle,
+    text: words.map(textWithEmoji).join('\n'),
+    media: [...card.querySelectorAll<HTMLImageElement>('img[src^="https://pbs.twimg.com/media/"]')].map(
+      (image) => ({ kind: 'photo', url: image.src }),
+    ),
+  }
+}
+
 /** Text and pictures as the page shows them, for what X's answer did not say. */
 export function readPostDetails(article: HTMLElement): XPostDetails | undefined {
   const own = <T extends Element>(selector: string): T[] =>
     [...article.querySelectorAll<T>(selector)].filter((element) => isOwn(article, element))
   return sanitizeXPostDetails({
     text: readPostText(article),
+    quoted: readQuotedPost(article),
     media: [
       ...own<HTMLImageElement>('img[src^="https://pbs.twimg.com/media/"]').map((image) => ({
         kind: 'photo',

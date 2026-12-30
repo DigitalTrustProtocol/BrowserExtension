@@ -7,8 +7,10 @@ import { coerceXNumericId, isXNumericId } from './observed-x-identity'
 import {
   mergeXPostDetails,
   sanitizeXPostDetails,
+  sanitizeXQuotedPost,
   xPostDetailsFromTweet,
   type XPostDetails,
+  type XQuotedPost,
 } from './x-post-details'
 import type { XPostRole } from '../storage/types'
 
@@ -150,7 +152,10 @@ export function extractXPostChromeFromTweet(
   // The words of a protected account are for its followers. They are not kept.
   const isProtected = authorIsProtected(tweet)
   const headline = text && !isProtected ? capXPostHeadline(text) : undefined
-  const details = isProtected ? undefined : xPostDetailsFromTweet(tweet, text)
+  const quoted = isProtected ? undefined : quotedPostOf(tweet)
+  const details = isProtected
+    ? undefined
+    : mergeXPostDetails(xPostDetailsFromTweet(tweet, text), quoted && { quoted })
   const restricted =
     isProtected || (isRecord(tweet.legacy) && tweet.legacy.possibly_sensitive === true)
 
@@ -164,6 +169,30 @@ export function extractXPostChromeFromTweet(
     ...(details ? { details } : {}),
     ...(restricted ? { restricted: true as const } : {}),
   }
+}
+
+/** The post a post quotes. Gone, or of a protected account: there is no card. */
+function quotedPostOf(tweet: Record<string, unknown>): XQuotedPost | undefined {
+  const legacy = isRecord(tweet.legacy) ? tweet.legacy : {}
+  for (const from of [tweet, legacy]) {
+    for (const [key, value] of Object.entries(from)) {
+      if (!key.startsWith('quoted_') || !isRecord(value)) continue
+      const result = isRecord(value.result) ? value.result : value
+      const quoted = isRecord(result.tweet) ? result.tweet : result
+      if (authorIsProtected(quoted)) return undefined
+      const details = xPostDetailsFromTweet(quoted, readTweetText(quoted))
+      const author = readAuthorFromTweet(quoted)
+      const found = sanitizeXQuotedPost({
+        postId: coerceXNumericId(quoted.rest_id),
+        authorHandle: author.handle,
+        authorTwitterId: author.twitterId,
+        text: details?.text,
+        media: details?.media,
+      })
+      if (found) return found
+    }
+  }
+  return undefined
 }
 
 function authorIsProtected(tweet: Record<string, unknown>): boolean {

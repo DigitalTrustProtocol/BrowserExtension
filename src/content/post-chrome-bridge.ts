@@ -17,6 +17,7 @@ import { ratingStore } from './rating-store'
 import { readPostDetails, readPostHeadline } from './ui/card-title'
 import { isXNumericId } from '../shared/observed-x-identity'
 import { pendingChrome } from './seen-posts'
+import { findAuthorNameRow, LOCK_SELECTOR } from './scanner'
 import { mergeXPostDetails } from '../shared/x-post-details'
 
 const MAX_PENDING = 400
@@ -120,7 +121,7 @@ function queueUpsertIfTrusted(postId: string): void {
 
 /** The lock beside the name of a protected account. */
 function hasLock(article: HTMLElement): boolean {
-  return article.querySelector('svg[data-testid="icon-lock"], use[href^="#icon-lock"]') !== null
+  return (findAuthorNameRow(article) ?? article).querySelector(LOCK_SELECTOR) !== null
 }
 
 export function noteDomPostChrome(

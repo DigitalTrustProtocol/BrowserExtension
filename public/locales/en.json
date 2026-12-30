@@ -556,6 +556,7 @@
   "panel.binding.cancelAll": "Withdraw all my confirmations",
   "panel.post.replyingTo": "Replying to {handle}",
   "panel.post.openOnX": "Open on X",
+  "panel.post.openQuoted": "Show this post in the panel",
   "panel.post.openAuthor": "Show {name} in the panel",
   "panel.post.showMore": "Show more",
   "panel.post.showLess": "Show less",

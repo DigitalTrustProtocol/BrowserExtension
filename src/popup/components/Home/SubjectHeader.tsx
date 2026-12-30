@@ -43,7 +43,7 @@ import {
 import { useUser } from '../../../shared/hooks/useUser'
 import { npubFromPubkey } from '../../../identity/x-identity-row'
 import type { XPostRole } from '../../../shared/x-post-chrome'
-import type { XPostDetails } from '../../../shared/x-post-details'
+import type { XPostDetails, XQuotedPost } from '../../../shared/x-post-details'
 import type { XVerifiedType } from '../../../shared/x-verified'
 import { subscribeStateTopic } from '../../../shared/state-topics.ts'
 import {
@@ -62,7 +62,7 @@ import {
 import type { ImpersonateControlKind } from './impersonateControl'
 import { loadKind0Chrome, type Kind0Chrome } from './kind0Chrome'
 import { PanelKindBadge } from './PanelKind'
-import PostHeader from './PostHeader'
+import PostHeader, { type PostHeaderDisplay } from './PostHeader'
 import TrustPill from '@components/TrustPill/TrustPill'
 import TrustScoreBoard from './TrustScoreBoard'
 import styles from './SubjectHeader.module.css'
@@ -100,6 +100,53 @@ async function loadIdentityRow(
     twitterId,
   })
   return result?.identity
+}
+
+async function loadQuotedAuthor(
+  twitterId: string,
+): Promise<NonNullable<PostHeaderDisplay['quotedAuthor']>> {
+  const [identity, trust] = await Promise.all([
+    loadIdentityRow(twitterId).catch(() => undefined),
+    axRequest<TrustQueryResult>({
+      type: 'QUERY_TRUST',
+      version: BACKGROUND_API_VERSION,
+      subject: { type: 'i', value: `user:id:${twitterId}` },
+      context: RATE_INFORMATION_CONTEXT,
+    }).catch(() => null),
+  ])
+  const { displayName, handle, iconPath } = identity ?? {}
+  return {
+    ...(displayName ? { displayName } : {}),
+    ...(handle ? { handle } : {}),
+    ...(iconPath ? { iconPath } : {}),
+    trust,
+  }
+}
+
+/** Opens it like a post on X, with what its card says, so it can be rated as well. */
+async function openQuotedPost({ postId, ...quoted }: XQuotedPost): Promise<void> {
+  if (!postId) return
+  const known = await axRequest<Record<string, XPostDisplay>>({
+    type: 'GET_X_POST_DISPLAYS',
+    version: BACKGROUND_API_VERSION,
+    postIds: [postId],
+    details: true,
+  })
+  const { text, media, authorHandle, authorTwitterId } = quoted
+  await axRequest({
+    type: 'OPEN_SIDE_PANEL',
+    version: BACKGROUND_API_VERSION,
+    subject: { type: 'i', value: `post:id:${postId}` },
+    postChrome: {
+      ...(authorHandle ? { authorHandle } : {}),
+      ...(authorTwitterId ? { authorTwitterId } : {}),
+      ...(text ? { headline: text } : {}),
+      // What was stored when it was opened itself is more.
+      ...(known[postId]?.details
+        ? {}
+        : { details: { ...(text ? { text } : {}), ...(media ? { media } : {}) } }),
+    },
+  })
 }
 
 function CoverPhoto(props: {
@@ -193,6 +240,7 @@ interface DisplayChrome {
   authorTwitterId?: string
   role?: XPostRole
   details?: XPostDetails
+  quotedAuthor?: PostHeaderDisplay['quotedAuthor']
 }
 
 function accountProfileHref(input: {
@@ -417,6 +465,11 @@ export default function SubjectHeader(props: {
             identity = identityRow
             nextAuthorTrust = trustResult
           }
+          const quoted = postDisplay.details?.quoted
+          const quotedAuthor = quoted?.authorTwitterId
+            ? await loadQuotedAuthor(quoted.authorTwitterId)
+            : undefined
+          if (!stillCurrent()) return
           const handle =
             (identity ? identityHandle(identity) : undefined) ||
             postDisplay.authorHandle?.trim()
@@ -424,6 +477,7 @@ export default function SubjectHeader(props: {
           setDisplay({
             ...(postDisplay.headline ? { headline: postDisplay.headline } : {}),
             ...(postDisplay.details ? { details: postDisplay.details } : {}),
+            ...(quotedAuthor ? { quotedAuthor } : {}),
             ...(postDisplay.role ? { role: postDisplay.role } : {}),
             ...(authorTwitterId ? { authorTwitterId } : {}),
             ...(identity?.displayName
@@ -664,6 +718,7 @@ export default function SubjectHeader(props: {
             subject: { type: 'i', value: `user:id:${author}` },
           }).catch(() => undefined)
         }
+        onQuoted={(quoted) => void openQuotedPost(quoted).catch(() => undefined)}
         onPath={onPath}
         onGraph={onGraph}
       />

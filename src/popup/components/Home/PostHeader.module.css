@@ -232,3 +232,89 @@ button.author:hover {
 .open:hover {
   text-decoration: underline;
 }
+
+.quoted {
+  display: grid;
+  gap: 6px;
+  width: calc(100% - 28px);
+  margin: 0 14px 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: none;
+  color: var(--text-heading);
+  font: inherit;
+  text-align: start;
+}
+
+button.quoted {
+  cursor: pointer;
+}
+
+button.quoted:hover {
+  background: color-mix(in srgb, var(--brand-light) 45%, transparent);
+}
+
+button.quoted:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 1px;
+}
+
+.quotedTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.quotedTop > :first-child {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+}
+
+.quotedTop .name {
+  font-size: 13px;
+}
+
+.quotedTop .handle {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.quotedBody {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.quotedText {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 13.5px;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+}
+
+.quotedBody .media {
+  flex: 0 0 84px;
+}
+
+.quotedBody .media img {
+  height: 84px;
+  min-height: 0;
+}
+
+.quotedBody .media:only-child {
+  flex-basis: 100%;
+}
+
+.quotedBody .media:only-child img {
+  height: 120px;
+}
+
+.quotedBody .play {
+  transform: scale(0.65);
+}

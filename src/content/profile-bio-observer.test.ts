@@ -9,6 +9,20 @@ import { identitiesByHandle } from './scanner'
 const NPUB = `npub1${'q'.repeat(60)}`
 
 describe('buildProfileBioCandidateFromDocument', () => {
+  it('does not give the signed-in user the key in the bio of somebody else', () => {
+    identitiesByHandle.clear()
+    identitiesByHandle.set('mira', { twitterId: '77', handle: 'mira', observedAt: 1 })
+    const doc = document.implementation.createHTMLDocument('profile')
+    // A narrow page: the menu has no Profile.
+    doc.body.innerHTML = `
+      <main><a href="/mira/photo" role="link" aria-label="Opens profile photo"></a>
+        <div data-testid="UserDescription">${NPUB}</div></main>
+      <nav><a href="/home" role="link" aria-label="Home"></a></nav>`
+    expect(
+      buildProfileBioCandidateFromDocument(doc, '/mira', 1, 'twid=u%3D42')?.twitterId,
+    ).toBe('77')
+  })
+
   it('extracts a single npub from UserDescription and discards raw text', () => {
     identitiesByHandle.clear()
     identitiesByHandle.set('nasa', {

@@ -8,6 +8,7 @@ import {
   type Event,
 } from 'nostr-tools'
 import * as vault from '../vault/vault.ts'
+import { AsyncLock } from '../vault/utils/async-lock.ts'
 import { npubDecode } from '../vault/crypto/bech32.ts'
 import { importNsec } from '../accounts/accounts.ts'
 import {
@@ -1216,6 +1217,14 @@ export class AttentionXBackend {
   #demoWotAdoptInFlight?: Promise<void>
   /** Continuous demo growth. RAM queue; catch-up refills it after restart. */
   #demoGrow?: DemoWotGrower
+  /** The demo rows are being deleted, so nothing may add new ones. */
+  #leavingDemo = false
+  /** Mode switches, filling Demo, and deleting data wait for each other. */
+  readonly #modeLock = new AsyncLock()
+  /** One own statement at a time, so the last click also has the last date. */
+  readonly #statementLock = new AsyncLock()
+  /** Relay reads that are still running. An aborted one may still write. */
+  readonly #syncRuns = new Set<Promise<unknown>>()
   #demoGrowCatchUpDone = false
   /** Operator kind 0 pubkeys already requested this SW session. */
   readonly #operatorMetadataSynced = new Set<string>()
@@ -1973,7 +1982,7 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid trust statement delegate')
         }
-        return this.#publishTrustStatement({
+        return this.#statementLock.run(() => this.#publishTrustStatement({
           subject: request.subject,
           value: request.value,
           context: request.context,
@@ -1985,7 +1994,7 @@ export class AttentionXBackend {
           expirationTime: request.expirationTime,
           hintHandle: request.hintHandle,
           delegate: request.delegate,
-        })
+        }))
       case 'CANCEL_TRUST_STATEMENT':
         assertVersion(request)
         if (
@@ -1995,7 +2004,7 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid trust statement content')
         }
-        return this.#publishTrustStatement({
+        return this.#statementLock.run(() => this.#publishTrustStatement({
           subject: request.subject,
           value: '',
           context: request.context,
@@ -2003,7 +2012,7 @@ export class AttentionXBackend {
             request.content === undefined
               ? undefined
               : sanitizeTrustContent(request.content),
-        })
+        }))
       case 'QUERY_TRUST':
         assertVersion(request)
         return this.#queryTrust(
@@ -2082,7 +2091,7 @@ export class AttentionXBackend {
         if (request.labels !== undefined && !Array.isArray(request.labels)) {
           throw new Error('Invalid rating labels')
         }
-        return this.#publishRatingStatement({
+        return this.#statementLock.run(() => this.#publishRatingStatement({
           subject: request.subject,
           score: request.score,
           labels: request.labels,
@@ -2094,7 +2103,7 @@ export class AttentionXBackend {
           activationTime: request.activationTime,
           expirationTime: request.expirationTime,
           authorTwitterId: request.authorTwitterId,
-        })
+        }))
       case 'CANCEL_RATING_STATEMENT':
         assertVersion(request)
         if (
@@ -2104,7 +2113,7 @@ export class AttentionXBackend {
         ) {
           throw new Error('Invalid rating statement content')
         }
-        return this.#publishRatingStatement({
+        return this.#statementLock.run(() => this.#publishRatingStatement({
           subject: request.subject,
           score: '',
           context: request.context,
@@ -2112,7 +2121,7 @@ export class AttentionXBackend {
             request.content === undefined
               ? undefined
               : sanitizeTrustContent(request.content),
-        })
+        }))
       case 'QUERY_RATING':
         assertVersion(request)
         return this.#queryRating(
@@ -4846,11 +4855,13 @@ export class AttentionXBackend {
       throw new Error(VIEWER_FORBIDDEN_ERROR)
     }
     const says = bound !== '' || none
-    await this.#publishSelfBind(twitterId, bound, {
-      none,
-      renew: says,
-      ...(says ? { after: await this.#linkedClaimAt(twitterId) } : {}),
-    })
+    await this.#statementLock.run(async () =>
+      this.#publishSelfBind(twitterId, bound, {
+        none,
+        renew: says,
+        ...(says ? { after: await this.#linkedClaimAt(twitterId) } : {}),
+      }),
+    )
     return { ok: true }
   }
 
@@ -5893,7 +5904,7 @@ export class AttentionXBackend {
       if (viewer.publish !== 'relay' || viewer.pubkey !== pubkey) return
       const own = await this.#ownBinding(twitterId, pubkey)
       if (own && (own.p === pubkey || own.v === NO_BINDING_VALUE)) return
-      await this.#publishSelfBind(twitterId, pubkey)
+      await this.#statementLock.run(() => this.#publishSelfBind(twitterId, pubkey))
     } catch (error: unknown) {
       console.info('Attention could not confirm the X account', error)
     }
@@ -6596,7 +6607,9 @@ export class AttentionXBackend {
       }
     }
 
-    const published = await this.#signAndPublishSelfBind(destination.twitterId)
+    const published = await this.#statementLock.run(() =>
+      this.#signAndPublishSelfBind(destination.twitterId),
+    )
 
     return {
       status: 'published',

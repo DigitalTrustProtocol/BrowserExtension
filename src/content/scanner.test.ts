@@ -123,6 +123,18 @@ describe('an ad', () => {
     const photo = '<a href="/acme/status/8/photo/1">photo</a>'
     expect(parseArticle(ad('Look at this', link + photo))?.postTarget?.id).toBe('8')
   })
+
+  it('is not taken for the opened post when X has removed that one from the page', () => {
+    window.history.replaceState({}, '', '/mira/status/100')
+    observe([{ postId: '501', textKey: 'buyourhats' }])
+    const article = ad('Buy our hats')
+    expect(parseArticle(article)).toMatchObject({
+      profileTarget: { handle: 'acme' },
+      postTarget: { id: '501', handle: 'acme' },
+    })
+    promotedByHandle.clear()
+    expect(parseArticle(article)?.postTarget).toBeUndefined()
+  })
 })
 
 describe('parseProfileHref', () => {

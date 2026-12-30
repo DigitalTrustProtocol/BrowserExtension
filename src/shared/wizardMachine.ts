@@ -20,8 +20,8 @@ export interface WizardContext {
   haveKey?: boolean;
 }
 
-/** Where the panel opens the wizard. `starter` is for a key that is here already. */
-export type WizardStart = 'easy' | 'haveKey' | 'starter';
+/** Where the panel opens the wizard. `mode` and `starter` are for a key that is here already. */
+export type WizardStart = 'easy' | 'haveKey' | 'mode' | 'starter';
 
 export interface WizardState {
   step: string;
@@ -248,8 +248,9 @@ export function reducer(state: WizardState, action: WizardAction, options: Wizar
   // The start screen already asked for the language, so skip that step.
   if (action.type === 'START') {
     const { ctx } = createInitialState();
-    if (action.payload?.start === 'starter') return { step: 'starter', ctx };
-    return action.payload?.start === 'haveKey'
+    const start = action.payload?.start;
+    if (start === 'mode' || start === 'starter') return { step: start, ctx };
+    return start === 'haveKey'
       ? { step: 'method', ctx: { ...ctx, haveKey: true } }
       : { step: 'easy', ctx: { ...ctx, method: 'easy' } };
   }

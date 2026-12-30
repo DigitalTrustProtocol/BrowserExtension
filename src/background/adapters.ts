@@ -62,7 +62,7 @@ const DEFAULT_QUERY_EVENT_LIMIT = 1_000
 const NORMAL_EOSE_REASON = 'attentionx received eose'
 const TIMEOUT_REASON = 'attentionx query timeout'
 const OVERFLOW_REASON = 'attentionx query overflow'
-const NOT_AGREED = 'The user has not agreed yet'
+const NOT_AGREED = 'The user has not agreed yet, or not chosen Live or Demo'
 /** nostr-tools publish errors that are not a reply from the relay. */
 const NO_RELAY_ANSWER =
   /^(connection failure:|relay connection |websocket closed|publish timed out)/i
@@ -85,7 +85,7 @@ export class SimplePoolAdapter
   readonly #pool: SimplePool
   readonly #mayAsk?: () => Promise<boolean>
 
-  /** `mayAsk` says whether the user has agreed that relays are asked at all. */
+  /** `mayAsk` says whether relays may be asked now. Whoever subscribes checks it first. */
   constructor(
     pool = new SimplePool({ enableReconnect: false }),
     mayAsk?: () => Promise<boolean>,

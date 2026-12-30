@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { resetChromeStorage } from '../background/test-chrome-mock.ts'
+import { APP_MODE_STORAGE_KEY } from '../shared/app-mode.ts'
+import { giveDataConsent } from '../shared/data-consent.ts'
+import { closeModeQuestion, isModeQuestionOpen, mayAskRelays } from '../shared/mode-question.ts'
 import { OPERATOR_LIFECYCLE_KEY } from '../shared/operator-lifecycle.ts'
 import { WIZARD_SESSION_KEY } from '../shared/panel-session.ts'
 import {
@@ -106,5 +109,46 @@ describe('local-account-mirror lifecycle', () => {
     })
     const { accounts } = await readLocalAccounts()
     expect(accounts.map((row) => row.id)).toEqual(['a1', 'a2'])
+  })
+})
+
+describe('Live or Demo after a first key', () => {
+  const add = (id: string) => upsertLocalAccountEntry(entry(id), { activeAccountId: id })
+
+  it('opens with the first key, stays closed for the next one, and opens again after a logout', async () => {
+    await add('a1')
+    expect(await isModeQuestionOpen()).toBe(true)
+    await closeModeQuestion()
+    await add('b2')
+    expect(await isModeQuestionOpen()).toBe(false)
+    await clearLocalAccounts({ reason: 'logout' })
+    await add('c3')
+    expect(await isModeQuestionOpen()).toBe(true)
+  })
+
+  it('is not asked of a user in Demo, nor for keys that were in use before', async () => {
+    await writeLocalAccounts({
+      accounts: [entry('a1')],
+      activeAccountId: 'a1',
+      markPersisted: true,
+      keepMode: true,
+    })
+    expect(await isModeQuestionOpen()).toBe(false)
+    resetChromeStorage()
+    await chrome.storage.local.set({ [APP_MODE_STORAGE_KEY]: 'demo' })
+    await add('a1')
+    expect(await isModeQuestionOpen()).toBe(false)
+  })
+
+  it('lets relays be asked only after the yes and the answer', async () => {
+    expect(await mayAskRelays()).toBe(false)
+    await giveDataConsent(1)
+    expect(await mayAskRelays()).toBe(true)
+    await chrome.storage.local.set({ keyVault: 'x' }) // The key is made, and not listed yet.
+    expect(await mayAskRelays()).toBe(false)
+    await add('a1')
+    expect(await mayAskRelays()).toBe(false)
+    await closeModeQuestion()
+    expect(await mayAskRelays()).toBe(true)
   })
 })

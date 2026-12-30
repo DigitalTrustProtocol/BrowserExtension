@@ -25,6 +25,8 @@ import {
   type OperatorLifecycleRecord,
 } from '../shared/operator-lifecycle.ts'
 import { WIZARD_SESSION_KEY } from '../shared/panel-session.ts'
+import { APP_MODE_STORAGE_KEY, parseAppMode } from '../shared/app-mode.ts'
+import { MODE_QUESTION_KEY } from '../shared/mode-question.ts'
 
 export function toLocalAccountEntry(
   account: Pick<
@@ -110,6 +112,8 @@ export async function writeLocalAccounts(input: {
   markPersisted?: boolean
   /** A key lost an X account. In the same write, or the panel would connect it again. */
   xDisconnected?: boolean
+  /** These keys were in use before, so nobody is asked Live or Demo. */
+  keepMode?: boolean
 }): Promise<void> {
   const payload: Record<string, unknown> = {
     accounts: sortAccountsByGeneration(input.accounts),
@@ -120,6 +124,17 @@ export async function writeLocalAccounts(input: {
     payload[OPERATOR_LIFECYCLE_KEY] = {
       ...nextLifecycleOnPersist(previous, Date.now()),
       ...(input.xDisconnected ? { xDisconnected: true } : {}),
+    }
+  }
+  if (input.markPersisted && !input.keepMode && input.accounts.length > 0) {
+    const before = (await browser.storage.local.get([
+      'accounts',
+      APP_MODE_STORAGE_KEY,
+    ])) as Record<string, unknown>
+    const first = !Array.isArray(before.accounts) || before.accounts.length === 0
+    // In the same write as the key: whoever sees the key also sees that relays wait.
+    if (first && parseAppMode(before[APP_MODE_STORAGE_KEY]) === 'production') {
+      payload[MODE_QUESTION_KEY] = true
     }
   }
   await browser.storage.local.set(payload)

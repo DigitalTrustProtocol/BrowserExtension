@@ -92,7 +92,7 @@ export default function WizardOverlay({
     flow.send('DONE');
   };
   const handleClose = async (): Promise<void> => {
-    if (step === 'mode' || step === 'starter') {
+    if (step === 'starter') {
       await setStarterPending(false).catch(() => undefined);
     }
     flow.reset();
@@ -108,7 +108,8 @@ export default function WizardOverlay({
         {flow.loading ? null : (
           <WizardSteps
             flow={flow}
-            onClose={canClose ? () => void handleClose() : null}
+            // Relays wait for Live or Demo, so that question is not closed away.
+            onClose={canClose && step !== 'mode' ? () => void handleClose() : null}
             onDone={handleDone}
             onLangSelect={() => flow.send('NEXT')}
             onStartersDone={() => void answerStarters()}

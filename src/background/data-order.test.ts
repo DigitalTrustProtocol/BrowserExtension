@@ -5,7 +5,9 @@ import * as accounts from '../accounts/accounts.ts'
 import { buildKind37909Event } from '../lib/nostr/kind-37909'
 import { buildKind37911Event } from '../lib/nostr/kind-37911'
 import { APP_MODE_STORAGE_KEY } from '../shared/app-mode'
+import { giveDataConsent } from '../shared/data-consent'
 import { demoActorPubkey } from '../shared/demo-actor-key'
+import { isModeQuestionOpen, mayAskRelays, MODE_QUESTION_KEY } from '../shared/mode-question'
 import * as vault from '../vault/vault.ts'
 import { AttentionXBackend } from './backend'
 import { FakeRelay, live, MemorySettings } from './test-live-backend'
@@ -445,3 +447,41 @@ it('taking trust back on a Nostr user leaves an impostor with that key in the bi
   await call('CANCEL_TRUST_STATEMENT', { subject: { type: 'p', value: pubkey } })
   expect((await call('QUERY_TRUST', { subject: impostor })).resolution).toBe('distrusted')
 })
+
+it.each(['production', 'demo'] as const)(
+  'asks no relay before Live or Demo is chosen, and after %s only in Live',
+  async (choice) => {
+    await giveDataConsent(1)
+    const { call, relay, backend } = await live(
+      `mode-question-${choice}`,
+      { syncIntervalMinutes: 60 },
+      mayAskRelays,
+    )
+    // A user from before has a key and is asked nothing.
+    expect(await mayAskRelays()).toBe(true)
+    await chrome.storage.local.set({ [MODE_QUESTION_KEY]: true })
+    const asked: string[] = []
+    relay.query = async () => void asked.push('query')
+    const subscribe = relay.subscribe
+    relay.subscribe = (request) => {
+      asked.push('subscribe')
+      return subscribe(request)
+    }
+    await call('START_WOT_SYNC')
+    await call('SET_SYNC_STRATEGY', { strategy: 'frontier-continuous' })
+    await backend.runMaintenance()
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(asked).toEqual([])
+    expect((await call('GET_WOT_SYNC_STATUS')).state).toBe('idle')
+
+    await call('SET_APP_MODE', { mode: choice })
+    expect(await isModeQuestionOpen()).toBe(false)
+    if (choice === 'demo') {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      expect(asked).toEqual([])
+      await call('SET_APP_MODE', { mode: 'production' })
+    }
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0))
+  },
+  30_000,
+)

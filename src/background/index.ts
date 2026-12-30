@@ -7,7 +7,8 @@ import {
 import { OUTBOX_HOLD_ALARM } from '../relay'
 import { MAINTENANCE_ALARM } from '../shared/wot-sync-interval'
 import { LIVE_SYNC_KEEPALIVE_ALARM } from '../shared/sync-strategy'
-import { DATA_CONSENT_KEY, hasDataConsent, isDataConsent } from '../shared/data-consent'
+import { DATA_CONSENT_KEY, isDataConsent } from '../shared/data-consent'
+import { mayAskRelays } from '../shared/mode-question'
 import { STORAGE_PRUNE_ALARM } from '../shared/storage-retention'
 import { AttentionXRepository } from '../storage'
 import { SimplePoolAdapter } from './adapters'
@@ -48,7 +49,8 @@ function openBackend(): Promise<AttentionXBackend> {
     AttentionXBackend.create({
       repository,
       settingsStore,
-      relay: new SimplePoolAdapter(undefined, hasDataConsent),
+      relay: new SimplePoolAdapter(undefined, mayAskRelays),
+      mayAskRelays,
     }).catch((error: unknown) => {
       repository.close()
       throw error
@@ -83,7 +85,7 @@ let alarmSetup: Promise<void> | undefined
 async function runMaintenance(): Promise<void> {
   if (maintenanceRun) return maintenanceRun
   maintenanceRun = (async () => {
-    if (!(await hasDataConsent())) return // No relay is asked before that.
+    if (!(await mayAskRelays())) return
     const backend = await openBackend()
     await backend.runMaintenance()
   })()
@@ -155,9 +157,9 @@ function isAttentionXEnvelope(value: unknown): value is ExtensionRequest {
 
 /** Relays stay connected while X is on screen, so watch what is on screen. */
 function followX(): void {
-  void hasDataConsent()
-    .then(async (agreed) => {
-      if (agreed) await (await openBackend()).followX()
+  void mayAskRelays()
+    .then(async (allowed) => {
+      if (allowed) await (await openBackend()).followX()
     })
     .catch((error: unknown) => {
       console.info('Attention live connection deferred', error)
@@ -195,9 +197,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
       })
   }
   if (alarm.name === LIVE_SYNC_KEEPALIVE_ALARM) {
-    void hasDataConsent()
-      .then(async (agreed) => {
-        if (agreed) await (await openBackend()).keepLiveSyncWarm()
+    void mayAskRelays()
+      .then(async (allowed) => {
+        if (allowed) await (await openBackend()).keepLiveSyncWarm()
       })
       .catch((error: unknown) => {
         console.info('Attention live sync keepalive deferred', error)

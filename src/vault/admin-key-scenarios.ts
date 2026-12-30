@@ -111,6 +111,7 @@ async function installAccounts(
     accounts: nextAccounts.map((account) => toLocalAccountEntry(account)),
     activeAccountId: active.id,
     markPersisted: true,
+    keepMode: true,
   })
   for (const account of nextAccounts) {
     await persistBindingIndex(account)

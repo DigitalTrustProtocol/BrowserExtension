@@ -151,7 +151,7 @@ describe('WizardOverlay from the start screen', () => {
       )
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
-  const open = (start: 'easy' | 'haveKey') => show({ start })
+  const open = (start: 'easy' | 'haveKey' | 'mode') => show({ start })
   const reads = (text: string) =>
     vi.waitFor(() => expect(host.textContent).toContain(text))
 
@@ -252,9 +252,20 @@ describe('WizardOverlay from the start screen', () => {
     expect(onComplete).not.toHaveBeenCalled()
   })
 
-  it('takes closing the window as an answer', async () => {
+  it('asks Live or Demo again after the panel was closed, and has no way around it', async () => {
+    await open('mode')
+    await reads('wizard.modeQuestion')
+    expect(host.querySelectorAll('button')).toHaveLength(2)
+    await click('panel.modeLive')
+    await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce())
+    expect(rpc).not.toHaveBeenCalledWith('onboarding_easyCreate')
+  })
+
+  it('takes closing the question about people as an answer', async () => {
     await open('easy')
     await reads('wizard.modeQuestion')
+    await click('panel.modeLive')
+    await reads('wizard.starterQuestion')
     expect(await shouldAskStarters()).toBe(true)
     await act(async () => host.querySelectorAll('button')[0]!.click())
     await vi.waitFor(() => expect(onClose).toHaveBeenCalledOnce())

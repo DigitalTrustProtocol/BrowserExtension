@@ -21,6 +21,7 @@ import '@shared/theme.css'
 import { setAppMode } from './app-mode'
 import { usePanelOpenSignal } from './usePanelOpenSignal'
 import { shouldAskStarters } from './starter-pending'
+import { isModeQuestionOpen } from '../shared/mode-question'
 import styles from './PopupApp.module.css'
 import { AccountProvider, useAccount } from './context/AccountContext'
 import { VaultProvider } from './context/VaultContext'
@@ -226,20 +227,26 @@ function PopupInner() {
     setActiveOverlay('wizard')
   }, [agreedStart, route])
 
-  // Whoever tried Demo first, or closed the panel, is asked once they are Live.
+  // Whoever closed the panel on a question is asked again. Relays wait for the first.
+  const mayAskMode =
+    activeOverlay === null && (route === 'xHome' || route === 'xUnbound')
+  // Whoever tried Demo first is asked once they are Live.
   const mayAskStarters =
     STARTER_ACCOUNTS.length > 0 &&
-    activeOverlay === null &&
     hasRealAccounts &&
-    snapshot?.route === 'xHome' &&
-    snapshot.appMode === 'production'
+    route === 'xHome' &&
+    snapshot?.appMode === 'production'
   useEffect(() => {
-    if (!mayAskStarters) return
+    if (!mayAskMode) return
     let cancelled = false
-    void shouldAskStarters()
+    void isModeQuestionOpen()
+      .then(async (open): Promise<WizardStart | null> => {
+        if (open) return 'mode'
+        return mayAskStarters && (await shouldAskStarters()) ? 'starter' : null
+      })
       .then((ask) => {
         if (cancelled || !ask) return
-        setWizardStart('starter')
+        setWizardStart(ask)
         setWizardLiveIntent(false)
         setActiveOverlay('wizard')
       })
@@ -247,7 +254,7 @@ function PopupInner() {
     return () => {
       cancelled = true
     }
-  }, [mayAskStarters])
+  }, [mayAskMode, mayAskStarters])
 
   // Trust given in Demo would stay in Demo.
   const goLiveBeforeTrust = async (): Promise<void> => {

@@ -34,7 +34,8 @@ from the public `twid` cookie value (`u=<id>`); only that numeric ID is kept,
 never the raw cookie string. The extension has no `cookies` permission.
 
 Nothing on X is read, nothing about X is stored, and no relay is asked before the
-user presses Agree on the start screen (`src/shared/data-consent.ts`).
+user presses Agree on the start screen (`src/shared/data-consent.ts`). After a first key,
+relays also wait until the user has chosen Live or Demo.
 
 Relays receive Nostr filters for public kinds `0`, `10002`, `37909`,
 `37910`, `37911`, and `37914`. These filters name Nostr public keys and can name

@@ -10,6 +10,11 @@ import {
 import * as vault from '../vault/vault.ts'
 import { AsyncLock } from '../vault/utils/async-lock.ts'
 import { DATA_CONSENT_KEY } from '../shared/data-consent.ts'
+import {
+  closeModeQuestion,
+  isModeQuestionOpen,
+  MODE_QUESTION_KEY,
+} from '../shared/mode-question.ts'
 import { npubDecode } from '../vault/crypto/bech32.ts'
 import { importNsec } from '../accounts/accounts.ts'
 import {
@@ -617,6 +622,8 @@ export interface AttentionXBackendDependencies {
   postReloadLimits?: Partial<PostReloadLimits>
   /** Resolver socket. Tests inject a double; production uses the Chrome transport. */
   resolver?: GraphResolver
+  /** Whether relays may be asked now. Always, when missing (tests). */
+  mayAskRelays?: () => Promise<boolean>
 }
 
 export type WotSyncStatus =
@@ -1153,6 +1160,7 @@ export class AttentionXBackend {
   readonly #ctx: RuntimeContext
   readonly #settingsStore: BackgroundSettingsStore
   readonly #relay: BackgroundRelayTransport
+  readonly #mayAskRelays: () => Promise<boolean>
   readonly #now: () => number
   readonly #operatorMetadataTimeoutMs: number
   readonly #problemReports: ProblemReports
@@ -1243,6 +1251,7 @@ export class AttentionXBackend {
     this.#ctx = ctx
     this.#settingsStore = dependencies.settingsStore
     this.#relay = dependencies.relay
+    this.#mayAskRelays = dependencies.mayAskRelays ?? (async () => true)
     this.#resolver =
       dependencies.resolver ??
       new ResolverClient({
@@ -1643,6 +1652,7 @@ export class AttentionXBackend {
       accounts: [toLocalAccountEntry(account)],
       activeAccountId: account.id,
       markPersisted: true,
+      keepMode: true,
     })
     await chrome.storage.local.set({
       autoLockMs: 0,
@@ -7406,6 +7416,12 @@ export class AttentionXBackend {
     live: boolean,
   ): Promise<void> {
     try {
+      if (!(await this.#mayAskRelays())) {
+        if (this.#syncController !== controller) return
+        this.#syncController = undefined
+        this.#syncStatus = { state: 'idle' }
+        return
+      }
       const rootPubkey = await this.#syncRootPubkey()
       if (strategy === 'frontier-interval' && !live) {
         await this.#runIntervalSync(
@@ -8777,6 +8793,7 @@ export class AttentionXBackend {
       }
       await this.#persistSettings()
       await this.#mirrorAppMode('demo')
+      await closeModeQuestion()
       await this.#flushModeCaches()
       await this.#applyModeActionChrome('demo')
       await this.reconcileMaintenanceAlarm()
@@ -8790,14 +8807,18 @@ export class AttentionXBackend {
       return { mode: 'demo', seeded }
     }
 
-    if (!(await this.#hasRealWritableAccount())) {
+    const asked = await isModeQuestionOpen()
+    // Answering "Live" is no switch: the app starts there, also with a watch-only key.
+    const stays = asked && previous === 'production'
+    if (!stays && !(await this.#hasRealWritableAccount())) {
       throw new Error(VIEWER_NO_IDENTITY_ERROR)
     }
-    await this.#enterProduction(previous)
+    await this.#enterProduction(previous, asked)
     return { mode: 'production', seeded: false }
   }
 
-  async #enterProduction(previous: AppMode): Promise<void> {
+  /** `relaysWaited`: the user was still being asked Live or Demo. */
+  async #enterProduction(previous: AppMode, relaysWaited = false): Promise<void> {
     // Enter production: wipe all demo data; production rows stay.
     this.#leavingDemo = true
     try {
@@ -8817,7 +8838,11 @@ export class AttentionXBackend {
     await this.#reconcileViewerOverlayForMode()
     await this.#recomputeViewer()
     this.#publishStateChange('trustGraph')
-    if (previous !== 'production') await this.#resumeRelays()
+    if (relaysWaited) {
+      await closeModeQuestion()
+      void this.requestOperatorMetadataSync()
+    }
+    if (relaysWaited || previous !== 'production') await this.#resumeRelays()
   }
 
   /** Back in Live: alarms, the statements that waited, and sync. */
@@ -9668,6 +9693,7 @@ export class AttentionXBackend {
       SERVER_HOLD_KEY,
       'inactiveRelays',
       DATA_CONSENT_KEY,
+      MODE_QUESTION_KEY,
     ])
     // The next worker start reads this list, not the settings below.
     await this.#writeStoredRelays(DEFAULT_RELAYS.join(',')).catch(() => undefined)

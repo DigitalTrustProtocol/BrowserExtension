@@ -62,7 +62,11 @@ export class FakeRelay {
 }
 
 /** A backend in Live with an own key. The clock runs normally until `clock.now` is set. */
-export async function live(label: string, extra: Record<string, unknown> = {}) {
+export async function live(
+  label: string,
+  extra: Record<string, unknown> = {},
+  mayAskRelays?: () => Promise<boolean>,
+) {
   const clock: { now?: number } = {}
   const storage = await repository(label)
   const relay = new FakeRelay()
@@ -79,6 +83,7 @@ export async function live(label: string, extra: Record<string, unknown> = {}) {
     settingsStore: settings,
     relay: relay as unknown as BackgroundRelayTransport,
     now: () => clock.now ?? Date.now(),
+    ...(mayAskRelays ? { mayAskRelays } : {}),
   })
   const call = <T = any>(type: string, rest: Record<string, unknown> = {}) =>
     backend.handleRequest({ type, version: 1, ...rest } as never) as Promise<T>

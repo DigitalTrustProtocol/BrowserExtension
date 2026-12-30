@@ -232,6 +232,11 @@ and does not live on the Graph heap.
   answer of X (`data-attentionx-agreed` on `<html>`), and the worker asks no relay.
   *Agree and create my key* is one click. Users with a key from before are asked once.
   Raise `DATA_CONSENT_VERSION` when Attention reads or sends more.
+- **Relays also wait for Live or Demo** (`src/shared/mode-question.ts`). The write that
+  stores a first key sets `attentionxModeQuestion` in `chrome.storage.local`; `SET_APP_MODE`
+  removes it, and in Live starts the sync. `mayAskRelays()` is the one rule for both the
+  yes and this answer. The question has no close button, and a panel that was closed on it
+  asks again. Users with a key from before are not asked.
 - Timed lock shows Unlock. Marks on X stay: reading trust needs only the public key,
   which the worker takes from the account list. Never-lock service-worker startup is vault
   `starting`, then `ready` after empty-password unlock — not the Unlock
@@ -244,8 +249,8 @@ and does not live on the Graph heap.
   key the wizard asks Live or Demo (`mode`), then in Live whom to trust first
   (`starter`, only when `src/shared/starter-accounts.ts` lists somebody, and nobody is listed yet), and
   closes. `attentionxStarterPending` in `chrome.storage.local` marks an
-  unanswered `starter`; the panel opens it at the next Live home. Apart from that the wizard does
-  not open by itself. Signing out in Demo also leaves Demo, so the user meets
+  unanswered `starter`; the panel opens it at the next Live home, and an unanswered `mode`
+  at the next home. Apart from that the wizard does not open by itself. Signing out in Demo also leaves Demo, so the user meets
   this screen and not the Demo home.
 - **Supported-site and signed-in gates** sit immediately after integrity.
   A focused tab on a readable non-X http(s) page is `site.kind =

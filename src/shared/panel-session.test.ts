@@ -529,7 +529,17 @@ describe('resolvePanelRoute', () => {
           x: { kind: 'unknown', tabId: 1 },
         }),
       ),
+    ).toBe('demoChoice') // A first key needs no X user.
+    expect(
+      resolvePanelRoute(facts({ x: { kind: 'unknown', tabId: 1 } })),
     ).toBe('xUnknown')
+    for (const x of [
+      { kind: 'unknown', tabId: 1 },
+      { kind: 'loggedOut', tabId: 1 },
+      { kind: 'identified', tabId: 1, twitterId: '42' },
+    ] as const) {
+      expect(resolvePanelRoute(facts({ consented: false, x }))).toBe('consent')
+    }
     expect(
       resolvePanelRoute(
         facts({

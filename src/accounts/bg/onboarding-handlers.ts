@@ -19,6 +19,7 @@ import {
     syncActivePubkey,
 } from '../../vault/bg/vault-handlers.ts';
 import type { Account } from '../../vault/types.ts';
+import { giveDataConsent } from '../../shared/data-consent.ts';
 import {
     buildEasyBlobFromPrivkey,
     classifyEasyConflict,
@@ -1146,7 +1147,9 @@ export const handlers = new Map<string, HandlerFn>([
         pubkeys: await listEasyRoamingPubkeyHints(),
     })],
 
+    // The button of the start screen says "Agree and create my key".
     ['onboarding_easyCreate', async () => {
+        await giveDataConsent();
         if (await vault.hasUsableAccounts()) {
             throw new Error('Local vault already exists');
         }

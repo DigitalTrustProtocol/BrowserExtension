@@ -5,6 +5,7 @@
  * @module shared/panel-session-assemble
  */
 
+import { isDataConsent } from './data-consent.ts'
 import { parseAppMode, type AppMode } from './app-mode.ts'
 import { boundTwitterIdsOf } from '../accounts/x-binding.ts'
 import type { FocusedProductTab } from './focused-product-tab.ts'
@@ -171,6 +172,7 @@ export interface AssemblePanelSessionInput {
   justWorksFailed?: boolean
   easyRestoreAvailable?: boolean
   appMode?: AppMode
+  consentRaw?: unknown
 }
 
 export function assemblePanelSessionFacts(
@@ -234,6 +236,7 @@ export function assemblePanelSessionFacts(
     justWorksDemoPending: input.justWorksDemoPending === true,
     justWorksFailed: input.justWorksFailed === true,
     easyRestoreAvailable: input.easyRestoreAvailable === true,
+    consented: isDataConsent(input.consentRaw),
     connectsFirstX:
       !lifecycleRecord?.xDisconnected &&
       accounts.every((account) => boundTwitterIdsOf(account).length === 0),

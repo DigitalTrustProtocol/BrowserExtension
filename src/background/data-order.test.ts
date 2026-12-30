@@ -1,8 +1,9 @@
 import 'fake-indexeddb/auto'
-import { finalizeEvent, generateSecretKey, getPublicKey, type Event } from 'nostr-tools'
+import { finalizeEvent, generateSecretKey, getPublicKey, nip19, type Event } from 'nostr-tools'
 import { expect, it, vi } from 'vitest'
 import * as accounts from '../accounts/accounts.ts'
 import { buildKind37909Event } from '../lib/nostr/kind-37909'
+import { buildKind37911Event } from '../lib/nostr/kind-37911'
 import { APP_MODE_STORAGE_KEY } from '../shared/app-mode'
 import { demoActorPubkey } from '../shared/demo-actor-key'
 import * as vault from '../vault/vault.ts'
@@ -375,4 +376,56 @@ it('"Keep everything" chosen while a pull runs reads that person in full', async
   await chosen
   await expect.poll(() => sinceBob, { timeout: 3_000 }).toBeUndefined()
   waiting()
+})
+
+it('a locked vault still reads trust, but signs nothing', async () => {
+  const { call, storage, settings, relay, secret } = await live('locked')
+  const pubkey = getPublicKey(secret)
+  const p = demoActorPubkey('5000')
+  await call('PUBLISH_TRUST_STATEMENT', say('1', p))
+  await chrome.storage.local.set({
+    accounts: [{ id: 'mine', name: 'Mine', pubkey, type: 'generated', readOnly: false }],
+    activeAccountId: 'mine',
+  })
+  await vault.reEncrypt('a long password')
+  vault.lock()
+  const again = await AttentionXBackend.create({
+    repository: storage,
+    settingsStore: settings,
+    relay: relay as never,
+  })
+  const ask = (type: string, rest: object) =>
+    again.handleRequest({ type, version: 1, ...rest } as never) as Promise<{ resolution: string }>
+  expect((await ask('QUERY_TRUST', { subject: { type: 'p', value: p } })).resolution).toBe('trusted')
+  expect(await ask('GET_VIEWER', {})).toMatchObject({ pubkey, publish: 'forbidden', readOnly: true })
+  await expect(ask('PUBLISH_TRUST_STATEMENT', say('-1', p))).rejects.toThrow('Unlock')
+})
+
+it('taking trust back on the Nostr user also takes back the older trust of the X user', async () => {
+  const { call, storage } = await live('take-back-both')
+  const key = generateSecretKey()
+  const pubkey = getPublicKey(key)
+  const account = { type: 'i', value: 'user:id:424242' }
+  // The X user was trusted before the key was known.
+  await call('PUBLISH_TRUST_STATEMENT', { subject: account, value: '1' })
+  await storage.ingestEvent({
+    event: finalizeEvent(
+      await buildKind37911Event({ subject: account.value, scope: 'x.com', pubkey, createdAt: 1 }),
+      key,
+    ),
+  })
+  await call('REPORT_X_BIO_CANDIDATES', {
+    candidates: [{
+      twitterId: '424242', handle: 'person', npubCount: 1,
+      npub: nip19.npubEncode(pubkey), observedAt: Date.now(),
+    }],
+  })
+  const see = async () => (await call('QUERY_TRUST', { subject: account })).resolution
+  await call('PUBLISH_AVATAR_BIND', { twitterId: '424242', pubkey })
+  await call('PUBLISH_TRUST_STATEMENT', { subject: { type: 'p', value: pubkey }, value: '-1' })
+  expect(await see()).toBe('distrusted')
+  await call('CANCEL_TRUST_STATEMENT', { subject: { type: 'p', value: pubkey } })
+  expect(await see()).toBe('none')
+  const own = await storage.getEventsByKind(37910)
+  expect(own.filter((event) => event.v)).toEqual([])
 })

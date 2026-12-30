@@ -45,6 +45,7 @@ import {
   easyRestoreAvailableFromSyncValues,
 } from '../shared/easy-restore-available.ts'
 import { setVaultLockListener } from '../vault/vault.ts'
+import { DATA_CONSENT_KEY } from '../shared/data-consent.ts'
 import {
   clearCachedFocusedProductTab,
   hydrateFocusedProductTab,
@@ -69,6 +70,7 @@ const LOCAL_WATCH = new Set([
   AUTO_LOCK_MS,
   OPERATOR_LIFECYCLE_KEY,
   APP_MODE_STORAGE_KEY,
+  DATA_CONSENT_KEY,
 ])
 const SESSION_WATCH = new Set([
   ACTIVE_X_TAB_REGISTRY_KEY,
@@ -252,6 +254,7 @@ async function readLocalBundle(): Promise<{
   activeAccountId: string | null
   lifecycleRaw: unknown
   appModeRaw: unknown
+  consentRaw: unknown
 }> {
   try {
     const local = (await chrome.storage.local.get([
@@ -261,6 +264,7 @@ async function readLocalBundle(): Promise<{
       AUTO_LOCK_MS,
       OPERATOR_LIFECYCLE_KEY,
       APP_MODE_STORAGE_KEY,
+      DATA_CONSENT_KEY,
     ])) as Record<string, unknown>
     const autoLockMs =
       typeof local[AUTO_LOCK_MS] === 'number' &&
@@ -276,6 +280,7 @@ async function readLocalBundle(): Promise<{
         typeof local[ACTIVE_ID] === 'string' ? (local[ACTIVE_ID] as string) : null,
       lifecycleRaw: local[OPERATOR_LIFECYCLE_KEY],
       appModeRaw: local[APP_MODE_STORAGE_KEY],
+      consentRaw: local[DATA_CONSENT_KEY],
     }
   } catch {
     return {
@@ -286,6 +291,7 @@ async function readLocalBundle(): Promise<{
       activeAccountId: null,
       lifecycleRaw: null,
       appModeRaw: null,
+      consentRaw: null,
     }
   }
 }
@@ -382,7 +388,7 @@ function resolvedVaultLocked(vaultExists: boolean): boolean {
  */
 function shouldHoldUnknownSnapshot(next: PanelSessionSnapshot): boolean {
   if (next.route !== 'xUnknown') return false
-  if (!snapshot) return false
+  if (!snapshot || snapshot.route === 'consent') return false
   return !isPanelMessageOnlyRoute(snapshot.route)
 }
 
@@ -458,6 +464,7 @@ async function recomputeNow(): Promise<PanelSessionSnapshot> {
       justWorksFailed: sessionBits.justWorksFailed,
       easyRestoreAvailable: syncBits.easyRestoreAvailable,
       appMode: parseAppMode(local.appModeRaw),
+      consentRaw: local.consentRaw,
       now,
     },
     nextRevision,

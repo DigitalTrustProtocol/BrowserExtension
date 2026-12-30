@@ -111,6 +111,8 @@ export interface PanelIntent {
 
 export type PanelRoute =
   | 'integrity'
+  /** Nothing on X is read before the user agrees. */
+  | 'consent'
   | 'unlock'
   | 'justWorks'
   | 'demoChoice'
@@ -139,6 +141,8 @@ export interface PanelSessionFacts {
   justWorksFailed: boolean
   /** True when Browser Sync holds a live Easy blob (no secrets on the snapshot). */
   easyRestoreAvailable: boolean
+  /** False until the user has agreed to what Attention reads and sends. */
+  consented?: boolean
   /** Keys exist and none was ever connected: setup connects the first X user. */
   connectsFirstX?: boolean
   appMode: AppMode
@@ -320,7 +324,7 @@ export function isNewerRevision(
 }
 
 /**
- * First match wins. Priority: integrity → supported site → signed-in X user →
+ * First match wins. Priority: integrity → supported site → consent → signed-in X user →
  * timed unlock → Demo home → afterKeyClear → justWorks
  * restore / firstRun fallback → intro (demoChoice) → binding.
  */
@@ -341,11 +345,16 @@ export function resolvePanelRoute(facts: PanelSessionFacts): PanelRoute {
     }
   }
 
+  if (facts.consented === false) return 'consent'
+
   switch (facts.x.kind) {
     case 'notApplicable':
       return 'unsupportedSite'
     case 'unknown':
-      return 'xUnknown'
+      // A first key needs no X user. The page has only just begun to tell.
+      return facts.lifecycle === 'neverUsed' && facts.appMode !== 'demo'
+        ? 'demoChoice'
+        : 'xUnknown'
     case 'loggedOut':
       return 'xLoggedOut'
     case 'identified':
@@ -397,6 +406,7 @@ export function isPanelNotesReadyRoute(route: PanelRoute): boolean {
     case 'xHome':
       return true
     case 'integrity':
+    case 'consent':
     case 'unlock':
     case 'justWorks':
     case 'demoChoice':
@@ -426,6 +436,7 @@ export function isPanelMessageOnlyRoute(route: PanelRoute): boolean {
     case 'xUnknown':
       return true
     case 'integrity':
+    case 'consent':
     case 'unlock':
     case 'justWorks':
     case 'demoChoice':
@@ -495,6 +506,7 @@ function parseIntent(value: unknown): PanelIntent | null {
 
 const ROUTES: ReadonlySet<PanelRoute> = new Set([
   'integrity',
+  'consent',
   'unlock',
   'justWorks',
   'demoChoice',

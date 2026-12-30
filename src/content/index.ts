@@ -59,6 +59,13 @@ import {
   isRatingsOnlyGraphUpdate,
 } from '../shared/trust-graph-updated'
 import { APP_MODE_CHANGED_MESSAGE } from '../shared/app-mode'
+import {
+  clearConsentDataset,
+  DATA_CONSENT_KEY,
+  isDataConsent,
+  onDataConsent,
+  writeConsentDataset,
+} from '../shared/data-consent'
 import { writeViewerDataset } from '../shared/json-trust-filter-messages'
 import { WOT_MAX_DEGREE_CHANGED_MESSAGE } from '../shared/wot-max-degree'
 import { WOT_FOLLOW_TRUST_THRESHOLD_CHANGED_MESSAGE } from '../shared/wot-follow-trust-threshold'
@@ -633,9 +640,8 @@ async function reportActiveAccount(): Promise<void> {
   }
 }
 
+/** Everything Attention does on X. Only after the user has agreed to it. */
 function bootstrap(): void {
-  // Install the page-world MessagePort handshake before any bridge traffic.
-  ensurePageWorldContentPort()
   // Keep Graph / extension pages aware of X light vs dark chrome.
   pageServices.push(startXPageColorSchemeSync())
 
@@ -688,7 +694,12 @@ function bootstrap(): void {
     if (message?.type === 'GET_ACTIVE_X_ACCOUNT') {
       try {
         const account = resolveActiveAccount(identitiesByHandle)
-        sendResponse({ account: account ?? null })
+        const twitterId = twitterIdFromTwidCookie()
+        sendResponse({
+          account:
+            account ??
+            (twitterId ? { handle: '', twitterId, detectedAt: Date.now() } : null),
+        })
       } catch {
         sendResponse({ account: null })
       }
@@ -716,9 +727,20 @@ function bootstrap(): void {
     }
     return
   })
+  chrome.storage.onChanged.addListener((changes, area) => {
+    // "Delete all" also takes the user's yes back. A reload of X starts again.
+    if (area !== 'local' || !changes[DATA_CONSENT_KEY]) return
+    if (isDataConsent(changes[DATA_CONSENT_KEY].newValue)) return
+    clearConsentDataset(document)
+    shutDown()
+  })
+  // Last: the bridges above must be there for what the page script reads.
+  writeConsentDataset(document)
   void initializeUi()
 }
 
 if (typeof window !== 'undefined' && typeof chrome !== 'undefined') {
-  bootstrap()
+  // The page script asks for this port only while the page loads.
+  ensurePageWorldContentPort()
+  onDataConsent(bootstrap)
 }

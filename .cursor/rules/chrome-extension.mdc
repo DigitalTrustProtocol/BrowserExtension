@@ -23,7 +23,7 @@ Extensions are not a website. Mixing isolated runtimes is how they become insecu
 
 - Content scripts stay thin: read/write the page, then message the worker.
 - Page-world is **untrusted**. Forward only validated tuples; never raw GraphQL, cookies, or tokens. Privileged APIs do not belong there.
-- Privileged work (extra-host network, secrets, `tabs` / `cookies` / vault / signing) lives in the service worker.
+- Privileged work (extra-host network, secrets, `tabs` / vault / signing) lives in the service worker.
 - UI is a client of the worker, not a second brain. Long work starts in the worker; the panel must not be the only place it runs.
 
 ## Service worker
@@ -41,7 +41,7 @@ Extensions are not a website. Mixing isolated runtimes is how they become insecu
 - Request only what you use. Document every new `permissions`, `host_permissions`, content-script match, `world: MAIN`, or CSP change.
 - Keep required hosts tight (`x.com` / `twitter.com`). Do not add `*://*/*` or `<all_urls>`. Do not add `publish.twitter.com`.
 - Prefer `activeTab` over extra `tabs` + broad hosts when a user gesture is enough.
-- `cookies` is for the public `twid` numeric id only — not raw cookie strings or `auth_token`.
+- No `cookies` permission: the content script reads the public `twid` numeric id from the page — never raw cookie strings or `auth_token`.
 - Use `declarativeNetRequest` if you must rewrite requests. Do **not** add blocking `webRequest`. Do not modify X’s existing requests. The only response rewrite is the documented timeline JSON hide/filter in page-world.
 
 ## Security

@@ -7,6 +7,7 @@ import {
 import { OUTBOX_HOLD_ALARM } from '../relay'
 import { MAINTENANCE_ALARM } from '../shared/wot-sync-interval'
 import { LIVE_SYNC_KEEPALIVE_ALARM } from '../shared/sync-strategy'
+import { hasDataConsent, onDataConsent } from '../shared/data-consent'
 import { STORAGE_PRUNE_ALARM } from '../shared/storage-retention'
 import { AttentionXRepository } from '../storage'
 import { SimplePoolAdapter } from './adapters'
@@ -82,6 +83,7 @@ let alarmSetup: Promise<void> | undefined
 async function runMaintenance(): Promise<void> {
   if (maintenanceRun) return maintenanceRun
   maintenanceRun = (async () => {
+    if (!(await hasDataConsent())) return // No relay is asked before that.
     const backend = await openBackend()
     await backend.runMaintenance()
   })()
@@ -153,8 +155,10 @@ function isAttentionXEnvelope(value: unknown): value is ExtensionRequest {
 
 /** Relays stay connected while X is on screen, so watch what is on screen. */
 function followX(): void {
-  void openBackend()
-    .then((backend) => backend.followX())
+  void hasDataConsent()
+    .then(async (agreed) => {
+      if (agreed) await (await openBackend()).followX()
+    })
     .catch((error: unknown) => {
       console.info('Attention live connection deferred', error)
     })
@@ -200,7 +204,10 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 })
 
 startAlarmSetup()
-startMaintenance()
+onDataConsent(() => {
+  startMaintenance()
+  followX()
+})
 installRpcListeners()
 setEnsureActiveXAccountListener(() =>
   openBackend().then((backend) =>

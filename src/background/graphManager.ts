@@ -796,15 +796,15 @@ export class GraphManager {
     return { records, next: index, done: index >= edges.length }
   }
 
+  /** X users somebody made a statement about, and the user's own. Not everyone X showed. */
   referencedTwitterIds(): string[] {
     const ids = new Set<string>()
-    for (const iKey of this.#ctx.graph.iToP.keys()) {
-      const match = /^user:id:(\d+)$/.exec(iKey)
+    const add = (subject: string): void => {
+      const match = /^user:id:(\d+)$/.exec(subject)
       if (match?.[1]) ids.add(match[1])
     }
-    for (const twitterId of graphIdentities(this.#ctx.graph).keys()) {
-      if (/^\d+$/.test(twitterId)) ids.add(twitterId)
-    }
+    for (const subject of this.#ctx.graph.iToP.keys()) add(subject)
+    for (const edge of this.#ctx.graph.edgesList) if (edge?.i) add(edge.i.toLowerCase())
     return [...ids]
   }
 

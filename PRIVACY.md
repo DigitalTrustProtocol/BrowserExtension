@@ -31,13 +31,16 @@ page/content boundary from passive observation. Protected content, direct
 messages, and unrelated personalized fields are neither forwarded nor
 persisted. The content script may derive the signed-in account's numeric ID
 from the public `twid` cookie value (`u=<id>`); only that numeric ID is kept,
-never the raw cookie string. The service worker may also read the same `twid`
-cookie via `chrome.cookies` when the popup asks to ensure the active X account
-(so numeric ID resolution does not depend only on `document.cookie` timing).
+never the raw cookie string. The extension has no `cookies` permission.
+
+Nothing on X is read, nothing about X is stored, and no relay is asked before the
+user presses Agree on the start screen (`src/shared/data-consent.ts`).
 
 Relays receive Nostr filters for public kinds `0`, `10002`, `37909`,
 `37910`, `37911`, and `37914`. These filters name Nostr public keys and can name
-X account and post IDs, so a relay operator can see what is looked up. Besides
+X account and post IDs, so a relay operator can see what is looked up. They name
+the user's own X account, the one open in the panel, accounts whose bio has a key,
+and accounts somebody made a statement about, not everyone the user saw. Besides
 the configured relays, up to eight relays named by people in the user's network
 are asked. Statements deliberately published by the user are public, signed by
 the configured Nostr key, and may be retained by relays indefinitely.

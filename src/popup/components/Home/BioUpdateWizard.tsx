@@ -27,6 +27,11 @@ interface BioUpdateWizardProps {
   bioOk: boolean
   /** Binding completeness: saved bio has a different npub. */
   bioMismatch: boolean
+  /** The key has confirmed the account publicly, or does so now. */
+  confirmed: boolean
+  confirmNote?: string
+  /** Missing when the user is not signed in to this X account. */
+  onConfirm?: () => Promise<void>
   activeNpub?: string
   /** Reload bindings after a user-kick ingest so step 3 can follow xNpub. */
   onRecheck: () => Promise<void>
@@ -125,6 +130,9 @@ export default function BioUpdateWizard({
   twitterId,
   bioOk,
   bioMismatch,
+  confirmed,
+  confirmNote,
+  onConfirm,
   activeNpub,
   onRecheck,
 }: BioUpdateWizardProps) {
@@ -306,6 +314,30 @@ export default function BioUpdateWizard({
               <span className={styles.stepTitle}>{t('bio.stepVerify')}</span>
             </div>
             {step3Body(kind, suggestion?.otherNpub)}
+            {kind === 'ok' && !confirmed ? (
+              <div>
+                <p className={styles.stepTitle}>{t('bio.confirmTitle')}</p>
+                <p className={styles.rationale}>{t('bio.confirmQuestion')}</p>
+                {confirmNote ? (
+                  <p className={styles.hint} role="status">
+                    {confirmNote}
+                  </p>
+                ) : null}
+                <div className={styles.actions}>
+                  <Button
+                    small
+                    disabled={busy || !onConfirm}
+                    title={onConfirm ? undefined : t('account.needActiveXTab')}
+                    onClick={() => {
+                      setBusy(true)
+                      void onConfirm?.().finally(() => setBusy(false))
+                    }}
+                  >
+                    {t('bio.confirm')}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
             <div className={styles.actions}>
               {kind !== 'ok' ? (
                 <Button small disabled={busy} onClick={checkAgain}>

@@ -21,12 +21,19 @@
 </head>
 <body>
   <h1>Privacy Policy for Attention</h1>
-  <p class="meta">Last updated: 29 December 2026</p>
+  <p class="meta">Last updated: 30 December 2026</p>
   <p>
     Attention is a browser extension that lets you trust and rate X accounts and
     posts with a Nostr key stored in an encrypted vault on your device. This
     policy describes the data the extension handles. Attention does not use
     analytics.
+  </p>
+
+  <h2>Your agreement</h2>
+  <p>
+    The start screen says what Attention reads and sends. Until you press Agree it
+    reads nothing on X, stores nothing about X, and asks no relay. If Attention later
+    reads or sends more, it asks again.
   </p>
 
   <h2>What data the extension handles</h2>
@@ -100,7 +107,7 @@
     <li>To remember which Nostr key is bound to which X account</li>
     <li>To sign and publish statements you choose to publish</li>
     <li>To sync those statements with the Nostr relays you configure</li>
-    <li>To verify that a Nostr key and an X account belong together</li>
+    <li>To verify that a Nostr key and an X account belong together. Attention asks before your key confirms your account in public.</li>
   </ul>
 
   <h2>Problem reports</h2>
@@ -119,7 +126,9 @@
       <strong>Nostr relays you configure.</strong> The extension queries them for
       public trust statements, ratings, binds, profiles, and identity links, and
       publishes events you choose to sign. These queries name Nostr public keys
-      and can name X account and post IDs. When you trust a person who has a key,
+      and can name X account and post IDs: your own account, the one open in the
+      panel, accounts whose bio has a key, and accounts somebody made a statement
+      about. Accounts you merely saw are not named. When you trust a person who has a key,
       the event also names the X account you were looking at. When you rate a post,
       it also names the account that wrote the post. Published events are public. A relay
       may keep them indefinitely. Each relay operator has its own practices.

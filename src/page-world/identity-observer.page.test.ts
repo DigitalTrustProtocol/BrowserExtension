@@ -1,5 +1,6 @@
 /** @vitest-environment happy-dom */
 import { describe, expect, it, vi } from 'vitest'
+import { clearConsentDataset, writeConsentDataset } from '../shared/data-consent'
 import { writeTrustFiltersDataset } from '../shared/trust-filters-dataset'
 import { tweetDetailFixture } from './__fixtures__/tweet-detail'
 import {
@@ -83,6 +84,21 @@ describe('identity observer on the page', () => {
       document.dispatchEvent(new Event('DOMContentLoaded'))
       await add(answer(4, tweetDetailFixture))
       expect(accepted).toHaveLength(1)
+
+      // Before the user's yes is known the scripts wait, and none is lost.
+      let agreed = false
+      const later: string[] = []
+      watchServerAnswers(
+        document,
+        (_payload, operation) => void later.push(operation),
+        () => agreed,
+      )
+      await add(REQUEST)
+      await add(answer(4, tweetDetailFixture))
+      expect(later).toEqual([])
+      agreed = true
+      document.dispatchEvent(new Event('DOMContentLoaded'))
+      expect(later).toHaveLength(1)
       readyState.mockRestore()
       vi.unstubAllGlobals()
     })
@@ -154,4 +170,37 @@ describe('identity observer on the page', () => {
       delete document.documentElement.dataset.attentionxTrustFilters
     },
   )
+
+  it('looks at no answer of X before the user has agreed', async () => {
+    const answers: Response[] = []
+    const target = Object.assign(Object.create(null) as object, {
+      document,
+      location: window.location,
+      fetch: vi.fn(async () => {
+        const response = new Response('{}', { headers: { 'content-type': 'application/json' } })
+        vi.spyOn(response, 'clone')
+        answers.push(response)
+        return response
+      }),
+      XMLHttpRequest: class extends EventTarget {
+        open(): void {}
+        send(): void {}
+      },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      postMessage: vi.fn(),
+      setTimeout: vi.fn(() => 1),
+      clearTimeout: vi.fn(),
+    }) as unknown as Window
+    clearConsentDataset(document)
+    const observer = installXIdentityObserver(target)
+    const url = 'https://x.com/i/api/graphql/abc/HomeTimeline'
+    await target.fetch(url)
+    expect(answers[0]!.clone).not.toHaveBeenCalled()
+    writeConsentDataset(document)
+    void target.fetch(url)
+    await vi.waitFor(() => expect(answers[1]?.clone).toHaveBeenCalled())
+    observer.uninstall()
+    clearConsentDataset(document)
+  })
 })

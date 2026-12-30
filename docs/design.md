@@ -192,8 +192,8 @@ Local operator binding is 1 X → 1 Nostr. One Nostr key may bind many X
 accounts. The cap of 10 counts distinct `twitterId`s per browser profile.
 Settings **Nostr Keys** lists vault keys. Settings **My X accounts** lists the
 operator's X accounts and the two setup steps: recovery file saved, and the key
-in the X bio. When the bio names the key, the key confirms the account with a
-kind `37911` self-bind by itself, unless the user turned that off. That settings
+in the X bio. When the bio names the key, Attention asks whether the key may confirm
+the account with a public kind `37911` self-bind. A setting does it by itself. That settings
 surface is the operator's own setup. The public Binding panel in
 [§ Binding panel](#binding-panel) is a different screen.
 

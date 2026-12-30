@@ -1,7 +1,7 @@
 /**
  * Parse X's public `twid` cookie value into a numeric user id.
  * Used by the content script (`document.cookie`) and the service worker
- * (`chrome.cookies`) — never persists the raw cookie string.
+ * (`document.cookie`) — never persists the raw cookie string.
  *
  * @module shared/x-twid
  */

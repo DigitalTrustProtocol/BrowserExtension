@@ -31,6 +31,7 @@ import Splash from '@components/Splash/Splash'
 import Button from '@components/Button/Button'
 import TopBar from './components/TopBar/TopBar'
 import HomeTab, {
+  ConsentPanel,
   PanelEmpty,
   StartPanel,
   XUnboundGate,
@@ -134,6 +135,13 @@ function PanelRouteBody({
         <PanelEmpty
           text={t('common.error')}
           hint={t('home.siteInfoError')}
+        />
+      )
+    case 'consent':
+      return (
+        <ConsentPanel
+          hasKeys={snapshot.lifecycle === 'active'}
+          onStart={onStart}
         />
       )
     case 'unlock':

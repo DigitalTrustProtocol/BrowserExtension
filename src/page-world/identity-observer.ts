@@ -30,6 +30,7 @@ import {
 import { ensurePageWorldPagePort } from './page-world-port'
 import { createJsonTrustFilterController } from './json-trust-filter'
 import { isTimelineJsonFilterOperation } from '../shared/timeline-json-filter'
+import { readConsentDataset } from '../shared/data-consent'
 import {
   createObservedXPostMessage,
   extractXPostChromeFromTweet,
@@ -491,12 +492,14 @@ function isEscapedAt(text: string, index: number): boolean {
 export function watchServerAnswers(
   document: Document,
   accept: (payload: unknown, operation: string) => void,
+  mayRead: () => boolean = () => true,
 ): () => void {
   if (document.readyState !== 'loading') return () => undefined
   const operations = new Map<string, string>()
   let queue: HTMLScriptElement[] = []
 
   const read = (complete: boolean): void => {
+    if (!mayRead()) return // They stay in the queue until the user's yes is known.
     const waiting: HTMLScriptElement[] = []
     for (const [index, script] of queue.entries()) {
       // The parser may still be adding text to the newest script. X's scripts
@@ -691,7 +694,9 @@ export function installXIdentityObserver(
     }
   }
 
-  const stopServerAnswers = watchServerAnswers(target.document, acceptPayload)
+  // The content script says so once the user has agreed.
+  const mayRead = (): boolean => readConsentDataset(target.document)
+  const stopServerAnswers = watchServerAnswers(target.document, acceptPayload, mayRead)
 
   const originalFetch = target.fetch
 
@@ -704,7 +709,7 @@ export function installXIdentityObserver(
           : input.url
     const response = await originalFetch.call(target, input, init)
     const operation = operationNameFromUrl(requestUrl, target.location.href)
-    if (operation) {
+    if (operation && mayRead()) {
       // Observe identities on the original payload (before hide filtering).
       void inspectOperation(response, operation)
       return jsonTrustFilter.maybeFilterResponse(response, operation, target)
@@ -804,7 +809,9 @@ export function installXIdentityObserver(
       }
       this.addEventListener(
         'loadend',
-        () => inspectXhrOperation(this, operation),
+        () => {
+          if (mayRead()) inspectXhrOperation(this, operation)
+        },
         { once: true },
       )
     }

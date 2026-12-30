@@ -29,7 +29,7 @@ vi.mock('../../../shared/starter-accounts', async (original) => {
   }
 })
 
-import { StartPanel } from './HomeTab'
+import { ConsentPanel, StartPanel } from './HomeTab'
 import WizardOverlay from '../Wizard/WizardOverlay'
 import { shouldAskStarters } from '../../starter-pending'
 
@@ -77,6 +77,39 @@ describe('StartPanel', () => {
     expect(button('start.create')).toBeUndefined()
     await click('language')
     expect(button('start.create')).toBeDefined()
+  })
+})
+
+describe('ConsentPanel', () => {
+  const set = vi.fn(async (_row: object) => undefined)
+  const show = (hasKeys: boolean) =>
+    act(async () => root.render(<ConsentPanel hasKeys={hasKeys} onStart={onStart} />))
+  beforeEach(() => {
+    set.mockClear()
+    vi.stubGlobal('chrome', { storage: { local: { get: async () => ({}), set } } })
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('stores the yes first and then makes the key, in one click', async () => {
+    await show(false)
+    expect(host.textContent).toContain('start.reads')
+    expect(host.textContent).toContain('start.live')
+    expect(host.querySelector('a')?.href).toContain('privacy.html')
+    expect(set).not.toHaveBeenCalled()
+    onStart.mockImplementation(() => expect(set).toHaveBeenCalledOnce())
+    await click('start.agreeCreate')
+    expect(set).toHaveBeenCalledWith({
+      dataConsent: { version: 1, at: expect.any(Number) },
+    })
+    expect(onStart).toHaveBeenCalledExactlyOnceWith('easy')
+  })
+
+  it('only asks to agree when the user has a key already', async () => {
+    await show(true)
+    expect(button('start.agreeCreate')).toBeUndefined()
+    await click('start.agree')
+    expect(set).toHaveBeenCalledOnce()
+    expect(onStart).not.toHaveBeenCalled()
   })
 })
 

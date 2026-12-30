@@ -9,6 +9,7 @@ import {
 import { STORAGE_KEY } from '../shared/contracts.ts'
 import { AttentionXRepository } from '../storage'
 import * as vault from '../vault/vault.ts'
+import { AttentionXBackend } from './backend.ts'
 
 type Listener = (
   message: unknown,
@@ -42,6 +43,7 @@ it('answers after a failed start, as the user, when no password is set', async (
   ;(chrome.windows as unknown as Record<string, unknown>).getAll = async () => []
   const open = vi.spyOn(AttentionXRepository, 'open')
   open.mockRejectedValueOnce(new Error('database is busy'))
+  const maintenance = vi.spyOn(AttentionXBackend.prototype, 'runMaintenance')
   await import('./index.ts')
   await vi.waitFor(() => expect(open.mock.settledResults[0]?.type).toBe('rejected'))
 
@@ -54,4 +56,6 @@ it('answers after a failed start, as the user, when no password is set', async (
     ok: true,
     data: { origin: 'operator', pubkey: account.pubkey },
   })
+  // The user has not agreed yet, so no relay is asked.
+  expect(maintenance).not.toHaveBeenCalled()
 })

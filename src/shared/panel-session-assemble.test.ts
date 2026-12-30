@@ -22,6 +22,7 @@ function localBound(): BindingAccountInput {
 
 function base(overrides: Partial<AssemblePanelSessionInput> = {}): AssemblePanelSessionInput {
   return {
+    consentRaw: { version: 1, at: 1 },
     vaultExists: true,
     vaultLocked: false,
     neverLock: true,

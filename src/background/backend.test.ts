@@ -499,7 +499,7 @@ describe('AttentionXBackend integration', () => {
       storageRetention: STORAGE_RETENTION_DEFAULTS,
       graphServerUrl: 'https://graph.trust.dance',
       graphServerCustom: [],
-      autoSelfBind: true,
+      autoSelfBind: false,
     })
   })
 
@@ -2435,18 +2435,21 @@ describe('AttentionXBackend integration', () => {
     )
   })
 
-  it('includes X subject discovery filters when identities are observed', async () => {
+  it('asks relays about X users with a key or a statement, not about whom the user merely saw', async () => {
     const secretKey = generateSecretKey()
     const relay = new FakeRelay()
     const storage = await repository('sync-x-subjects')
-    await storage.putAvatar({
-      twitterId: '424242',
-      handle: 'demo',
-      identityLink: '',
-      createdAt: 1,
-      updatedAt: 1,
-      lastSeen: 1,
-    })
+    const avatar = (twitterId: string, identityLink: string) =>
+      storage.putAvatar({
+        twitterId,
+        handle: `demo${twitterId}`,
+        identityLink,
+        createdAt: 1,
+        updatedAt: 1,
+        lastSeen: 1,
+      })
+    await avatar('424242', 'b'.repeat(64))
+    await avatar('515151', '')
     const backend = await AttentionXBackend.create({
       repository: storage,
       settingsStore: new MemorySettings({
@@ -2490,6 +2493,7 @@ describe('AttentionXBackend integration', () => {
         buildXAccountTrustDiscoveryFilter(['424242']),
       ),
     )
+    expect(JSON.stringify(relay.filters)).not.toContain('515151')
   })
 
   it('broadcasts TRUST_GRAPH_UPDATED when a sync stores new events', async () => {
@@ -4619,7 +4623,7 @@ describe('AttentionXBackend integration', () => {
     })
   })
 
-  it('identifies from the twid cookie when SideNav has no handle yet', async () => {
+  it('identifies from the numeric ID of the tab when X shows no handle', async () => {
     const secretKey = generateSecretKey()
     const backend = await AttentionXBackend.create({
       repository: await repository('ensure-twid-without-handle'),
@@ -4629,16 +4633,9 @@ describe('AttentionXBackend integration', () => {
       }),
       relay: new FakeRelay(),
     })
-    const chromeApi = chrome as typeof chrome & {
-      cookies?: typeof chrome.cookies
-    }
-    const originalCookies = chromeApi.cookies
     const originalSend = chrome.tabs.sendMessage
-    chromeApi.cookies = {
-      get: async () => ({ value: 'u%3D44196397' }),
-    } as unknown as typeof chrome.cookies
     chrome.tabs.sendMessage = (async () => ({
-      account: null,
+      account: { handle: '', twitterId: '44196397', detectedAt: 1 },
     })) as typeof chrome.tabs.sendMessage
     try {
       const ensured = await backend.handleRequest({
@@ -4650,7 +4647,6 @@ describe('AttentionXBackend integration', () => {
         account: { twitterId: '44196397' },
       })
     } finally {
-      chromeApi.cookies = originalCookies
       chrome.tabs.sendMessage = originalSend
     }
   })
@@ -8113,6 +8109,8 @@ describe('Avatar rows and bindings', () => {
   })
 
   describe('the own key confirms the own account', () => {
+    const autoConfirm = (backend: AttentionXBackend) =>
+      backend.handleRequest({ type: 'SET_AUTO_SELF_BIND', version: 1, enabled: true })
     const report = (backend: AttentionXBackend, npub: string) =>
       backend.handleRequest({
         type: 'REPORT_X_BIO_CANDIDATES',
@@ -8130,6 +8128,7 @@ describe('Avatar rows and bindings', () => {
 
     it('by itself when the bio names it, once, and tells open pages', async () => {
       const { backend, storage, pubkey } = await liveBackend('bind-auto')
+      await autoConfirm(backend)
       await signIn(backend, '42')
       const npub = nip19.npubEncode(pubkey)
       expect(await graphUpdates(() => report(backend, npub))).toBe(1)
@@ -8142,6 +8141,7 @@ describe('Avatar rows and bindings', () => {
 
     it('not for another key in the bio', async () => {
       const { backend, storage } = await liveBackend('bind-other')
+      await autoConfirm(backend)
       await signIn(backend, '42')
       await report(backend, nip19.npubEncode(getPublicKey(generateSecretKey())))
       expect(await storage.getEventsByKind(37911)).toEqual([])
@@ -8149,6 +8149,7 @@ describe('Avatar rows and bindings', () => {
 
     it('not after the user said that the account has no key', async () => {
       const { backend, storage, pubkey } = await liveBackend('bind-none')
+      await autoConfirm(backend)
       await signIn(backend, '42')
       await backend.handleRequest({
         type: 'PUBLISH_AVATAR_BIND',
@@ -8162,14 +8163,9 @@ describe('Avatar rows and bindings', () => {
       expect(claims.map((claim) => claim.v)).toEqual(['0'])
     })
 
-    it('only when asked, if the user turned that off', async () => {
+    it('only when asked, unless the user turned that on', async () => {
       const { backend, storage, pubkey } = await liveBackend('bind-manual')
       await signIn(backend, '42')
-      await backend.handleRequest({
-        type: 'SET_AUTO_SELF_BIND',
-        version: 1,
-        enabled: false,
-      })
       await report(backend, nip19.npubEncode(pubkey))
       expect((await binding(backend, '42')).verified).toBe(false)
       const publish = (force?: boolean) =>

@@ -4011,12 +4011,11 @@ export class AttentionXBackend {
   #assembleViewerEvent(
     template: Parameters<typeof unsignedDemoEvent>[0],
     viewer: ViewerIdentity,
-    accountId?: string,
   ): Event {
     if (viewer.publish === 'local') {
       return unsignedDemoEvent(template, viewer.pubkey)
     }
-    const key = this.#viewerSecretKey(viewer, accountId)
+    const key = this.#viewerSecretKey(viewer)
     try {
       return finalizeEvent(template, key)
     } finally {
@@ -4024,11 +4023,11 @@ export class AttentionXBackend {
     }
   }
 
-  #viewerSecretKey(viewer: ViewerIdentity, accountId?: string): Uint8Array {
+  #viewerSecretKey(viewer: ViewerIdentity): Uint8Array {
     if (viewer.origin === 'impersonation' || viewer.publish === 'local') {
       throw new Error(VIEWER_FORBIDDEN_ERROR)
     }
-    return this.#operatorSecretKey(accountId)
+    return this.#operatorSecretKey()
   }
 
   /** The key of this account, or else of the active one. */
@@ -4079,6 +4078,7 @@ export class AttentionXBackend {
     event: Event,
     publish: PublishDestination,
     withdraws = false,
+    options: { anyOwnKey?: boolean } = {},
   ): Promise<PublishResult> {
     switch (publish) {
       case 'forbidden':
@@ -4100,7 +4100,7 @@ export class AttentionXBackend {
         }
       }
       case 'relay': {
-        this.#assertActiveNostrBoundToX()
+        if (!options.anyOwnKey) this.#assertActiveNostrBoundToX()
         if (withdraws && (await this.#dropUnsentStatement(event))) {
           return {
             eventId: event.id,
@@ -5896,24 +5896,16 @@ export class AttentionXBackend {
   async #publishSelfBind(
     twitterId: string,
     pubkey: string,
-    options: {
-      none?: boolean
-      renew?: boolean
-      after?: number
-      /** Another own key that signs, instead of the active one. */
-      signer?: { accountId: string; pubkey: string }
-    } = {},
+    options: { none?: boolean; renew?: boolean; after?: number } = {},
   ): Promise<void> {
     const viewer = this.#viewer()
     if (viewer.publish === 'forbidden') return
-    const signer = viewer.publish === 'local' ? undefined : options.signer
-    const author = signer?.pubkey ?? viewer.pubkey
     const subject = canonicalTwitterAccountSubject(twitterId)
     const d = await buildKind37911D(subject, X_TRUST_SCOPE)
     const addressKey = addressKeyForEvent(
       {
         id: '',
-        pubkey: author,
+        pubkey: viewer.pubkey,
         created_at: 0,
         kind: BINDING_STATEMENT_KIND,
         tags: [['d', d]],
@@ -5944,8 +5936,46 @@ export class AttentionXBackend {
       ...(none ? { none } : {}),
       createdAt,
     })
-    const event = this.#assembleViewerEvent(template, viewer, signer?.accountId)
+    const event = this.#assembleViewerEvent(template, viewer)
     await this.#commitAddressableEvent(event, viewer.publish)
+    this.#publishOwnChange()
+  }
+
+  /**
+   * Take back what this key says about this X user. Who is signed in on X, whom
+   * the user views as, and Demo do not matter: the claim is public in Live.
+   */
+  async #withdrawSelfBind(
+    twitterId: string,
+    account: { id: string; pubkey: string },
+  ): Promise<void> {
+    const subject = canonicalTwitterAccountSubject(twitterId)
+    if ((await this.#ownBinding(twitterId, account.pubkey))?.p === '') return
+    const d = await buildKind37911D(subject, X_TRUST_SCOPE)
+    const template = await buildKind37911Event({
+      subject,
+      scope: X_TRUST_SCOPE,
+      pubkey: '',
+      createdAt: await this.#slotCreatedAt(
+        account.pubkey,
+        BINDING_STATEMENT_KIND,
+        d,
+        false,
+      ),
+    })
+    const key = this.#operatorSecretKey(account.id)
+    let event: Event
+    try {
+      event = finalizeEvent(template, key)
+    } finally {
+      key.fill(0)
+    }
+    await this.#commitAddressableEvent(
+      event,
+      this.#appMode() === 'server' ? 'server' : 'relay',
+      false,
+      { anyOwnKey: true },
+    )
     this.#publishOwnChange()
   }
 
@@ -6715,17 +6745,11 @@ export class AttentionXBackend {
     }
     if (sides.selfBind) {
       try {
-        await this.#statementLock.run(() =>
-          this.#publishSelfBind(tid, '', {
-            ...(bound?.pubkey
-              ? { signer: { accountId: bound.id, pubkey: bound.pubkey } }
-              : {}),
-          }),
-        )
-        selfBind = true
-      } catch (error) {
-        // The claim would stay public, so the user must know.
-        if (bound?.pubkey && (await this.#hasSelfBind(tid, bound.pubkey))) throw error
+        if (bound) {
+          await this.#statementLock.run(() => this.#withdrawSelfBind(tid, bound))
+          selfBind = true
+        }
+      } catch {
         selfBind = false
       }
     }
@@ -9020,6 +9044,8 @@ export class AttentionXBackend {
    * when the demo store is empty.
    */
   async #seedDemoWot(): Promise<DemoWotSeedResult> {
+    // After "Delete cached data" the X user is only known in the tab registry.
+    await this.#loadActiveXAccount()
     // Demo operator sentinel (in-code) — no vault key required.
     const rootPubkey = this.#requireOperatorPubkey()
     const cleared = await this.#clearDemoWot()

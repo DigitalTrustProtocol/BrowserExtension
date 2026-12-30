@@ -322,3 +322,32 @@ it('a statement ends at its end date while nothing else changes', async () => {
     at.mockRestore()
   }
 })
+
+it.each(['signed in as somebody without a key', 'in Demo'])(
+  'Disconnect takes the public claim back when %s',
+  async (when) => {
+    const { call, storage } = await live('disconnect-from-elsewhere')
+    const see = (twitterId: string, handle: string) =>
+      call('REPORT_ACTIVE_X_ACCOUNT', { account: { twitterId, handle, detectedAt: 1 } })
+    const mine = vault.getActiveAccount()!
+    await vault.setAccountXBinding(mine.id, '111', 1)
+    await see('111', 'first')
+    await call('PUBLISH_X_BINDING', { handle: 'first', twitterId: '111' })
+    if (when === 'in Demo') await call('SET_APP_MODE', { mode: 'demo' })
+    else await see('333', 'third')
+    const answer = await call('CLEAR_X_IDENTITY_SIDES', { twitterId: '111', bio: true, selfBind: true })
+    expect(answer.cleared.selfBind).toBe(true)
+    const claims = (await storage.getEventsByKind(37911)).filter((event) => event.pubkey === mine.pubkey)
+    expect(claims.map((event) => event.p)).toEqual([''])
+  },
+)
+
+it('Demo keeps the network of the signed-in X user after "Delete cached data"', async () => {
+  const { call, backend } = await live('cache-demo-user')
+  await call('REPORT_ACTIVE_X_ACCOUNT', { account: { twitterId: '888001', handle: 'me', detectedAt: Date.now() } })
+  await call('SET_APP_MODE', { mode: 'demo' })
+  await backend.settleDemoGrowth()
+  await call('DELETE_USER_DATA', { mode: 'cache' })
+  const elon = await call('QUERY_TRUST', { subject: { type: 'i', value: 'user:id:44196397' } })
+  expect(elon.resolution).toBe('trusted')
+}, 60_000)

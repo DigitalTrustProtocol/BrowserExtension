@@ -110,9 +110,10 @@ whatever the filters say (`promoted` in `timeline-json-filter.ts`).
 
 X writes "Ad" where the time and the link to the post would be (`parseAd` in
 `scanner.ts`). The author is read from the name row. The number of the post comes from
-the answer that brought the ad (`src/shared/promoted-post.ts`), and only when author and
-text fit exactly one ad. If that is not certain there is no star, as a rating must never
-land on another post.
+the answer that brought the ad (`src/shared/promoted-post.ts`). A picture, also that of a
+website or a video, says which post it is. Else the text up to its first link does, as X
+hides the link when it shows the website. If X sent only one ad of the account, it is
+that one. When several fit there is no star, as a rating must never land on another post.
 
 **Hover on a post.** The name and avatar open X's user card (UserHover). Our
 trust text opens our own score card (`score-card.ts`) with the same score board.

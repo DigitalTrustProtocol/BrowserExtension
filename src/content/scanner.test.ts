@@ -1,5 +1,6 @@
 /** @vitest-environment happy-dom */
 import { afterEach, describe, expect, it } from 'vitest'
+import { pendingChrome } from './seen-posts'
 import {
   ARTICLE_SELECTOR,
   applyIdentityObservations,
@@ -55,7 +56,7 @@ describe('an ad', () => {
     document.body.append(article)
     return article
   }
-  const observe = (promoted: { postId: string; textKey: string }[]) =>
+  const observe = (promoted: { postId: string; textKey: string; media?: string[] }[]) =>
     applyIdentityObservations([
       { twitterId: '77', handle: 'acme', observedAt: 1, sourceOperation: 'HomeTimeline', promoted },
     ])
@@ -83,6 +84,31 @@ describe('an ad', () => {
       profileTarget: expect.objectContaining({ handle: 'acme' }),
     })
     expect(parseArticle(ad('Something else'))?.postTarget).toBeUndefined()
+  })
+
+  it('is known by its picture when the text does not help', () => {
+    observe([
+      { postId: '501', textKey: 'shopnow', media: ['HatsPicture1'] },
+      { postId: '502', textKey: 'shopnow', media: ['ShoesPicture'] },
+    ])
+    const picture = '<img src="https://pbs.twimg.com/card_img/77/ShoesPicture?format=jpg&name=small">'
+    expect(parseArticle(ad('Shop now', picture))?.postTarget?.id).toBe('502')
+    expect(parseArticle(ad('Shop now'))?.postTarget).toBeUndefined()
+  })
+
+  it('is found among all posts that were seen, if X marks its ads in a new way', () => {
+    pendingChrome.set('601', { postId: '601', authorHandle: 'acme', details: { text: 'Buy our gloves shop.example' } })
+    pendingChrome.set('602', { postId: '602', authorHandle: 'acme', details: { text: 'Something else' } })
+    expect(parseArticle(ad('Something else, really'))?.postTarget?.id).toBe('602')
+    // One post alone proves nothing here.
+    pendingChrome.delete('602')
+    expect(parseArticle(ad('Quite another text'))?.postTarget).toBeUndefined()
+    pendingChrome.clear()
+  })
+
+  it('is the only one X sent of an account, even with a translated text', () => {
+    observe([{ postId: '501', textKey: 'buyourhatsnow' }])
+    expect(parseArticle(ad('Køb vores hatte nu'))?.postTarget?.id).toBe('501')
   })
 
   it('is not mistaken for the post it links to', () => {

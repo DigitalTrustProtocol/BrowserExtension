@@ -9,10 +9,10 @@ vi.mock('./ui/card-title', () => ({
 import {
   noteDomPostChrome,
   onPostTrustResolved,
-  seenPostChrome,
   startPostChromeBridge,
 } from './post-chrome-bridge'
 import { ratingStore } from './rating-store'
+import { seenPostChrome } from './seen-posts'
 import { trustDescriptor } from './trust-helpers'
 import { descriptorKey } from './trust-store'
 import { readPostHeadline } from './ui/card-title'

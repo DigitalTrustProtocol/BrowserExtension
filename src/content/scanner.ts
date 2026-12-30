@@ -8,9 +8,12 @@ import {
   canonicalTwitterProfileId,
   canonicalTwitterProfileUrl,
 } from '../shared/x-identity'
+import { seenPostsOf } from './seen-posts'
 import {
   findPromotedPost,
+  mediaNames,
   mergePromotedPosts,
+  postTextKey,
   type PromotedPost,
 } from '../shared/promoted-post'
 import type { ArticleTargets, ObservedIdentityLookup } from './types'
@@ -323,6 +326,24 @@ export function findOpenedArticle(): HTMLElement | undefined {
   return first
 }
 
+function promotedPostOf(article: HTMLElement, handle: string): string | undefined {
+  const pictures = [...article.querySelectorAll('img, video, [style*="pbs.twimg.com"]')]
+    .filter((element) => !inNestedArticle(element, article))
+    .map((element) =>
+      ['src', 'poster', 'style'].map((name) => element.getAttribute(name) ?? '').join(' '),
+    )
+  const looks = { text: article.textContent ?? '', media: mediaNames(pictures.join(' ')) }
+  const ads = findPromotedPost(promotedByHandle.get(handle) ?? [], looks, true)
+  if (ads) return ads
+  // In case X marks its ads in another way: every post of the account that was seen.
+  const seen = seenPostsOf(handle).map(({ postId, details }) => ({
+    postId,
+    textKey: postTextKey(details?.text ?? ''),
+    media: mediaNames((details?.media ?? []).map(({ url }) => url).join(' ')),
+  }))
+  return findPromotedPost(seen, looks, false)
+}
+
 /**
  * An ad: X writes "Ad" where the time and the link to the post would be. The author
  * stands on it as on every post. A link in its text can lead to somebody else's post, so
@@ -342,7 +363,7 @@ function parseAd(
   if (!handle) return undefined
   const postId =
     statusLinks.find((link) => link.handle === handle)?.postId ??
-    findPromotedPost(promotedByHandle.get(handle) ?? [], article.textContent ?? '')
+    promotedPostOf(article, handle)
   return targetsOf(postId, handle, identitiesByHandle.get(handle)?.twitterId)
 }
 

@@ -91,7 +91,7 @@ export function xPostDetailsFromTweet(
     text:
       text === undefined
         ? undefined
-        : readableText(text, legacy, [legacy.entities, note?.entities]),
+        : readableText(shownTweetText(tweet, text) ?? '', [legacy.entities, note?.entities]),
     // X itself hides this behind a warning.
     media: legacy.possibly_sensitive === true ? undefined : allMedia(legacy),
     replyTo: legacy.in_reply_to_screen_name,
@@ -99,19 +99,23 @@ export function xPostDetailsFromTweet(
 }
 
 /** Without the names a reply starts with and the link to the picture it ends with. */
-function readableText(
-  text: string,
-  legacy: Record<string, unknown>,
-  entities: readonly unknown[],
-): string {
-  let shown = text
+export function shownTweetText(
+  tweet: Record<string, unknown>,
+  text: string | undefined,
+): string | undefined {
+  const legacy = isRecord(tweet.legacy) ? tweet.legacy : {}
   const range = legacy.display_text_range
-  if (text === legacy.full_text && Array.isArray(range)) {
+  if (text !== undefined && text === legacy.full_text && Array.isArray(range)) {
     const [start, end] = range as unknown[]
     if (typeof start === 'number' && typeof end === 'number' && start < end) {
-      shown = [...text].slice(start, end).join('')
+      return [...text].slice(start, end).join('')
     }
   }
+  return text
+}
+
+function readableText(text: string, entities: readonly unknown[]): string {
+  let shown = text
   const links = entities.flatMap((from) =>
     isRecord(from) && Array.isArray(from.urls) ? (from.urls as unknown[]) : [],
   )

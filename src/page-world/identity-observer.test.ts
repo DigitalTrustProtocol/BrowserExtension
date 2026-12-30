@@ -25,6 +25,19 @@ describe('ads', () => {
     __typename: 'Tweet', rest_id: id, core: author, legacy: { full_text }, ...more,
   })
 
+  it('are compared without the link that the page hides, and with their pictures', () => {
+    const full_text = 'Buy our hats https://t.co/shop'
+    const result = {
+      ...tweet('2', user('20', 'acme'), full_text),
+      legacy: { full_text, entities: { urls: [{ url: 'https://t.co/shop', display_url: 'acme.example/hats' }] } },
+      card: { legacy: { binding_values: [{ value: { image_value: { url: 'https://pbs.twimg.com/card_img/77/HatsPicture1?format=jpg' } } }] } },
+    }
+    const itemContent = { tweet_results: { result }, promotedMetadata: {} }
+    const [found] = extractObservedXIdentities({ data: { itemContent } }, 'HomeTimeline')
+    expect(found?.promoted).toEqual([{ postId: '2', textKey: 'buyourhats', media: ['HatsPicture1'] }])
+    expect(sanitizeObservedXIdentity(found)?.promoted).toEqual(found?.promoted)
+  })
+
   it('are compared by the words the page shows, not by the names before them', () => {
     const full_text = '@mira @jo Buy our hats'
     const itemContent = {

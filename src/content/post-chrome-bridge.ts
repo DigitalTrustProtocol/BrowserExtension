@@ -16,12 +16,12 @@ import { descriptorKey, sendMessage, trustStore } from './trust-store'
 import { ratingStore } from './rating-store'
 import { readPostDetails, readPostHeadline } from './ui/card-title'
 import { isXNumericId } from '../shared/observed-x-identity'
+import { pendingChrome } from './seen-posts'
 import { mergeXPostDetails } from '../shared/x-post-details'
 
 const MAX_PENDING = 400
 const UPSERT_COALESCE_MS = 120
 
-const pendingChrome = new Map<string, XPostChromeInput>()
 const pendingUpsert = new Map<string, XPostChromeInput>()
 /** Records the worker already has. A merge makes a new one, so it is sent. */
 let sent = new WeakSet<XPostChromeInput>()
@@ -50,11 +50,6 @@ function hasTrustEvidence(result: TrustQueryResult | undefined): boolean {
 
 function isRatedByUser(postId: string): boolean {
   return ratingStore.get(postSubjectKey(postId))?.own !== undefined
-}
-
-/** What was seen of this post, for the panel that is about to show it. */
-export function seenPostChrome(postId: string): XPostChromeInput | undefined {
-  return pendingChrome.get(postId)
 }
 
 function hasRatingEvidence(postId: string): boolean {

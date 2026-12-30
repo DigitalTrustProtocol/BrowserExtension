@@ -1,6 +1,6 @@
 import type { XPostDetails } from '../shared/x-post-details'
 import type { XPostRole } from '../shared/x-post-chrome'
-import { seenPostChrome } from './post-chrome-bridge'
+import { seenPostChrome } from './seen-posts'
 import {
   BACKGROUND_API_VERSION,
   type ExtensionResponse,

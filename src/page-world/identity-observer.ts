@@ -14,8 +14,9 @@ import {
   readXVerifiedChrome,
   spreadObservedXVerifiedChrome,
 } from '../shared/x-verified'
-import { xPostDetailsFromTweet } from '../shared/x-post-details'
+import { shownTweetText } from '../shared/x-post-details'
 import {
+  mediaNames,
   mergePromotedPosts,
   postTextKey,
   type PromotedPost,
@@ -1017,9 +1018,14 @@ function readAd(
     (typeof value.entryId === 'string' && value.entryId.toLowerCase().startsWith('promoted-'))
   if (!isAd) return undefined
   if (!postId) return outer ?? true
-  // As the page shows it: without the names a post starts with.
-  const text = xPostDetailsFromTweet(value, readTweetText(value))?.text
-  return { postId, textKey: postTextKey(text ?? '') }
+  // A quoted post and the photo of the author have pictures of their own.
+  const own = Object.entries(value).filter(([key]) => !/^(?:core|quoted|retweeted)/.test(key))
+  const media = mediaNames(JSON.stringify(Object.fromEntries(own)))
+  return {
+    postId,
+    textKey: postTextKey(shownTweetText(value, readTweetText(value)) ?? ''),
+    ...(media.length > 0 ? { media } : {}),
+  }
 }
 
 function readPostId(value: Record<string, unknown>): string | undefined {

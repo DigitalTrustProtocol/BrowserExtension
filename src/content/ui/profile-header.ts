@@ -42,6 +42,19 @@ function currentProfileHandle(): string | undefined {
 }
 
 /**
+ * The header of this profile. X changes the address first, so for a moment the page
+ * still shows the previous person: a header that names only another handle is not it.
+ */
+function findHeaderOf(handle: string): HTMLElement | undefined {
+  const root = findProfileNameRoot()
+  if (!root) return undefined
+  const named = [...root.querySelectorAll('span, a')]
+    .map((element) => element.textContent?.trim().toLowerCase() ?? '')
+    .filter((text) => /^@\w{1,15}$/.test(text))
+  return named.length === 0 || named.includes(`@${handle}`) ? root : undefined
+}
+
+/**
  * Profile-page UserHero: ambient underline on the display name, with
  * score and chip last on the name line after verified/affiliation icons.
  * This is the profile `UserName` slot, not tweet UserAuthor.
@@ -140,7 +153,7 @@ export class ProfileHeaderAugmentor {
       this.#detailScoreEnabled() && !this.#scoreMount?.isConnected
     const sameHandle = this.#handle === handle
 
-    const nameRoot = findProfileNameRoot()
+    const nameRoot = findHeaderOf(handle)
     if (sameHandle && !needsChip && !needsScore) {
       if (nameRoot) {
         if (this.#scoreMount) {
@@ -177,6 +190,7 @@ export class ProfileHeaderAugmentor {
         scoreMount.append(this.#score.host)
         placeAfterDisplayNameIcons(nameRoot, scoreMount)
         this.#scoreMount = scoreMount
+        this.#watchedHandle = undefined // It is empty until it is painted.
       }
     } else if (nameRoot && this.#scoreMount?.isConnected) {
       placeAfterDisplayNameIcons(nameRoot, this.#scoreMount)
@@ -203,6 +217,7 @@ export class ProfileHeaderAugmentor {
         chipMount.append(this.#chip.host)
         placeAfterDisplayNameIcons(nameRoot, chipMount)
         this.#chipMount = chipMount
+        this.#watchedHandle = undefined
       }
     } else if (nameRoot && this.#chipMount?.isConnected) {
       placeAfterDisplayNameIcons(nameRoot, this.#chipMount)
@@ -253,7 +268,7 @@ export class ProfileHeaderAugmentor {
     const chipTone: TrustTone = summary
       ? chipToneForSummary(summary)
       : 'neutral'
-    const nameRoot = findProfileNameRoot()
+    const nameRoot = this.#handle ? findHeaderOf(this.#handle) : undefined
 
     if (this.#ambientEnabled && nameRoot) {
       setProfileTone(nameRoot, tone)

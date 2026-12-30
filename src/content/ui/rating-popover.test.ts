@@ -196,8 +196,8 @@ describe('openRatingPopover claims', () => {
     ).toBe(true)
 
     const openPanel = panel().querySelector<HTMLButtonElement>('.open-panel')
-    expect(openPanel?.getAttribute('aria-label')).toBe('Open in Notes')
-    expect(openPanel?.title).toBe('Open in Notes')
+    expect(openPanel?.getAttribute('aria-label')).toBe('Open in the panel')
+    expect(openPanel?.title).toBe('Open in the panel')
     expect(openPanel?.textContent?.trim()).toBe('')
     expect(openPanel?.querySelector('svg')).not.toBeNull()
   })
@@ -233,7 +233,7 @@ describe('openRatingPopover claims', () => {
     document.body.append(anchor)
     openRatingPopover({ target, anchor })
     const openPanel = panel().querySelector<HTMLButtonElement>('.open-panel')
-    expect(openPanel?.getAttribute('aria-label')).toBe('Open in Notes')
+    expect(openPanel?.getAttribute('aria-label')).toBe('Open in the panel')
     openPanel?.click()
     await vi.waitFor(() => {
       expect(sendMessage).toHaveBeenCalledWith(

@@ -190,7 +190,7 @@ export default function RatingHistogram(props: {
             className={styles.histRow}
             aria-pressed={pressed}
             disabled={count === 0}
-            aria-label={t('panel.statementScan.starRowAria', {
+            aria-label={t(stars === 1 ? 'panel.statementScan.starRowAriaOne' : 'panel.statementScan.starRowAria', {
               stars,
               count,
             })}

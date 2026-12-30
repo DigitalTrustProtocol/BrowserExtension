@@ -389,7 +389,7 @@ describe('openTrustDialog actions', () => {
       '.header-actions [data-action="open-panel"]',
     )
     expect(panelBtn?.hidden).toBe(false)
-    expect(panelBtn?.getAttribute('aria-label')).toBe('Open in Notes')
+    expect(panelBtn?.getAttribute('aria-label')).toBe('Open in the panel')
     panelBtn?.click()
     await vi.waitFor(() => {
       expect(sendMessage).toHaveBeenCalledWith(

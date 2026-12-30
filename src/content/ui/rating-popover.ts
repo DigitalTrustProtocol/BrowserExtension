@@ -359,7 +359,7 @@ export function openRatingPopover(options: {
       )
       btn.setAttribute(
         'aria-label',
-        `${label}, ${t('content.rating.starN', { n: String(claim.stars) })}`,
+        `${label}, ${t(claim.stars === 1 ? 'content.rating.starNOne' : 'content.rating.starN', { n: String(claim.stars) })}`,
       )
 
       const name = document.createElement('span')
@@ -455,7 +455,7 @@ export function openRatingPopover(options: {
         btn.disabled = locked
         btn.setAttribute(
           'aria-label',
-          t('content.rating.starN', { n: String(count) }),
+          t(count === 1 ? 'content.rating.starNOne' : 'content.rating.starN', { n: String(count) }),
         )
         btn.addEventListener('pointerenter', () => {
           applyStarFill(stars, count * 20, band)
@@ -502,7 +502,7 @@ export function openRatingPopover(options: {
       const count = summary?.claimCount ?? 0
       who.textContent =
         avgLabel !== undefined
-          ? t('content.rating.whoRatedAvg', {
+          ? t(count === 1 ? 'content.rating.whoRatedAvgOne' : 'content.rating.whoRatedAvg', {
               count: String(count),
               avg: avgLabel,
             })

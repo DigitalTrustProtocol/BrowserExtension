@@ -22,6 +22,8 @@
   right: 0;
   bottom: 0;
   background: rgba(0, 0, 0, 0.15);
+  /* Off, it must be seen on a dark page too. */
+  box-shadow: inset 0 0 0 1px var(--text-muted);
   border-radius: 11px;
   transition: 0.2s;
 }
@@ -40,6 +42,7 @@
 
 .switch input:checked + .slider {
   background: var(--brand);
+  box-shadow: none;
 }
 
 .switch input:checked + .slider::before {

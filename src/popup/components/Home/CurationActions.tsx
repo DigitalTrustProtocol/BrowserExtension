@@ -637,7 +637,7 @@ export default function CurationActions(props: {
               type="button"
               className={overlayClaimClass(Number(claim.score), followBand)}
               aria-pressed={pressed}
-              aria-label={`${label}, ${t('content.rating.starN', {
+              aria-label={`${label}, ${t(claim.stars === 1 ? 'content.rating.starNOne' : 'content.rating.starN', {
                 n: String(claim.stars),
               })}`}
               disabled={busy}
@@ -680,7 +680,7 @@ export default function CurationActions(props: {
                 className={`${styles.starBtn}${filled ? ` ${styles.starBtnFilled}` : ''}`}
                 disabled={busy}
                 aria-pressed={filled}
-                aria-label={t('content.rating.starN', { n: String(index + 1) })}
+                aria-label={t(index === 0 ? 'content.rating.starNOne' : 'content.rating.starN', { n: String(index + 1) })}
                 onPointerEnter={() => setHoverStarIndex(index)}
                 onClick={() => publishRating(score, rating?.own?.labels)}
               >

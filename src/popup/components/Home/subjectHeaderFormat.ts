@@ -302,7 +302,7 @@ export function postHeaderRatingView(
     label: t('panel.subjectHeader.rated'),
     stars: formatRatingStars(rating.averageScore),
     tone: ratingTone(ratingScoreTone(rating.averageScore, band)),
-    popup: t('panel.subjectHeader.ratingCount', {
+    popup: t(rating.claimCount === 1 ? 'panel.subjectHeader.ratingCountOne' : 'panel.subjectHeader.ratingCount', {
       count: rating.claimCount,
     }),
   }

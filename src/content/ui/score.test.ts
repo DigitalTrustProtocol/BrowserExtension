@@ -22,7 +22,7 @@ describe('createTrustScoreLabel', () => {
 
     const button = label.host.shadowRoot?.querySelector('button')
     expect(button?.textContent).toBe('Trusted · 2°')
-    expect(button?.getAttribute('aria-label')).toContain('Open in Notes')
+    expect(button?.getAttribute('aria-label')).toContain('Open in the panel')
 
     button?.click()
     expect(openPath).toHaveBeenCalledOnce()

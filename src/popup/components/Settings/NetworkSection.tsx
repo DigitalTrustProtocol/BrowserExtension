@@ -51,12 +51,12 @@ function relayScoreText(health: RelayUiHealth | undefined): string {
   const count = health?.consecutiveFailures ?? 0;
   if (!health?.lastSuccessAt) {
     return count > 0
-      ? t('network.scoreNeverFailed', { count })
+      ? t(count === 1 ? 'network.scoreNeverFailedOne' : 'network.scoreNeverFailed', { count })
       : t('network.neverConnected');
   }
   const time = formatTimeAgo(health.lastSuccessAt);
   return count > 0
-    ? t('network.scoreConnected', { time, count })
+    ? t(count === 1 ? 'network.scoreConnectedOne' : 'network.scoreConnected', { time, count })
     : t('network.scoreConnectedOk', { time });
 }
 

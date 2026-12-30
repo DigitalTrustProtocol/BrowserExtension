@@ -450,7 +450,7 @@ export default function DataSynchronizationSettingsSection() {
         <p className={styles.hint}>
           {statusHint()}
           {storedCount !== undefined
-            ? ` · ${t('settings.dataSync.syncStored', { count: storedCount })}`
+            ? ` · ${t(storedCount === 1 ? 'settings.dataSync.syncStoredOne' : 'settings.dataSync.syncStored', { count: storedCount })}`
             : ''}
         </p>
         <div className={styles.relayChips}>

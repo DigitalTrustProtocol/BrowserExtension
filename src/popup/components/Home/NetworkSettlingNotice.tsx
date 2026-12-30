@@ -41,7 +41,9 @@ export function NetworkSettlingNotice() {
   if (!size?.settling) return null
   return (
     <p className={styles.muted} role="status">
-      {t('panel.networkSettling', { people: size.people.toLocaleString() })}
+      {t(size.people === 1 ? 'panel.networkSettlingOne' : 'panel.networkSettling', {
+        people: size.people.toLocaleString(),
+      })}
     </p>
   )
 }

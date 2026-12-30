@@ -30,6 +30,21 @@ export const RATING_QUICK_CLAIMS: readonly RatingQuickClaim[] = [
   { id: 'spam', score: '0', stars: 0, polarity: 'bad' },
 ]
 
+/**
+ * The labels that still fit these stars: no bad one from 3 stars, no good one up to 2.
+ * Attention does not know what the labels of other apps say, so those stay.
+ */
+export function labelsForScore(
+  labels: readonly string[] | undefined,
+  score: number,
+): string[] {
+  return (labels ?? []).filter((label) => {
+    const claim = RATING_QUICK_CLAIMS.find(({ id }) => id === label)
+    if (!claim) return true
+    return claim.polarity === 'bad' ? score < 60 : score > 40
+  })
+}
+
 export function claimsForPolarity(
   polarity: RatingClaimPolarity,
 ): RatingQuickClaim[] {

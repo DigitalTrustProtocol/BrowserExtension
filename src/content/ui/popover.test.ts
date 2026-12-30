@@ -54,6 +54,26 @@ describe('openPopover', () => {
     expect(shell?.style.display).toBe('none')
   })
 
+  it('closes on scroll and resize, unless there is something to keep', () => {
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    let keep = true
+    openPopover(anchor, () => {}, () => keep)
+    const host = document.querySelector('[data-attentionx-popover]')
+    const shell = host?.shadowRoot?.querySelector('.shell') as HTMLElement | null
+
+    window.dispatchEvent(new Event('scroll'))
+    window.dispatchEvent(new Event('resize'))
+    expect(shell?.style.display).toBe('block')
+    keep = false
+    window.dispatchEvent(new Event('scroll'))
+    expect(shell?.style.display).toBe('none')
+
+    openPopover(anchor, () => {})
+    window.dispatchEvent(new Event('resize'))
+    expect(shell?.style.display).toBe('none')
+  })
+
   it('runs mount cleanup when closed', () => {
     const anchor = document.createElement('span')
     document.body.append(anchor)

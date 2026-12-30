@@ -31,6 +31,7 @@ import { capCardTitle } from './card-title'
 import { TONE_COLORS } from './signals'
 import {
   claimsForPolarity,
+  labelsForScore,
   type RatingClaimPolarity,
   type RatingQuickClaim,
   type RatingQuickClaimId,
@@ -282,6 +283,7 @@ export function openRatingPopover(options: {
   const subject = descriptor.subject
   const ratingContext = ratingPublishContextForSubject(subject)
   const key = descriptorKey(descriptor)
+  let hasTypedNote = () => false
 
   openPopover(options.anchor, (container) => {
     container.innerHTML = `<style>${POPOVER_STYLE}</style>`
@@ -303,6 +305,13 @@ export function openRatingPopover(options: {
       if (options.initialNote !== undefined) return true
       const field = card.querySelector('textarea')
       return field !== null && field.value !== savedNote
+    }
+    hasTypedNote = noteEdited
+
+    function showChosenLabels(labels: readonly string[] | undefined): void {
+      card.querySelectorAll<HTMLElement>('[data-claim]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', String(labels?.includes(btn.dataset.claim!) === true))
+      })
     }
 
     function setMessage(next: string): void {
@@ -459,14 +468,16 @@ export function openRatingPopover(options: {
         )
         btn.addEventListener('pointerenter', () => {
           applyStarFill(stars, count * 20, band)
+          showChosenLabels(labelsForScore(own?.labels, count * 20))
         })
         btn.addEventListener('click', () => {
-          void commit((content) => publish(score, own?.labels, content))
+          void commit((content) => publish(score, labelsForScore(own?.labels, count * 20), content))
         })
         stars.append(btn)
       })
       stars.addEventListener('pointerleave', () => {
         applyStarFill(stars, currentOwn()?.score, band)
+        showChosenLabels(currentOwn()?.labels)
       })
       applyStarFill(stars, own?.score, band)
       card.append(stars)
@@ -613,5 +624,5 @@ export function openRatingPopover(options: {
     ratingStore.request(key, descriptor)
     paint()
     return () => unsub()
-  })
+  }, () => hasTypedNote())
 }

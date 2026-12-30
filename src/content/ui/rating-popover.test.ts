@@ -407,6 +407,62 @@ describe('openRatingPopover claims', () => {
     expect(field().value).toBe('New reason')
   })
 
+  it('keeps a typed note while the page scrolls, and rates the right post without its element', async () => {
+    seed(withNote('Old note'))
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    openRatingPopover({ target, anchor })
+    field().value = 'New reason'
+    // X takes posts out of the page that are far away.
+    anchor.remove()
+    window.dispatchEvent(new Event('scroll'))
+    expect(shell().style.display).toBe('block')
+
+    panel().querySelectorAll<HTMLButtonElement>('.star-btn')[4]?.click()
+    expect(shell().style.display).toBe('none')
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'PUBLISH_RATING_STATEMENT',
+          subject: descriptor().subject,
+          score: '100',
+          content: 'New reason',
+        }),
+      ),
+    )
+  })
+
+  it('closes on scroll when the note is only the saved one', () => {
+    seed(withNote('Old note'))
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    openRatingPopover({ target, anchor })
+    window.dispatchEvent(new Event('scroll'))
+    expect(shell().style.display).toBe('none')
+  })
+
+  it('drops a label that no longer fits the stars, and shows it before the click', async () => {
+    const result = ownResult()
+    seed({ ...result, own: { ...result.own!, score: 0, labels: ['spam', 'from-another-app'] } })
+    const anchor = document.createElement('span')
+    document.body.append(anchor)
+    openRatingPopover({ target, anchor })
+    const spam = () => panel().querySelector('[data-claim="spam"]')?.getAttribute('aria-pressed')
+    const five = panel().querySelectorAll<HTMLButtonElement>('.star-btn')[4]!
+    expect(spam()).toBe('true')
+    five.dispatchEvent(new PointerEvent('pointerenter'))
+    expect(spam()).toBe('false')
+    panel().querySelector('.stars')!.dispatchEvent(new PointerEvent('pointerleave'))
+    expect(spam()).toBe('true')
+
+    five.click()
+    await vi.waitFor(() =>
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: 'PUBLISH_RATING_STATEMENT', labels: ['from-another-app'] }),
+      ),
+    )
+  })
+
   it('does not send the saved note as the reason for a retraction', async () => {
     seed(withNote('Old note'))
     const anchor = document.createElement('span')

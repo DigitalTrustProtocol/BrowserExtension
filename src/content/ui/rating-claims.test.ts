@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { RATING_QUICK_CLAIMS, claimsForPolarity } from './rating-claims'
+import { RATING_QUICK_CLAIMS, claimsForPolarity, labelsForScore } from './rating-claims'
+
+describe('labelsForScore', () => {
+  const all = [...RATING_QUICK_CLAIMS.map(({ id }) => id), 'from-another-app']
+
+  it.each([
+    [20, ['ai-slop', 'misleading', 'spam', 'from-another-app']],
+    [40, ['ai-slop', 'misleading', 'spam', 'from-another-app']],
+    [60, ['insightful', 'genuine', 'funny', 'from-another-app']],
+    [100, ['insightful', 'genuine', 'funny', 'from-another-app']],
+  ])('keeps what fits a score of %s', (score, kept) => {
+    expect(labelsForScore(all, score)).toEqual(kept)
+  })
+})
 
 describe('RATING_QUICK_CLAIMS', () => {
   it('balances the same number of good and bad shortcuts', () => {

@@ -147,9 +147,13 @@ export class SimplePoolAdapter
             }
             collected.push(event)
           },
+          // The pool also calls this when a relay fails, and `onclose` right after
+          // it. So wait a moment: a failed relay is not a complete, empty answer.
           oneose: () => {
-            finish(() => resolve(collected))
-            void subscription?.close(NORMAL_EOSE_REASON)
+            queueMicrotask(() => {
+              finish(() => resolve(collected))
+              void subscription?.close(NORMAL_EOSE_REASON)
+            })
           },
           onclose: (reasons) => {
             finish(() => {
@@ -181,6 +185,7 @@ export class SimplePoolAdapter
 
   subscribe(request: RelaySubscribeRequest): RelaySubscription {
     let closed = false
+    let failed = false
     const subscription = this.#pool.subscribe(
       [request.relayUrl],
       request.filter,
@@ -190,11 +195,14 @@ export class SimplePoolAdapter
           if (closed) return
           void request.onEvent(event)
         },
+        // As in `queryEvents`: after a failure `onclose` follows at once.
         oneose: () => {
-          if (closed) return
-          request.onEose?.()
+          queueMicrotask(() => {
+            if (!closed && !failed) request.onEose?.()
+          })
         },
         onclose: (reasons) => {
+          failed = true
           if (closed) return
           request.onClose?.(reasons.map((value) => value.reason).join('; '))
         },

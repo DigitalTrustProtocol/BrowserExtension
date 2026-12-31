@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKGROUND_API_VERSION } from '../../shared/contracts'
 import type { RatingClaimEvidence, RatingQueryResult } from '../../graph'
+import * as appMode from '../app-mode'
 import { resetContentI18nForTests } from '../i18n'
 import { forgetOthers } from '../others'
 import { ratingStore } from '../rating-store'
@@ -130,6 +131,18 @@ describe('attachRatingCard', () => {
     expect(card()?.querySelector('textarea, .star-btn, [data-claim]')).toBeNull()
   })
 
+  it('says in Demo, and only there, that it is made up', () => {
+    seed([{ content: 'Lorem ipsum.' }])
+    const live = setup()
+    live.open()
+    expect(card()?.textContent).not.toContain('made up')
+    destroyPopover()
+    const mode = vi.spyOn(appMode, 'isDemoMode').mockReturnValue(true)
+    setup().open()
+    expect(card()?.querySelector('.demo')?.textContent).toBe('Demo: made up. Nobody really said this.')
+    mode.mockRestore()
+  })
+
   it('opens nothing on a post that nobody rated', () => {
     seed([])
     setup().open()
@@ -171,9 +184,10 @@ describe('attachRatingCard', () => {
     await vi.advanceTimersByTimeAsync(REST_CARD_CLOSE_MS * 2)
     open()
     expect(questions()).toBe(1)
-    forgetOthers()
     fire('pointerleave')
     await vi.advanceTimersByTimeAsync(REST_CARD_CLOSE_MS * 2)
+    forgetOthers()
+    expect(questions()).toBe(1) // Nothing is open.
     open()
     expect(questions()).toBe(2)
   })
@@ -196,6 +210,38 @@ describe('attachRatingCard', () => {
     fire('pointerleave')
     vi.advanceTimersByTime(REST_CARD_CLOSE_MS * 2)
     expect(popoverAnchor()).toBe(controls)
+  })
+
+  it('stays when a person is opened in the panel, and follows what the user changes there', () => {
+    const mira = { author: '5'.repeat(64), content: 'An old photo.' }
+    const jonas = { author: '6'.repeat(64), content: 'I was there.' }
+    seed([mira, jonas])
+    const { fire, open } = setup()
+    open()
+    const notes = () => [...(card()?.querySelectorAll('.ax-says-note') ?? [])].map((el) => el.textContent)
+    expect(notes()).toEqual(['I was there.', 'An old photo.'])
+    card()!.querySelector<HTMLElement>('.ax-says-name')!.click()
+    fire('pointerleave')
+    vi.advanceTimersByTime(REST_CARD_CLOSE_MS * 5)
+    window.dispatchEvent(new Event('resize'))
+    expect(notes()).toHaveLength(2)
+    seed([mira]) // The user has distrusted Jonas.
+    expect(notes()).toEqual(['An old photo.'])
+    seed([]) // And Mira. Nobody is left to show.
+    expect(popoverAnchor()).toBeUndefined()
+  })
+
+  it('drops who is not trusted any more, also when your own rating keeps the score as it is', async () => {
+    seed([{ content: 'My own words.' }], true)
+    others = { more: false, others: [note(7, 'An old photo.'), note(8, 'I was there.')] }
+    setup().open()
+    await vi.advanceTimersByTimeAsync(0)
+    const notes = () => [...card()!.querySelectorAll('.ax-says-note')].map((el) => el.textContent)
+    expect(notes()).toEqual(['My own words.', 'An old photo.', 'I was there.'])
+    others = { more: false, others: [note(8, 'I was there.')] }
+    forgetOthers()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(notes()).toEqual(['My own words.', 'I was there.'])
   })
 
   it('opens the panel from the corner and closes', () => {

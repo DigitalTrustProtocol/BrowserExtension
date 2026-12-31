@@ -227,7 +227,7 @@ export function openRatingPopover(options: {
     /** The saved note in the field. Another text there is the user's own. */
     let savedNote = ''
     /** What the others said. Your own note is in the field. */
-    const others = createSaysList({ onSeeAll: openPanel })
+    const others = createSaysList({ onSeeAll: openPanel, onError: setMessage })
     const divider = document.createElement('div')
     divider.className = 'divider'
     const othersView = viewOthers(descriptor, (first) => {

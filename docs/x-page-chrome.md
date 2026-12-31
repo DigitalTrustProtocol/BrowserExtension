@@ -185,6 +185,12 @@ in the trust dialog:
   they never appear on the timeline.
 - Your own answer comes first, but not where you can change it: there its note is in the
   field.
+- The name and the photo open that person in the panel, the X user or else the key, so the
+  user can look, and change the trust when they disagree. The card or window stays open
+  (`pinPopover`): also when the pointer leaves it and when the panel makes the page
+  narrower, until a click elsewhere on the page or Escape. When trust changes it asks again
+  (`forgetOthers`), and who is not trusted any more leaves the list. A card with nobody left
+  closes.
 - A note is plain text on one line that wraps. No links. One of more than 144 characters,
   from another app, is left out and is still in the panel (`src/shared/note-text.ts`).
 - Photos come from X only. A Nostr user has the purple mark, as a picture on another server

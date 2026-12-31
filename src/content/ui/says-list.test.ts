@@ -173,8 +173,8 @@ describe('saysOfOthers', () => {
 })
 
 describe('createSaysList', () => {
-  const mount = (rows: Says[], onSeeAll = vi.fn(), onHover = true) => {
-    const list = createSaysList({ onSeeAll, onHover })
+  const mount = (rows: Says[], onSeeAll = vi.fn(), onHover = true, onError = vi.fn()) => {
+    const list = createSaysList({ onSeeAll, onError, onHover })
     document.body.append(list.host)
     list.set(rows)
     return list
@@ -182,7 +182,7 @@ describe('createSaysList', () => {
 
   it('shows a note as text, never as markup or a link', () => {
     const { host } = mount([says(1, '<img src=x onerror=alert(1)> https://bad.example')])
-    expect(host.querySelector('img, a')).toBeNull()
+    expect(host.querySelector('img, a, .ax-says-note *')).toBeNull()
     expect(host.querySelector('.ax-says-note')?.textContent).toContain('<img')
   })
 
@@ -212,6 +212,47 @@ describe('createSaysList', () => {
         storedOnly: true,
       }),
     )
+  })
+
+  describe('a person opens in the panel', () => {
+    const opened = () =>
+      sendMessage.mock.calls
+        .map(([request]) => request as { type: string; subject?: unknown })
+        .filter((request) => request.type === 'OPEN_SIDE_PANEL')
+        .map((request) => request.subject)
+    const people = async (onError = vi.fn()) => {
+      xUsers = { [key(1)]: { twitterId: '11', displayName: 'Aiko Tan', handle: 'aiko' } }
+      profiles = { [key(2)]: { name: 'Nora' } }
+      const { host } = mount([says(1, 'a'), says(2, 'b')], vi.fn(), true, onError)
+      await vi.waitFor(() => expect(host.textContent).toContain('Nora'))
+      return (part: string, n: number) => host.querySelectorAll<HTMLElement>(part)[n]!.click()
+    }
+
+    it('from the name and from the photo: the X user, or else the key', async () => {
+      const click = await people()
+      click('.ax-says-name', 0)
+      click('.ax-says-row .ax-face', 0)
+      click('.ax-says-name', 1)
+      expect(opened()).toEqual([
+        { type: 'i', value: 'user:id:11' },
+        { type: 'i', value: 'user:id:11' },
+        { type: 'p', value: key(2) },
+      ])
+    })
+
+    it('at once, also before the name is known: Chrome wants it straight from the click', () => {
+      const { host } = mount([says(3, 'c')])
+      host.querySelector<HTMLElement>('.ax-says-name')!.click()
+      expect(opened()).toEqual([{ type: 'p', value: key(3) }])
+    })
+
+    it('and says so when that fails', async () => {
+      const onError = vi.fn()
+      const click = await people(onError)
+      sendMessage.mockResolvedValueOnce({ ok: false, error: 'No panel here' })
+      click('.ax-says-name', 0)
+      await vi.waitFor(() => expect(onError).toHaveBeenCalledWith('No panel here'))
+    })
   })
 
   it('leaves a missing name to the setting of the user after a click', async () => {

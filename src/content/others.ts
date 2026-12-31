@@ -15,9 +15,16 @@ const KEPT = 100
 
 const kept = new Map<string, OthersResult | Promise<OthersResult | undefined>>()
 
-/** Trust or a rating has changed, somewhere. */
+/** The cards and windows that are open. */
+const open = new Set<() => void>()
+
+/**
+ * Trust or a rating has changed, somewhere. What is open asks again: after the user's own
+ * answer the score stays the same, and only this tells that somebody is not listed any more.
+ */
 export function forgetOthers(): void {
   kept.clear()
+  for (const refresh of [...open]) refresh()
 }
 
 export function loadOthers(
@@ -78,11 +85,13 @@ export function viewOthers(
     })
   }
   refresh()
+  open.add(refresh)
   return {
     get: () => current,
     refresh,
     stop() {
       stopped = true
+      open.delete(refresh)
     },
   }
 }

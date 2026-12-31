@@ -1,6 +1,7 @@
-import type { XIdentityDisplay } from '../shared/contracts'
+import type { SerializableTrustSubject, XIdentityDisplay } from '../shared/contracts'
 import { BACKGROUND_API_VERSION } from '../shared/contracts'
 import { truncateNpub } from '../shared/format/text'
+import { isTwitterNumericId } from '../shared/x-identity'
 import { buildXProfileIconUrl } from '../shared/x-profile-display'
 import { sendMessage } from './trust-store'
 
@@ -13,6 +14,8 @@ export interface Person {
   photo?: string
   /** An X user stands in for the key. Otherwise it is a Nostr user. */
   isX: boolean
+  /** What the panel opens for this person: the X user, or else the key. */
+  subject: SerializableTrustSubject
 }
 
 function firstText(...values: unknown[]): string | undefined {
@@ -50,6 +53,10 @@ export async function loadPeople(
     people.set(pubkey, {
       name,
       isX: true,
+      subject:
+        xUser.twitterId && isTwitterNumericId(xUser.twitterId)
+          ? { type: 'i', value: `user:id:${xUser.twitterId}` }
+          : { type: 'p', value: pubkey },
       ...(xUser.iconPath
         ? { photo: buildXProfileIconUrl(xUser.iconPath, 'normal') }
         : {}),
@@ -67,6 +74,7 @@ export async function loadPeople(
     people.set(pubkey, {
       name: firstText(profile?.display_name, profile?.name) ?? truncateNpub(pubkey),
       isX: false,
+      subject: { type: 'p', value: pubkey },
     })
   }
   return people

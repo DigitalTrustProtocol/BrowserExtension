@@ -193,7 +193,9 @@ export function attachRatingCard(
         if (first) popoverGrew()
       })
       const paint = (result: RatingQueryResult | undefined) => {
-        if (!result || result.claims.length === 0) return
+        if (!result) return
+        // The user has stopped trusting everybody who had rated it.
+        if (result.claims.length === 0) return close()
         others.refresh()
         list.set(saysOfRating(result), saysOfOthers(others.get(), result), others.get()?.more)
         card.replaceChildren(

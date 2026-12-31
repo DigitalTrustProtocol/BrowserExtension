@@ -419,7 +419,10 @@ export class TrustDialog {
       </div>
     `
 
-    this.#says = createSaysList({ onSeeAll: () => void this.#openPanel() })
+    this.#says = createSaysList({
+      onSeeAll: () => void this.#openPanel(),
+      onError: (message) => this.#setMessage(message),
+    })
     this.#root.querySelector('.says-place')?.append(this.#says.host)
 
     this.#root.addEventListener('click', (event) => {
@@ -527,7 +530,7 @@ export class TrustDialog {
       ...this.#root.querySelectorAll<HTMLElement>(
         'button:not(:disabled), textarea, input, a[href]',
       ),
-    ].filter((element) => !element.closest('[hidden]'))
+    ].filter((element) => element.tabIndex >= 0 && !element.closest('[hidden]'))
     const first = stops[0]
     const last = stops.at(-1)
     const active = this.#root.activeElement

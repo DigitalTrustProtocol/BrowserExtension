@@ -1,9 +1,10 @@
 /**
  * A card that opens when the pointer rests on a part of the page, in the shared
- * popover. It has nothing to fill in, and closes when the pointer leaves.
+ * popover. It has nothing to fill in, and closes when the pointer leaves, unless the user
+ * has opened somebody from it in the panel (`pinPopover`).
  */
 
-import { closePopover, openPopover, popoverAnchor } from './popover'
+import { closePopover, isPopoverPinned, openPopover, popoverAnchor } from './popover'
 
 /** A pointer passing by does not open a card. */
 export const REST_CARD_OPEN_MS = 300
@@ -52,6 +53,7 @@ export function attachRestCard(
 
   const closeSoon = () => {
     clearTimers()
+    if (popoverAnchor() === anchor && isPopoverPinned()) return
     closeTimer = setTimeout(close, REST_CARD_CLOSE_MS)
   }
 

@@ -5,6 +5,9 @@
  * Notes come from the nearest people who wrote one (`others.ts`), whether the user
  * answered or not. When nobody did, those behind the score are listed without one.
  * Only people whose answer counts are listed. Strangers never are.
+ *
+ * The name and the photo open that person in the panel, to look, or to change the trust
+ * when the user disagrees. The card or window stays, and shows what that changes.
  */
 
 import type { OtherAnswer, OthersResult, RatingQueryResult, TrustQueryResult } from '../../graph'
@@ -13,10 +16,12 @@ import { shortNote } from '../../shared/note-text'
 import { formatRatingStars } from '../../shared/rating-score'
 import { trustPillColor } from '../../shared/trust-pill'
 import { t } from '../i18n'
+import { openSidePanel } from '../open-side-panel'
 import { NOTES_SHOWN } from '../others'
 import { loadPeople, type Person } from '../people'
 import { toneForRatingScore } from '../rating-summary'
 import type { TrustTone } from '../types'
+import { pinPopover } from './popover'
 import { quickLabelText } from './rating-claims'
 
 /** Small photos beside the number of people who are not listed. */
@@ -187,6 +192,19 @@ export function saysListCss(): string {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    :where(.ax-says-row) button {
+      margin: 0;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: start;
+      cursor: pointer;
+    }
+    .ax-says-name:hover,
+    .ax-says-row:has(.ax-face:hover) .ax-says-name { text-decoration: underline; }
+    .ax-says-name:focus-visible { outline: 2px solid #1d9bf0; outline-offset: 1px; border-radius: 3px; }
     .ax-says-degree { flex: none; margin-inline-start: -3px; font-size: 12px; opacity: .6; }
     .ax-says-answer { flex: none; margin-inline-start: auto; font-size: 12px; font-weight: 700; white-space: nowrap; }
     ${(['trust', 'question', 'misleading'] as const)
@@ -245,6 +263,8 @@ export interface SaysList {
 
 export function createSaysList(options: {
   onSeeAll: () => void
+  /** The panel for a person could not be opened. */
+  onError?: (message: string) => void
   /** The list is in a card that opens on hover, not after a click. */
   onHover?: boolean
 }): SaysList {
@@ -259,12 +279,29 @@ export function createSaysList(options: {
   function paintPeople(): void {
     for (const element of host.querySelectorAll<HTMLElement>('[data-face]')) {
       const person = people.get(element.dataset.face!)
-      if (person) paintFace(element, person)
+      if (!person) continue
+      paintFace(element, person)
     }
     for (const element of host.querySelectorAll<HTMLElement>('[data-name]')) {
       const person = people.get(element.dataset.name!)
-      if (person) element.textContent = person.name
+      if (!person) continue
+      if (!element.dataset.own) element.textContent = person.name
     }
+  }
+
+  /**
+   * Until the name is there it is only a key, which the panel can open as well. Chrome
+   * opens the panel only straight from a click, so nothing may be waited for here.
+   */
+  function openPerson(event: Event, author: string): void {
+    event.preventDefault()
+    event.stopPropagation()
+    pinPopover()
+    openSidePanel({
+      subject: people.get(author)?.subject ?? { type: 'p', value: author },
+    }).catch((error: unknown) => {
+      options.onError?.(error instanceof Error ? error.message : t('content.rating.openPanelError'))
+    })
   }
 
   async function load(authors: readonly string[]): Promise<void> {
@@ -275,11 +312,18 @@ export function createSaysList(options: {
     if (!destroyed) paintPeople()
   }
 
-  function face(author: string): HTMLElement {
-    const element = document.createElement('span')
+  function face(author: string, opens = false): HTMLElement {
+    const element = document.createElement(opens ? 'button' : 'span')
     element.className = 'ax-face'
     element.dataset.face = author
+    // The name beside it does the same, so the keyboard and a screen reader need only that.
     element.setAttribute('aria-hidden', 'true')
+    if (element instanceof HTMLButtonElement) {
+      element.type = 'button'
+      element.tabIndex = -1
+      element.title = t('content.card.openPanel')
+      element.addEventListener('click', (event) => openPerson(event, author))
+    }
     return element
   }
 
@@ -289,11 +333,17 @@ export function createSaysList(options: {
     element.setAttribute('role', 'listitem')
     const top = document.createElement('div')
     top.className = 'ax-says-top'
-    const name = document.createElement('span')
+    const name = document.createElement('button')
+    name.type = 'button'
     name.className = 'ax-says-name'
+    name.title = t('content.card.openPanel')
+    name.addEventListener('click', (event) => openPerson(event, row.author))
     name.dir = 'auto'
-    if (row.own) name.textContent = t('content.notes.you')
-    else name.dataset.name = row.author
+    name.dataset.name = row.author
+    if (row.own) {
+      name.dataset.own = 'true'
+      name.textContent = t('content.notes.you')
+    }
     const answer = document.createElement('span')
     answer.className = `ax-says-answer tone-${row.tone}`
     answer.textContent = row.answer
@@ -309,7 +359,7 @@ export function createSaysList(options: {
       top.append(degree)
     }
     top.append(answer)
-    element.append(face(row.author), top)
+    element.append(face(row.author, true), top)
     if (row.note) {
       const note = document.createElement('p')
       note.className = 'ax-says-note'

@@ -20,6 +20,8 @@ let shell: HTMLElement | undefined
 let panel: HTMLElement | undefined
 let teardown: (() => void) | undefined
 let currentAnchor: HTMLElement | undefined
+/** See `pinPopover`. */
+let pinned = false
 let outsideCloseTimer: ReturnType<typeof setTimeout> | undefined
 
 /**
@@ -102,6 +104,19 @@ function moveInside(): void {
 }
 
 /**
+ * The user goes on in the panel and comes back to this popover. It stays until a click
+ * elsewhere on the page or Escape: also when the pointer leaves it, and when the panel
+ * makes the page narrower.
+ */
+export function pinPopover(): void {
+  pinned = currentAnchor !== undefined
+}
+
+export function isPopoverPinned(): boolean {
+  return pinned
+}
+
+/**
  * Opens the single shared popover anchored to `anchorEl`. `mount` may return a
  * cleanup function that runs when the popover closes. While `keepOpen` says so,
  * scrolling and resizing do not close it, and it keeps its place on the screen.
@@ -136,11 +151,12 @@ export function openPopover(
     if (event.key === 'Escape') closePopover()
   }
   const onScroll = () => {
-    if (!keepOpen()) closePopover()
+    if (!pinned && !keepOpen()) closePopover()
   }
   const onResize = () => {
-    if (!keepOpen()) closePopover()
-    else moveInside()
+    if (pinned && anchorEl.isConnected) place(anchorEl)
+    else if (pinned || keepOpen()) moveInside()
+    else closePopover()
   }
 
   // Defer outside-close so the opening gesture cannot immediately dismiss.
@@ -174,6 +190,7 @@ export function closePopover(): void {
   teardown?.()
   teardown = undefined
   currentAnchor = undefined
+  pinned = false
   panel?.replaceChildren()
   if (shell) shell.style.display = 'none'
 }

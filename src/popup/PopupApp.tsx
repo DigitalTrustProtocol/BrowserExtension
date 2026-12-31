@@ -37,6 +37,7 @@ import HomeTab, {
   StartPanel,
   XUnboundGate,
 } from './components/Home/HomeTab'
+import { PageFaultNotice } from './components/Home/PageFaultNotice'
 import SubjectNotes from './components/Home/SubjectNotes'
 import MenuOverlay from './components/Menu/MenuOverlay'
 import WizardOverlay from './components/Wizard/WizardOverlay'
@@ -331,6 +332,7 @@ function PopupInner() {
           />
         )}
         <div className={styles.scrollArea}>
+          {route === 'consent' ? null : <PageFaultNotice />}
           {snapshot && notesOpen ? (
             <SubjectNotes
               selected={snapshot.intent.selected}

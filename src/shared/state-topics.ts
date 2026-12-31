@@ -28,10 +28,12 @@ import {
   parseViewerState,
   type ViewerState,
 } from './session-actor.ts'
+import { isPageFault, type PageFaultState } from './page-fault.ts'
 import { WOT_MAX_DEGREE_CHANGED_MESSAGE } from './wot-max-degree.ts'
 import { WOT_FOLLOW_TRUST_THRESHOLD_CHANGED_MESSAGE } from './wot-follow-trust-threshold.ts'
 
 export const ACTIVITY_CHANGED_MESSAGE = 'ACTIVITY_CHANGED' as const
+export const PAGE_FAULT_CHANGED_MESSAGE = 'PAGE_FAULT_CHANGED' as const
 
 export interface StateTopicPayloads {
   trustGraph: { scope?: 'ratings'; subject?: SerializableTrustSubject }
@@ -44,6 +46,7 @@ export interface StateTopicPayloads {
   selectedSubject: SelectedSubject
   profileMetadata: Omit<ProfileMetadataUpdatedMessage, 'type'>
   panelSession: { snapshot: PanelSessionSnapshot }
+  pageFault: PageFaultState
 }
 
 export const STATE_TOPICS = {
@@ -85,6 +88,10 @@ export const STATE_TOPICS = {
   },
   panelSession: {
     type: PANEL_SESSION_CHANGED_MESSAGE,
+    tabs: false,
+  },
+  pageFault: {
+    type: PAGE_FAULT_CHANGED_MESSAGE,
     tabs: false,
   },
 } as const satisfies Record<
@@ -270,6 +277,18 @@ function parsePanelSessionMessage(
     : undefined
 }
 
+function parsePageFaultMessage(
+  value: unknown,
+): StateTopicMessage<'pageFault'> | undefined {
+  if (!isRecord(value) || value.type !== STATE_TOPICS.pageFault.type) {
+    return undefined
+  }
+  return {
+    type: STATE_TOPICS.pageFault.type,
+    ...(isPageFault(value.fault) ? { fault: value.fault } : {}),
+  }
+}
+
 type AnyStateTopicMessage = {
   [T in StateTopic]: StateTopicMessage<T>
 }[StateTopic]
@@ -303,6 +322,8 @@ export function parseStateTopicMessage(
       return parseProfileMetadataMessage(value)
     case 'panelSession':
       return parsePanelSessionMessage(value)
+    case 'pageFault':
+      return parsePageFaultMessage(value)
     default: {
       const _exhaustive: never = topic
       return _exhaustive

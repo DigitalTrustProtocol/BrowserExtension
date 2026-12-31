@@ -70,6 +70,7 @@ import {
 } from '../shared/data-consent'
 import { writeViewerDataset } from '../shared/json-trust-filter-messages'
 import { keepPageNotes } from '../shared/page-notes'
+import { countLinkedPosts, startPageCheck, type PageFacts } from './page-check'
 import { WOT_MAX_DEGREE_CHANGED_MESSAGE } from '../shared/wot-max-degree'
 import { WOT_FOLLOW_TRUST_THRESHOLD_CHANGED_MESSAGE } from '../shared/wot-follow-trust-threshold'
 import { initContentAppMode } from './app-mode'
@@ -578,6 +579,17 @@ async function initializeUi(): Promise<void> {
   })
 
   await syncAugmentationFromStorage()
+  const pageCheck = startPageCheck({
+    facts: pageFacts,
+    report(result) {
+      void sendMessage({
+        type: 'REPORT_PAGE_CHECK',
+        version: BACKGROUND_API_VERSION,
+        result,
+      }).catch(() => undefined)
+    },
+  })
+  pageServices.push(() => pageCheck.stop())
   if (await localeReady) refreshLocaleUi()
   scheduleActiveAccountReport()
   const interval = window.setInterval(() => {
@@ -588,6 +600,20 @@ async function initializeUi(): Promise<void> {
     }
     scheduleActiveAccountReport()
   }, 4_000)
+}
+
+function pageFacts(): PageFacts | undefined {
+  if (!augmentationEnabled || !preset) return undefined
+  let withAuthor = 0
+  for (const { profileTarget } of mountedArticles.values()) {
+    if (profileTarget.twitterId) withAuthor += 1
+  }
+  return {
+    posts: mountedArticles.size,
+    withAuthor,
+    ...preset.placedMarks(),
+    linkedPosts: () => countLinkedPosts(document),
+  }
 }
 
 /** The extension was updated, reloaded or removed while this tab stayed open. */

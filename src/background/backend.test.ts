@@ -3293,6 +3293,30 @@ describe('AttentionXBackend integration', () => {
     await expect(ask({ limit: 51 })).rejects.toThrow('Invalid limit')
   })
 
+  it('remembers page loads on X that went wrong, and shows it on the icon', async () => {
+    const backend = await AttentionXBackend.create({
+      repository: await repository('page-fault'),
+      settingsStore: new MemorySettings({ relays: [] }),
+      relay: new FakeRelay(),
+    })
+    const badge = vi.spyOn(chrome.action, 'setBadgeText')
+    const report = (result: string) =>
+      backend.handleRequest({ type: 'REPORT_PAGE_CHECK', version: 1, result } as never)
+    const shown = () => backend.handleRequest({ type: 'GET_PAGE_FAULT', version: 1 })
+    await report('ok')
+    await report('accounts')
+    expect(await shown()).toEqual({})
+    expect(badge).not.toHaveBeenCalled()
+    await report('accounts')
+    expect(await shown()).toEqual({ fault: 'accounts' })
+    expect(badge).toHaveBeenLastCalledWith({ text: '!' })
+    await report('ok')
+    expect(await shown()).toEqual({})
+    expect(badge.mock.lastCall?.[0]).not.toEqual({ text: '!' })
+    await expect(report('nonsense')).rejects.toThrow('Invalid page check')
+    badge.mockRestore()
+  })
+
   it('reloads a pruned post from relays when its rating is queried', async () => {
     const ownKey = generateSecretKey()
     const store = await repository('retention-reload')

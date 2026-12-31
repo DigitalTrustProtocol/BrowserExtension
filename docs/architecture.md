@@ -127,7 +127,7 @@ single fanout: every topic reaches extension pages, while only topics marked
 `tabs` reach X content scripts. Consumers use `subscribeStateTopic` so
 filtering, payload validation, and cleanup stay consistent.
 
-Viewer, profile-metadata, and activity topics are runtime-only because
+Viewer, profile-metadata, activity, and page-fault topics are runtime-only because
 content scripts must remain identity-blind (activity is Logs/outbox
 freshness, not timeline). Trust-graph, X-identity, app-mode, WoT degree, and
 selected-subject topics may reach X tabs. This is notification-only:

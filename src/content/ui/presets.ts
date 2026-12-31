@@ -89,6 +89,8 @@ export interface ArticlePreset {
   unmount(article: HTMLElement): void
   /** After `setSelectedPost`. */
   paintSelection(): void
+  /** How many pills and stars should be in the page, and how many are. */
+  placedMarks(): Record<'pills' | 'stars', { wanted: number; placed: number }>
   destroy(): void
 }
 
@@ -203,6 +205,22 @@ export function createPreset(features: XAugmentationFeatures): ArticlePreset {
 
   return {
     features,
+
+    placedMarks() {
+      const pills = { wanted: 0, placed: 0 }
+      const stars = { wanted: 0, placed: 0 }
+      for (const state of states.values()) {
+        if (showAuthorDetail || features.chip) {
+          pills.wanted += 1
+          if (state.authorMetaMount?.isConnected) pills.placed += 1
+        }
+        if (state.postStar) {
+          stars.wanted += 1
+          if (state.postStar.host.isConnected) stars.placed += 1
+        }
+      }
+      return { pills, stars }
+    },
 
     mount(article, targets) {
       const existing = states.get(article)

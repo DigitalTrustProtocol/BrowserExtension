@@ -84,6 +84,24 @@ after an update two copies of Attention can be on one page, and they would never
 
 The page also asks again by itself when the worker gave no answer (`ask-again.ts`).
 
+### When X changes
+
+X can change so much that marks are missing. `src/content/page-check.ts` looks at that ten
+seconds after a page load, once when all is well. It uses counts that are there anyway:
+
+| Fault | What it means |
+| --- | --- |
+| `accounts` | Posts are there, but for more than three in four X's data did not tell the author's number |
+| `posts` | The page links to three posts or more, but none is recognized |
+| `marks` | Posts are recognized, but for more than three in four there is no place for the pill or the star |
+
+A page with fewer than three posts says nothing, and is looked at again. One bad page load
+can be a slow connection, so only the second in a row is told: by a notice at the top of the
+panel (`PageFaultNotice.tsx`), by `!` on the icon, and in the details of a problem report.
+A good page load, or a new version, ends it. The record is in `chrome.storage.local`
+(`src/shared/page-fault.ts`). Nothing is sent. **Check for update** asks Chrome
+(`runtime.requestUpdateCheck`), which works for an extension from the store only.
+
 ## User chrome catalog
 
 Define **User chromes** once; pick one per visible account.

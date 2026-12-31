@@ -285,6 +285,16 @@ import {
 import { ProblemReports } from './problem-reports'
 import { BUILD_LABEL } from '../shared/build-info'
 import {
+  PAGE_FAULT_KEY,
+  isPageFault,
+  nextPageFaultRecord,
+  readPageFaultRecord,
+  shownPageFault,
+  type PageFault,
+  type PageFaultRecord,
+  type PageFaultState,
+} from '../shared/page-fault'
+import {
   PROBLEM_FROM,
   PROBLEM_SHOW,
   PROBLEM_TEXT_MAX,
@@ -1243,6 +1253,7 @@ export class AttentionXBackend {
   #publicOperator?: { pubkey: string; accountId: string }
   /** One own statement at a time, so the last click also has the last date. */
   readonly #statementLock = new AsyncLock()
+  readonly #pageFaultLock = new AsyncLock()
   /** Relay reads that are still running. An aborted one may still write. */
   readonly #syncRuns = new Set<Promise<unknown>>()
   #demoGrowCatchUpDone = false
@@ -1909,6 +1920,15 @@ export class AttentionXBackend {
           tabId: context.senderTabId,
           windowId: context.senderWindowId,
         })
+      case 'REPORT_PAGE_CHECK':
+        assertVersion(request)
+        if (request.result !== 'ok' && !isPageFault(request.result)) {
+          throw new Error('Invalid page check')
+        }
+        return this.#pageFaultLock.run(() => this.#reportPageCheck(request.result))
+      case 'GET_PAGE_FAULT':
+        assertVersion(request)
+        return this.#pageFaultRecord().then(shownPageFault)
       case 'GET_ACTIVE_X_ACCOUNT':
         assertVersion(request)
         return this.#loadActiveXAccount()
@@ -8496,6 +8516,7 @@ export class AttentionXBackend {
       `Attention ${BUILD_LABEL}`,
       `Browser: ${globalThis.navigator?.userAgent ?? 'unknown'}`,
       `Mode: ${this.#appMode()}, locked: ${yes(vault.isLocked())}`,
+      `X page: ${shownPageFault(await this.#pageFaultRecord()).fault ?? 'no fault found'}`,
       `X account: signed in ${yes(Boolean(twitterId))}, key ${yes(setup?.bound)}, bio ${yes(setup?.bioOk)}, confirmed ${yes(setup?.selfBindOk)}`,
       `Network: ${size.people} of ${size.peopleFound} people, ${size.claims} claims${size.limitedBy ? `, limited by ${size.limitedBy}` : ''}${size.settling ? ', still loading' : ''}`,
       `Sync: ${this.#syncStrategy()}, every ${this.#syncIntervalMinutes()} min, ${status.state}`,
@@ -8932,8 +8953,34 @@ export class AttentionXBackend {
     await chrome.storage.local.set({ [APP_MODE_STORAGE_KEY]: mode })
   }
 
+  async #pageFaultRecord(): Promise<PageFaultRecord | undefined> {
+    const stored = await chrome.storage.local.get(PAGE_FAULT_KEY)
+    return readPageFaultRecord(stored?.[PAGE_FAULT_KEY], BUILD_LABEL)
+  }
+
+  /** One page load on X: Attention found what it needs, or not. */
+  async #reportPageCheck(result: PageFault | 'ok'): Promise<PageFaultState> {
+    const before = await this.#pageFaultRecord()
+    const after = nextPageFaultRecord(before, result, BUILD_LABEL)
+    const shown = shownPageFault(after)
+    if (after?.fault === before?.fault && after?.loads === before?.loads) return shown
+    if (after) await chrome.storage.local.set({ [PAGE_FAULT_KEY]: after })
+    else await chrome.storage.local.remove(PAGE_FAULT_KEY)
+    if (shown.fault !== shownPageFault(before).fault) {
+      this.#publishStateChange('pageFault', shown)
+      await this.#applyModeActionChrome(this.#appMode())
+    }
+    return shown
+  }
+
   async #applyModeActionChrome(mode: AppMode): Promise<void> {
     try {
+      if (shownPageFault(await this.#pageFaultRecord()).fault) {
+        await chrome.action.setBadgeText({ text: '!' })
+        await chrome.action.setBadgeBackgroundColor({ color: '#f59e0b' })
+        await chrome.action.setTitle({ title: 'Attention: X has changed something' })
+        return
+      }
       if (mode === 'server') {
         await chrome.action.setBadgeText({ text: 'SRV' })
         await chrome.action.setBadgeBackgroundColor({ color: '#d97706' })

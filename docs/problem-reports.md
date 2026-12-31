@@ -98,7 +98,8 @@ While somebody writes a report, `similarIssues` suggests known ones with the sam
 
 ## What is in a report
 
-The text, and if the user agrees version, browser, settings, and relay status. "Technical
+The text, and if the user agrees version, browser, settings, relay status, and whether
+Attention still finds what it needs on X (`page-fault.ts`). "Technical
 details" shows exactly what is added before it is published. The details never have a key, a
 name, an X account, or a post in them. Relays the user added are counted, not named.
 

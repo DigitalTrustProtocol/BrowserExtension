@@ -20,6 +20,7 @@ import type { ViewerState } from './session-actor.ts'
 import type { ObservedXBioCandidate } from './observed-x-bio'
 import type { ObservedXIdentity } from './observed-x-identity'
 import type { XPostDetails } from './x-post-details'
+import type { PageFault } from './page-fault'
 import type { ProblemQuery, ProblemStatus } from './problem-reports'
 import type { ActiveXAccountReport } from './x-account'
 import type {
@@ -984,6 +985,9 @@ export type ExtensionRequest =
       bounds?: Partial<ResolveBounds>
       format?: 'default' | 'path'
     })
+  /** Whether Attention still finds what it needs on X, once in each page load. */
+  | (VersionedRequest & { type: 'REPORT_PAGE_CHECK'; result: PageFault | 'ok' })
+  | (VersionedRequest & { type: 'GET_PAGE_FAULT' })
   /** What others said, nearest first, also after the user's own answer. */
   | (VersionedRequest & {
       type: 'QUERY_OTHERS'

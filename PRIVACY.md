@@ -94,9 +94,9 @@ X post.
 
 A problem report is sent only when the user presses Publish. Everyone can read it,
 together with the user's key. It holds the user's text and, if they leave the box
-ticked, version, browser, settings, and relay status, which they can read first. A
-mark on a report, such as "solved", is public in the same way. Both go to
-relay.trust.dance only.
+ticked, version, browser, settings, relay status, and whether Attention still works on
+the page of X, which they can read first. A mark on a report, such as "solved", is
+public in the same way. Both go to relay.trust.dance only.
 
 Attention does not collect browsing history outside its declared X hosts and
 has no analytics. Apart from `relay.trust.dance`, it uses no remote server of

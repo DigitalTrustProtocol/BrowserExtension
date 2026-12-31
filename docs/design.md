@@ -121,6 +121,12 @@ Step 3 is off because its list is empty. Whom everybody can trust is not known
 before the app has been tested and used for a while. Until then the wizard ends
 after step 2. The rest of this section says how the step works when it is on.
 
+Meanwhile the first page in Live says what to do (`FirstStepCard.tsx`): **Start here: trust
+someone you know**, with the button to look for on X. It goes with the first trust. When nobody
+in the user's network has a connected key two minutes later, it says that nobody they trust uses
+Attention yet, that this is normal, and to trust a few more people. Otherwise the first trust
+looks as if it had done nothing.
+
 A new user trusts nobody, so Attention would have nothing to show. Step 3
 therefore offers one to three people, ticked from the start. The
 user may remove any of them, or skip the step. *Trust and finish* publishes ordinary trust in the keys that

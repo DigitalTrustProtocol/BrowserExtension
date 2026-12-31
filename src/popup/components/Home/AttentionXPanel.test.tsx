@@ -313,6 +313,30 @@ describe('AttentionXPanel', () => {
     expect(host.textContent).toContain('panel.modeLive')
   })
 
+  it('counts trust in Live again when it changes, once for many changes', async () => {
+    const heard: Array<(message: unknown) => void> = []
+    vi.spyOn(chrome.runtime.onMessage, 'addListener').mockImplementation(
+      (listener) => void heard.push(listener as (message: unknown) => void),
+    )
+    const count = () =>
+      [...host.querySelectorAll('dl > div')]
+        .find((row) => row.textContent?.includes('panel.trustStatements'))
+        ?.querySelector('dd')?.textContent
+    rpc.trustEvents = 0
+    await renderPanel()
+    expect(count()).toBe('0')
+
+    vi.useFakeTimers()
+    const asked = () => sendMessage.mock.calls.filter(([request]) => request.type === 'GET_STATE').length
+    const before = asked()
+    rpc.trustEvents = 1
+    for (let n = 0; n < 20; n += 1) heard.forEach((tell) => tell({ type: 'TRUST_GRAPH_UPDATED' }))
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_100)))
+    vi.useRealTimers()
+    expect(count()).toBe('1')
+    expect(asked()).toBe(before + 1)
+  })
+
   it('counts the demo data again when Demo starts elsewhere, and as it grows', async () => {
     const stored = storageListeners()
     const heard: Array<(message: unknown) => void> = []

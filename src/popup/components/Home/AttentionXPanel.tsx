@@ -26,6 +26,7 @@ import { SectionLabel } from '@components/SectionLabel/SectionLabel'
 import { showsServerMode } from '../../../shared/app-mode'
 import { subscribeStateTopic } from '../../../shared/state-topics'
 import DemoSeeding from './DemoSeeding'
+import { FirstStepCard, useFirstStep } from './FirstStepCard'
 import { NetworkSettlingNotice } from './NetworkSettlingNotice'
 import { SignerVolumeList } from './SignerVolumeNotice'
 import styles from './AttentionXPanel.module.css'
@@ -45,6 +46,8 @@ async function loadDemoCount(): Promise<number> {
   })
   return status.eventCount
 }
+
+const LIVE_COUNT_DELAY_MS = 1_000
 
 function InlineSpinner() {
   return <span className={styles.inlineSpinner} aria-hidden="true" />
@@ -157,6 +160,29 @@ export default function AttentionXPanel(props: {
     }
   }, [appMode])
 
+  // In Live the user's own trust, and what others say. A sync brings many at once.
+  useEffect(() => {
+    if (appMode !== 'production') return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const stop = subscribeStateTopic('trustGraph', (message) => {
+      if (message.scope === 'ratings') return
+      timer ??= setTimeout(() => {
+        timer = undefined
+        void axRequest<PublicExtensionState>({ type: 'GET_STATE' })
+          .then((next) => {
+            if (!cancelled) setState(next)
+          })
+          .catch(() => undefined)
+      }, LIVE_COUNT_DELAY_MS)
+    })
+    return () => {
+      cancelled = true
+      if (timer !== undefined) clearTimeout(timer)
+      stop()
+    }
+  }, [appMode])
+
   const setAppModeAndRefresh = (mode: AppMode) => {
     setBusy(true)
     if (mode === 'demo') setSeedingDemo(true)
@@ -199,10 +225,8 @@ export default function AttentionXPanel(props: {
       })
   }
 
-  const byKind = cockpit?.storage.eventsByKind
-  const trustEvents = byKind
-    ? (byKind['37909'] ?? 0) + (byKind['37910'] ?? 0)
-    : (state?.cachedEventCount ?? 0)
+  const firstStep = useFirstStep(appMode === 'production' && extensionStateReady ? state?.pubkey : undefined)
+  const trustEvents = state?.cachedEventCount ?? 0
   const xIdentities = cockpit?.storage.stores.avatars ?? 0
   const signedInBinding = operatorBindings.find((row) => row.signedIn)
   const hasRealWritable = (accounts ?? []).some((row) =>
@@ -222,10 +246,14 @@ export default function AttentionXPanel(props: {
     <Card
       className={`${styles.panel}${appMode === 'demo' ? ` ${styles.demoPanel}` : ''}`}
     >
+      {firstStep ? <FirstStepCard step={firstStep} /> : null}
+
       {liveSetupIncomplete && props.onOpenIdentity ? (
         <div className={styles.suggestStrip}>
           <Button
             small
+            // One thing at a time: before that nobody has anything to hear.
+            variant={firstStep === 'trust' ? 'secondary' : 'primary'}
             className={styles.bioSuggestButton}
             onClick={props.onOpenIdentity}
           >

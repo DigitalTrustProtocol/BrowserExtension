@@ -3293,6 +3293,85 @@ describe('AttentionXBackend integration', () => {
     await expect(ask({ limit: 51 })).rejects.toThrow('Invalid limit')
   })
 
+  it('counts ratings, notes, and keys as far out as Max degree', async () => {
+    // The user trusts keys[0], who trusts keys[1], and so on. keys[1] names the key of an X account.
+    const mine = generateSecretKey()
+    const keys = [1, 2, 3, 4].map(() => generateSecretKey())
+    const store = await repository('max-degree-everywhere')
+    const settingsStore = new MemorySettings({ secretKeyHex: hex(mine), relays: [] })
+    const start = () =>
+      AttentionXBackend.create({ repository: store, settingsStore, relay: new FakeRelay(), now: () => 400_000 })
+    await (await start()).handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: { type: 'p', value: getPublicKey(keys[0]!) },
+      value: '1',
+    })
+    const account = { type: 'i' as const, value: 'user:id:50' }
+    const claim = await buildKind37911Event({
+      subject: account.value,
+      scope: 'x.com',
+      pubkey: getPublicKey(generateSecretKey()),
+      createdAt: 10,
+    })
+    await store.ingestEvent({ event: finalizeEvent(claim, keys[1]!) })
+    for (const [n, key] of keys.entries()) {
+      if (keys[n + 1]) {
+        const template = await buildKind37909Event({
+          pubkey: getPublicKey(keys[n + 1]!),
+          value: '1',
+          context: 'rate:information',
+          delegate: true,
+          createdAt: 10,
+        })
+        await store.ingestEvent({ event: finalizeEvent(template, key) })
+      }
+      const rating = await buildKind37914Event({
+        subject: { type: 'i', value: `post:id:${n + 1}` },
+        score: '80',
+        content: 'A note.',
+        scopes: ['x.com'],
+        createdAt: 10,
+      })
+      await store.ingestEvent({ event: finalizeEvent(rating, key) })
+    }
+    const backend = await start()
+    const posts = [1, 2, 3, 4].map((n) => ({ type: 'i' as const, value: `post:id:${n}` }))
+    const rated = async () => {
+      const { results } = (await backend.handleRequest({
+        type: 'QUERY_RATING_BATCH',
+        version: 1,
+        items: posts.map((subject) => ({ key: subject.value, subject })),
+      })) as { results: Record<string, RatingQueryResult> }
+      const alone = await Promise.all(
+        posts.map((subject) => backend.handleRequest({ type: 'QUERY_RATING', version: 1, subject }) as Promise<RatingQueryResult>),
+      )
+      const notes = await Promise.all(
+        posts.map((subject) => backend.handleRequest({ type: 'QUERY_OTHERS', version: 1, subject, limit: 3, notesOnly: true }) as Promise<{ others: unknown[] }>),
+      )
+      return [
+        posts.filter((subject) => results[subject.value]!.claimCount > 0).length,
+        alone.filter((result) => result.claimCount > 0).length,
+        notes.filter((result) => result.others.length > 0).length,
+      ]
+    }
+    const keyIsKnown = async () => {
+      const { pairs } = (await backend.handleRequest({
+        type: 'QUERY_BINDING',
+        version: 1,
+        subject: account,
+      })) as BindingQueryResult
+      return (pairs?.length ?? 0) > 0
+    }
+    expect(await rated()).toEqual([3, 3, 3]) // 4° is the default: people up to three steps away
+    expect(await keyIsKnown()).toBe(true)
+    for (const [degree, people] of [[2, 1], [1, 0], [5, 4]] as const) {
+      await backend.handleRequest({ type: 'SET_WOT_MAX_DEGREE', version: 1, degree })
+      expect(await rated(), `Max degree ${degree}`).toEqual([people, people, people])
+      expect(await keyIsKnown(), `Max degree ${degree}`).toBe(people >= 2)
+    }
+  })
+
   it('remembers page loads on X that went wrong, and shows it on the icon', async () => {
     const backend = await AttentionXBackend.create({
       repository: await repository('page-fault'),

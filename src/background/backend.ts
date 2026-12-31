@@ -343,7 +343,6 @@ import {
 } from '../shared/resolve-timing'
 import {
   WOT_MAX_DEGREE_DEFAULT,
-  WOT_MAX_DEGREE_HARD_CAP,
   WOT_MAX_DEGREE_MIN,
   WOT_RESOLVE_AUTO_LOWER_MS,
   WOT_RESOLVE_SOFT_HINT_MS,
@@ -4486,10 +4485,7 @@ export class AttentionXBackend {
       rootPubkey: root,
       followTrustThreshold: band.green,
       followTrustRed: band.red,
-      maxDepth:
-        bounds?.maxDepth === undefined
-          ? this.#wotMaxDegree()
-          : clampWotMaxDegree(bounds.maxDepth),
+      ...this.#walkBounds(bounds),
     }
   }
 
@@ -4902,7 +4898,7 @@ export class AttentionXBackend {
           subject,
           context: trustQueryContextForSubject(subject),
           now,
-          bounds,
+          bounds: this.#walkBounds(bounds),
           bindingFollow: this.#bindingFollow(),
         },
         operator,
@@ -4937,7 +4933,7 @@ export class AttentionXBackend {
           subject,
           context: trustQueryContextForSubject(subject),
           now,
-          bounds,
+          bounds: this.#walkBounds(bounds),
           bindingFollow: this.#bindingFollow(),
         },
         this.#viewer().pubkey,
@@ -5384,9 +5380,8 @@ export class AttentionXBackend {
           context: resolvedContext,
           ...(labels !== undefined ? { labels } : {}),
           now,
-          bounds,
           ...(format ? { format } : {}),
-          ...this.#ratingWalkFields(),
+          ...this.#ratingWalkFields(bounds),
         }),
       )
     })
@@ -5401,18 +5396,13 @@ export class AttentionXBackend {
     await this.#ensureGraphReady()
     const subjectError = getXSubjectValidationError(subject)
     if (subjectError) throw new Error(subjectError)
-    // As far out as the score of the same subject.
-    const walk = isArtifactSubject(subject)
-      ? { context: ratingQueryContextForSubject(subject) }
-      : {
-          context: trustQueryContextForSubject(subject),
-          bounds: { maxDepth: this.#wotMaxDegree() },
-        }
     return this.#ctx.graphManager.queryOthers(
       {
         rootPubkey: this.#viewer().pubkey,
         subject,
-        ...walk,
+        context: isArtifactSubject(subject)
+          ? ratingQueryContextForSubject(subject)
+          : trustQueryContextForSubject(subject),
         ...this.#ratingWalkFields(),
       },
       options,
@@ -5496,8 +5486,7 @@ export class AttentionXBackend {
               context: resolvedContext,
               ...(item.labels !== undefined ? { labels: item.labels } : {}),
               now,
-              bounds,
-              ...this.#ratingWalkFields(),
+              ...this.#ratingWalkFields(bounds),
             },
           })
         } catch (error) {
@@ -5546,14 +5535,7 @@ export class AttentionXBackend {
       this.#trustMemoAt = this.#now()
     }
 
-    const settingsMaxDepth = this.#wotMaxDegree()
-    const maxDepth =
-      query.bounds?.maxDepth !== undefined
-        ? Math.min(
-            Math.max(WOT_MAX_DEGREE_MIN, query.bounds.maxDepth),
-            WOT_MAX_DEGREE_HARD_CAP,
-          )
-        : settingsMaxDepth
+    const { maxDepth } = this.#walkBounds(query.bounds)
     const storedBand = this.#followTrustBand()
     const followTrustThreshold =
       query.followTrustThreshold !== undefined
@@ -5691,6 +5673,7 @@ export class AttentionXBackend {
       rootPubkey: root,
       subject: { type: 'p', value: root },
       context: RATE_INFORMATION_CONTEXT,
+      bounds: this.#walkBounds(),
       bindingFollow: this.#bindingFollow(),
     }
   }
@@ -8766,14 +8749,26 @@ export class AttentionXBackend {
     return next
   }
 
+  /** How far a walk goes: Max degree, unless the question names another one. */
+  #walkBounds(asked?: Partial<ResolveBounds>): ResolveBounds {
+    return {
+      maxDepth:
+        asked?.maxDepth === undefined
+          ? this.#wotMaxDegree()
+          : clampWotMaxDegree(asked.maxDepth),
+    }
+  }
+
   /** Settings every rating walk carries. */
-  #ratingWalkFields(): {
+  #ratingWalkFields(bounds?: Partial<ResolveBounds>): {
+    bounds: ResolveBounds
     followTrustRed: number
     followTrustThreshold: number
     bindingFollow: BindingFollow
   } {
     const band = this.#followTrustBand()
     return {
+      bounds: this.#walkBounds(bounds),
       followTrustRed: band.red,
       followTrustThreshold: band.green,
       bindingFollow: this.#bindingFollow(),

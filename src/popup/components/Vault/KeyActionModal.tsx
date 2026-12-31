@@ -7,6 +7,7 @@ import Input from '@components/Input/Input';
 import useVaultUnlock from '@shared/hooks/useVaultUnlock.js';
 import { downloadFile } from '@shared/downloadFile.js';
 import { useVault } from '../../context/VaultContext';
+import { PHRASE_SHOWN_MS } from '../../../vault/constants.ts';
 import styles from './KeyActionModal.module.css';
 
 interface KeyActionModalProps {
@@ -153,7 +154,7 @@ export default function KeyActionModal({ action, accountId, onClose }: KeyAction
           setSeedWords([]);
           setSeedRevealed(false);
           setSeedBlurred(true);
-        }, 60000);
+        }, PHRASE_SHOWN_MS);
       }
     } catch {
       setRevealError(t('key.failedExport'));

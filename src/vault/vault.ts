@@ -727,6 +727,30 @@ export function addAccount(account: Account): Promise<void> {
 }
 
 /**
+ * Give a key that came in without its recovery phrase the phrase it is made from.
+ * The caller has checked that they belong together.
+ * @returns the account, or null when nothing was missing
+ */
+export function addPhrase(
+  pubkey: string,
+  mnemonic: string,
+  derivationIndex: number,
+): Promise<SafeAccount | null> {
+  return vaultLock.run(async () => {
+    if (!_decrypted) throw new Error('Vault is locked');
+    const acct = _decrypted.accounts.find(
+      (a) => a.privkeyBytes && a.pubkey.toLowerCase() === pubkey.toLowerCase(),
+    );
+    if (!acct || acct.mnemonicBytes) return null;
+    acct.type = 'generated';
+    acct.mnemonicBytes = new TextEncoder().encode(mnemonic);
+    acct.derivationIndex = derivationIndex;
+    await save();
+    return getAccountById(acct.id);
+  });
+}
+
+/**
  * Remove an account from the vault
  * @param accountId
  */

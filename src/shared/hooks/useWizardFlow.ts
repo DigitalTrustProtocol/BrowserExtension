@@ -5,9 +5,9 @@ import {
   reducer,
 } from '../wizardMachine.ts';
 import type { WizardState, WizardAction, WizardOptions, WizardContext } from '../wizardMachine.ts';
+import { SETUP_TTL_MS } from '../../vault/constants.ts';
 
 const STORAGE_KEY = 'wizardState';
-const PERSIST_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface UseWizardFlowOptions {
   initialStep?: string;
@@ -75,7 +75,7 @@ export default function useWizardFlow({
     browser.storage.session.get(STORAGE_KEY)
       .then((data: Record<string, unknown>) => {
         const saved = data[STORAGE_KEY] as { step?: string; ctx?: WizardContext; ts?: number } | undefined;
-        if (saved?.step && saved?.ctx && saved?.ts && Date.now() - saved.ts < PERSIST_TTL_MS) {
+        if (saved?.step && saved?.ctx && saved?.ts && Date.now() - saved.ts < SETUP_TTL_MS) {
           dispatch({ type: 'RESTORE', payload: saved as unknown as Record<string, unknown> });
           restoredRef.current = true;
         } else if (saved) {

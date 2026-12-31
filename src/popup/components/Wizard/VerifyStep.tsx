@@ -19,10 +19,13 @@ interface VerifyStepProps {
 export default function VerifyStep({ mnemonic, onVerified }: VerifyStepProps) {
   const words = useMemo(() => (mnemonic || '').split(' '), [mnemonic]);
 
-  // Pick 4 random positions to blank
+  // Pick 4 random positions to blank. Each word is offered once, so a word that
+  // is in the phrase twice may be asked for only once.
   const blankIndices = useMemo(() => {
-    const indices = words.map((_, i) => i);
-    return pickRandom(indices, 4).sort((a, b) => a - b);
+    const seen = new Set<string>();
+    const indices = pickRandom(words.map((_, i) => i), words.length)
+      .filter((i) => !seen.has(words[i]) && seen.add(words[i]));
+    return indices.slice(0, 4).sort((a, b) => a - b);
   }, [words]);
 
   // Word bank: 4 correct + 4 decoys, shuffled

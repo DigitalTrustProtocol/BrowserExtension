@@ -107,6 +107,11 @@ nsec / mnemonic / ncryptsec, and watch-only npub. A NIP-46 bunker can be
 connected in code but is not offered: it cannot sign trust statements yet. Attention
 does not expose `window.nostr` to other sites.
 
+A recovery phrase always has 24 words (256 bits). Today's signatures are not
+quantum-safe, and no replacement is chosen, but a key for it can be made from the
+same words later. The length cannot be changed afterwards without changing the
+key, so shorter phrases are refused.
+
 Easy onboarding (“Use this browser account”) hides key handling for casual
 users. The key exists only in that browser, so the user is asked to save a
 [recovery file](recovery-file.md). Advanced wizard methods stay available.

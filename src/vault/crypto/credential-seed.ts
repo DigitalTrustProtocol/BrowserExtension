@@ -1,7 +1,8 @@
 /**
  * Deterministic Nostr identity from email + password + PIN.
  *
- * PBKDF2-SHA256 → 16-byte BIP-39 entropy → 12-word mnemonic → NIP-06 account.
+ * PBKDF2-SHA256 → 32-byte BIP-39 entropy → 24-word mnemonic → NIP-06 account.
+ * The words are only as hard to guess as what the user typed.
  * Checksum = SHA-256(SHA-256(entropy)) for login verification (no secrets synced).
  *
  * @module vault/crypto/credential-seed
@@ -15,7 +16,7 @@ import { bytesToHex, sha256 } from './utils.ts'
 
 export const CREDENTIAL_PBKDF2_ITERATIONS = PBKDF2_ITERATIONS
 export const CREDENTIAL_SALT_PREFIX = 'attentionx-credential-v1:'
-export const CREDENTIAL_ENTROPY_BYTES = 16
+export const CREDENTIAL_ENTROPY_BYTES = 32
 export const MAX_CREDENTIAL_CHECKSUMS = 20
 
 const SPECIAL_CHAR_RE = /[^A-Za-z0-9]/
@@ -73,7 +74,7 @@ async function sha256Utf8(text: string): Promise<Uint8Array> {
 }
 
 /**
- * Derive 16-byte BIP-39 entropy via PBKDF2-SHA256.
+ * Derive 32-byte BIP-39 entropy via PBKDF2-SHA256.
  * Password input is always password + ":" + pin (both required).
  */
 export async function deriveCredentialEntropy(

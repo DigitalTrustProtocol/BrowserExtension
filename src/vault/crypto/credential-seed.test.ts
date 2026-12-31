@@ -47,7 +47,7 @@ describe('credential-seed', () => {
     const a = await deriveCredentialEntropy(email, password, pin)
     const b = await deriveCredentialEntropy(email, password, pin)
     expect(constantTimeEqual(a, b)).toBe(true)
-    expect(a.length).toBe(16)
+    expect(a.length).toBe(32)
     expect(checksumFromEntropy(a)).toBe(checksumFromEntropy(b))
 
     const other = await deriveCredentialEntropy(email, password, '9999')
@@ -56,7 +56,7 @@ describe('credential-seed', () => {
     const acct = await deriveCredentialAccount({ email, password, pin })
     expect(acct.iterations).toBe(CREDENTIAL_PBKDF2_ITERATIONS)
     expect(acct.checksum).toMatch(/^[0-9a-f]{64}$/)
-    expect(acct.mnemonic.split(' ').length).toBe(12)
+    expect(acct.mnemonic.split(' ').length).toBe(24)
     expect(acct.account.privkey).toMatch(/^[0-9a-f]{64}$/)
     expect(acct.account.type).toBe('generated')
 

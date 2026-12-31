@@ -15,9 +15,11 @@ import {
   entropyToMnemonic as _etm
 } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english.js';
+import { PHRASE_WORDS } from '../constants.ts';
 
-export async function generateMnemonic(strength: number = 128): Promise<string> {
-  return _gen(wordlist, strength);
+/** New words: 256 bits, see PHRASE_WORDS. */
+export async function generateMnemonic(): Promise<string> {
+  return _gen(wordlist, 256);
 }
 
 export async function entropyToMnemonic(entropy: Uint8Array): Promise<string> {
@@ -25,7 +27,7 @@ export async function entropyToMnemonic(entropy: Uint8Array): Promise<string> {
 }
 
 export async function validateMnemonic(mnemonic: string): Promise<boolean> {
-  return _validate(mnemonic, wordlist);
+  return mnemonic.split(' ').length === PHRASE_WORDS && _validate(mnemonic, wordlist);
 }
 
 export async function mnemonicToSeed(mnemonic: string, passphrase: string = ''): Promise<Uint8Array> {

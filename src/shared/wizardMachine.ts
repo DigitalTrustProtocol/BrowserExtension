@@ -226,6 +226,11 @@ const TRANSITIONS: Record<string, Record<string, TransitionHandler>> = {
   },
 };
 
+/** A new key whose words were shown, but that is not stored yet. */
+function isHalfMade({ step, ctx }: WizardState): boolean {
+  return ctx.method === 'create' && ['create', 'verify', 'password'].includes(step);
+}
+
 export function createInitialState({ initialStep = 'lang', skipLang = false }: WizardOptions = {}): WizardState {
   const step = skipLang ? 'method' : initialStep;
   return {
@@ -250,6 +255,8 @@ export function reducer(state: WizardState, action: WizardAction, options: Wizar
     const { ctx } = createInitialState();
     const start = action.payload?.start;
     if (start === 'mode' || start === 'starter') return { step: start, ctx };
+    // The panel was closed while the user wrote down the words: the same ones again.
+    if (start === 'haveKey' && isHalfMade(state)) return state;
     return start === 'haveKey'
       ? { step: 'method', ctx: { ...ctx, haveKey: true } }
       : { step: 'easy', ctx: { ...ctx, method: 'easy' } };

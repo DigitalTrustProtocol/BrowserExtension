@@ -6,11 +6,12 @@
 import browser from '../../vault/browser.ts';
 import * as vault from '../../vault/vault.ts';
 import { assertValidAutoLockMs } from '../../vault/auto-lock-bounds.ts';
+import { PENDING_KEY_TTL_MS } from '../../vault/constants.ts';
 import * as accounts from '../accounts.ts';
 import { npubEncode } from '../../vault/crypto/bech32.ts';
 import { bytesToHex, hexToBytes, randomBytes, randomHex } from '../../vault/crypto/utils.ts';
 import { getPublicKey } from '../../vault/crypto/secp256k1.ts';
-import { ncryptsecEncode, ncryptsecDecode } from '../../vault/crypto/nip49.ts';
+import { ncryptsecDecode } from '../../vault/crypto/nip49.ts';
 import { BunkerSigner, createNostrConnectURI } from 'nostr-tools/nip46';
 import { LIVE_BUILD } from '../../shared/build.ts';
 import { config, DEFAULT_RELAYS, type HandlerFn, type LocalAccountEntry } from '../../lib/nostr/nip07/bg/state.ts';
@@ -62,7 +63,7 @@ import { AttentionXRepository } from '../../storage/repository.ts'
 import { keyTitleFromXIdentities } from '../key-title.ts'
 import { nameForNewKey } from '../mint-key-name.ts'
 import { markKeysSaved } from '../saved-keys.ts'
-import { readRecoveryFile, type RecoveryFileProblem } from '../../vault/recovery-file.ts'
+import { buildRecoveryFile, readRecoveryFile, type RecoveryFileProblem } from '../../vault/recovery-file.ts'
 import {
     readLocalAccounts,
     toLocalAccountEntry,
@@ -492,8 +493,6 @@ function ensureLiveSession(persisted: PersistedNcSession): NostrConnectSession {
 let _pendingOnboardingAccount: Account | null = null;
 let _pendingOnboardingSetAt = 0;
 let _pendingOnboardingTimer: ReturnType<typeof setTimeout> | null = null;
-/** Long enough to write down 12 words, repeat them and choose a password. */
-const ONBOARDING_TTL_MS = 30 * 60 * 1000;
 
 /**
  * XOR two equal-length Uint8Arrays and return the result.
@@ -538,7 +537,7 @@ async function setPendingOnboardingAccount(acct: Account | null): Promise<void> 
             });
             await browser.storage.session.remove(['_pendingOnboardingPad', '_pendingOnboardingMasked']);
         }
-        _pendingOnboardingTimer = setTimeout(() => setPendingOnboardingAccount(null), ONBOARDING_TTL_MS);
+        _pendingOnboardingTimer = setTimeout(() => setPendingOnboardingAccount(null), PENDING_KEY_TTL_MS);
     } else {
         await browser.storage.session.remove([
             '_pendingOnboardingAccount',
@@ -552,7 +551,7 @@ async function setPendingOnboardingAccount(acct: Account | null): Promise<void> 
 async function getPendingOnboardingAccount(): Promise<Account | null> {
     if (_pendingOnboardingAccount) {
         // Enforce the TTL even if the in-memory timer was throttled or lost.
-        if (Date.now() - _pendingOnboardingSetAt >= ONBOARDING_TTL_MS) {
+        if (Date.now() - _pendingOnboardingSetAt >= PENDING_KEY_TTL_MS) {
             await setPendingOnboardingAccount(null);
             return null;
         }
@@ -570,7 +569,7 @@ async function getPendingOnboardingAccount(): Promise<Account | null> {
     // The in-memory setTimeout dies with the service worker — enforce the TTL
     // on read. Missing createdAt (pre-upgrade data) is treated as expired.
     const createdAt = data._pendingOnboardingCreatedAt as number | undefined;
-    if (!createdAt || Date.now() - createdAt >= ONBOARDING_TTL_MS) {
+    if (!createdAt || Date.now() - createdAt >= PENDING_KEY_TTL_MS) {
         await setPendingOnboardingAccount(null);
         return null;
     }
@@ -613,7 +612,10 @@ export type OpenRecoveryFileResult =
     }
     | { ok: false; reason: RecoveryFileProblem | 'vaultLocked' }
 
-/** Add the keys in a recovery file. Keys that are already here stay as they are. */
+/**
+ * Add the keys in a recovery file. Keys that are already here stay as they are,
+ * but one without its recovery phrase gets it.
+ */
 export async function openRecoveryFile(
     text: string,
     password?: string,
@@ -695,6 +697,11 @@ export async function openRecoveryFile(
         await syncActivePubkey();
         // A key that belongs to no X user yet follows the signed-in one.
         if (next && boundTwitterIdsOf(next).length === 0) await maybeBindAndRoam(next);
+    }
+    for (const acct of file.accounts) {
+        if (!acct.mnemonic || added.includes(acct)) continue;
+        const completed = await vault.addPhrase(acct.pubkey, acct.mnemonic, acct.derivationIndex ?? 0);
+        if (completed) await upsertLocalAccountEntry(toLocalAccountEntry({ ...completed, privkey: null }));
     }
     await markKeysSaved(file.accounts.map((acct) => acct.pubkey));
     // Only the signed-in X user: a refresh also activates that user's key.
@@ -917,17 +924,7 @@ export const handlers = new Map<string, HandlerFn>([
 
     ['onboarding_validateMnemonic', async (params) => {
         const mnemonic = (params.mnemonic as string).trim().toLowerCase().replace(/\s+/g, ' ');
-        let hasSeed = false;
-        if (await vault.exists() && !vault.isLocked()) {
-            try {
-                const payload = vault.getDecryptedPayload();
-                hasSeed = payload.accounts.some(a => a.type === 'generated' && a.mnemonic);
-            } catch { /* ignore */ }
-        }
-        const minted = await nameForNewKey()
-        const acct = hasSeed
-            ? await accounts.importFromMnemonicDerived(mnemonic, minted)
-            : await accounts.createFromMnemonic(mnemonic, minted);
+        const acct = await accounts.createFromMnemonic(mnemonic, await nameForNewKey());
         const { privkey, mnemonic: _mn, ...safeAcct } = acct;
         const dup = await checkDuplicateAccount(acct.pubkey);
         await setPendingOnboardingAccount(acct);
@@ -936,7 +933,6 @@ export const handlers = new Map<string, HandlerFn>([
             pubkey: acct.pubkey,
             npub: npubEncode(acct.pubkey),
             upgradeFromReadOnly: dup.upgradeFromReadOnly,
-            importedAsMain: !hasSeed,
         };
     }],
 
@@ -992,10 +988,17 @@ export const handlers = new Map<string, HandlerFn>([
         return { account: safeSubAcct, derivationIndex: nextIndex };
     }],
 
-    ['onboarding_exportNcryptsec', async (params) => {
-        const pendingAcctEnc = await getPendingOnboardingAccount();
-        if (!pendingAcctEnc?.privkey) throw new Error('No pending account');
-        return await ncryptsecEncode(pendingAcctEnc.privkey, params.password as string);
+    // The new key is not in the vault yet, so vault_buildRecoveryFile does not have it.
+    ['onboarding_buildRecoveryFile', async (params) => {
+        const acct = await getPendingOnboardingAccount();
+        if (!acct?.privkey) throw new Error('No pending account');
+        if (typeof params.password !== 'string' || !params.password) throw new Error('Password required');
+        const { filename, text } = await buildRecoveryFile({
+            accounts: [acct],
+            activeAccountId: acct.id,
+            password: params.password,
+        });
+        return { filename, text };
     }],
 
     ['onboarding_saveReadOnly', async (params) => {

@@ -4,6 +4,7 @@ import { t } from '@lib/i18n.js';
 import { IconInfo } from '@assets';
 import Input from '@components/Input/Input';
 import Button from '@components/Button/Button';
+import { PHRASE_WORDS } from '../../../vault/constants.ts';
 import styles from './WizardOverlay.module.css';
 
 type ImportType = 'ncryptsec' | 'nsec' | 'mnemonic' | null;
@@ -11,9 +12,7 @@ type ImportType = 'ncryptsec' | 'nsec' | 'mnemonic' | null;
 function detectType(val: string): ImportType {
   if (val.startsWith('ncryptsec1')) return 'ncryptsec';
   if (val.startsWith('nsec1') || /^[0-9a-f]{64}$/i.test(val)) return 'nsec';
-  // Check for 12 or 24 word mnemonic (words separated by spaces)
-  const words = val.split(/\s+/).filter(Boolean);
-  if (words.length === 12 || words.length === 24) return 'mnemonic';
+  if (wordCount(val) === PHRASE_WORDS) return 'mnemonic';
   return null;
 }
 
@@ -80,7 +79,7 @@ export default function ImportStep({ onNext, hasGeneratedAccount }: ImportStepPr
         const result = await rpc<{ account: any; upgradeFromReadOnly?: string }>('onboarding_validateNcryptsec', { ncryptsec: val, password, name: name || undefined });
         onNext(result.account, result.upgradeFromReadOnly || null);
       } else if (importType === 'mnemonic') {
-        const result = await rpc<{ account: any; upgradeFromReadOnly?: string; importedAsMain?: boolean }>('onboarding_validateMnemonic', { mnemonic: val });
+        const result = await rpc<{ account: any; upgradeFromReadOnly?: string }>('onboarding_validateMnemonic', { mnemonic: val });
         const acct = result.account;
         setPubkey(acct.pubkey);
         if (result.upgradeFromReadOnly) {

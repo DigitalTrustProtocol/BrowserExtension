@@ -33,7 +33,7 @@ function generateId(): string {
 
 /**
  * Create a new account from a mnemonic (NIP-06 derivation)
- * @param mnemonic - 12 or 24 word mnemonic
+ * @param mnemonic - 24 words
  * @param name - Account display name
  * @returns Account object
  */
@@ -70,7 +70,7 @@ export async function createFromMnemonic(mnemonic: string, name: string = 'Main'
 /**
  * Create a sub-account from an existing mnemonic at a specific HD derivation index.
  * Derives from m/44'/1237'/0'/0/{index} per NIP-06.
- * @param mnemonic - existing 12 or 24 word mnemonic
+ * @param mnemonic - existing 24 words
  * @param index - derivation index (0 = first account, 1 = second, etc.)
  * @param name - Account display name
  * @returns Account object with derivationIndex set
@@ -110,43 +110,9 @@ export async function createFromMnemonicAtIndex(mnemonic: string, index: number,
  * @returns Object with account and mnemonic
  */
 export async function generateNewAccount(name: string = 'Main'): Promise<{ account: Account; mnemonic: string }> {
-  const mnemonic = await generateMnemonic(128); // 12 words
+  const mnemonic = await generateMnemonic();
   const account = await createFromMnemonic(mnemonic, name);
   return { account, mnemonic };
-}
-
-/**
- * Import only the first derived key from a mnemonic (no mnemonic stored).
- * Used when a main seed already exists and we only want the key, not the seed.
- * @param mnemonic - 12 or 24 word mnemonic
- * @param name - Account display name
- * @returns Account object with type 'nsec' (no mnemonic field)
- */
-export async function importFromMnemonicDerived(mnemonic: string, name: string = 'Imported'): Promise<Account> {
-  const valid = await validateMnemonic(mnemonic);
-  if (!valid) throw new Error('Invalid mnemonic');
-
-  const seed = await mnemonicToSeed(mnemonic);
-  let privkey: Uint8Array | null = null;
-  try {
-    privkey = await derivePath(seed, NIP06_PATH);
-    const pubkey = getPublicKey(privkey);
-
-    return {
-      id: generateId(),
-      name,
-      type: 'nsec',
-      pubkey: bytesToHex(pubkey),
-      privkey: bytesToHex(privkey),
-      mnemonic: null,
-      nip46Config: null,
-      readOnly: false,
-      createdAt: Math.floor(Date.now() / 1000)
-    };
-  } finally {
-    seed.fill(0);
-    if (privkey) privkey.fill(0);
-  }
 }
 
 /**

@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import path from 'node:path'
 
 const NOT_FOR_USERS = {
-  'the key phrase of the Admin page': 'put negative polar',
+  'the key phrase of the Admin page': 'hamster diagram private',
   'the password of the Admin page': 'password12',
   'the Admin page': 'admin_applyKeyScenario',
   'the relay of the hidden remote login': 'relay.nsec.app',

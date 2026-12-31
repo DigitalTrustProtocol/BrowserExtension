@@ -30,7 +30,7 @@ the file is useless. For version 1 a lost key is the bigger risk.
 ```json
 {
   "type": "attention-recovery",
-  "version": 1,
+  "version": 2,
   "note": "This file holds your Attention keys. …",
   "savedAt": "2026-12-26T12:00:00.000Z",
   "keys": [
@@ -40,7 +40,8 @@ the file is useless. For version 1 a lost key is the bigger risk.
       "xIds": ["123"],
       "active": true,
       "createdAt": 1790000000,
-      "nsec": "nsec1…"
+      "nsec": "nsec1…",
+      "words": "hamster diagram private …"
     }
   ]
 }
@@ -48,23 +49,29 @@ the file is useless. For version 1 a lost key is the bigger risk.
 
 - It holds **every** key the user can sign with. Watch-only keys and remote
   signers have no secret and are left out.
-- With a password, `ncryptsec` (NIP-49) replaces `nsec`.
+- `words` is the recovery phrase the key is made from, 24 words. A quantum-safe
+  key can be made from the same words later, so losing them costs more than the
+  phrase itself. A key that was brought in as `nsec` or `ncryptsec` has none.
+- `index` is the number of a sub-account. The words alone make the first key.
+- With a password, `ncryptsec` (NIP-49) replaces `nsec`, and `encryptedWords`
+  replaces `words`. NIP-49 has room for a key only, so the words are locked with
+  the same method in a form of our own (`src/vault/crypto/locked-text.ts`).
 - `xIds` are the X accounts the key is bound to.
-- The seed phrase is not in the file. A restored key signs as before, but has no
-  phrase to show.
 
 ## Opening a file
 
 - Keys that are missing are added. Keys that are here keep their name, X
-  accounts, and place. A watch-only entry is replaced by its key.
+  accounts, and place. A watch-only entry is replaced by its key. A key that is
+  here without its words gets them.
 - An X account that is already bound to another key stays with that key.
 - With no keys in the browser, a new vault without a password is made. The key
   of the signed-in X user becomes active, otherwise the one that was active.
 - A key that already belongs to an X user is not bound to another one.
 - A file with one unreadable key is refused as a whole, so a missing key is
-  never silent.
+  never silent. Words that make another key than the one beside them count as
+  unreadable.
 - Also accepted: a file with an `nsec1…`, an `ncryptsec1…`, or a recovery phrase
-  of 12 or 24 words. These are the other files Attention has saved.
+  of 24 words. These are the other files Attention has saved.
 
 ## Which keys count as backed up
 
@@ -81,6 +88,7 @@ not on it, so the reminder returns. A key is added when:
 | Part | File |
 |------|------|
 | Build and read the file | `src/vault/recovery-file.ts` |
+| `onboarding_buildRecoveryFile`, for a new key that is not stored yet | `src/accounts/bg/onboarding-handlers.ts` |
 | `vault_buildRecoveryFile` | `src/vault/bg/vault-handlers.ts` |
 | `onboarding_openRecoveryFile` | `src/accounts/bg/onboarding-handlers.ts` |
 | Backed-up list | `src/accounts/saved-keys.ts`, `src/accounts/unsaved-key.ts` |

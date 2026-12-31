@@ -21,7 +21,7 @@ import { bech32Encode, bech32Decode, convertBits } from './bech32.ts';
 
 const VERSION_V2: number = 0x02;
 const VERSION_LEGACY: number = 0x01;
-const DEFAULT_LOG_N: number = 16;
+export const DEFAULT_LOG_N: number = 16;
 const MAX_LOG_N: number = 22;
 const SCRYPT_R: number = 8;
 const SCRYPT_P: number = 1;
@@ -31,7 +31,7 @@ const V2_PAYLOAD_LENGTH: number = 1 + 1 + 16 + 24 + 1 + 48; // 91 bytes
 
 const LEGACY_PBKDF2_ITERATIONS: number = 210000;
 
-async function deriveScryptKey(password: string, salt: Uint8Array, logN: number): Promise<Uint8Array> {
+export async function deriveScryptKey(password: string, salt: Uint8Array, logN: number): Promise<Uint8Array> {
     const passwordBytes = new TextEncoder().encode(password.normalize('NFKC'));
     try {
         return await scryptAsync(passwordBytes, salt, {

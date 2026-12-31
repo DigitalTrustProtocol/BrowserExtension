@@ -6,10 +6,10 @@ import { t } from '@lib/i18n.js';
 import { IconWarning, IconEye, IconCopy, IconDownload, IconLock } from '@assets';
 import Button from '@components/Button/Button';
 import Input from '@components/Input/Input';
+import { SETUP_TTL_MS } from '../../../vault/constants.ts';
 import styles from './WizardOverlay.module.css';
 
 const CREATE_STORAGE_KEY = 'wizardCreateData';
-const CREATE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 interface CreateStepProps {
   onNext: (account: any, mnemonic: string) => void;
@@ -34,7 +34,7 @@ export default function CreateStep({ onNext }: CreateStepProps) {
         // Try restoring from session storage (popup was closed and reopened)
         const saved = await browser.storage.session.get(CREATE_STORAGE_KEY);
         const data = (saved as Record<string, any>)[CREATE_STORAGE_KEY];
-        if (data?.account && data?.mnemonic && data?.ts && Date.now() - data.ts < CREATE_TTL_MS) {
+        if (data?.account && data?.mnemonic && data?.ts && Date.now() - data.ts < SETUP_TTL_MS) {
           setAccount(data.account);
           setMnemonic(data.mnemonic);
           setRevealed(true);
@@ -102,12 +102,10 @@ export default function CreateStep({ onNext }: CreateStepProps) {
     if (encPw.length < 8) { setEncError(t('wizard.minChars')); return; }
     if (encPw !== encConfirm) { setEncError(t('key.passwordsNoMatch')); return; }
     try {
-      const ncryptsec = await rpc<string>('onboarding_exportNcryptsec', { password: encPw });
-      if (ncryptsec) {
-        downloadFile(ncryptsec, `nostr-backup-${Date.now()}.ncryptsec`);
-        setEncModalOpen(false);
-        setBackedUp(true);
-      }
+      const file = await rpc<{ filename: string; text: string }>('onboarding_buildRecoveryFile', { password: encPw });
+      downloadFile(file.text, file.filename);
+      setEncModalOpen(false);
+      setBackedUp(true);
     } catch {
       setEncError(t('wizard.failedGenerateBackup'));
     }

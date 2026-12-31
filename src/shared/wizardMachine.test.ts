@@ -153,6 +153,26 @@ describe('wizardMachine easy path', () => {
     })
   })
 
+  it('goes on with the words of a key that is not stored yet, unless a new one is asked for', () => {
+    const made = { type: 'CREATED', payload: { account: { id: '1' }, mnemonic: 'a b' } }
+    let state = createInitialState({ skipLang: true })
+    for (const method of ['advanced', 'create']) {
+      state = reducer(state, { type: 'SELECT', payload: { method } })
+    }
+    const start = (from: typeof state, how: string) =>
+      reducer(from, { type: 'START', payload: { start: how } })
+    expect(start(state, 'haveKey')).toBe(state)
+    const verify = reducer(state, made)
+    expect(start(verify, 'haveKey')).toBe(verify)
+    expect(start(verify, 'easy')).toMatchObject({ step: 'easy', ctx: { mnemonic: null } })
+    // Another unfinished way in is not resumed: the choice is asked for again.
+    const pasting = reducer(createInitialState({ skipLang: true }), {
+      type: 'SELECT',
+      payload: { method: 'import' },
+    })
+    expect(start(pasting, 'haveKey').step).toBe('method')
+  })
+
   it('Advanced create path goes through advanced pane', () => {
     let state = createInitialState({ skipLang: true })
     state = reducer(state, { type: 'SELECT', payload: { method: 'advanced' } })

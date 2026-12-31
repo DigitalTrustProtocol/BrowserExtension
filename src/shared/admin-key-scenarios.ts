@@ -16,7 +16,7 @@ export const ADMIN_KEY_SCENARIO_HANDLE = 'trustprotocol'
 
 /** Public test seed — not a real operator key. */
 export const ADMIN_TEST_MNEMONIC =
-  'put negative polar talent lazy fantasy describe perfect scrap situate earth inform'
+  'hamster diagram private dutch cause delay private meat slide toddler razor book happy fancy gospel tennis maple dilemma loan word shrug inflict delay length'
 
 /** Password for the locked-vault fixture. */
 export const ADMIN_TEST_VAULT_PASSWORD = 'password12'

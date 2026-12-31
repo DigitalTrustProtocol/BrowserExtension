@@ -228,9 +228,17 @@ describe('recovery file', () => {
     await loseEverything()
     const damaged = JSON.parse(text)
     damaged.keys[1].nsec = damaged.keys[1].nsec.slice(0, -4)
+    const otherWords = JSON.parse(text)
+    otherWords.keys[1].words = otherWords.keys[0].words
+    const otherIndex = JSON.parse(text)
+    otherIndex.keys[1].index = 1
+    const badIndex = JSON.parse(text)
+    badIndex.keys[1].index = '1'
+    const twelveWords = JSON.parse(text)
+    twelveWords.keys[1].words = 'abandon '.repeat(11) + 'about'
     const incomplete = JSON.parse(text)
     delete incomplete.keys[1].nsec
-    const newer = { ...JSON.parse(text), version: 2 }
+    const newer = { ...JSON.parse(text), version: 3 }
     for (const [content, reason] of [
       ['', 'unreadable'],
       ['hello', 'unreadable'],
@@ -238,12 +246,159 @@ describe('recovery file', () => {
       [text.slice(0, 200), 'unreadable'],
       [JSON.stringify(damaged), 'unreadable'],
       [JSON.stringify(incomplete), 'unreadable'],
+      [JSON.stringify(otherWords), 'unreadable'],
+      [JSON.stringify(otherIndex), 'unreadable'],
+      [JSON.stringify(badIndex), 'unreadable'],
+      [JSON.stringify(twelveWords), 'unreadable'],
+      ['abandon '.repeat(11) + 'about', 'unreadable'],
       [JSON.stringify(newer), 'newer'],
     ]) {
       expect(await open(content), content.slice(0, 40)).toEqual({ ok: false, reason })
     }
     expect(await vault.exists()).toBe(false)
   })
+})
+
+describe('the recovery phrase of a key', () => {
+  const phrases = () =>
+    vault
+      .getDecryptedPayload()
+      .accounts.map((row) => [row.pubkey, row.type, row.mnemonic, row.derivationIndex])
+
+  /** Locking with a password is slow on purpose, and slower beside other tests. */
+  const LOCKING_MS = 30_000
+
+  /** A main key, its sub-account, and one that was pasted. */
+  async function threeKeys(): Promise<Account[]> {
+    const main = await newKey('Main', '1')
+    const pasted = await newKey('Pasted')
+    return [
+      main,
+      await accounts.createFromMnemonicAtIndex(main.mnemonic!, 3, 'Sub'),
+      await accounts.importNsec(pasted.privkey!, 'Pasted'),
+    ]
+  }
+
+  it('is 24 words, also for a login with email, password and PIN', async () => {
+    expect((await newKey('Main')).mnemonic!.split(' ')).toHaveLength(24)
+    await call(onboarding, 'onboarding_credentialCreate', {
+      email: 'alice@example.com',
+      password: 'CorrectHorse1!',
+      pin: '4242',
+    })
+    expect(vault.getDecryptedPayload().accounts[0].mnemonic!.split(' ')).toHaveLength(24)
+  })
+
+  it.each([undefined, 'correct horse'])(
+    'comes back with the key and its number, password: %s',
+    async (password) => {
+      await openVault(await threeKeys())
+      const before = phrases()
+      const { text } = await save(password)
+      await loseEverything()
+      expect(await open(text, password)).toMatchObject({ ok: true, restored: 3 })
+      expect(phrases()).toEqual(before)
+      expect(before.map((row) => row[1])).toEqual(['generated', 'generated', 'nsec'])
+    },
+    LOCKING_MS,
+  )
+
+  it('cannot be read in a file with a password', async () => {
+    const keys = await threeKeys()
+    await openVault(keys)
+    const { text } = await save('correct horse')
+    for (const { mnemonic, privkey } of keys) {
+      if (mnemonic) expect(text).not.toContain(mnemonic.split(' ').slice(0, 2).join(' '))
+      expect(text).not.toContain(nsecEncode(privkey!))
+    }
+    expect(JSON.parse(text).keys.map((key: object) => 'words' in key)).toEqual(
+      [false, false, false],
+    )
+  }, LOCKING_MS)
+
+  it('is refused when the locked words were changed or belong to another key', async () => {
+    await openVault([await newKey('One'), await newKey('Two')])
+    const { text } = await save('correct horse')
+    await loseEverything()
+    const swapped = JSON.parse(text)
+    swapped.keys[0].encryptedWords = swapped.keys[1].encryptedWords
+    const changed = JSON.parse(text)
+    const locked: string = changed.keys[0].encryptedWords
+    changed.keys[0].encryptedWords =
+      locked.slice(0, 80) + (locked[80] === 'A' ? 'B' : 'A') + locked.slice(81)
+    for (const file of [swapped, changed]) {
+      expect(await open(JSON.stringify(file), 'correct horse')).toEqual({
+        ok: false,
+        reason: 'unreadable',
+      })
+    }
+    expect(await vault.exists()).toBe(false)
+  }, LOCKING_MS)
+
+  it('is added to a key that is here without it, and nothing else changes', async () => {
+    const key = await newKey('Main', '1')
+    await openVault([key])
+    const { text } = await save()
+    await loseEverything()
+    const pasted = await accounts.importNsec(key.privkey!, 'My name')
+    await openVault([pasted])
+
+    expect(await open(text)).toMatchObject({ ok: true, restored: 0, alreadyHere: 1 })
+
+    expect(phrases()).toEqual([[key.pubkey, 'generated', key.mnemonic, 0]])
+    expect(vault.listAccounts()).toMatchObject([{ id: pasted.id, name: 'My name' }])
+    expect((await readLocalAccounts()).accounts).toMatchObject([
+      { id: pasted.id, name: 'My name', type: 'generated', readOnly: false },
+    ])
+    // It is in the stored vault, not only in memory.
+    vault.lock()
+    expect(await vault.unlock('')).toBe(true)
+    expect(phrases()[0][2]).toBe(key.mnemonic)
+  })
+
+  it('is kept when it is typed in beside another one, and sub-accounts stay with the first', async () => {
+    const first = await newKey('First')
+    await openVault([first])
+    const second = await newKey('Second')
+    const { account } = await call<{ account: Account }>(
+      onboarding,
+      'onboarding_validateMnemonic',
+      { mnemonic: `  ${second.mnemonic!.toUpperCase().replaceAll(' ', '\n')} ` },
+    )
+    await call(onboarding, 'onboarding_addToVault', { account })
+    expect(phrases().map((row) => row[2])).toEqual([first.mnemonic, second.mnemonic])
+
+    const sub = await call<{ account: Account; derivationIndex: number }>(
+      onboarding,
+      'onboarding_generateSubAccount',
+    )
+    expect(sub.derivationIndex).toBe(1)
+    expect(sub.account.pubkey).toBe(
+      (await accounts.createFromMnemonicAtIndex(first.mnemonic!, 1)).pubkey,
+    )
+  })
+
+  it('is refused with 12 words', async () => {
+    await expect(
+      call(onboarding, 'onboarding_validateMnemonic', {
+        mnemonic: 'abandon '.repeat(11) + 'about',
+      }),
+    ).rejects.toThrow('Invalid mnemonic')
+  })
+
+  it('is in the protected file that setup offers for a key that is not stored yet', async () => {
+    const made = await call<{ account: Account; mnemonic: string }>(
+      onboarding,
+      'onboarding_generateAccount',
+    )
+    await expect(call(onboarding, 'onboarding_buildRecoveryFile', {})).rejects.toThrow()
+    const { text } = await call<{ text: string }>(onboarding, 'onboarding_buildRecoveryFile', {
+      password: 'correct horse',
+    })
+    await loseEverything()
+    expect(await open(text, 'correct horse')).toMatchObject({ ok: true, restored: 1 })
+    expect(phrases()).toEqual([[made.account.pubkey, 'generated', made.mnemonic, 0]])
+  }, LOCKING_MS)
 })
 
 describe('keys that still need a backup', () => {

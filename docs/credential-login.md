@@ -11,8 +11,10 @@ phrase (Advanced) when possible.
 3. PIN: 4–8 digits.
 4. `salt = SHA-256("attentionx-credential-v1:" + email)`
 5. PBKDF2 password material: `password + ":" + pin` (both always required).
-6. `entropy = PBKDF2-SHA256(…, iterations=210000, dkLen=16)`
-7. BIP-39 12-word mnemonic from entropy → NIP-06 account (`type: generated`).
+6. `entropy = PBKDF2-SHA256(…, iterations=210000, dkLen=32)`
+7. BIP-39 24-word mnemonic from entropy → NIP-06 account (`type: generated`).
+   The words have the length every phrase here has. They are only as hard to
+   guess as the password and the PIN.
 8. Login checksum: `SHA-256(SHA-256(entropy))`, stored as
    `{ checksum, iterations }` (never email/password/PIN).
 

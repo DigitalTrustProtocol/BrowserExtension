@@ -118,6 +118,10 @@ Traversal uses `trustContext`. Evidence uses `scoreContext`. Both default to the
 
 `maxDepth` is capped at 7. When the option is omitted, the cap is 7. The product slider default is 4; that default is applied by the caller, not by this class.
 
+`maxDepth` is the degree of the subject. The people who are heard are one step nearer: with 4, what people up to three steps away say. The walk ends there. It does not look up whom the last ones trust, because nobody asks those, and they are more people than all the others together.
+
+In Attention every walk goes as far as the setting Max degree: scores, ratings, notes, and which key belongs to an account (`#walkBounds` in `src/background/backend.ts`). With 1 only the user's own answers count.
+
 `deadline` is how many degrees may start. `0` stops before degree 1. Passing the deadline sets `timeStop.truncated` to `time`. A hit from a degree that was allowed to start still stands.
 
 A missing observer, or a subject list with no known nodes, returns no scores. Unknown subject ids are omitted.

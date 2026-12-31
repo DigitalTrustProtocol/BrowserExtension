@@ -386,6 +386,8 @@ export class BindingResolver implements IResolveStrategy {
 
     if (this.releaseFoundSubjects() && this.stopWhenFound && this.circlePending.length === 0) return true // We got a hit!
 
+    // The people one step further are never asked, and there are more of them than of all the others.
+    if (this.degree >= this.maxDepth) return true
     this.layer = this.expandLayer(signerLayer, avatarLayer)
 
     return true // Not finished, continue the walk

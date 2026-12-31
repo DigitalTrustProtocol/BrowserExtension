@@ -4,7 +4,7 @@
  * format 'path' backtracks found subjects and stops at a score already recorded.
  * Subjects with no evidence stay in the result with degree 0.
  */
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import { WOT_MAX_DEGREE_DEFAULT } from '../shared/wot-max-degree'
 import { HeapTrustHarness, trustRecord } from './heap-test-harness'
@@ -240,5 +240,22 @@ describe.each(RESOLVERS)('$name walk', ({ create }) => {
     expect(step.result()).toEqual([])
     expect(step.resolveMulti(root, [], shared)).toEqual([])
     expect(step.resolveMulti('nobody', subjects, shared)).toEqual([])
+  })
+})
+
+describe('the end of the walk', () => {
+  it('does not read what the people at the last degree say about further ones', () => {
+    const graph = new HeapTrustHarness(depthGraph()).graph
+    const read = (id: string) => vi.spyOn(graph.getNode(id)!, 'getOut')
+    const [bob, carol] = [read('bob'), read('carol')]
+    for (const { create } of RESOLVERS) {
+      const walk = (maxDepth: number) =>
+        create().resolveMulti(root, ['post:id:missing', 'post:id:e'], options(graph, { maxDepth }))
+      walk(4)
+      expect(bob).toHaveBeenCalled()
+      expect(carol).not.toHaveBeenCalled()
+      walk(5)
+      expect(carol).toHaveBeenCalled()
+    }
   })
 })

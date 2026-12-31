@@ -1,3 +1,4 @@
+import { isDemoMode, onAppModeChange } from '../app-mode'
 import { t } from '../i18n'
 import { findAuthorNameRow, findProfileNameRoot } from '../scanner'
 import type { TrustSummary } from '../trust-summary'
@@ -7,6 +8,7 @@ import {
   TONE_COLORS,
   type FormatTrustScoreParts,
 } from '../../shared/trust-score-format'
+import { X_FONT } from './icons'
 
 export const SIGNAL_STYLE_ID = 'attentionx-signals'
 
@@ -90,15 +92,53 @@ const STYLE_TEXT =
   content: none !important;
 }`
 
+/**
+ * In Demo each mark next to a name has a "DEMO" tag, on posts, in lists, and on profiles.
+ * The trust is made up, but the accounts are real, and a picture of the page can be cut
+ * out and passed on: the tag goes along. It stands behind the button, or behind the pill
+ * where there is no button.
+ * A function, because `icons` needs this module and is not ready before it.
+ */
+const demoStyleText = (): string => `
+[data-attentionx-author-meta]:has([data-attentionx-chip], [data-attentionx-score]:not(.hidden))::after,
+[data-attentionx-connect-meta]:has([data-attentionx-chip], [data-attentionx-score]:not(.hidden))::after,
+[data-attentionx-profile-chip]::after,
+[data-attentionx-profile-score]:has([data-attentionx-score]:not(.hidden)):not(:has(~ [data-attentionx-profile-chip]))::after {
+  content: 'DEMO' !important;
+  display: inline-block;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: 14px;
+  margin: 0 0 0 3px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #0a66b7;
+  color: #fff;
+  font: 700 9px/14px ${X_FONT};
+  letter-spacing: .06em;
+  vertical-align: middle;
+}`
+
+const signalStyleText = (): string =>
+  isDemoMode() ? STYLE_TEXT + demoStyleText() : STYLE_TEXT
+
+let stopFollowingMode: (() => void) | undefined
+
 export function ensureSignalStylesheet(): void {
   if (document.getElementById(SIGNAL_STYLE_ID)) return
   const style = document.createElement('style')
   style.id = SIGNAL_STYLE_ID
-  style.textContent = STYLE_TEXT
+  style.textContent = signalStyleText()
   ;(document.head ?? document.documentElement).append(style)
+  stopFollowingMode ??= onAppModeChange(() => {
+    const current = document.getElementById(SIGNAL_STYLE_ID)
+    if (current) current.textContent = signalStyleText()
+  })
 }
 
 export function removeSignalStylesheet(): void {
+  stopFollowingMode?.()
+  stopFollowingMode = undefined
   document.getElementById(SIGNAL_STYLE_ID)?.remove()
 }
 

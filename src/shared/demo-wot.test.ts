@@ -22,7 +22,7 @@ import {
   demoWotAuthorHops,
   demoWotAuthorProfile,
   demoWotMissingChainMembers,
-  demoWotStatementContent,
+  demoWotNote,
   demoWotSubjectDegree,
   isDemoWotChainTwitterId,
   isDemoWotEvent,
@@ -661,119 +661,48 @@ describe('planDemoWotNetwork', () => {
   })
 })
 
-describe('demo statement quotes', () => {
-  const POLARITY_TEMPLATES = [
-    'Trusted this account.',
-    'Distrusted this account.',
-    'Neutral on this account.',
-    'Trusted this post.',
-    'I trust this account.',
+describe('demo notes', () => {
+  const extras = Array.from({ length: DEMO_WOT_DEGREE1_CHORUS }, (_, i) => ({
+    twitterId: String(1000 + i),
+    handle: `user${i}`,
+    lastSeen: 10 - i,
+  }))
+  const posts = [
+    { postId: '9002', authorTwitterId: chainMember('elonmusk').twitterId, lastSeen: 100 },
+    { postId: '8001', authorTwitterId: chainMember('spacex').twitterId, lastSeen: 50 },
+    { postId: '7001', authorTwitterId: '1001', lastSeen: 20 },
   ]
 
-  it('puts a subject-true sentence on every planned 37909 row', () => {
-    const plan = planDemoWotNetwork({ twitterIds: ['111', '222'] })
-    expect(plan.statements.length).toBeGreaterThan(0)
-    expect(
-      plan.statements.every((row) => row.content.trim().length > 8),
-    ).toBe(true)
-    expect(
-      plan.statements.some((row) => POLARITY_TEMPLATES.includes(row.content)),
-    ).toBe(false)
+  it('are placeholder text, so nobody seems to say what they never said', () => {
+    const placeholder = new Set(Array.from({ length: 24 }, (_, index) => demoWotNote(index)))
+    expect(placeholder.size).toBe(24)
+    // Not one word that says something in English about an account or a post.
+    for (const note of placeholder) {
+      expect(note).not.toMatch(/\b(the|this|is|are|not|account|post|trust|source|true|false|claims?)\b/i)
+    }
+    const { statements } = planDemoWotNetwork({ users: extras, posts })
+    expect(new Set(statements.map((row) => row.value)).size).toBe(3)
+    expect(new Set(statements.map((row) => row.subject.type)).size).toBe(3)
+    expect(statements.every((row) => placeholder.has(row.content))).toBe(true)
+    for (let n = 0; n < 200; n += 1) {
+      const grown = planDemoWotUserGrow({
+        twitterId: String(555_000 + n),
+        currentPubkey: demoOperatorPubkey(),
+        peerTwitterIds: ['9001', '9002', '9003'],
+      })
+      expect(grown.every((row) => placeholder.has(row.content))).toBe(true)
+    }
   })
 
-  it('quotes Elon and SpaceX in words about those accounts, not polarity labels', () => {
-    const plan = planDemoWotNetwork({
-      twitterIds: ['501', '502', '503', '504'],
-    })
-    const elonId = chainMember('elonmusk').twitterId
-    const spacexId = chainMember('spacex').twitterId
-    const elon = plan.statements.filter(
-      (row) => row.subject.type === 'user' && row.subject.twitterId === elonId,
-    )
-    const spacex = plan.statements.filter(
-      (row) =>
-        row.subject.type === 'user' && row.subject.twitterId === spacexId,
-    )
-    expect(elon.length).toBeGreaterThan(1)
-    expect(elon.some((row) => row.authorIndex === -1)).toBe(true)
-    expect(spacex.length).toBeGreaterThan(1)
-    expect(spacex.every((row) => row.authorIndex !== -1)).toBe(true)
-    expect(
-      elon.every((row) => /starship|launch|factory|engineering/i.test(row.content)),
-    ).toBe(true)
-    expect(
-      spacex.every((row) => /booster|launch|pad/i.test(row.content)),
-    ).toBe(true)
-    const uniqueElon = new Set(elon.map((row) => row.content))
-    const uniqueSpacex = new Set(spacex.map((row) => row.content))
-    expect(uniqueElon.size).toBe(elon.length)
-    expect(uniqueSpacex.size).toBe(spacex.length)
-  })
-
-  it('quotes Neutral and distrust on chain accounts without polarity templates', () => {
-    const extras = Array.from({ length: DEMO_WOT_DEGREE1_CHORUS }, (_, i) => ({
-      twitterId: String(1000 + i),
-      handle: `user${i}`,
-      lastSeen: 10 - i,
-    }))
-    const plan = planDemoWotNetwork({ users: extras })
-    const spacex = plan.statements.filter(
-      (row) =>
-        row.subject.type === 'user' &&
-        row.subject.twitterId === chainMember('spacex').twitterId &&
-        (row.value === '0' || row.value === '-1'),
-    )
-    expect(spacex.length).toBeGreaterThan(0)
-    expect(
-      spacex.every((row) => /booster|launch|pad/i.test(row.content)),
-    ).toBe(true)
-    expect(
-      spacex.some((row) => POLARITY_TEMPLATES.includes(row.content)),
-    ).toBe(false)
-  })
-
-  it('gives each hop-1 author a unique quote on Elon and SpaceX latest posts', () => {
-    const elonPosts = Array.from({ length: 3 }, (_, i) => ({
-      postId: String(9_000 + i),
-      authorTwitterId: chainMember('elonmusk').twitterId,
-      lastSeen: 100 + i,
-    }))
-    const spacexPosts = Array.from({ length: 2 }, (_, i) => ({
-      postId: String(8_000 + i),
-      authorTwitterId: chainMember('spacex').twitterId,
-      lastSeen: 50 + i,
-    }))
-    const plan = planDemoWotNetwork({
-      twitterIds: Array.from({ length: 8 }, (_, i) => String(1000 + i)),
-      posts: [...elonPosts, ...spacexPosts],
-    })
-    const elonLatest = plan.chain[0]!.latestPostId
-    const spacexLatest = plan.chain[1]!.latestPostId
-    const hop1 = hop1Authors(plan)
-    const elonOwner = chainMember('elonmusk').twitterId
-    const elonPostTrustees = hop1.filter(
-      (index) => plan.authors[index]?.twitterId !== elonOwner,
-    )
-    const elonLatestTrusts = plan.statements.filter(
-      (row) =>
-        row.subject.type === 'post' &&
-        row.subject.postId === elonLatest &&
-        row.value === '1',
-    )
-    const spacexLatestTrusts = plan.statements.filter(
-      (row) =>
-        row.subject.type === 'post' &&
-        row.subject.postId === spacexLatest &&
-        row.value === '1',
-    )
-    expect(elonLatestTrusts.length).toBe(elonPostTrustees.length)
-    expect(spacexLatestTrusts.length).toBe(hop1.length)
-    expect(new Set(elonLatestTrusts.map((row) => row.content)).size).toBe(
-      elonPostTrustees.length,
-    )
-    expect(new Set(spacexLatestTrusts.map((row) => row.content)).size).toBe(
-      hop1.length,
-    )
+  it('are all different in one list', () => {
+    const { statements } = planDemoWotNetwork({ users: extras, posts })
+    const about = new Map<string, string[]>()
+    for (const { subject, content } of statements) {
+      const key = JSON.stringify(subject)
+      about.set(key, [...(about.get(key) ?? []), content])
+    }
+    expect(Math.max(...[...about.values()].map((notes) => notes.length))).toBeGreaterThan(8)
+    for (const notes of about.values()) expect(new Set(notes).size).toBe(notes.length)
   })
 
   it('omits excluded operator twitter ids from extra authors', () => {
@@ -825,17 +754,6 @@ describe('demo statement quotes', () => {
     ).toBe(false)
   })
 
-  it('keeps demoWotStatementContent aligned with the plan', () => {
-    const plan = planDemoWotNetwork({ twitterIds: ['111'] })
-    const elon = plan.statements.find(
-      (row) =>
-        row.authorIndex === -1 &&
-        row.subject.type === 'user' &&
-        row.subject.twitterId === chainMember('elonmusk').twitterId,
-    )
-    expect(elon).toBeDefined()
-    expect(demoWotStatementContent(elon!, plan.chain)).toBe(elon!.content)
-  })
 })
 
 describe('demo author profiles', () => {

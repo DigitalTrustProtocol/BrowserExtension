@@ -1,13 +1,16 @@
 /** @vitest-environment happy-dom */
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { resetContentAppModeForTests, setAppModeForTests } from '../app-mode'
 import { resetContentI18nForTests } from '../i18n'
 import type { TrustSummary } from '../trust-summary'
 import {
   SIGNAL_STYLE_ID,
   authorChipLabel,
+  ensureSignalStylesheet,
   findDisplayNameElement,
   formatTrustScore,
   patternForTone,
+  removeSignalStylesheet,
   setAuthorTone,
   setConnectPeopleTone,
   setPostTone,
@@ -250,5 +253,29 @@ describe('post tone stamp', () => {
     expect(style).toContain('text-decoration: none !important')
     setPostTone(article, 'neutral')
     expect(article.dataset.attentionxPostTone).toBeUndefined()
+  })
+})
+
+describe('the DEMO tag', () => {
+  const sheet = () => document.getElementById(SIGNAL_STYLE_ID)?.textContent ?? ''
+
+  it('is there in Demo only, and follows the mode while the page stays open', () => {
+    resetContentAppModeForTests()
+    removeSignalStylesheet()
+    ensureSignalStylesheet()
+    expect(sheet()).not.toContain('DEMO')
+    setAppModeForTests('demo')
+    expect(sheet()).toContain("content: 'DEMO'")
+    expect(sheet()).toContain('9px/14px Chirp')
+    setAppModeForTests('production')
+    expect(sheet()).not.toContain('DEMO')
+    // Taken away, it does not come back by itself.
+    removeSignalStylesheet()
+    setAppModeForTests('demo')
+    expect(document.getElementById(SIGNAL_STYLE_ID)).toBeNull()
+    ensureSignalStylesheet()
+    expect(sheet()).toContain("content: 'DEMO'")
+    resetContentAppModeForTests()
+    removeSignalStylesheet()
   })
 })

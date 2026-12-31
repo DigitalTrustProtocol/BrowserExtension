@@ -91,59 +91,41 @@ const DEMO_RATING_PRESETS: ReadonlyArray<{
   { score: '0', labels: ['spam'] },
 ]
 
-/** Short signed-body quotes for StatementScan. Not polarity templates. */
-const DEMO_ACCOUNT_TRUST_QUOTES = [
-  'Followed this account through years of public posts.',
-  'Writes clearly and corrects the record when called out.',
-  'Primary sources usually match what they claim here.',
-  'Keeps a consistent voice across news and product drops.',
-  'Useful signal; skips the pile-on when facts are thin.',
+/**
+ * The notes are placeholder text on purpose. The accounts in Demo are real ones from
+ * the timeline, and nobody may read here what they never said.
+ */
+const DEMO_NOTES = [
+  'Lorem ipsum dolor sit amet, consectetur adipiscing elit.',
+  'Sed do eiusmod tempor incididunt ut labore.',
+  'Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip.',
+  'Duis aute irure dolor.',
+  'Excepteur sint occaecat cupidatat non proident.',
+  'Curabitur pretium tincidunt lacus, nulla gravida orci a odio.',
+  'Nullam varius, turpis et commodo pharetra.',
+  'Integer in mauris eu nibh euismod gravida, duis ac tellus et risus vulputate vehicula.',
+  'Donec lobortis risus a elit.',
+  'Etiam tempor, ut ullamcorper ligula eu tempor congue.',
+  'Praesent dapibus neque id cursus faucibus.',
+  'Aliquam erat volutpat.',
+  'Vestibulum ante ipsum primis in faucibus orci luctus et ultrices posuere cubilia.',
+  'Morbi interdum mollis sapien.',
+  'Phasellus lacinia, magna a ullamcorper laoreet.',
+  'Pellentesque habitant morbi tristique senectus et netus.',
+  'Maecenas mattis tortor id nulla.',
+  'Quisque nisl felis, venenatis tristique, dignissim in, ultrices sit amet, augue.',
+  'Proin sodales libero eget ante.',
+  'Nunc feugiat mi a tellus consequat imperdiet.',
+  'Vivamus vestibulum nulla nec ante.',
+  'Fusce nec tellus sed augue semper porta.',
+  'Class aptent taciti sociosqu ad litora torquent per conubia nostra.',
+  'Suspendisse in justo eu magna luctus suscipit.',
 ] as const
 
-const DEMO_ACCOUNT_DISTRUST_QUOTES = [
-  'Repeats claims that fall apart under a short check.',
-  'This account often amplifies rumors without sources.',
-  'Track record here is too noisy to rely on.',
-  'Headline energy, little that holds up later.',
-] as const
-
-const DEMO_ACCOUNT_NEUTRAL_QUOTES = [
-  'Neither endorsed nor opposed; watching this account.',
-  'Still collecting signal before taking a side.',
-] as const
-
-const DEMO_POST_TRUST_QUOTES = [
-  'This post matches their usual reporting, with sources attached.',
-  'The numbers in this post check out against public records.',
-  'Clear write-up; worth keeping in the timeline.',
-  'Specific claim, dated, and easy to verify.',
-] as const
-
-const DEMO_POST_DISTRUST_QUOTES = [
-  'This post overstates the claim without linking evidence.',
-  'Headline and body do not match; skipping it.',
-  'Looks like engagement bait more than a source.',
-] as const
-
-const DEMO_POST_NEUTRAL_QUOTES = [
-  'Holding judgment on this post until more context lands.',
-  'Neither endorsed nor opposed; watching this thread.',
-] as const
-
-const DEMO_HOP_TRUST_QUOTES = [
-  'Signs from a stable key and does not bounce identities.',
-  'This author has been a reliable hop in the local graph.',
-  'Consistent signer; worth following for further evidence.',
-] as const
-
-const DEMO_HOP_DISTRUST_QUOTES = [
-  'This key hops around too much to treat as a stable hop.',
-  'Signatures are fine; the judgment behind them is not.',
-] as const
-
-const DEMO_HOP_NEUTRAL_QUOTES = [
-  'Keeping this hop visible without treating it as a path.',
-] as const
+/** The same author always writes the same note. In one list no two are the same. */
+export function demoWotNote(authorIndex: number): string {
+  return DEMO_NOTES[(Math.max(-1, authorIndex) + 1) % DEMO_NOTES.length]!
+}
 
 /**
  * Distinct names for StatementScan. Index-stable so re-seeds keep the same
@@ -217,278 +199,6 @@ export function demoWotAuthorProfile(
     fromAuthor ||
     (n < DEMO_AUTHOR_NAMES.length ? person : `${person} ${n + 1}`)
   return { name, display_name: name }
-}
-
-/**
- * Hop-1 StatementScan lists ~20 authors (plus root on Elon). Each sentence
- * must stay unique after truncation — distinct openings, subject-true.
- */
-const DEMO_CHAIN_ACCOUNT_TRUST: Readonly<Record<string, readonly string[]>> = {
-  elonmusk: [
-    'Followed this account through Starship tests and product launches.',
-    'Engineering updates from this account usually land before the press.',
-    'Watches launches and factory progress in public, in real time.',
-    'Factory and flight notes here are the ones that hold up later.',
-    'Starship stack talk here shows up before the evening recaps.',
-    'Launch holds posted here match the range clock, not rumors.',
-    'Factory floor clips from this account beat second-hand photos.',
-    'Engineering cadence here is the one suppliers actually cite.',
-    'Starship tile notes from this account match the close-ups.',
-    'Launch windows posted here line up with the public manifest.',
-    'Factory Giga updates here stay specific enough to check.',
-    'Engineering stills from this account match the pad cameras.',
-    'Starship catch talk here tracks the tower video, not leaks.',
-    'Launch delays posted here match the weather call, not spin.',
-    'Factory vehicle counts here are the ones that hold up later.',
-    'Engineering Raptor notes from this account match static-fires.',
-    'Starship rollouts posted here match the crawler shots.',
-    'Launch T-0 calls from this account match the webcast audio.',
-    'Factory energy notes here line up with what owners report.',
-    'Engineering grid-fin talk here matches the landing burns.',
-    'Starship heat-shield posts here match the recovered tiles.',
-    'Launch fairing notes from this account match recovery ships.',
-    'Factory Cybertruck clips here match what lots already showed.',
-    'Engineering orbit calls from this account match tracking sites.',
-  ],
-  spacex: [
-    'Tracks reusable booster work and actual flight cadence here.',
-    'Launch manifests from this account match what actually flew.',
-    'Pad and booster notes here beat most second-hand recaps.',
-    'Booster serials posted here match the ones on the droneship.',
-    'Launch cadence notes from this account match the public log.',
-    'Pad camera stills here are the ones journalists grab first.',
-    'Booster catch talk from this account matches the tower video.',
-    'Launch holds posted here match the range, not a rumor mill.',
-    'Pad tanking photos here match the T-minus webcast.',
-    'Booster grid-fin notes here match the landing burn footage.',
-    'Launch window posts from this account match the customer sheet.',
-    'Pad flame-trench stills here match the T-0 cameras.',
-    'Booster splashdown times here match the public tracker.',
-    'Launch fairing notes from this account match recovery ships.',
-    'Pad chopsticks timing here matches the tower cameras.',
-    'Booster engine-out notes here match the landing footage.',
-    'Launch max-Q calls from this account match the public audio.',
-    'Pad weather delays here match the range call that morning.',
-    'Booster interstage clips here match the staging camera.',
-    'Launch payload mass here matches the customer filing.',
-    'Pad crane stills from this account match the stack that day.',
-    'Booster heat-shield notes here match the recovered hardware.',
-    'Launch orbit calls from this account match tracking sites.',
-    'Pad stack photos here match the crawler shots, not mocks.',
-  ],
-  tesla: [
-    'Vehicle and energy numbers from this account are easy to verify.',
-    'Product drops here line up with what owners report.',
-    'Delivery and safety notes from this account stay specific.',
-    'Factory output posts here match the last public filing.',
-    'Owner-app notes from this account show up in the wild first.',
-    'Energy storage figures here are the ones installers cite.',
-    'Safety recall language from this account matches the docket.',
-    'Delivery photos here match lots that were already public.',
-    'Range numbers posted here match independent winter tests.',
-    'Energy pack claims here match the installer data sheets.',
-    'Factory shift notes from this account match the lot photos.',
-    'Safety scores posted here match the public crash tests.',
-    'Delivery week claims here match what lots already showed.',
-    'Owner software notes from this account match the app changelog.',
-    'Energy site photos here match the permits already filed.',
-    'Factory paint codes posted here match the VINs that shipped.',
-    'Safety belt notes from this account match the recall list.',
-    'Delivery truck stills here match the public lot cameras.',
-    'Owner charge-time claims here match third-party logs.',
-    'Energy megapack counts here match the interconnection filings.',
-    'Factory robot stills from this account match the tour video.',
-    'Safety foam notes here match the public tear-down photos.',
-    'Delivery rail-car counts here match the freight filings.',
-    'Owner FSD clips from this account match the build notes.',
-  ],
-  nasa: [
-    'Mission updates from this account match the public briefings.',
-    'Imagery and timelines here are the ones journalists cite.',
-    'Flight events posted here match the official clock.',
-    'Briefing slides from this account match the streamed audio.',
-    'Pad camera stills here match the launch director call.',
-    'Orbit insertion notes from this account match tracking sites.',
-    'Crew timeline posts here match the public flight plan.',
-    'Recovery photos here match the ships that were already named.',
-    'Launch window posts here match the range schedule that day.',
-    'Pad tanking stills from this account match the webcast clock.',
-    'Orbit trim notes here match the public tracking sheet.',
-    'Crew sleep slots posted here match the flight-plan PDF.',
-    'Recovery helicopter stills here match the named ships.',
-    'Briefing audio from this account matches the slide deck.',
-    'Pad flame-trench shots here match the T-0 cameras.',
-    'Orbit tracking calls here match independent observers.',
-    'Crew EVA notes posted here match the public timeline.',
-    'Recovery weather holds here match the range call.',
-    'Briefing Q&A from this account matches the streamed tape.',
-    'Pad countdown calls here match the launch director audio.',
-    'Orbit beacon notes from this account match the NORAD sheet.',
-    'Crew hatch times posted here match the flight events log.',
-    'Recovery splashdown stills here match the helicopter video.',
-    'Briefing maps from this account match the public ground track.',
-  ],
-}
-
-const DEMO_CHAIN_ACCOUNT_DISTRUST: Readonly<Record<string, readonly string[]>> = {
-  elonmusk: [
-    'Launch claims from this account often outrun the pad clock.',
-    'Factory counts posted here do not match the lot photos later.',
-    'Starship notes here skip the holds that actually happened.',
-    'Engineering updates from this account fade when the webcast starts.',
-    'Launch windows posted here keep slipping without a range call.',
-    'Factory output talk here is louder than the public filings.',
-    'Starship catch talk here outruns the tower cameras.',
-    'Engineering Raptor counts here do not match the static-fire notes.',
-  ],
-  spacex: [
-    'Booster serials posted here often fail to match the droneship.',
-    'Launch holds from this account lag the range clock.',
-    'Pad camera stills here get recaptioned after the webcast.',
-    'Booster catch talk from this account outruns the tower video.',
-    'Launch cadence notes here do not match the public log.',
-    'Pad tanking photos here skip the T-minus holds that counted.',
-    'Booster splashdown times here miss the public tracker.',
-    'Launch window posts from this account drift from the customer sheet.',
-  ],
-  tesla: [
-    'Vehicle range claims from this account miss independent winter tests.',
-    'Energy pack figures here do not match installer data sheets.',
-    'Factory output posts here overshoot the last public filing.',
-    'Delivery photos here recaption lots that were already public.',
-    'Safety recall language from this account lags the docket.',
-    'Owner-app notes here skip the changelog that actually shipped.',
-    'Energy megapack counts here drift from interconnection filings.',
-    'Factory robot stills from this account do not match the tour video.',
-  ],
-  nasa: [
-    'Mission updates from this account lag the public briefings.',
-    'Imagery posted here gets recaptioned after the flight log.',
-    'Flight events here drift from the official clock.',
-    'Briefing slides from this account skip the streamed Q&A.',
-    'Pad camera stills here miss the launch director call.',
-    'Orbit insertion notes from this account miss tracking sites.',
-    'Crew timeline posts here drift from the public flight plan.',
-    'Recovery photos here name ships that were not on station.',
-  ],
-}
-
-const DEMO_CHAIN_ACCOUNT_NEUTRAL: Readonly<Record<string, readonly string[]>> = {
-  elonmusk: [
-    'Watching Starship notes from this account without picking a side.',
-    'Launch cadence here is still too mixed to call.',
-    'Factory clips from this account need another quarter of context.',
-    'Engineering grid-fin talk here is interesting, not yet a call.',
-    'Starship tile posts here are worth tracking, not endorsing.',
-    'Launch holds posted here are on the clock; judgment can wait.',
-    'Factory energy notes here are still settling against owner reports.',
-    'Engineering orbit calls from this account are in the mix, not a vote.',
-  ],
-  spacex: [
-    'Booster notes from this account are still settling against the log.',
-    'Launch manifests here are worth tracking, not a call yet.',
-    'Pad stills from this account need the webcast before a side.',
-    'Booster catch frames here are mixed until the tower video lands.',
-    'Launch holds posted here match the range some days, not others.',
-    'Pad chopsticks timing here is interesting, not a verdict.',
-    'Booster grid-fin notes here are in the mix, not a vote.',
-    'Launch payload mass here waits on the customer filing.',
-  ],
-  tesla: [
-    'Vehicle numbers from this account are still settling against filings.',
-    'Energy storage figures here are worth tracking, not a call.',
-    'Factory shift notes here need another quarter of lot photos.',
-    'Delivery week claims here are mixed until lots confirm.',
-    'Safety scores posted here wait on the next crash-test round.',
-    'Owner software notes here are interesting, not a verdict.',
-    'Energy site photos here are on the permits, not a side.',
-    'Factory paint codes posted here are in the mix, not a vote.',
-  ],
-  nasa: [
-    'Mission notes from this account are still settling against briefings.',
-    'Imagery here is worth tracking, not a call yet.',
-    'Flight events posted here wait on the official clock.',
-    'Briefing audio from this account is mixed until the slides land.',
-    'Pad stills here are interesting, not a verdict.',
-    'Orbit trim notes here are in the mix, not a vote.',
-    'Crew sleep slots posted here wait on the flight-plan PDF.',
-    'Recovery weather holds here match the range some days, not others.',
-  ],
-}
-
-const DEMO_CHAIN_POST_TRUST: Readonly<Record<string, readonly string[]>> = {
-  elonmusk: [
-    'This update matches the flight test that actually happened.',
-    'Factory photo and caption line up with the public timeline.',
-    'Landing clip in this post matches the webcast clock.',
-    'Booster serial in this caption matches the one that flew.',
-    'Pad hold noted here matches the public countdown.',
-    'Raptor count in this post matches the static-fire notes.',
-    'Starship stack photo here matches the tower cameras that day.',
-    'Heat-tile notes in this post match what the close-up showed.',
-    'Orbit call in this caption matches the tracking sites.',
-    'Catch-attempt stills here match the tower cameras.',
-    'Engine-out note in this post matches the landing footage.',
-    'Weather delay in this caption matches the range call.',
-    'Payload mass here matches the customer sheet.',
-    'Ship number in this caption matches the stack that rolled.',
-    'Chopsticks timing in this post matches the tower video.',
-    'Splashdown time here matches the public tracker.',
-    'Grid-fin stills in this post match the landing burn.',
-    'Tanking photo here matches the T-minus webcast.',
-    'Fairing note in this caption matches the recovery ships.',
-    'Interstage clip here matches the staging camera.',
-    'Launch window in this post matches the range schedule.',
-    'Crane still here matches the stack that morning.',
-    'Flame-trench photo here matches the T-0 cameras.',
-    'Max-Q call in this caption matches the public audio.',
-  ],
-  spacex: [
-    'This launch note matches the booster that actually flew.',
-    'Pad camera and caption agree; keeping the post.',
-    'Booster serial in this post matches the droneship photo.',
-    'Launch hold here matches the range clock, not a rumor.',
-    'Pad tanking still in this post matches the webcast.',
-    'Booster catch frame here matches the tower video.',
-    'Launch window in this caption matches the customer sheet.',
-    'Pad flame-trench shot here matches T-0 cameras.',
-    'Booster splashdown time in this post matches the tracker.',
-    'Launch fairing note here matches the recovery ships.',
-    'Pad chopsticks clip in this post matches the tower.',
-    'Booster engine-out note here matches landing footage.',
-    'Launch max-Q call in this caption matches the audio.',
-    'Pad weather delay here matches the morning range call.',
-    'Booster interstage still in this post matches staging.',
-    'Launch payload figure here matches the filing.',
-    'Pad crane photo in this post matches the stack that day.',
-    'Booster grid-fin still here matches the landing burn.',
-    'Launch orbit call in this caption matches tracking sites.',
-    'Pad stack photo here matches the crawler shots.',
-    'Booster heat-shield note in this post matches hardware.',
-    'Launch cadence claim here matches the public log.',
-    'Pad countdown in this caption matches the webcast clock.',
-    'Booster droneship name here matches the recovery track.',
-  ],
-  tesla: [
-    'This product note matches what owners already reported.',
-    'The figure in this post matches the last public filing.',
-    'Delivery photo here matches lots that were already public.',
-    'Safety note in this caption matches the recall docket.',
-    'Energy figure in this post matches installer sheets.',
-    'Factory output claim here matches the quarterly filing.',
-    'Owner-app screenshot here matches what shipped that week.',
-    'Range number in this caption matches independent tests.',
-  ],
-  nasa: [
-    'This mission note matches the public briefing clock.',
-    'Image and caption agree with the flight events log.',
-    'Crew time in this post matches the published flight plan.',
-    'Pad still here matches the launch director call.',
-    'Orbit insertion note in this caption matches tracking.',
-    'Recovery photo here matches the named ships.',
-    'Briefing slide in this post matches the streamed audio.',
-    'Timeline in this caption matches the official clock.',
-  ],
 }
 
 export interface DemoWotChainMember {
@@ -569,7 +279,7 @@ export interface DemoWotPlannedStatement {
   subject: DemoWotSubjectRef
   value: TrustValue
   context: string
-  /** Signed kind 37909 `content` — StatementScan quote. Never empty in the plan. */
+  /** The note: placeholder text, never empty. */
   content: string
 }
 
@@ -798,120 +508,7 @@ function splitExtrasByHop(
   ]
 }
 
-/**
- * Dense quote slot so hop-1 authors (Elon + extras) do not collide.
- * Root (`-1`) is 0; live Elon lists occupy consecutive slots after that.
- */
-function denseQuoteSlot(authorIndex: number): number {
-  if (authorIndex < 0) return 0
-  return authorIndex + 1
-}
-
-/** One unique sentence per co-appearing author when `pool.length` covers the list. */
-function pickUniqueQuote(pool: readonly string[], authorIndex: number): string {
-  return pool[denseQuoteSlot(authorIndex) % pool.length]!
-}
-
-function quotesForValue(
-  value: TrustValue,
-  trust: readonly string[],
-  distrust: readonly string[],
-  neutral: readonly string[],
-): readonly string[] {
-  switch (value) {
-    case '1':
-      return trust
-    case '-1':
-      return distrust
-    case '0':
-    case '':
-      return neutral
-    default: {
-      const _exhaustive: never = value
-      return _exhaustive
-    }
-  }
-}
-
-function chainHandleForUser(
-  twitterId: string,
-  chain: readonly Pick<DemoWotChainMember, 'handle' | 'twitterId'>[],
-): string | undefined {
-  return chain.find((member) => member.twitterId === twitterId)?.handle
-}
-
-function chainHandleForPost(
-  postId: string,
-  chain: readonly Pick<DemoWotResolvedChainMember, 'handle' | 'postIds'>[],
-): string | undefined {
-  return chain.find((member) => member.postIds.includes(postId))?.handle
-}
-
-/**
- * Deterministic kind 37909 `content` for a planned demo statement.
- * Subject-true sentences for StatementScan; never polarity templates.
- * Unique per author on a live list (re-seed via SEED_DEMO_WOT).
- */
-export function demoWotStatementContent(
-  row: Pick<DemoWotPlannedStatement, 'authorIndex' | 'subject' | 'value'>,
-  chain: readonly Pick<
-    DemoWotResolvedChainMember,
-    'handle' | 'twitterId' | 'postIds'
-  >[] = DEMO_WOT_CHAIN.map((member) => ({ ...member, postIds: [] })),
-): string {
-  switch (row.subject.type) {
-    case 'user': {
-      const handle = chainHandleForUser(row.subject.twitterId, chain)
-      const chainTrust =
-        handle !== undefined ? DEMO_CHAIN_ACCOUNT_TRUST[handle] : undefined
-      const chainDistrust =
-        handle !== undefined ? DEMO_CHAIN_ACCOUNT_DISTRUST[handle] : undefined
-      const chainNeutral =
-        handle !== undefined ? DEMO_CHAIN_ACCOUNT_NEUTRAL[handle] : undefined
-      return pickUniqueQuote(
-        quotesForValue(
-          row.value,
-          chainTrust ?? DEMO_ACCOUNT_TRUST_QUOTES,
-          chainDistrust ?? DEMO_ACCOUNT_DISTRUST_QUOTES,
-          chainNeutral ?? DEMO_ACCOUNT_NEUTRAL_QUOTES,
-        ),
-        row.authorIndex,
-      )
-    }
-    case 'post': {
-      const handle = chainHandleForPost(row.subject.postId, chain)
-      const chainTrust =
-        handle !== undefined ? DEMO_CHAIN_POST_TRUST[handle] : undefined
-      return pickUniqueQuote(
-        quotesForValue(
-          row.value,
-          chainTrust ?? DEMO_POST_TRUST_QUOTES,
-          DEMO_POST_DISTRUST_QUOTES,
-          DEMO_POST_NEUTRAL_QUOTES,
-        ),
-        row.authorIndex,
-      )
-    }
-    case 'p':
-      return pickUniqueQuote(
-        quotesForValue(
-          row.value,
-          DEMO_HOP_TRUST_QUOTES,
-          DEMO_HOP_DISTRUST_QUOTES,
-          DEMO_HOP_NEUTRAL_QUOTES,
-        ),
-        row.authorIndex,
-      )
-    default: {
-      const _exhaustive: never = row.subject
-      return _exhaustive
-    }
-  }
-}
-
-type DemoWotStatementDraft = Omit<DemoWotPlannedStatement, 'content'> & {
-  content?: string
-}
+type DemoWotStatementDraft = Omit<DemoWotPlannedStatement, 'content'>
 
 /**
  * Builds a deterministic multi-hop WoT plan:
@@ -935,8 +532,7 @@ type DemoWotStatementDraft = Omit<DemoWotPlannedStatement, 'content'> & {
  * - remaining observed users/posts fill the statement budget
  *   (user:id only from `avatars`; post:id only from observed `posts`
  *   whose author is already in that set — trust statements only, no ratings)
- * - every kind 37909 row carries a short `content` quote unique per author
- *   on a live list (re-seed via SEED_DEMO_WOT)
+ * - every row has a note of placeholder text, a different one per author
  * - authors get kind-0 name from identity chrome (re-seed via SEED_DEMO_WOT)
  * - no entity trusts itself (own `p`, own `user:id`, or own post)
  * - extras omit the operator's active/bound X id (root, not a demo extra)
@@ -1073,8 +669,7 @@ export function planDemoWotNetwork(input: {
       personId === undefined ? undefined : `${row.authorIndex}:${personId}`
     if (claim && claimedPerson.has(claim)) return true
     if (statements.length >= DEMO_WOT_MAX_STATEMENTS) return false
-    const content = (row.content ?? demoWotStatementContent(row, resolvedChain)).trim()
-    statements.push({ ...row, content })
+    statements.push({ ...row, content: demoWotNote(row.authorIndex) })
     if (claim) claimedPerson.add(claim)
     if (row.subject.type === 'post') usedPostIds.add(row.subject.postId)
     return true
@@ -1215,12 +810,7 @@ export function planDemoWotNetwork(input: {
         if (keepOne && matches.length < 2) return false
         const flip = matches[matches.length - 1]
         if (flip === undefined) return false
-        const row = statements[flip]!
-        const next = { ...row, value: polarity }
-        statements[flip] = {
-          ...next,
-          content: demoWotStatementContent(next, resolvedChain),
-        }
+        statements[flip] = { ...statements[flip]!, value: polarity }
         return true
       }
 
@@ -1250,11 +840,7 @@ export function planDemoWotNetwork(input: {
     const rewrite = (index: number, value: TrustValue): void => {
       const row = statements[index]
       if (!row || row.value === value) return
-      const next = { ...row, value }
-      statements[index] = {
-        ...next,
-        content: demoWotStatementContent(next, resolvedChain),
-      }
+      statements[index] = { ...row, value }
     }
     for (let index = statements.length - 1; index >= 0; index -= 1) {
       const row = statements[index]
@@ -1820,11 +1406,7 @@ function growStatement(
     authorPubkey: author,
     subjectTwitterId,
     value,
-    content: demoWotStatementContent({
-      authorIndex: hashDigits(author),
-      subject: { type: 'user', twitterId: subjectTwitterId },
-      value,
-    }),
+    content: demoWotNote(hashDigits(author)),
   }
 }
 

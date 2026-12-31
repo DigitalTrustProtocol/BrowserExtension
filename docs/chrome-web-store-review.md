@@ -6,7 +6,7 @@ This is a policy check, not legal advice. The extension was read, not run.
 
 ## Verdict
 
-**Everything that must be done is done.** Item 9 and the last part of item 10 are recommended. The risk is user data: since 1 August 2026 Google
+**Everything that must be done is done.** Item 9 is recommended. The risk is user data: since 1 August 2026 Google
 enforces stricter rules on disclosure, consent, and collecting only what the purpose needs
 ([announcement](https://developer.chrome.com/blog/cws-policy-updates-2026)).
 
@@ -21,7 +21,7 @@ enforces stricter rules on disclosure, consent, and collecting only what the pur
 | 7 | Ask before the first automatic public confirmation | **Done** | Purple Nickel |
 | 8 | Say "public" where the user trusts and rates | **Done** | Purple Nickel |
 | 9 | Allow only encrypted relay connections | Should | Purple Copper |
-| 10 | Rename Impersonate, and rethink made-up statements by real people | **Name done** | Red Nickel and related |
+| 10 | Rename Impersonate, and rethink made-up statements by real people | **Done** | Red Nickel and related |
 | 11 | Remove test and unused code from the live build | **Done** | Slower review |
 | 12 | Small package and wording fixes | Could | - |
 
@@ -79,9 +79,9 @@ see this. It is published after a short wait, so you can still change your mind.
 **9. Encrypted connections.** The manifest allows `ws:` and `http:` to any address, and users can add `ws://` relays.
 Allow only `wss:` and `https:` in the live build, with `ws://localhost` as the exception if you need it.
 
-**10. Impersonate and Demo.** The button is only in Demo, and is now called "View as". Still open: Demo
-gives real accounts invented quotes, such as "often amplifies rumors". Use invented people where possible, and mark
-every Demo result on X as sample data.
+**10. Impersonate and Demo: done.** The button is only in Demo, and is now called "View as". The notes in Demo are
+placeholder text ("Lorem ipsum"), so no real account seems to say what it never said. Who trusts whom is still made
+up with the accounts on the timeline. Every mark on X has a "DEMO" tag in Demo. The cards on X, and Path and Graph, say "Demo: made up. Nobody really said this."
 
 **11. Leftovers in the live build: done.** `LIVE_BUILD` (`src/shared/build.ts`) leaves these out of the build for users.
 The development build keeps them:

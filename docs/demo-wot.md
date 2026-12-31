@@ -92,7 +92,22 @@ Kind `37914` rates only the latest observed post of each chain account.
 Elon and SpaceX posts are rated from hop 1. Tesla's latest is hop 2. NASA's
 latest is hop 3. Missing posts stay missing.
 
-Statements carry a short `content` quote and the `test:attentionx-demo` tag.
+Statements carry the `test:attentionx-demo` tag and a note of placeholder text
+(`demoWotNote`: "Lorem ipsum dolor sit amet …"). The accounts are real ones from the
+timeline. Who trusts whom is random and only a picture, but a readable note would put
+words in their mouths. The rule: people we invented may write something readable, as
+on the website and in the store pictures. Accounts we do not control get placeholder
+text, also where it is clear that it is Demo. Demo itself has no invented people: it gives
+accounts of the timeline an invented signer. The same author always writes the same note, and no two in one
+list are the same.
+
+On X each mark next to a name has a blue "DEMO" tag, on posts, in lists, and on profiles
+(`demoStyleText` in `src/content/ui/signals.ts`), so a picture cut out of the page shows
+it too. It is only style: it comes and goes with the mode, and nothing of X moves.
+
+"Demo: made up. Nobody really said this." (`content.demoMadeUp`) is on the user card,
+the score card, and the star card on X, and on Path and Graph. The windows to trust and
+to rate say it in their own notice, and the side panel has "Demo mode" at the top.
 Signatures are the unsigned demo sentinel (`sig` of 128 zeros). Ingest does
 not verify that signature.
 
@@ -142,9 +157,10 @@ script does not replace `SEED_DEMO_WOT`.
 
 ## Do not reintroduce
 
-1. Anonymous author grids that never sign as Elon.
-2. A root trust of SpaceX, Tesla, or NASA that collapses their hop.
-3. Invented `post:id` values.
-4. `bindIdentity` / `demoActorPubkey` aliasing inside `putIdentityChrome`.
-5. Writing `eventNpub`, `postNpub`, or `proofSource` onto `avatars`.
-6. Signing demo ingest with the vault, or enqueueing demo events to relays.
+1. Notes that say something about a real account or post.
+2. Anonymous author grids that never sign as Elon.
+3. A root trust of SpaceX, Tesla, or NASA that collapses their hop.
+4. Invented `post:id` values.
+5. `bindIdentity` / `demoActorPubkey` aliasing inside `putIdentityChrome`.
+6. Writing `eventNpub`, `postNpub`, or `proofSource` onto `avatars`.
+7. Signing demo ingest with the vault, or enqueueing demo events to relays.

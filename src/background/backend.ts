@@ -199,6 +199,7 @@ import {
   DEMO_WOT_MAX_STATEMENTS,
   demoWotAuthorProfile,
   demoWotMissingChainMembers,
+  demoWotNote,
   DEMO_TALLY_WITNESS_IDS,
   isDemoWotChainTwitterId,
   isDemoWotEvent,
@@ -9457,7 +9458,7 @@ export class AttentionXBackend {
         authorPubkey: rootPubkey,
         subject: { type: 'p', value: pubkey },
         value: '1',
-        content: 'Opens this tally witness at the same degree as the others.',
+        content: demoWotNote(index),
         createdAt: createdAt + created,
         validate: index === 0,
       })

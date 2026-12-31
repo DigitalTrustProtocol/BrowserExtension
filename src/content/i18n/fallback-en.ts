@@ -15,8 +15,9 @@ export const CONTENT_EN: Record<string, string> = {
   'content.resolution.mixed': 'Mixed trust',
   'content.resolution.none': 'No trust evidence',
   'content.publishError': 'Could not publish feedback',
+  'content.demoMadeUp': 'Demo: made up. Nobody really said this.',
   'content.demoNotice':
-    'Demo mode — this trust stays on your device and is not published to relays.\nThis trust will be deleted when entering Live mode.',
+    'Demo mode — made up, nobody really said this.\nYour own trust stays on your device and is deleted when you switch to Live.',
   'content.card.trust': 'Trust',
   'content.card.distrust': 'Distrust',
   'content.card.neutral': 'Neutral',
@@ -81,7 +82,7 @@ export const CONTENT_EN: Record<string, string> = {
   'content.rating.clear': 'Retract my rating',
   'content.rating.openPanelError': 'Could not open the panel',
   'content.rating.demoNotice':
-    'Demo mode — this rating stays on your device and is not published to relays.',
+    'Demo mode — these ratings are made up. Yours stays on your device and is not published.',
   'content.card.openPanel': 'Open in the panel',
   'content.gutter.openPost': 'Open this post in the panel',
   'content.dialog.title': 'Trust statement',

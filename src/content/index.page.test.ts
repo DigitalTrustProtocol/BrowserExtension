@@ -342,6 +342,9 @@ describe('content script on an X page', () => {
     await tick(1_200)
     expect(readConsentDataset(document)).toBe(true)
     expect(readTrustFiltersDataset(document)).toEqual(trustFilters)
+    // Slow storage: let it finish starting. Otherwise it never hears that the test is
+    // over, and puts its marks on the posts of the next tests.
+    await tick(8_000)
   })
 
   it('names the signed-in user by number when a narrow page shows no handle', async () => {

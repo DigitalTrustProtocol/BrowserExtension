@@ -10,6 +10,7 @@ import {
   type GraphDeepLink,
   type GraphViewMessage,
 } from '../../shared/graph-deeplink'
+import { APP_MODE_STORAGE_KEY, parseAppMode } from '../../shared/app-mode'
 import { applyApplicationTabTitle } from '../application-tab-title'
 import {
   isPageColorScheme,
@@ -88,6 +89,7 @@ export default function GraphPage({
     initialFocusId(deepLink),
   )
   const [graphStale, setGraphStale] = useState(false)
+  const [demo, setDemo] = useState(false)
   const [localRefreshToken, setLocalRefreshToken] = useState(0)
   const [xColorScheme, setXColorScheme] = useState<PageColorScheme>()
   const [systemScheme, setSystemScheme] = useState<PageColorScheme>(() =>
@@ -101,13 +103,14 @@ export default function GraphPage({
 
   useEffect(() => {
     void chrome.storage.local
-      .get([GRAPH_VIEW_SETTINGS_KEY, X_PAGE_COLOR_SCHEME_KEY])
+      .get([GRAPH_VIEW_SETTINGS_KEY, X_PAGE_COLOR_SCHEME_KEY, APP_MODE_STORAGE_KEY])
       .then((stored) => {
         setSettings(
           graphSettingsForNewTab(stored[GRAPH_VIEW_SETTINGS_KEY]),
         )
         const x = stored[X_PAGE_COLOR_SCHEME_KEY]
         if (isPageColorScheme(x)) setXColorScheme(x)
+        setDemo(parseAppMode(stored[APP_MODE_STORAGE_KEY]) === 'demo')
       })
     const onStorage = (
       changes: { [key: string]: chrome.storage.StorageChange },
@@ -116,6 +119,8 @@ export default function GraphPage({
       if (area !== 'local') return
       const next = changes[X_PAGE_COLOR_SCHEME_KEY]?.newValue
       if (isPageColorScheme(next)) setXColorScheme(next)
+      const appMode = changes[APP_MODE_STORAGE_KEY]
+      if (appMode) setDemo(parseAppMode(appMode.newValue) === 'demo')
     }
     chrome.storage.onChanged.addListener(onStorage)
     return () => chrome.storage.onChanged.removeListener(onStorage)
@@ -305,6 +310,11 @@ export default function GraphPage({
             edges: activeSnapshot.linkCount,
           })}
         </span>
+        {demo ? (
+          <span className={`${styles.badge} ${styles.badgeWarn}`}>
+            {t('content.demoMadeUp')}
+          </span>
+        ) : null}
         {activeSnapshot.truncated ? (
           <span className={`${styles.badge} ${styles.badgeWarn}`}>
             {t('graph.truncated')}

@@ -492,7 +492,7 @@ export function createTrustStrip(
     if (demoNotice) {
       const demo = isDemoMode()
       demoNotice.hidden = !demo
-      demoNotice.textContent = demo ? t('content.demoNotice') : ''
+      demoNotice.textContent = demo ? t('content.demoMadeUp') : ''
     }
     const button = host.querySelector<HTMLButtonElement>('.ax-open-dialog')
     if (button) {

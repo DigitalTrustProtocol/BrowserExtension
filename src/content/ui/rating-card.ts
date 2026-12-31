@@ -5,6 +5,7 @@
 
 import type { RatingQueryResult } from '../../graph'
 import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
+import { isDemoMode } from '../app-mode'
 import { t } from '../i18n'
 import { loadOthers, viewOthers } from '../others'
 import { formatRatingScore, summarizeRating } from '../rating-summary'
@@ -95,6 +96,7 @@ export function ratingCardCss(): string {
   .open-panel:hover { opacity: 1; }
   .open-panel:disabled { opacity: .5; cursor: default; }
   .open-panel svg { display: block; }
+  .demo { font-size: 12px; line-height: 1.35; opacity: .85; }
   ${saysListCss()}
 `
 }
@@ -144,6 +146,13 @@ export function ratingHeader(options: {
   return header
 }
 
+function demoNote(): HTMLElement {
+  const note = document.createElement('div')
+  note.className = 'demo'
+  note.textContent = t('content.demoMadeUp')
+  return note
+}
+
 export function attachRatingCard(
   anchor: HTMLElement,
   options: { target: () => Target | undefined; onOpenPanel: () => void },
@@ -190,6 +199,7 @@ export function attachRatingCard(
         card.replaceChildren(
           ratingHeader({ result, title: '', onOpenPanel: openPanel }),
           list.host,
+          ...(isDemoMode() ? [demoNote()] : []),
         )
       }
       const unsubscribe = key ? ratingStore.subscribe(key, paint) : undefined

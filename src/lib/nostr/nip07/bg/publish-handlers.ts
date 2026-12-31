@@ -17,6 +17,7 @@ import {
     logRelaySuccess,
 } from '../../../../storage/relay-health-log.ts';
 import { normalizeRelayUrl } from '../../../../shared/url.ts';
+import { relayListTags } from '../../kind-10002.ts';
 import { APP_MODE_STORAGE_KEY, parseAppMode } from '../../../../shared/app-mode.ts';
 
 // ── Event Broadcasting ──
@@ -129,17 +130,8 @@ export const handlers = new Map<string, HandlerFn>([
             const relayUrls = relaysCsv.split(',').map(r => r.trim()).filter(Boolean);
             const flags = flagData.relayFlags || {};
 
-            const tags: string[][] = [];
-            for (const url of relayUrls) {
-                const f = flags[url] || { read: true, write: true };
-                if (f.read && f.write) {
-                    tags.push(['r', url]);
-                } else if (f.read) {
-                    tags.push(['r', url, 'read']);
-                } else if (f.write) {
-                    tags.push(['r', url, 'write']);
-                }
-            }
+            const tags = relayListTags(relayUrls, flags);
+            if (tags.length === 0) throw new Error('No relay in the list that others can use');
 
             const event: UnsignedEvent = {
                 created_at: Math.floor(Date.now() / 1000),

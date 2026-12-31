@@ -6,7 +6,7 @@ This is a policy check, not legal advice. The extension was read, not run.
 
 ## Verdict
 
-**Everything that must be done is done.** Item 9 is recommended. The risk is user data: since 1 August 2026 Google
+**Everything that must be done is done.** Nothing is left to do before submitting. The risk is user data: since 1 August 2026 Google
 enforces stricter rules on disclosure, consent, and collecting only what the purpose needs
 ([announcement](https://developer.chrome.com/blog/cws-policy-updates-2026)).
 
@@ -20,7 +20,7 @@ enforces stricter rules on disclosure, consent, and collecting only what the pur
 | 6 | Say in the listing that statements are public and use Nostr | **Done** | Yellow Zinc, Red Nickel and related |
 | 7 | Ask before the first automatic public confirmation | **Done** | Purple Nickel |
 | 8 | Say "public" where the user trusts and rates | **Done** | Purple Nickel |
-| 9 | Allow only encrypted relay connections | Should | Purple Copper |
+| 9 | Unencrypted relays: allowed, with a clear warning | **Decided** | Purple Copper |
 | 10 | Rename Impersonate, and rethink made-up statements by real people | **Done** | Red Nickel and related |
 | 11 | Remove test and unused code from the live build | **Done** | Slower review |
 | 12 | Small package and wording fixes | Could | - |
@@ -76,8 +76,10 @@ what is read on X.
 **8. Public notice when acting: done.** The windows to trust and to rate, and the side panel, say in Live: "Everyone can
 see this. It is published after a short wait, so you can still change your mind."
 
-**9. Encrypted connections.** The manifest allows `ws:` and `http:` to any address, and users can add `ws://` relays.
-Allow only `wss:` and `https:` in the live build, with `ws://localhost` as the exception if you need it.
+**9. Encrypted connections: decided.** All built-in relays use `wss:`. A user can add a `ws:` address, because a relay
+at home often has no certificate. The Network page warns while the address is typed and as long as it is in use, the
+policy says so, and such an address is left out of the published relay list. The manifest therefore still allows `ws:`.
+A small risk is left that a reviewer asks about it.
 
 **10. Impersonate and Demo: done.** The button is only in Demo, and is now called "View as". The notes in Demo are
 placeholder text ("Lorem ipsum"), so no real account seems to say what it never said. Who trusts whom is still made

@@ -4,6 +4,7 @@
  */
 
 import { LIVE_BUILD } from './build.ts'
+import { isLoopbackHost } from './url.ts'
 
 export const DEFAULT_GRAPH_SERVER_URL = 'https://graph.trust.dance'
 export const PERSONAL_GRAPH_SERVER_URL = 'http://localhost:32009'
@@ -15,8 +16,6 @@ export const BUILTIN_GRAPH_SERVERS: readonly string[] = LIVE_BUILD
 
 export const SERVER_READ_ONLY_ERROR = 'This server is read-only for this key'
 
-const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1'])
-
 export interface GraphServerSelection {
   selected: string
   custom: string[]
@@ -25,11 +24,6 @@ export interface GraphServerSelection {
 export interface GraphServerRow {
   url: string
   builtin: boolean
-}
-
-export function isLoopbackHost(hostname: string): boolean {
-  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
-  return LOOPBACK_HOSTS.has(host)
 }
 
 export function isBuiltinGraphServer(url: string): boolean {

@@ -10,7 +10,8 @@ import {
   type AppMode,
 } from '@shared/app-mode.ts';
 import { formatTimeAgo } from '@shared/format/time.ts';
-import { normalizeRelayUrl } from '@shared/url.ts';
+import { isPublicRelayUrl, normalizeRelayUrl, relayPrivacy } from '@shared/url.ts';
+import { IconWarning } from '@assets';
 import {
   activateRelay,
   deactivateRelay,
@@ -295,6 +296,9 @@ export default function NetworkSection() {
     setTimeout(() => setPublishResult(null), 3000);
   };
 
+  const typed = normalizeRelayUrl(newRelay);
+  const warn = [...relays, ...(typed ? [typed] : [])].some((url) => relayPrivacy(url) === 'open');
+
   const inactive = listInactiveRelays(relays, storedInactive, undefined, DEFAULT_RELAYS);
 
   const renderRelay = (url: string, enabled: boolean) => {
@@ -323,6 +327,14 @@ export default function NetworkSection() {
         <span className={styles.relayBody}>
           <span className={styles.relayUrl} title={url}>{url}</span>
           <span className={styles.relayScore}>{relayScoreText(health)}</span>
+          {relayPrivacy(url) === 'open' ? (
+            <span className={styles.relayOpen} title={t('network.notEncryptedWarning')}>
+              <IconWarning size={12} aria-hidden="true" />
+              {t('network.notEncrypted')}
+            </span>
+          ) : relayPrivacy(url) === 'this-computer' ? (
+            <span className={styles.relayNote}>{t('network.notEncryptedLocal')}</span>
+          ) : null}
         </span>
         {enabled ? (
           <div className={styles.relayChips}>
@@ -393,10 +405,17 @@ export default function NetworkSection() {
         error={relayError}
         mono
       />
+      {/* Before the relay is added, and for as long as one is in use. */}
+      {warn ? (
+        <p className={styles.relayWarning} role="alert">
+          <IconWarning size={18} aria-hidden="true" />
+          <span>{t('network.notEncryptedWarning')}</span>
+        </p>
+      ) : null}
 
       {appMode === 'demo' ? (
         <p className={styles.hint}>{t('panel.demoNothingPublished')}</p>
-      ) : (
+      ) : relays.some(isPublicRelayUrl) ? (
       <PublishRow
         publishing={publishing}
         status={publishResult}
@@ -414,7 +433,7 @@ export default function NetworkSection() {
         }}
         onPublish={publishRelayList}
       />
-      )}
+      ) : null}
 
       <SectionLabel>{t('network.inactiveRelays')}</SectionLabel>
       {inactive.length === 0 ? (

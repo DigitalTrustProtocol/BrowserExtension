@@ -522,6 +522,40 @@
   white-space: nowrap;
 }
 
+.relayNote {
+  font-size: 10px;
+  line-height: 1.3;
+  color: var(--text-muted);
+}
+
+.relayOpen {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: light-dark(#b45309, #fbbf24);
+}
+
+.relayWarning {
+  display: flex;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid light-dark(#b45309, #fbbf24);
+  border-radius: 10px;
+  background: light-dark(#fff7ed, rgba(251, 191, 36, 0.12));
+  color: var(--text-heading);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.relayWarning svg {
+  flex: none;
+  margin-top: 1px;
+  color: light-dark(#b45309, #fbbf24);
+}
+
 .relayConfirm {
   flex-shrink: 0;
   font-size: 11px;

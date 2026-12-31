@@ -1,3 +1,11 @@
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1'])
+
+/** This computer. What goes there never reaches a network. */
+export function isLoopbackHost(hostname: string): boolean {
+  const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '')
+  return LOOPBACK_HOSTS.has(host)
+}
+
 export function getDomainFromUrl(url: string): string | null {
   try {
     return new URL(url).hostname;
@@ -19,6 +27,17 @@ export function normalizeRelayUrl(raw: string): string | null {
   if (url.protocol !== 'ws:' && url.protocol !== 'wss:') return null;
   if (!url.hostname) return null;
   return url.toString().replace(/\/$/, '');
+}
+
+/**
+ * Who else can read what goes to a relay: nobody with `wss:`. With `ws:` everybody on the
+ * way, unless the relay runs on this computer. That is allowed, as a relay at home often
+ * has no certificate, but the user is told.
+ */
+export function relayPrivacy(url: string): 'encrypted' | 'this-computer' | 'open' {
+  const { protocol, hostname } = new URL(url)
+  if (protocol === 'wss:') return 'encrypted'
+  return isLoopbackHost(hostname) ? 'this-computer' : 'open'
 }
 
 /**

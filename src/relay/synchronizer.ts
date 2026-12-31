@@ -34,7 +34,7 @@ import {
   DEFAULT_RETRY_POLICY,
   retryDelayMs,
 } from './retry'
-import type { TrustNetworkLimit, TrustNetworkLimits } from './trust-network'
+import { awaitedKeys, type TrustNetworkLimit, type TrustNetworkLimits } from './trust-network'
 import {
   systemClock,
   type Clock,
@@ -419,11 +419,12 @@ export class RelaySynchronizer {
     /*
      * The bio of a trusted account names a key. Ask that key whether it claims
      * the account: only then is it the same person. Asking the key and not
-     * everybody keeps out what strangers say about the account.
+     * everybody keeps out what strangers say about the account. The people one
+     * step beyond the network are asked the same, and nothing else.
      */
     const askedToConfirm = new Set<string>()
     const askUnconfirmed = async (): Promise<boolean> => {
-      const keys = network.unconfirmed.filter(
+      const keys = awaitedKeys(network).filter(
         (key) => HEX_64.test(key) && !pulled.has(key) && !askedToConfirm.has(key),
       )
       if (keys.length === 0) return false

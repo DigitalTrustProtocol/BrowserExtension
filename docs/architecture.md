@@ -623,7 +623,8 @@ are prunable:
   **author** cannot be reached through positive trust within Max degree
   from **any** local key (vault accounts, the local account mirror, and X
   bindings), held locally at least 30 days (`firstSeenAt`). Such an author
-  cannot change any score for those roots. The walk is
+  cannot change any score for those roots. That is one step more than what is
+  fetched, as the last ones' word on their X account is needed. The walk is
   `GraphManager.reachableAuthors`: the sync walk (`trustNetwork`) without a
   limit on its size. Other users'
   perspectives (viewer overlay) may lose data; that is the accepted line.
@@ -871,12 +872,21 @@ distrusts.
 decides, for pulls, live subscriptions, and the counts in the settings. It goes
 out from the user one hop at a time. Within one distance, the people trusted by
 most of those one step nearer come first, and the pubkey settles the rest. It
-stops at Max degree, or at one of two limits the user can set under Data
-Synchronization: people (2,000, from 100 to 5,000) and the claims those people
+stops one step before Max degree (`networkDepth`), or at one of two limits the user can
+set under Data Synchronization: people (2,000, from 100 to 5,000) and the claims those people
 made (50,000, from 1,000 to 250,000). The people the user trusts directly are
 never left out. The people the user distrusts, as a key or as an X account, are
 never in it, whoever else trusts them. `GET_NETWORK_SIZE` answers with the limits, what is in the
 network now, and which limit left people out.
+
+**One step less than Max degree.** Max degree is the degree of what is judged, and those who
+judge it are one step nearer: with 4, only people up to three steps away are heard. So the
+statements of the people at 4° are not fetched. They are the largest ring of a network, and
+nothing they say can change a score. They are asked for one thing only, their kind `37911`:
+which X account is theirs. Trust in a connected person is written to the key, so without
+that answer the X account would have no pill. `TrustNetwork.beyond` holds them, and
+`awaitedKeys` puts them beside the keys that a bio names. A higher Max degree starts a pull.
+`resolver-random.test.ts` checks that one step more brings no other answer.
 
 **Order of a pull.** All four kinds of the nearest people are read, 200 people
 at a time, before anyone farther away. The network is walked again after each

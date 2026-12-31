@@ -92,6 +92,7 @@ import {
   OUTBOX_ALARM_MIN_MS,
   OUTBOX_HOLD_MAX_MS,
   RelaySynchronizer,
+  awaitedKeys,
   systemClock,
   type EventIngestResult,
   type GraphSyncLimits,
@@ -347,6 +348,7 @@ import {
   WOT_RESOLVE_AUTO_LOWER_MS,
   WOT_RESOLVE_SOFT_HINT_MS,
   clampWotMaxDegree,
+  networkDepth,
   RESOLVE_TIMING_STORAGE_KEY,
 } from '../shared/wot-max-degree'
 import {
@@ -7642,7 +7644,7 @@ export class AttentionXBackend {
       relayUrls: this.#settings.relays,
       mode: strategy === 'global-continuous' ? 'global' : 'frontier',
       authors,
-      ...(network ? { awaited: network.unconfirmed } : {}),
+      ...(network ? { awaited: awaitedKeys(network) } : {}),
       scope: WOT_SCOPE,
       overlapSeconds,
       signal: controller.signal,
@@ -8167,21 +8169,20 @@ export class AttentionXBackend {
   /**
    * A live subscription starts at now. So ask once for what a new author said
    * before, and what the people that author trusts said, and then listen. The
-   * same for the key of a trusted account that has not claimed the account yet.
+   * same for the keys that are only asked which account is theirs.
    */
   async #followNewAuthors(): Promise<void> {
     const root = await this.#readSyncRootPubkey()
     const controller = this.#syncController
     if (!root || !controller || !this.#liveSupervisor?.running) return
     if (this.#backfillRunning) return this.#notifyLiveFrontier()
-    const { authors, unconfirmed } = this.#ctx.graphManager.trustNetwork(
-      [root],
-      this.#networkLimits(),
-    )
-    this.#liveSupervisor.replaceAuthors(authors, unconfirmed)
+    const network = this.#ctx.graphManager.trustNetwork([root], this.#networkLimits())
+    const { authors } = network
+    const awaited = awaitedKeys(network)
+    this.#liveSupervisor.replaceAuthors(authors, awaited)
     const pulled = (this.#pulledAuthors ??= new Set())
     // Nobody listens to those who left. If they come back they are read again.
-    const listened = new Set([...authors, ...unconfirmed.map(awaitedKey)])
+    const listened = new Set([...authors, ...awaited.map(awaitedKey)])
     for (const author of pulled) {
       if (!listened.has(author)) pulled.delete(author)
     }
@@ -8204,7 +8205,7 @@ export class AttentionXBackend {
       answered = result.queries.some((query) => query.completed)
       if (controller.signal.aborted || !answered) return
       for (const author of result.authors) pulled.add(author)
-      for (const key of unconfirmed) pulled.add(awaitedKey(key))
+      for (const key of awaited) pulled.add(awaitedKey(key))
       if (result.eventsStored > 0) this.#publishStateChange('trustGraph')
     } finally {
       this.#backfillRunning = false
@@ -8328,7 +8329,7 @@ export class AttentionXBackend {
   #networkLimits(): TrustNetworkLimits {
     const { maxPeople, maxClaims } = this.#networkSize()
     return {
-      maxDepth: this.#wotMaxDegree(),
+      maxDepth: networkDepth(this.#wotMaxDegree()),
       maxTotalAuthors: maxPeople,
       maxEvents: maxClaims,
     }
@@ -8349,12 +8350,13 @@ export class AttentionXBackend {
       return { demo: true, own, network }
     }
     const root = this.#viewerState().pubkey ?? (await this.#readSyncRootPubkey())
+    if (!root) return { demo: false, own, network: [] }
+    // Everybody the user sees a trust in, also those whose statements are not fetched.
+    const { authors, beyond } = this.#ctx.graphManager.trustNetwork([root], this.#networkLimits())
     return {
       demo: false,
       own,
-      network: root
-        ? this.#frontierAuthors(root).filter((pubkey) => pubkey !== root || own.includes(root))
-        : [],
+      network: [...authors, ...beyond].filter((pubkey) => pubkey !== root || own.includes(root)),
     }
   }
 
@@ -8710,6 +8712,14 @@ export class AttentionXBackend {
       this.#trustMemoVersion = 0
       this.#publishStateChange('wotMaxDegree', { degree: next })
       this.#publishStateChange('trustGraph')
+      // Farther out are people who were not asked before. Nearer, only a live connection
+      // has something to change.
+      if (
+        this.#appMode() === 'production' &&
+        (next > previous || this.#liveSupervisor?.running)
+      ) {
+        await this.#syncAfterSetting()
+      }
       return next
     }
     const pending = this.#wotMaxDegreeWrite

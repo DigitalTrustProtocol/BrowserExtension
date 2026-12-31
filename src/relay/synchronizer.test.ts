@@ -474,6 +474,23 @@ describe('RelaySynchronizer', () => {
     )
   })
 
+  it('asks the people one step beyond only which account is theirs', async () => {
+    const mine = { ...claim(grandchild, 50), kind: 37911 }
+    const { client, filters } = relayWith([
+      claim(root, 50, childOne),
+      claim(childOne, 50, grandchild),
+      claim(grandchild, 50, person(9)),
+      mine,
+    ])
+    const { result, events } = await run(client, { maxDepth: 1 })
+    const asked = (author: string) =>
+      filters.filter((filter) => filter.authors?.includes(author)).flatMap((filter) => filter.kinds)
+    expect(asked(grandchild)).toEqual([37911])
+    expect(asked(person(9))).toEqual([])
+    expect(events.by(grandchild)).toEqual([mine])
+    expect(result.authors).toEqual([root, childOne])
+  })
+
   it('stops adding people when their claims reach the limit', async () => {
     const far = people(1, 400)
     const { client } = relayWith([

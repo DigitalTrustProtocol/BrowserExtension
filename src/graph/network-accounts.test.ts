@@ -88,6 +88,16 @@ describe('trusted X accounts in the network', () => {
     expect(network()).toMatchObject({ authors: [me, bob] })
   })
 
+  it('gives up a key from the bio when somebody farther out names another one', () => {
+    const { say, bio, claim, network } = setup('bio')
+    say(me, account(1))
+    bio(1, bob)
+    say(bob, carol)
+    claim(carol, 1, dave)
+    // The score hears dave as soon as it hears carol, so both are at one distance.
+    expect(network().levels).toEqual([[me], [bob], [carol, dave]])
+  })
+
   it('names one after another, when each is known only through the last', () => {
     const { say, claim, network } = setup()
     say(me, bob)

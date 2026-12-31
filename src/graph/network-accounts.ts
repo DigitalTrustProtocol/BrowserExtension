@@ -25,7 +25,7 @@ export class NetworkAccounts {
   readonly #views: Bindings[]
   /** Accounts trusted by somebody in the network. */
   readonly #trusted = new Set<number>()
-  /** Those whose key is not known yet, with the authors who trust them. */
+  /** Those whose key is not known yet, or only from the bio, with the authors who trust them. */
   readonly #waiting = new Map<number, Set<string>>()
   readonly #touched = new Set<number>()
 
@@ -65,7 +65,9 @@ export class NetworkAccounts {
       }
       this.#trusted.add(index)
       const keys = this.keysOf(index)
-      if (keys.size === 0) {
+      // A key that only the bio names gives way to what people farther out say.
+      const settled = this.#views.every((view) => view.settled(index, this.#follow))
+      if (keys.size === 0 || !settled) {
         const waiting = this.#waiting.get(index)
         if (waiting) waiting.add(author)
         else this.#waiting.set(index, new Set([author]))

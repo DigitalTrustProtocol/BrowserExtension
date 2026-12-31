@@ -34,3 +34,12 @@ export function clampWotMaxDegree(value: unknown): number {
   }
   return WOT_MAX_DEGREE_DEFAULT
 }
+
+/**
+ * How many steps away the people are whose statements are fetched. Max degree is the degree
+ * of what is judged, and those who judge it are one step nearer: with 4, people up to three
+ * steps away. The people the user trusts directly are always among them.
+ */
+export function networkDepth(maxDegree: number): number {
+  return Math.max(1, clampWotMaxDegree(maxDegree) - 1)
+}

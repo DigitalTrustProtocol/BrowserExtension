@@ -9,11 +9,15 @@
  * the difference is gone.
  */
 import { describe, expect, it } from 'vitest'
+import { GraphManager } from '../background/graphManager'
+import type { RuntimeContext } from '../background/runtimeContext'
 import { emptyNEventColumns } from '../lib/nostr/nip37909'
 import { AVATAR_TRUST_KIND } from '../lib/nostr/kind-37910'
 import { BINDING_STATEMENT_KIND } from '../lib/nostr/kind-37911'
 import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
+import { awaitedKeys } from '../relay/trust-network'
+import { networkDepth } from '../shared/wot-max-degree'
 import { BINDING_FOLLOW_LEVELS, type BindingFollow } from '../shared/wot-binding-follow'
 import type { EventRecord } from '../storage/types'
 import { executeOthersQuery } from './others'
@@ -433,5 +437,60 @@ describe('random networks: what others said', () => {
       }
     }
     expect(compared).toBeGreaterThan(200)
+  })
+})
+
+/**
+ * What relay sync would bring: the own statements first, then those of the people found,
+ * and from the keys that are awaited only which account is theirs, until nobody new is found.
+ * For an account whose bio names a key it also asks what anybody says about the account.
+ */
+function fetched({ events, bios }: Network, follow: BindingFollow, maxDepth: number): Graph {
+  const known = new Set<EventRecord>(
+    events.filter((event) => event.pubkey === ME || (event.i !== '' && bios.has(event.i))),
+  )
+  for (;;) {
+    const graph = build([...known], bios)
+    const manager = new GraphManager({ graph, bindingFollow: () => follow } as RuntimeContext)
+    const limits = { maxDepth, maxTotalAuthors: 1_000, maxEvents: 100_000 }
+    const network = manager.trustNetwork([ME], limits, NOW)
+    const before = known.size
+    for (const event of events) {
+      if (
+        network.authors.includes(event.pubkey) ||
+        (event.kind === BINDING_STATEMENT_KIND && awaitedKeys(network).includes(event.pubkey))
+      ) {
+        known.add(event)
+      }
+    }
+    if (known.size === before) return graph
+  }
+}
+
+describe('random networks: what is fetched', () => {
+  it('is enough: one step more brings no other answer', () => {
+    const resolver = new StepResolver()
+    let [left, scored] = [0, 0]
+    for (let seed = 1; seed <= NETWORKS * 8; seed += 1) {
+      const { network } = randomNetwork(seeded(seed))
+      const follow = BINDING_FOLLOW_LEVELS[seed % 4]!
+      const maxDepth = 1 + (seed % 5)
+      const options = { rootPubkey: ME, now: NOW, bindingFollow: follow, bounds: { maxDepth }, followTrustThreshold: [75, 50, 100][seed % 3]! }
+      const more = fetched(network, follow, maxDepth)
+      const part = fetched(network, follow, networkDepth(maxDepth))
+      const answers = (graph: Graph) => ({
+        trust: SUBJECTS.map((subject) => {
+          const result = executeTrustQuery(graph, resolver, { ...options, subject }, 1)
+          return { subject: subject.value, degree: result.degree, events: [...result.sourceEventIds].sort(), circle: [result.circle?.trust ?? 0, result.circle?.distrust ?? 0, result.circle?.changed ?? 0] }
+        }),
+        rating: [...executeRatingQuery(graph, resolver, { ...options, context: '', subject: { type: 'i', value: POST } }, 1, { maxDepth }).sourceEventIds].sort(),
+      })
+      const wanted = answers(more)
+      expect(answers(part), `network ${seed}, Max degree ${maxDepth}, ${follow}`).toEqual(wanted)
+      left += more.edgesList.length - part.edgesList.length
+      scored += wanted.trust.filter((answer) => answer.degree === maxDepth).length
+    }
+    expect(left).toBeGreaterThan(300)
+    expect(scored).toBeGreaterThan(100)
   })
 })

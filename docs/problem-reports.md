@@ -16,7 +16,7 @@ The reader's own trust network decides what they see:
 key, also in Demo, where the trust network starts at the separate Demo identity.
 
 "In the network" is `graphManager.trustNetwork`, the same people whose claims are
-synchronized. Someone the user distrusts is not in it.
+synchronized, and those one step beyond. Someone the user distrusts is not in it.
 
 ## Events
 

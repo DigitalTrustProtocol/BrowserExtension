@@ -3,6 +3,7 @@ export {
   TRUST_STATEMENT_KIND,
 } from './graph'
 export {
+  awaitedKeys,
   walkTrustNetwork,
   type TrustNetwork,
   type TrustNetworkLimits,

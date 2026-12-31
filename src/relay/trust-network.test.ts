@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { walkTrustNetwork } from './trust-network'
+import { awaitedKeys, walkTrustNetwork } from './trust-network'
 
 const id = (letter: string) => letter.repeat(64)
 const [root, a, b, c, d, e] = ['f', 'a', 'b', 'c', 'd', 'e'].map(id) as [
@@ -53,9 +53,21 @@ describe('walkTrustNetwork', () => {
     expect(network).toMatchObject({ claims: 10, peopleFound: 3, reasons: ['maxEvents'] })
   })
 
-  it('tells when there is more beyond the depth', () => {
-    const network = walk({ [root]: [a], [a]: [b] }, { maxDepth: 1 })
-    expect(network.authors).toEqual([root, a])
-    expect(network).toMatchObject({ peopleFound: 1, reasons: ['maxDepth'] })
+  it('tells who is one step beyond the depth, the best known first', () => {
+    const network = walk({ [root]: [a, b], [a]: [b, c, d], [b]: [d], [d]: [e] }, { maxDepth: 1 })
+    expect(network.authors).toEqual([root, a, b])
+    expect(network).toMatchObject({ peopleFound: 2, reasons: ['maxDepth'], beyond: [d, c] })
+    expect(walk({ [root]: [a] }).beyond).toEqual([])
+  })
+
+  it('has nobody beyond the depth once a limit is reached', () => {
+    const trust = { [root]: [a, b], [a]: [c, d] }
+    expect(walk(trust, { maxDepth: 1, maxTotalAuthors: 3 }).beyond).toEqual([c])
+    expect(walk(trust, { maxDepth: 1, maxTotalAuthors: 2 }).beyond).toEqual([])
+    expect(walk(trust, { maxDepth: 1, maxEvents: 5 }, { [a]: 5 }).beyond).toEqual([])
+  })
+
+  it('asks a key for its account once, whatever the reason', () => {
+    expect(awaitedKeys({ unconfirmed: [a, b], beyond: [b, c] })).toEqual([a, b, c])
   })
 })

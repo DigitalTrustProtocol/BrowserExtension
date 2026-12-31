@@ -7490,6 +7490,64 @@ describe('Outbox delivery', () => {
     expect(asked.size).toBe(101)
   })
 
+  it('fetches what can count, and more when Max degree is raised', async () => {
+    const keys = [0, 1, 2, 3, 4].map(() => generateSecretKey())
+    const [me, one, two, three] = keys.map((key) => getPublicKey(key)) as [string, string, string, string]
+    const storage = await repository('fetch-depth')
+    for (const [n, key] of keys.slice(0, -1).entries()) {
+      const template = await buildKind37909Event({
+        pubkey: getPublicKey(keys[n + 1]!),
+        value: '1',
+        context: 'rate:information',
+        delegate: true,
+        createdAt: 10,
+      })
+      await storage.ingestEvent({ event: finalizeEvent(template, key) })
+    }
+    const relay = new FakeRelay()
+    const backend = await AttentionXBackend.create({
+      repository: storage,
+      settingsStore: new MemorySettings({
+        secretKeyHex: hex(keys[0]!),
+        relays: ['wss://relay.example'],
+        wotMaxDegree: 2,
+      }),
+      relay,
+      now: () => 400_000,
+    })
+    const done = () =>
+      vi.waitFor(async () => {
+        expect(
+          await backend.handleRequest({ type: 'GET_WOT_SYNC_STATUS', version: 1 }),
+        ).toMatchObject({ state: 'complete' })
+      })
+    const asked = () => {
+      const kinds = new Map<string, Set<number>>()
+      for (const filter of relay.filters) {
+        for (const author of filter.authors ?? []) {
+          for (const kind of filter.kinds ?? []) {
+            if (kind > 37_900) kinds.set(author, (kinds.get(author) ?? new Set()).add(kind))
+          }
+        }
+      }
+      relay.filters.length = 0
+      return [me, one, two, three].map((author) => [...(kinds.get(author) ?? [])].sort())
+    }
+    const everything = [37909, 37910, 37911, 37914]
+    await backend.handleRequest({ type: 'START_WOT_SYNC', version: 1 } as never)
+    await done()
+    expect(asked()).toEqual([everything, everything, [37911], []])
+
+    await backend.handleRequest({ type: 'SET_WOT_MAX_DEGREE', version: 1, degree: 3 })
+    await done()
+    expect(asked()).toEqual([everything, everything, everything, [37911]])
+
+    // Lower needs nothing new.
+    await backend.handleRequest({ type: 'SET_WOT_MAX_DEGREE', version: 1, degree: 1 })
+    await done()
+    expect(asked()).toEqual([[], [], [], []])
+  })
+
   it('tells who publishes unusually much, and follows what the user answers', async () => {
     const DAY = 24 * 60 * 60
     const now = 20_000 * DAY + 100

@@ -25,6 +25,19 @@ export interface TrustNetwork {
    * nearest first. A bio alone puts nobody in the network; their claim does.
    */
   unconfirmed: string[]
+  /**
+   * People one step beyond `maxDepth`, as many as the limits have room for. The
+   * network judges them, but nobody asks what they say. See `awaitedKeys`.
+   */
+  beyond: string[]
+}
+
+/**
+ * Keys that are asked for one thing only: which X account is theirs. Without that answer
+ * what the network says about a key does not show on the account.
+ */
+export function awaitedKeys(network: Pick<TrustNetwork, 'unconfirmed' | 'beyond'>): string[] {
+  return [...new Set([...network.unconfirmed, ...network.beyond])]
 }
 
 export interface TrustNetworkSource {
@@ -63,6 +76,7 @@ export function walkTrustNetwork(
   for (const root of current) claims += source.claimsBy(root)
   let people = 0
   let peopleFound = 0
+  let beyond: string[] = []
 
   const isFull = (): TrustNetworkLimit | undefined =>
     people >= limits.maxTotalAuthors
@@ -99,17 +113,18 @@ export function walkTrustNetwork(
       }
     }
     if (trusters.size === 0) break
-    if (depth >= limits.maxDepth) {
-      reasons.push('maxDepth')
-      break
-    }
-    peopleFound += trusters.size
     const ranked = [...trusters]
       .sort(
         ([left, leftCount], [right, rightCount]) =>
           rightCount - leftCount || (left < right ? -1 : 1),
       )
       .map(([pubkey]) => pubkey)
+    if (depth >= limits.maxDepth) {
+      reasons.push('maxDepth')
+      beyond = isFull() ? [] : ranked.slice(0, limits.maxTotalAuthors - people)
+      break
+    }
+    peopleFound += trusters.size
     const next: string[] = []
     for (const pubkey of ranked) {
       if (depth > 0) {
@@ -126,5 +141,12 @@ export function walkTrustNetwork(
     if (reasons.length > 0) break
     current = next
   }
-  return { levels, authors: levels.flat(), claims, peopleFound, reasons: [...new Set(reasons)] }
+  return {
+    levels,
+    authors: levels.flat(),
+    claims,
+    peopleFound,
+    reasons: [...new Set(reasons)],
+    beyond,
+  }
 }

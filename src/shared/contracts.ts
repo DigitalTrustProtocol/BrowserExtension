@@ -641,6 +641,9 @@ export const MAX_TRUST_BATCH_ITEMS = 200
 /** Largest neighborhood the graph draws. */
 export const MAX_SIGNER_AVATAR_PUBKEYS = 500
 
+/** People listed by one QUERY_OTHERS request. */
+export const MAX_OTHERS = 50
+
 /** Cap for artifacts resolved in one QUERY_RATING_BATCH request. */
 export const MAX_RATING_BATCH_ITEMS = 200
 
@@ -980,6 +983,14 @@ export type ExtensionRequest =
       now?: number
       bounds?: Partial<ResolveBounds>
       format?: 'default' | 'path'
+    })
+  /** What others said, nearest first, also after the user's own answer. */
+  | (VersionedRequest & {
+      type: 'QUERY_OTHERS'
+      subject: SerializableTrustSubject
+      limit: number
+      /** Only notes that fit in a card. */
+      notesOnly: boolean
     })
   | (VersionedRequest & {
       type: 'QUERY_RATING_BATCH'

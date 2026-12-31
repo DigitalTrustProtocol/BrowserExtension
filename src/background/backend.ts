@@ -70,9 +70,11 @@ import {
 import { parseHeapIndexId, parseWireCenterId } from '../graph/adapter'
 import {
   incomingSubjectKeys,
+  isArtifactSubject,
   selectIncomingUserStatements,
   selectOutgoingUserStatements,
   type GraphBounds,
+  type OthersResult,
   type RatingQuery,
   type RatingQueryResult,
   type ResolveBounds,
@@ -165,6 +167,7 @@ import {
   type QueryRatingBatchResult,
   MAX_SIGNER_AVATAR_PUBKEYS,
   MAX_TRUST_BATCH_ITEMS,
+  MAX_OTHERS,
   MAX_RATING_BATCH_ITEMS,
   type DeleteUserDataMode,
   type DeleteUserDataResult,
@@ -2153,6 +2156,19 @@ export class AttentionXBackend {
           request.bounds,
           request.format,
         )
+      case 'QUERY_OTHERS':
+        assertVersion(request)
+        if (
+          !Number.isInteger(request.limit) ||
+          request.limit < 1 ||
+          request.limit > MAX_OTHERS
+        ) {
+          throw new Error('Invalid limit')
+        }
+        return this.#queryOthers(request.subject, {
+          limit: request.limit,
+          notesOnly: request.notesOnly === true,
+        })
       case 'QUERY_RATING_BATCH':
         assertVersion(request)
         if (
@@ -5354,6 +5370,33 @@ export class AttentionXBackend {
         }),
       )
     })
+  }
+
+  async #queryOthers(
+    subject: TrustSubject,
+    options: { limit: number; notesOnly: boolean },
+  ): Promise<OthersResult> {
+    // A server has no such question. What it answers about the subject has to do.
+    if (this.#appMode() === 'server') return { others: [], more: false }
+    await this.#ensureGraphReady()
+    const subjectError = getXSubjectValidationError(subject)
+    if (subjectError) throw new Error(subjectError)
+    // As far out as the score of the same subject.
+    const walk = isArtifactSubject(subject)
+      ? { context: ratingQueryContextForSubject(subject) }
+      : {
+          context: trustQueryContextForSubject(subject),
+          bounds: { maxDepth: this.#wotMaxDegree() },
+        }
+    return this.#ctx.graphManager.queryOthers(
+      {
+        rootPubkey: this.#viewer().pubkey,
+        subject,
+        ...walk,
+        ...this.#ratingWalkFields(),
+      },
+      options,
+    )
   }
 
   /**

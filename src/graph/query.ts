@@ -201,7 +201,7 @@ interface PreparedTrustQuery {
   bindingFollow: BindingFollow
 }
 
-function prepareTrustQuery(
+export function prepareTrustQuery(
   query: TrustQuery,
   nowFallback: number,
 ): PreparedTrustQuery {
@@ -245,7 +245,7 @@ function trustWalkKey(prepared: PreparedTrustQuery): string {
   ].join('|')
 }
 
-function trustResolveOptions(
+export function trustResolveOptions(
   graph: Graph,
   prepared: PreparedTrustQuery,
   format: 'path' | 'statements' | 'default',

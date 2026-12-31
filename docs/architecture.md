@@ -818,6 +818,12 @@ for relations (`Graph.out` / `Graph.in`, neighborhood). They decorate from
 the chrome on the Graph. They do not build their own edge lists from
 IndexedDB.
 
+**What others said** (`QUERY_OTHERS`, `src/graph/others.ts`) is a walk of its own for one
+subject, when a card on X or the panel of a rated post opens. A score ends at the nearest
+answer, and after your own that is yours alone. It takes less than a millisecond when the
+people you trust directly wrote something, and as long as one full walk when only people far
+away did. It is never asked for a whole timeline.
+
 The **Binding panel** (`QUERY_BINDING`) runs the walk for one avatar with
 `stopWhenFound: false`, out to `maxDepth`, and lists the pairs that walk
 recorded. Its picker reads stored profiles with `SEARCH_NOSTR_USERS`, and

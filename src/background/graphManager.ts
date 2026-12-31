@@ -36,6 +36,7 @@ import {
   executeSignerBindingsQuery,
 } from '../graph/binding-query'
 import { NetworkAccounts } from '../graph/network-accounts'
+import { executeOthersQuery } from '../graph/others'
 import { executeTrustQuery, executeTrustQueryBatch } from '../graph/query'
 import { stepResolver } from '../graph/trust'
 import type {
@@ -44,6 +45,7 @@ import type {
 } from '../graph/trust/Graph'
 import { artifactRatingResolver } from '../graph/ratings/ArtifactRatingResolver'
 import type {
+  OthersResult,
   RatingQuery,
   RatingQueryResult,
   ResolveBounds,
@@ -535,6 +537,19 @@ export class GraphManager {
         bounds: { ...this.defaultBounds, ...query.bounds },
       })),
       this.graphVersion,
+    )
+  }
+
+  /** What others said about one subject, nearest first: `src/graph/others.ts`. */
+  queryOthers(
+    query: TrustQuery,
+    options: { limit: number; notesOnly: boolean },
+  ): OthersResult {
+    return executeOthersQuery(
+      this.#ctx.graph,
+      stepResolver,
+      { ...query, bounds: { ...this.defaultBounds, ...query.bounds } },
+      options,
     )
   }
 

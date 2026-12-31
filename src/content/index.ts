@@ -25,6 +25,7 @@ import {
   identitiesByHandle,
 } from './scanner'
 import { trustDescriptor } from './trust-helpers'
+import { forgetOthers } from './others'
 import { descriptorKey, sendMessage, setTrustStoreResolvedHook, trustStore } from './trust-store'
 import {
   ratingStore,
@@ -455,11 +456,13 @@ const TRUST_CHROME_COALESCE_MS = 0
  * reloading the host page. The hide filter asks again on the next page.
  */
 function redrawTrustChrome(): void {
+  forgetOthers()
   trustStore.refreshSubscribed()
   redrawRatingChrome()
 }
 
 function redrawRatingChrome(): void {
+  forgetOthers()
   ratingStore.refreshSubscribed()
   jsonFilterBridge?.resetResolutions()
 }

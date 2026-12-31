@@ -42,7 +42,7 @@ export const CONTENT_EN: Record<string, string> = {
   'content.card.circleHeading':
     'People you trust',
   'content.card.circleNone':
-    'No one you trust has said anything about this yet.',
+    'No one you trust directly has said anything about this yet.',
   'content.card.warnDistrustedSince':
     '{count} people you trust have distrusted this since you trusted it.',
   'content.card.warnTrustedSince':
@@ -71,6 +71,8 @@ export const CONTENT_EN: Record<string, string> = {
   'content.notes.neutral': 'Neutral',
   'content.notes.without': '+{count} without a note',
   'content.notes.seeAll': 'See all',
+  'content.notes.near': 'You trust this person directly',
+  'content.notes.far': '{degree} steps away from you',
   'content.rating.pill': 'Rated {score} ★',
   'content.rating.pillOwn': 'Rated by you {score} ★',
   'content.rating.count': '{count} ratings',

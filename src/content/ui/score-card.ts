@@ -3,6 +3,8 @@
  * the author. Opens on hover over that text. Same score board as in X's user card.
  */
 
+import { loadOthers } from '../others'
+import { trustDescriptor } from '../trust-helpers'
 import type { Target } from '../types'
 import { createTrustStrip, trustStripCss } from './hovercard'
 import { attachRestCard, type RestCard } from './rest-card'
@@ -12,6 +14,10 @@ export function attachScoreCard(
   options: { target: () => Target; onTrust: () => void },
 ): RestCard {
   return attachRestCard(anchor, {
+    prepare() {
+      const descriptor = trustDescriptor(options.target())
+      if (descriptor) void loadOthers(descriptor)
+    },
     mount(container, close) {
       const style = document.createElement('style')
       style.textContent = trustStripCss()

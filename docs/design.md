@@ -509,7 +509,9 @@ and the field is omitted, the publish writes `delegate="1"`.
 
 The dialog on x.com lists what the others said, with their notes, above the field for your
 own. The cards on the timeline have the same list: see
-[x-page-chrome.md](x-page-chrome.md).
+[x-page-chrome.md](x-page-chrome.md). Your own answer decides the score, the color, and what
+is hidden, but it does not take away what others wrote. After your own rating the panel of a
+post lists them too.
 
 On a subject you trust or distrust yourself, the score popup shows the degree 1
 score: what the people you trust directly say. When they have come to disagree

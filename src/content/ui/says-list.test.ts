@@ -5,8 +5,8 @@ import type { RatingClaimEvidence, RatingQueryResult, TrustQueryResult } from '.
 import { resetContentI18nForTests } from '../i18n'
 import {
   createSaysList,
-  noteLine,
   pickSays,
+  saysOfOthers,
   saysOfRating,
   saysOfTrust,
   type Says,
@@ -68,14 +68,6 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-describe('noteLine', () => {
-  it('keeps a note of another app from filling the screen', () => {
-    expect(noteLine('one\n\n\n\n\ntwo')).toBe('one two')
-    expect([...noteLine('ab'.repeat(500))]).toHaveLength(145)
-    expect(noteLine(undefined)).toBe('')
-  })
-})
-
 describe('saysOfRating', () => {
   it('has the word, the stars, and the newest answer of each person first', () => {
     const rows = saysOfRating(
@@ -89,6 +81,11 @@ describe('saysOfRating', () => {
       [key(2), '0★', 'misleading', ''],
       [key(1), 'Misleading 1★', 'misleading', 'Old photo.'],
     ])
+  })
+
+  it('does not say that somebody with a very long note wrote none', () => {
+    const rows = saysOfRating(rating([claim(1, { content: 'Short.' }), claim(2, { content: 'x'.repeat(200) })]))
+    expect(pickSays(rows)).toMatchObject({ shown: [{ note: 'Short.' }], rest: [{ note: '' }], restWithoutNote: false })
   })
 
   it('marks your own', () => {
@@ -136,10 +133,42 @@ describe('pickSays', () => {
     expect(pickSays([1, 2, 3, 4].map((n) => says(n, 'x'))).restWithoutNote).toBe(false)
   })
 
+  it('has the nearest notes that were asked for, with your own answer first', () => {
+    const own = { ...says(9, 'mine'), own: true }
+    const nearest = [says(6, 'x'), says(7, 'y')]
+    const picked = pickSays([own, says(1, 'a'), says(2), says(6, 'x')], nearest)
+    expect(picked.shown.map((row) => row.note)).toEqual(['mine', 'x', 'y'])
+    expect(picked.rest.map((row) => row.author)).toEqual([key(1), key(2)])
+    expect(picked.restWithoutNote).toBe(false)
+  })
+
+  it('has the notes of others when only your own answer is left', () => {
+    const own = { ...says(9), own: true }
+    expect(pickSays([own], [says(1, 'a')])).toEqual({
+      shown: [own, says(1, 'a')],
+      rest: [],
+      restWithoutNote: true,
+    })
+  })
+
   it('shows the people when nobody wrote a note', () => {
     const picked = pickSays([1, 2, 3, 4].map((n) => says(n)))
     expect(picked.shown).toHaveLength(3)
     expect(picked.restWithoutNote).toBe(false)
+  })
+})
+
+describe('saysOfOthers', () => {
+  const other = { eventId: 'e', author: key(1).toUpperCase(), distance: 2, createdAt: 5, content: ' Old\nphoto. ', labels: ['misleading'] }
+
+  it('has the stars for a post, and the answer for an account', () => {
+    const others = (extra: object) => ({ others: [{ ...other, ...extra }], more: false })
+    expect(saysOfOthers(others({ score: 20 }), rating([]))).toEqual([
+      { author: key(1), own: false, answer: 'Misleading 1★', tone: 'misleading', note: 'Old photo.', createdAt: 5, distance: 2 },
+    ])
+    const account = { statements: [] } as unknown as TrustQueryResult
+    expect(saysOfOthers(others({ value: -1 }), account)[0]).toMatchObject({ answer: 'Distrust' })
+    expect(saysOfOthers(undefined, account)).toEqual([])
   })
 })
 
@@ -197,6 +226,24 @@ describe('createSaysList', () => {
     expect(host.querySelector('.ax-says-count')?.textContent).toBe('+2 without a note')
     host.querySelector<HTMLButtonElement>('.ax-says-all')?.click()
     expect(onSeeAll).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows how near a person is, and never for yourself', () => {
+    const { host } = mount([{ ...says(9), own: true, distance: 0 }, { ...says(1, 'a'), distance: 1 }, { ...says(2, 'b'), distance: 3 }])
+    const degrees = [...host.querySelectorAll<HTMLElement>('.ax-says-degree')]
+    expect(degrees.map((el) => [el.textContent, el.title])).toEqual([
+      ['1°', 'You trust this person directly'],
+      ['3°', '3 steps away from you'],
+    ])
+  })
+
+  it('leads to the panel when there are more notes and nobody else is counted', () => {
+    const list = mount([])
+    list.set([], [says(1, 'a')], true)
+    expect(list.host.querySelector('.ax-says-count')?.textContent).toBe('')
+    expect(list.host.querySelector('.ax-says-all')).not.toBeNull()
+    list.set([], [says(1, 'a')], false)
+    expect(list.host.querySelector('.ax-says-all')).toBeNull()
   })
 
   it('is not there when nobody said anything', () => {

@@ -154,14 +154,21 @@ hover, so everything in a card is in the window or the panel as well.
 **The list of notes** (`says-list.ts`) is the same in both cards, in the window to rate, and
 in the trust dialog:
 
-- Three rows at most: those with a note, the newest first. Without any note, the people
-  and their answers. The others are a number with three small photos, and **See all** opens
-  the panel.
-- Only the people whose answer is in the score. The panel's list about a person also has
-  strangers; they never appear on the timeline.
-- Your own answer is not listed where you can change it: its note is in the field.
-- A note is plain text on one line that wraps. No links. One of another app is cut at 144
-  characters.
+- Three notes at most, from the nearest people who wrote one, whether you answered or not
+  (`QUERY_OTHERS`, `src/content/others.ts`). At the same distance those whom most people
+  trust come first, then the newest. Without any note, the people behind the score and their
+  answers. The others are a number with three small photos, and **See all** opens the panel.
+- The small number after a name is how near that person is: 1° is somebody you trust
+  directly. The pill above it counts one more, as it is about the post or the account.
+- Nothing is asked for the timeline. The question goes out when the pointer has rested for
+  120 ms, so the card opens complete after 300 ms, and the answer is kept until trust or a
+  rating changes.
+- Only people whose answer counts. The panel's list about a person also has strangers;
+  they never appear on the timeline.
+- Your own answer comes first, but not where you can change it: there its note is in the
+  field.
+- A note is plain text on one line that wraps. No links. One of more than 144 characters,
+  from another app, is left out and is still in the panel (`src/shared/note-text.ts`).
 - Photos come from X only. A Nostr user has the purple mark, as a picture on another server
   would tell that server who is reading. In the cards that open on hover a name that is not
   stored stays an npub: nothing is asked from a relay (`storedOnly`). In the windows that

@@ -16,6 +16,7 @@ import {
 import { useAnimatedVisible } from '@shared/hooks/useAnimatedVisible.js'
 import {
   BACKGROUND_API_VERSION,
+  MAX_OTHERS,
   MAX_TRUST_BATCH_ITEMS,
   type ExtensionRequest,
   type ExtensionResponse,
@@ -29,6 +30,7 @@ import {
   isArtifactSubject,
   outgoingTargetTwitterId,
   type ActiveTrustValue,
+  type OthersResult,
   type RatingClaimEvidence,
   type RatingQueryResult,
   type ResolvedStatement,
@@ -1487,10 +1489,56 @@ function UserStatementScan({ trust }: { trust: TrustQueryResult }) {
   )
 }
 
+/** After your own rating the score is yours alone. The others are still listed below it. */
+export function claimsWithOthers(
+  rating: Pick<RatingQueryResult, 'claims' | 'subject' | 'context'>,
+  others: OthersResult | undefined,
+): RatingClaimEvidence[] {
+  const known = new Set(rating.claims.map((claim) => claim.author.toLowerCase()))
+  return [
+    ...rating.claims,
+    ...(others?.others ?? [])
+      .filter((other) => other.score !== undefined && !known.has(other.author))
+      .map(({ value: _, score, ...other }) => ({
+        ...other,
+        score: score!,
+        subject: rating.subject,
+        context: rating.context,
+      })),
+  ]
+}
+
+/** What others said about a post you rated, whatever they wrote. */
+function useOthersOfRated(rating: RatingQueryResult): OthersResult | undefined {
+  const [others, setOthers] = useState<{ key: string; result: OthersResult }>()
+  const rated = rating.own !== undefined
+  const key = `${rating.subject.type}:${rating.subject.value}`
+  useEffect(() => {
+    if (!rated) return
+    let cancelled = false
+    void axRequest<OthersResult>({
+      type: 'QUERY_OTHERS',
+      version: BACKGROUND_API_VERSION,
+      subject: rating.subject,
+      limit: MAX_OTHERS,
+      notesOnly: false,
+    })
+      .then((result) => {
+        if (!cancelled) setOthers({ key, result })
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [key, rated, rating])
+  return rated && others?.key === key ? others.result : undefined
+}
+
 function RatingStatementScan({ rating }: { rating: RatingQueryResult }) {
   const [filter, setFilter] = useState('')
   const [starFilter, setStarFilter] = useState<HistogramStar | null>(null)
-  const claims = rating.claims
+  const others = useOthersOfRated(rating)
+  const claims = useMemo(() => claimsWithOthers(rating, others), [rating, others])
   const authors = useMemo(() => uniqueStatementAuthors(claims), [claims])
   const { profiles, scores } = useAuthorChrome(authors)
   const { loaded, loadMore } = usePagedWindow(`${filter}:${starFilter ?? ''}`)

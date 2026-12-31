@@ -126,6 +126,16 @@ A missing observer, or a subject list with no known nodes, returns no scores. Un
 
 With `circle: true`, a subject the asker trusts or distrusts itself is asked about once more, at degree 2, against the layer the asker trusts directly. Those edges are stored on `score.circle`. They do not touch the score, its degree, or its edges, and no later degree is asked. A person counts only when the walk would hop through them: trusted enough, and delegated. A key that is both trusted and bound counts once. The asker and the subject's own key do not count. The other subjects of the same walk are not affected. See [trust-warnings.md](trust-warnings.md).
 
+## What others said
+
+`nearestOthers` finds people with a statement about one subject, whether the asker made one or not. It never changes a score. The same people may speak as for the score, in the same walk, but it does not end at the nearest answer: it goes on until it has as many as wanted, or `maxDepth`. It returns the nearest first. At the same distance those whom most people one step nearer trust come first, then the newest.
+
+- The caller says which statements it takes, for example only those with a note. When nobody made one, no degree is opened.
+- An account and its key are one person here too, so only the current statement of an author counts, and a later one without a note hides an earlier one with a note.
+- The asker, the subject, and the subject's own key are left out.
+- `distance` is that of the person: 1 for somebody the asker trusts directly. The degree of the subject is one more.
+- Only one subject at a time. It is for a card or a panel that opens, not for a timeline.
+
 ## Path
 
 `format: 'path'` backtracks each found subject through stored edge authors, as kind `37909`. When the walk reached a signer through its avatar, the trust edges point at the avatar, so the path goes signer, avatar, then the authors that trust the avatar. An avatar the walk did not go through (not trusted enough, met later than its signer, or reached only by trust in its key) is left out. The walk stops at you, at a score with no edges, or at a score already recorded for an earlier subject. A subject with no evidence stays as its own score at degree 0.

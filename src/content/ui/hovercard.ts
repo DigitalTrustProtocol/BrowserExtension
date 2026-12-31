@@ -1,6 +1,8 @@
 import { t } from '../i18n'
 import { isDemoMode, onAppModeChange } from '../app-mode'
+import type { TrustQueryResult } from '../../graph'
 import { openSidePanel } from '../open-side-panel'
+import { viewOthers, type OthersView } from '../others'
 import { rememberObservedHandle } from '../scanner'
 import { trustDescriptor } from '../trust-helpers'
 import { descriptorKey, trustStore } from '../trust-store'
@@ -25,7 +27,8 @@ import { trustPillStyle, trustPillTones, X_TEXT } from '../../shared/trust-pill'
 import { trustLaunchLabelKey } from '../../shared/trust-score-format'
 import { cloneAuthorVerifiedBadge } from './verified-badge'
 import { openAuthorTrustOrPanel } from './operator-gate'
-import { createSaysList, saysListCss, saysOfTrust } from './says-list'
+import { popoverGrew } from './popover'
+import { createSaysList, saysListCss, saysOfOthers, saysOfTrust } from './says-list'
 
 const HOST_ATTR = 'data-attentionx-hovercard'
 const STYLE_ID = 'attentionx-hovercard-style'
@@ -453,6 +456,7 @@ export function createTrustStrip(
   let summary = emptyTrustSummary()
   const descriptor = trustDescriptor(target)
   let unsubscribe: (() => void) | undefined
+  let others: OthersView | undefined
   const openPanel = () => {
     if (!descriptor) return
     void openSidePanel({
@@ -503,10 +507,19 @@ export function createTrustStrip(
     const key = descriptorKey(descriptor)
     const cached = trustStore.get(key)
     if (cached) summary = summarizeTrust(cached)
-    says?.set(saysOfTrust(cached))
+    const paintSays = (result: TrustQueryResult | undefined) =>
+      says?.set(saysOfTrust(result), saysOfOthers(others?.get(), result), others?.get()?.more)
+    if (says) {
+      others = viewOthers(descriptor, (first) => {
+        paintSays(trustStore.get(key))
+        if (first) popoverGrew()
+      })
+    }
+    paintSays(cached)
     unsubscribe = trustStore.subscribe(key, (result) => {
       summary = result ? summarizeTrust(result) : emptyTrustSummary()
-      says?.set(saysOfTrust(result))
+      others?.refresh()
+      paintSays(result)
       paint()
     })
     trustStore.request(key, descriptor)
@@ -539,6 +552,7 @@ export function createTrustStrip(
     destroy() {
       unsubscribe?.()
       unsubscribeMode()
+      others?.stop()
       says?.destroy()
       host.remove()
     },

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BACKGROUND_API_VERSION } from '../../shared/contracts'
 import type { RatingClaimEvidence, RatingQueryResult } from '../../graph'
 import { resetContentI18nForTests } from '../i18n'
+import { forgetOthers } from '../others'
 import { ratingStore } from '../rating-store'
 import { trustDescriptor } from '../trust-helpers'
 import { descriptorKey } from '../trust-store'
@@ -10,7 +11,7 @@ import type { Target } from '../types'
 import { destroyPopover, popoverAnchor } from './popover'
 import { attachRatingCard } from './rating-card'
 import { openRatingPopover } from './rating-popover'
-import { REST_CARD_CLOSE_MS, REST_CARD_OPEN_MS } from './rest-card'
+import { REST_CARD_CLOSE_MS, REST_CARD_OPEN_MS, REST_CARD_PREPARE_MS } from './rest-card'
 import { createRatingStar } from './star'
 
 const target: Target = {
@@ -79,12 +80,33 @@ function setup() {
   return { star, rest, fire, open, onOpenPanel }
 }
 
+let others: object | undefined
+const questions = () =>
+  vi.mocked(chrome.runtime.sendMessage).mock.calls.filter(
+    ([request]) => (request as { type?: string }).type === 'QUERY_OTHERS',
+  ).length
+const note = (n: number, content: string, distance = 1) => ({
+  eventId: `other-${n}`,
+  author: String(n).repeat(64),
+  distance,
+  createdAt: n,
+  content,
+  labels: [],
+  score: 20,
+})
+
 beforeEach(() => {
+  others = undefined
+  forgetOthers()
   resetContentI18nForTests()
   vi.useFakeTimers()
   vi.stubGlobal('chrome', {
     runtime: {
-      sendMessage: vi.fn(async () => ({ ok: true, version: BACKGROUND_API_VERSION, data: {} })),
+      sendMessage: vi.fn(async (request: { type: string }) => ({
+        ok: true,
+        version: BACKGROUND_API_VERSION,
+        data: request.type === 'QUERY_OTHERS' ? others : {},
+      })),
     },
   })
 })
@@ -119,6 +141,48 @@ describe('attachRatingCard', () => {
     setup().open()
     expect(card()?.querySelector('.pill')?.textContent).toBe('Rated by you 1 ★')
     expect(card()?.querySelector('.ax-says-name')?.textContent).toBe('You')
+  })
+
+  it('still has the notes of others after your own rating', async () => {
+    seed([{ content: 'My own words.' }], true)
+    others = { more: true, others: [note(7, 'An old photo.'), note(8, 'Half of the quote.', 2)] }
+    setup().open()
+    await vi.advanceTimersByTimeAsync(0)
+    const rows = [...card()!.querySelectorAll('.ax-says-row')].map((row) => row.textContent)
+    expect(rows[0]).toMatch(/^You1.*My own words\.$/)
+    expect(rows[1]).toMatch(/1°.*An old photo\.$/)
+    expect(rows[2]).toMatch(/2°.*Half of the quote\.$/)
+    expect(card()?.querySelector('.ax-says-all')).toBeTruthy()
+    expect(card()?.querySelector('.pill')?.textContent).toBe('Rated by you 1 ★')
+  })
+
+  it('asks once, when the pointer stays, and again after a change', async () => {
+    seed([{ content: 'An old photo.' }])
+    others = { more: false, others: [note(7, 'An old photo.')] }
+    const { fire, open } = setup()
+    fire('pointerenter')
+    await vi.advanceTimersByTimeAsync(REST_CARD_PREPARE_MS - 1)
+    fire('pointerleave')
+    await vi.advanceTimersByTimeAsync(REST_CARD_CLOSE_MS * 2)
+    expect(questions()).toBe(0)
+    open()
+    await vi.advanceTimersByTimeAsync(0)
+    fire('pointerleave')
+    await vi.advanceTimersByTimeAsync(REST_CARD_CLOSE_MS * 2)
+    open()
+    expect(questions()).toBe(1)
+    forgetOthers()
+    fire('pointerleave')
+    await vi.advanceTimersByTimeAsync(REST_CARD_CLOSE_MS * 2)
+    open()
+    expect(questions()).toBe(2)
+  })
+
+  it('asks nothing about a post that nobody rated', async () => {
+    seed([])
+    setup().open()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(questions()).toBe(0)
   })
 
   it('gives way to the window to rate, which stays when the pointer leaves', () => {
@@ -167,6 +231,16 @@ describe('the window to rate a post', () => {
     openWindow()
     expect(card()?.querySelector('.title')?.textContent).toBe('This new battery charges')
     expect(card()?.querySelector('.ax-says, .yours')).toBeNull()
+  })
+
+  it('has the notes of the others also when you change your rating', async () => {
+    seed([{ content: 'My own words.' }], true)
+    others = { more: false, others: [note(7, 'An old photo.')] }
+    openWindow()
+    await vi.advanceTimersByTimeAsync(0)
+    expect([...card()!.querySelectorAll('.ax-says-note')].map((el) => el.textContent)).toEqual(['An old photo.'])
+    expect(card()?.querySelector<HTMLElement>('.divider')?.hidden).toBe(false)
+    expect(card()?.querySelector('textarea')?.value).toBe('My own words.')
   })
 
   it('does not list your own note, which is in the field', () => {

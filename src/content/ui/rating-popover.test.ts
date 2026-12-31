@@ -362,15 +362,18 @@ describe('openRatingPopover claims', () => {
   it('shows the saved note when the own rating arrives after opening', async () => {
     const key = descriptorKey(descriptor())
     let answer: (value: unknown) => void = () => {}
-    sendMessage.mockImplementation(
-      () => new Promise((resolve) => void (answer = resolve)),
-    )
+    let asked = false
+    sendMessage.mockImplementation((request: { type: string }) => {
+      if (request.type !== 'QUERY_RATING_BATCH') return Promise.resolve(undefined)
+      asked = true
+      return new Promise((resolve) => void (answer = resolve))
+    })
     const anchor = document.createElement('span')
     document.body.append(anchor)
     openRatingPopover({ target, anchor })
     expect(field().value).toBe('')
     expect(panel().querySelector<HTMLButtonElement>('.star-btn')?.disabled).toBe(true)
-    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    await vi.waitFor(() => expect(asked).toBe(true))
     answer({
       ok: true,
       version: BACKGROUND_API_VERSION,

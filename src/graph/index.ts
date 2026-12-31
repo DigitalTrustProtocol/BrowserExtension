@@ -39,6 +39,8 @@ export type {
   GraphPathViewEdge,
   GraphPathViewNode,
   GraphVisId,
+  OtherAnswer,
+  OthersResult,
   RatingClaimEvidence,
   RatingQuery,
   RatingQueryResult,

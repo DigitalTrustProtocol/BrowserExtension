@@ -300,6 +300,28 @@ export interface RatingClaimEvidence {
   distance: number
 }
 
+/** What somebody else said about one account or post. See `executeOthersQuery`. */
+export interface OtherAnswer {
+  eventId: string
+  author: string
+  /** How near the author is. Somebody the user trusts directly is 1. */
+  distance: number
+  createdAt: number
+  content: string
+  labels: string[]
+  labelHints?: Record<string, string>
+  /** Of a post, 0 to 100. */
+  score?: number
+  /** Of an account. */
+  value?: ActiveTrustValue
+}
+
+export interface OthersResult {
+  others: OtherAnswer[]
+  /** There may be more, further out or beyond the limit. */
+  more: boolean
+}
+
 export interface RatingQuery {
   rootPubkey: string
   subject: TrustSubject

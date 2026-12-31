@@ -463,18 +463,39 @@ describe('openTrustDialog actions', () => {
 
   it('waits for the own statement before it can be replaced', async () => {
     let answer: (value: unknown) => void = () => {}
-    sendMessage.mockImplementation(
-      () => new Promise((resolve) => void (answer = resolve)),
-    )
+    let asked = false
+    sendMessage.mockImplementation((request: { type: string }) => {
+      if (request.type !== 'QUERY_TRUST_BATCH') return Promise.resolve(undefined)
+      asked = true
+      return new Promise((resolve) => void (answer = resolve))
+    })
     openTrustDialog({ target: profileTarget, variant: 'author' })
     const trust = panel().querySelector<HTMLButtonElement>(
       'button[data-verdict="trust"]',
     )!
     expect(trust.disabled).toBe(true)
-    await vi.waitFor(() => expect(sendMessage).toHaveBeenCalled())
+    await vi.waitFor(() => expect(asked).toBe(true))
     answer(queryOk(profileTarget, ownWithNote('Saved')))
     await vi.waitFor(() => expect(trust.disabled).toBe(false))
     expect(noteField().value).toBe('Saved')
+  })
+
+  it('keeps what others wrote after your own answer', async () => {
+    seed(profileTarget, ownWithNote('Great reporter'))
+    const author = '7'.repeat(64)
+    sendMessage.mockImplementation(async (request: { type: string }) => ({
+      ok: true,
+      version: BACKGROUND_API_VERSION,
+      data:
+        request.type === 'QUERY_OTHERS'
+          ? { more: false, others: [{ eventId: 'e', author, distance: 2, createdAt: 5, content: 'Sold in June.', labels: [], value: -1 }] }
+          : {},
+    }))
+    openTrustDialog({ target: profileTarget, variant: 'author' })
+    await vi.waitFor(() => expect(panel().querySelector('.ax-says-note')?.textContent).toBe('Sold in June.'))
+    expect(panel().querySelector('.ax-says-top')?.textContent).toContain('2°Distrust')
+    expect(panel().querySelector<HTMLElement>('.says-place')?.hidden).toBe(false)
+    expect(noteField().value).toBe('Great reporter')
   })
 
   it('sends a note with Retract only when it was written for it', async () => {

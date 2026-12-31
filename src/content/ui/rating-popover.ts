@@ -9,6 +9,7 @@ import {
   sanitizeTrustContent,
 } from '../../shared/trust-content'
 import { openSidePanel, type PostPanelChrome } from '../open-side-panel'
+import { viewOthers } from '../others'
 import { ratingPublishContextForSubject } from '../../shared/trust-context'
 import { trustDescriptor } from '../trust-helpers'
 import { descriptorKey, sendMessage } from '../trust-store'
@@ -24,7 +25,7 @@ import {
 } from '../../shared/wot-follow-trust-threshold'
 import type { Target } from '../types'
 import { actionIcon, ratingStarIcon } from './icons'
-import { closePopover, openPopover } from './popover'
+import { closePopover, openPopover, popoverGrew } from './popover'
 import { capCardTitle } from './card-title'
 import { TONE_COLORS } from './signals'
 import { ratingCardCss, ratingHeader } from './rating-card'
@@ -35,7 +36,7 @@ import {
   type RatingClaimPolarity,
   type RatingQuickClaim,
 } from './rating-claims'
-import { createSaysList, saysOfRating } from './says-list'
+import { createSaysList, saysOfOthers, saysOfRating } from './says-list'
 
 const STAR_SCORES = ['20', '40', '60', '80', '100'] as const
 
@@ -227,6 +228,22 @@ export function openRatingPopover(options: {
     let savedNote = ''
     /** What the others said. Your own note is in the field. */
     const others = createSaysList({ onSeeAll: openPanel })
+    const divider = document.createElement('div')
+    divider.className = 'divider'
+    const othersView = viewOthers(descriptor, (first) => {
+      if (closedForCommit) return
+      paintOthers(ratingStore.get(key))
+      if (first) popoverGrew()
+    })
+
+    function paintOthers(result: RatingQueryResult | undefined): void {
+      others.set(
+        saysOfRating(result).filter((row) => !row.own),
+        saysOfOthers(othersView.get(), result),
+        othersView.get()?.more,
+      )
+      divider.hidden = others.host.hidden
+    }
 
     function openPanel(): void {
       void openSidePanel({
@@ -358,10 +375,8 @@ export function openRatingPopover(options: {
         ratingHeader({ result, title, disabled: busy, onOpenPanel: openPanel }),
       )
       if (rated) {
-        others.set(saysOfRating(result).filter((row) => !row.own))
-        const divider = document.createElement('div')
-        divider.className = 'divider'
-        divider.hidden = others.host.hidden
+        othersView.refresh()
+        paintOthers(result)
         const yours = document.createElement('div')
         yours.className = 'yours'
         const yoursText = document.createElement('span')
@@ -530,6 +545,7 @@ export function openRatingPopover(options: {
     paint()
     return () => {
       unsub()
+      othersView.stop()
       others.destroy()
     }
   }, () => hasTypedNote())

@@ -3264,6 +3264,35 @@ describe('AttentionXBackend integration', () => {
     })
   })
 
+  it('tells what others said about a post, also after the own rating', async () => {
+    const [mine, friend] = [generateSecretKey(), generateSecretKey()]
+    const store = await repository('others')
+    const settingsStore = new MemorySettings({ secretKeyHex: hex(mine), relays: [] })
+    const start = () =>
+      AttentionXBackend.create({ repository: store, settingsStore, relay: new FakeRelay(), now: () => 400_000 })
+    await (await start()).handleRequest({
+      type: 'PUBLISH_TRUST_STATEMENT',
+      version: 1,
+      subject: { type: 'p', value: getPublicKey(friend) },
+      value: '1',
+    })
+    const subject = { type: 'i' as const, value: 'post:id:77' }
+    const rate = async (key: Uint8Array, score: string, content: string) =>
+      store.ingestEvent({
+        event: finalizeEvent(await buildKind37914Event({ subject, score, content, scopes: ['x.com'], createdAt: 10 }), key),
+      })
+    await rate(friend, '20', 'An old photo.')
+    await rate(mine, '100', 'I like it.')
+    const backend = await start()
+    const ask = (extra: object = {}) =>
+      backend.handleRequest({ type: 'QUERY_OTHERS', version: 1, subject, limit: 3, notesOnly: true, ...extra } as never)
+    expect(await ask()).toMatchObject({
+      more: false,
+      others: [{ author: getPublicKey(friend), distance: 1, score: 20, content: 'An old photo.' }],
+    })
+    await expect(ask({ limit: 51 })).rejects.toThrow('Invalid limit')
+  })
+
   it('reloads a pruned post from relays when its rating is queried', async () => {
     const ownKey = generateSecretKey()
     const store = await repository('retention-reload')

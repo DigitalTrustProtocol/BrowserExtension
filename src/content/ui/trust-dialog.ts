@@ -10,6 +10,7 @@ import { contextField, trustDelegateField } from '../../shared/trust-context'
 import { isDemoMode, onAppModeChange } from '../app-mode'
 import { t } from '../i18n'
 import { openSidePanel } from '../open-side-panel'
+import { viewOthers, type OthersView } from '../others'
 import { publishValueForVerdict, trustDescriptor, cancelContextFromSummary } from '../trust-helpers'
 import { descriptorKey, sendMessage, trustStore } from '../trust-store'
 import {
@@ -31,7 +32,7 @@ import { trustWarningText } from '../../shared/trust-score-format'
 import { formatTrustScore, patternForTone, TONE_COLORS } from './signals'
 import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
 import { keepKeysInside } from './popover'
-import { createSaysList, saysListCss, saysOfTrust, type SaysList } from './says-list'
+import { createSaysList, saysListCss, saysOfOthers, saysOfTrust, type SaysList } from './says-list'
 import { applyPageColorScheme } from './theme'
 
 const DIALOG_STYLE = `
@@ -327,6 +328,7 @@ export class TrustDialog {
   readonly #onPublished?: () => void
   /** What the others said. Your own note is in the field. */
   readonly #says: SaysList
+  #others?: OthersView
   #descriptor?: TrustDescriptor
   #unsubscribe?: () => void
   #unsubscribeMode?: () => void
@@ -501,6 +503,7 @@ export class TrustDialog {
     this.#unsubscribe = undefined
     this.#unsubscribeMode?.()
     this.#unsubscribeMode = undefined
+    this.#others?.stop()
     this.#says.destroy()
     this.host.remove()
     this.#previousFocus?.focus?.()
@@ -536,7 +539,9 @@ export class TrustDialog {
 
   #bindTarget(): void {
     this.#unsubscribe?.()
+    this.#others?.stop()
     this.#descriptor = trustDescriptor(this.#target)
+    this.#others = viewOthers(this.#descriptor, () => this.#paintSays())
     this.#summary = emptyTrustSummary()
     if (this.#descriptor) {
       const key = descriptorKey(this.#descriptor)
@@ -576,6 +581,21 @@ export class TrustDialog {
     const note =
       this.#root.querySelector<HTMLTextAreaElement>('textarea.note')
     return note !== null && note.value !== this.#savedNote
+  }
+
+  #paintSays(): void {
+    const place = this.#root.querySelector<HTMLElement>('.says-place')
+    if (!place) return
+    const result = this.#descriptor
+      ? trustStore.get(descriptorKey(this.#descriptor))
+      : undefined
+    const others = this.#others?.get()
+    this.#says.set(
+      saysOfTrust(result).filter((row) => !row.own),
+      saysOfOthers(others, result),
+      others?.more,
+    )
+    place.hidden = this.#says.host.hidden
   }
 
   /** Your own statement is not known yet, so its note could get lost. */
@@ -703,14 +723,8 @@ export class TrustDialog {
       warning.hidden = !text
       warning.querySelector('.warning-text')!.textContent = text ?? ''
     }
-    const saysPlace = this.#root.querySelector<HTMLElement>('.says-place')
-    if (saysPlace) {
-      const result = this.#descriptor
-        ? trustStore.get(descriptorKey(this.#descriptor))
-        : undefined
-      this.#says.set(saysOfTrust(result).filter((row) => !row.own))
-      saysPlace.hidden = this.#says.host.hidden
-    }
+    this.#others?.refresh()
+    this.#paintSays()
     const nostrUser = this.#root.querySelector<HTMLElement>('.nostr-user')
     if (nostrUser) nostrUser.hidden = !author || !this.#summary.signer
     const demoNotice = this.#root.querySelector<HTMLElement>('.demo-notice')

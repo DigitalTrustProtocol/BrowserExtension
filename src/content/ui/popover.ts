@@ -73,6 +73,22 @@ function place(anchor: HTMLElement): void {
   })
 }
 
+/**
+ * More came into the popover after it opened. It grows downwards, and one that stands
+ * above its anchor must not cover it.
+ */
+export function popoverGrew(): void {
+  if (!shell || !currentAnchor) return
+  const rect = currentAnchor.getBoundingClientRect()
+  const { height } = shell.getBoundingClientRect()
+  const below = rect.bottom + MARGIN
+  shell.style.top = `${
+    below + height <= window.innerHeight - MARGIN
+      ? below
+      : Math.max(MARGIN, rect.top - height - MARGIN)
+  }px`
+}
+
 /** A smaller window must not leave the popover outside. */
 function moveInside(): void {
   if (!shell) return

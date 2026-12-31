@@ -2,22 +2,23 @@
  * What people said about a post or a person: name, answer, and note. The same list
  * is in the cards that open on hover and in the windows where the user answers.
  *
+ * Notes come from the nearest people who wrote one (`others.ts`), whether the user
+ * answered or not. When nobody did, those behind the score are listed without one.
  * Only people whose answer counts are listed. Strangers never are.
  */
 
-import type { RatingQueryResult, TrustQueryResult } from '../../graph'
+import type { OtherAnswer, OthersResult, RatingQueryResult, TrustQueryResult } from '../../graph'
 import { NOSTR_MARK_BACKGROUND, NOSTR_MARK_FOREGROUND, NOSTR_MARK_PATH, NOSTR_MARK_SIZE } from '../../shared/nostr-mark'
+import { shortNote } from '../../shared/note-text'
 import { formatRatingStars } from '../../shared/rating-score'
-import { ATTENTIONX_TRUST_CONTENT_UI_LIMIT } from '../../shared/trust-content'
 import { trustPillColor } from '../../shared/trust-pill'
 import { t } from '../i18n'
+import { NOTES_SHOWN } from '../others'
 import { loadPeople, type Person } from '../people'
 import { toneForRatingScore } from '../rating-summary'
 import type { TrustTone } from '../types'
 import { quickLabelText } from './rating-claims'
 
-/** Rows in a card. The panel has them all. */
-export const SAYS_SHOWN = 3
 /** Small photos beside the number of people who are not listed. */
 const REST_FACES = 3
 
@@ -28,20 +29,13 @@ export interface Says {
   /** The answer in words: `Misleading 1★`, `Distrust`. */
   answer: string
   tone: TrustTone
-  /** One line of plain text. Empty without a note. */
+  /** One line of plain text. Empty without a note, or with one too long for a card. */
   note: string
+  /** There is a note, which only the panel shows. */
+  tooLong?: boolean
   createdAt: number
-}
-
-/**
- * A note is another person's text. Attention writes at most 144 characters, but another
- * app can write more, and a hundred line breaks: neither may fill the screen.
- */
-export function noteLine(content: string | undefined): string {
-  const chars = [...(content ?? '').replace(/\s+/gu, ' ').trim()]
-  return chars.length > ATTENTIONX_TRUST_CONTENT_UI_LIMIT
-    ? `${chars.slice(0, ATTENTIONX_TRUST_CONTENT_UI_LIMIT).join('')}…`
-    : chars.join('')
+  /** How near this person is. Somebody the user trusts directly is 1. */
+  distance?: number
 }
 
 /** One row for each person, the newest answer first. */
@@ -52,22 +46,45 @@ function onePerPerson(rows: Says[]): Says[] {
     .filter((row) => !seen.has(row.author) && Boolean(seen.add(row.author)))
 }
 
+function ratingAnswer(
+  result: RatingQueryResult,
+  claim: { score: number; labels: readonly string[] },
+): Pick<Says, 'answer' | 'tone'> {
+  const stars = t('content.rating.claimStars', { n: formatRatingStars(claim.score) })
+  const word = claim.labels.map(quickLabelText).find((text) => text !== undefined)
+  return {
+    answer: word ? `${word} ${stars}` : stars,
+    tone: toneForRatingScore(claim.score, {
+      red: result.followTrustRed,
+      green: result.followTrustThreshold,
+    }),
+  }
+}
+
+function noteOf(content: string | undefined): Pick<Says, 'note' | 'tooLong'> {
+  const note = shortNote(content)
+  return { note, ...(!note && content?.trim() ? { tooLong: true } : {}) }
+}
+
+function trustAnswer(value: number): Pick<Says, 'answer' | 'tone'> {
+  if (value === 1) return { answer: t('content.notes.trust'), tone: 'trust' }
+  if (value === -1) return { answer: t('content.notes.distrust'), tone: 'misleading' }
+  return { answer: t('content.notes.neutral'), tone: 'neutral' }
+}
+
 export function saysOfRating(result: RatingQueryResult | undefined): Says[] {
   if (!result) return []
-  const band = { red: result.followTrustRed, green: result.followTrustThreshold }
   const own = result.own?.author.toLowerCase()
   return onePerPerson(
     result.claims.map((claim) => {
       const author = claim.author.toLowerCase()
-      const stars = t('content.rating.claimStars', { n: formatRatingStars(claim.score) })
-      const word = claim.labels.map(quickLabelText).find((text) => text !== undefined)
       return {
         author,
         own: author === own,
-        answer: word ? `${word} ${stars}` : stars,
-        tone: toneForRatingScore(claim.score, band),
-        note: noteLine(claim.content),
+        ...ratingAnswer(result, claim),
+        ...noteOf(claim.content),
         createdAt: claim.createdAt,
+        distance: claim.distance,
       }
     }),
   )
@@ -79,43 +96,62 @@ export function saysOfTrust(result: TrustQueryResult | undefined): Says[] {
   return onePerPerson(
     result.statements.map((statement) => {
       const author = statement.author.toLowerCase()
-      const { value } = statement
       return {
         author,
         own: author === own,
-        answer: t(
-          value === 1
-            ? 'content.notes.trust'
-            : value === -1
-              ? 'content.notes.distrust'
-              : 'content.notes.neutral',
-        ),
-        tone: value === 1 ? 'trust' : value === -1 ? 'misleading' : 'neutral',
-        note: noteLine(statement.content),
+        ...trustAnswer(statement.value),
+        ...noteOf(statement.content),
         createdAt: statement.createdAt,
+        distance: statement.distance,
       } satisfies Says
     }),
     // "Trusted by you" stands above the list already.
   ).filter((row) => !row.own || row.note)
 }
 
-/** Those with a note, and only when nobody wrote one, those without. */
-export function pickSays(rows: readonly Says[]): {
+/** Their notes, in the order they came: nearest first. */
+export function saysOfOthers(
+  others: OthersResult | undefined,
+  result: RatingQueryResult | TrustQueryResult | undefined,
+): Says[] {
+  if (!others || !result) return []
+  const answerOf = ({ score, value, labels }: OtherAnswer) =>
+    'claims' in result ? ratingAnswer(result, { score: score ?? 0, labels }) : trustAnswer(value ?? 0)
+  return others.others.map((other) => ({
+    author: other.author.toLowerCase(),
+    own: false,
+    ...answerOf(other),
+    ...noteOf(other.content),
+    createdAt: other.createdAt,
+    distance: other.distance,
+  }))
+}
+
+/**
+ * Your own answer when it is among the rows, then the notes of others, and only when
+ * nobody wrote one, those without. `nearest` are the notes that were asked for. Until
+ * they are there, the rows have to do.
+ */
+export function pickSays(
+  rows: readonly Says[],
+  nearest: readonly Says[] = [],
+): {
   shown: Says[]
   rest: Says[]
   /** Nobody in `rest` wrote anything, unlike those in `shown`. */
   restWithoutNote: boolean
 } {
-  const notes = rows.filter((row) => row.note)
-  const shown = (notes.length > 0 ? notes : rows).slice(0, SAYS_SHOWN)
-  const rest = [
-    ...notes.filter((row) => !shown.includes(row)),
-    ...rows.filter((row) => !row.note && !shown.includes(row)),
-  ]
+  const others = rows.filter((row) => !row.own)
+  const withNote = others.filter((row) => row.note)
+  const notes = nearest.length > 0 ? nearest : withNote
+  const listed = (notes.length > 0 ? notes : others).slice(0, NOTES_SHOWN)
+  const authors = new Set(listed.map((row) => row.author))
+  const left = others.filter((row) => !authors.has(row.author))
+  const rest = [...left.filter((row) => row.note), ...left.filter((row) => !row.note)]
   return {
-    shown,
+    shown: [...rows.filter((row) => row.own), ...listed],
     rest,
-    restWithoutNote: notes.length > 0 && rest.every((row) => !row.note),
+    restWithoutNote: notes.length > 0 && rest.every((row) => !row.note && !row.tooLong),
   }
 }
 
@@ -143,7 +179,7 @@ export function saysListCss(): string {
     .ax-face img, .ax-face svg { display: block; width: 100%; height: 100%; object-fit: cover; }
     .ax-says-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
     .ax-says-name {
-      flex: 1 1 auto;
+      flex: 0 1 auto;
       min-width: 0;
       min-height: 1.35em;
       font-weight: 700;
@@ -151,7 +187,8 @@ export function saysListCss(): string {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .ax-says-answer { flex: none; font-size: 12px; font-weight: 700; white-space: nowrap; }
+    .ax-says-degree { flex: none; margin-inline-start: -3px; font-size: 12px; opacity: .6; }
+    .ax-says-answer { flex: none; margin-inline-start: auto; font-size: 12px; font-weight: 700; white-space: nowrap; }
     ${(['trust', 'question', 'misleading'] as const)
       .map((tone) => `.ax-says-answer.tone-${tone} { color: ${trustPillColor(tone)}; }`)
       .join('\n')}
@@ -201,7 +238,8 @@ function paintFace(face: HTMLElement, person: Person): void {
 
 export interface SaysList {
   host: HTMLElement
-  set(rows: readonly Says[]): void
+  /** `more`: there are notes beyond these, so the way to the panel is shown. */
+  set(rows: readonly Says[], nearest?: readonly Says[], more?: boolean): void
   destroy(): void
 }
 
@@ -259,7 +297,18 @@ export function createSaysList(options: {
     const answer = document.createElement('span')
     answer.className = `ax-says-answer tone-${row.tone}`
     answer.textContent = row.answer
-    top.append(name, answer)
+    top.append(name)
+    if (!row.own && row.distance) {
+      const degree = document.createElement('span')
+      degree.className = 'ax-says-degree'
+      degree.textContent = `${row.distance}°`
+      degree.title =
+        row.distance === 1
+          ? t('content.notes.near')
+          : t('content.notes.far', { degree: row.distance })
+      top.append(degree)
+    }
+    top.append(answer)
     element.append(face(row.author), top)
     if (row.note) {
       const note = document.createElement('p')
@@ -276,9 +325,11 @@ export function createSaysList(options: {
     element.className = 'ax-says-more'
     const count = document.createElement('span')
     count.className = 'ax-says-count'
-    count.textContent = withoutNote
-      ? t('content.notes.without', { count: rest.length })
-      : `+${rest.length}`
+    if (rest.length > 0) {
+      count.textContent = withoutNote
+        ? t('content.notes.without', { count: rest.length })
+        : `+${rest.length}`
+    }
     const all = document.createElement('button')
     all.type = 'button'
     all.className = 'ax-says-all'
@@ -294,9 +345,9 @@ export function createSaysList(options: {
 
   return {
     host,
-    set(rows) {
-      const { shown, rest, restWithoutNote } = pickSays(rows)
-      const next = JSON.stringify([shown, rest.length, restWithoutNote, rest.slice(0, REST_FACES)])
+    set(rows, nearest = [], more = false) {
+      const { shown, rest, restWithoutNote } = pickSays(rows, nearest)
+      const next = JSON.stringify([shown, rest.length, restWithoutNote, more, rest.slice(0, REST_FACES)])
       if (next === painted) return
       painted = next
       host.hidden = shown.length === 0
@@ -304,7 +355,7 @@ export function createSaysList(options: {
       list.style.cssText = 'display:contents'
       list.setAttribute('role', 'list')
       list.append(...shown.map(rowFor))
-      host.replaceChildren(list, ...(rest.length > 0 ? [moreFor(rest, restWithoutNote)] : []))
+      host.replaceChildren(list, ...(rest.length > 0 || more ? [moreFor(rest, restWithoutNote)] : []))
       paintPeople()
       void load([...shown, ...rest.slice(0, REST_FACES)].map((row) => row.author))
     },

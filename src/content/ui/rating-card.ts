@@ -6,14 +6,16 @@
 import type { RatingQueryResult } from '../../graph'
 import { trustPillStyle, trustPillTones } from '../../shared/trust-pill'
 import { t } from '../i18n'
+import { loadOthers, viewOthers } from '../others'
 import { formatRatingScore, summarizeRating } from '../rating-summary'
 import { ratingStore } from '../rating-store'
 import { trustDescriptor } from '../trust-helpers'
 import { descriptorKey } from '../trust-store'
 import type { Target } from '../types'
 import { notesPanelIcon, X_FONT } from './icons'
+import { popoverGrew } from './popover'
 import { attachRestCard, type RestCard } from './rest-card'
-import { createSaysList, saysListCss, saysOfRating } from './says-list'
+import { createSaysList, saysListCss, saysOfOthers, saysOfRating } from './says-list'
 
 export function ratingCardCss(): string {
   return `
@@ -146,16 +148,24 @@ export function attachRatingCard(
   anchor: HTMLElement,
   options: { target: () => Target | undefined; onOpenPanel: () => void },
 ): RestCard {
-  const keyOf = (): string | undefined => {
+  const descriptorOf = () => {
     const target = options.target()
-    const descriptor = target && trustDescriptor(target)
+    return target && trustDescriptor(target)
+  }
+  const keyOf = (): string | undefined => {
+    const descriptor = descriptorOf()
     return descriptor && descriptorKey(descriptor)
   }
+  const isRated = (key: string | undefined): boolean =>
+    key !== undefined && (ratingStore.get(key)?.claims.length ?? 0) > 0
   return attachRestCard(anchor, {
+    prepare() {
+      const descriptor = descriptorOf()
+      if (descriptor && isRated(descriptorKey(descriptor))) void loadOthers(descriptor)
+    },
     ready() {
       const key = keyOf()
-      if (!key || ratingStore.isLoading(key)) return false
-      return (ratingStore.get(key)?.claims.length ?? 0) > 0
+      return key !== undefined && !ratingStore.isLoading(key) && isRated(key)
     },
     mount(container, close) {
       const openPanel = () => {
@@ -168,18 +178,24 @@ export function attachRatingCard(
       card.className = 'card'
       const list = createSaysList({ onSeeAll: openPanel, onHover: true })
       container.append(style, card)
+      const key = keyOf()
+      const others = viewOthers(descriptorOf(), (first) => {
+        if (key) paint(ratingStore.get(key))
+        if (first) popoverGrew()
+      })
       const paint = (result: RatingQueryResult | undefined) => {
         if (!result || result.claims.length === 0) return
-        list.set(saysOfRating(result))
+        others.refresh()
+        list.set(saysOfRating(result), saysOfOthers(others.get(), result), others.get()?.more)
         card.replaceChildren(
           ratingHeader({ result, title: '', onOpenPanel: openPanel }),
           list.host,
         )
       }
-      const key = keyOf()
       const unsubscribe = key ? ratingStore.subscribe(key, paint) : undefined
       return () => {
         unsubscribe?.()
+        others.stop()
         list.destroy()
       }
     },

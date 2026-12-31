@@ -69,7 +69,7 @@ describe('your own answer', () => {
       verdict: 'Trusted by you',
       percentLabel: '',
       showBars: false,
-      footnote: 'No one you trust has said anything about this yet.',
+      footnote: 'No one you trust directly has said anything about this yet.',
     })
     expect(view.heading).toBeUndefined()
     expect(view.warning).toBeUndefined()

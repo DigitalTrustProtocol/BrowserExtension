@@ -7,6 +7,8 @@ import { closePopover, openPopover, popoverAnchor } from './popover'
 
 /** A pointer passing by does not open a card. */
 export const REST_CARD_OPEN_MS = 300
+/** What takes time is asked for a little earlier, so the card opens complete. */
+export const REST_CARD_PREPARE_MS = 120
 /** Time to cross the gap from the page to the card. */
 export const REST_CARD_CLOSE_MS = 200
 
@@ -21,13 +23,17 @@ export function attachRestCard(
   options: {
     /** False when there is nothing to show. The card stays closed. */
     ready?: () => boolean
+    /** Called once the pointer seems to stay, before the card opens. */
+    prepare?: () => void
     mount: (container: HTMLElement, close: () => void) => () => void
   },
 ): RestCard {
+  let prepareTimer: ReturnType<typeof setTimeout> | undefined
   let openTimer: ReturnType<typeof setTimeout> | undefined
   let closeTimer: ReturnType<typeof setTimeout> | undefined
 
   const clearTimers = () => {
+    clearTimeout(prepareTimer)
     clearTimeout(openTimer)
     clearTimeout(closeTimer)
     openTimer = undefined
@@ -70,6 +76,7 @@ export function attachRestCard(
     if (event.pointerType === 'touch') return
     keepOpen()
     if (openTimer !== undefined || popoverAnchor() === anchor) return
+    if (options.prepare) prepareTimer = setTimeout(options.prepare, REST_CARD_PREPARE_MS)
     openTimer = setTimeout(open, REST_CARD_OPEN_MS)
   }
 

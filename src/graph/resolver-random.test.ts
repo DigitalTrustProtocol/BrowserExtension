@@ -16,9 +16,11 @@ import { RATING_STATEMENT_KIND } from '../lib/nostr/kind-37914'
 import { TRUST_STATEMENT_KIND } from '../lib/nostr/kind-37909'
 import { BINDING_FOLLOW_LEVELS, type BindingFollow } from '../shared/wot-binding-follow'
 import type { EventRecord } from '../storage/types'
+import { executeOthersQuery } from './others'
 import { executeTrustQuery, executeTrustQueryBatch } from './query'
 import { executeRatingQuery } from './ratings/ArtifactRatingResolver'
 import { RESOLVERS, type ResolverUnderTest } from './resolver-suite'
+import { StepResolver } from './trust'
 import { Graph } from './trust/Graph'
 import type { TrustQuery, TrustSubject } from './types'
 
@@ -387,5 +389,49 @@ describe.each(RESOLVERS)('random networks: $name', ({ create }) => {
       expect(ask(resolver, loaded, queries), `network ${seed}`).toEqual(wanted)
       expect(ask(resolver, synced, queries), `network ${seed}, synced`).toEqual(wanted)
     }
+  })
+})
+
+describe('random networks: what others said', () => {
+  const people = (graph: Graph, resolver: StepResolver, query: TrustQuery) =>
+    executeOthersQuery(graph, resolver, query, { limit: 99, notesOnly: false })
+
+  it('has the people of the score, also after the own answer', () => {
+    const resolver = new StepResolver()
+    let compared = 0
+    for (let seed = 1; seed <= NETWORKS; seed += 1) {
+      const { network } = randomNetwork(seeded(seed))
+      const follow = BINDING_FOLLOW_LEVELS[seed % 4]!
+      const threshold = [75, 50, 100][seed % 3]!
+      const maxDepth = 2 + (seed % 5)
+      const options = { follow, maxDepth, threshold }
+      const ask = { rootPubkey: ME, now: NOW, bindingFollow: follow, bounds: { maxDepth }, followTrustThreshold: threshold }
+
+      // A rating never changes the network, so the own one can be taken out.
+      const post: TrustSubject = { type: 'i', value: POST }
+      const isMine = (row: EventRecord) => row.pubkey === ME && row.kind === RATING_STATEMENT_KIND
+      const without = { ...network, events: network.events.filter((row) => !isMine(row)) }
+      const mine = { ...network.events[0]!, ...emptyNEventColumns(), id: 'f'.repeat(64), pubkey: ME, created_at: 9, kind: RATING_STATEMENT_KIND, i: POST, s: 'x.com', score: '100', addressKey: 'mine' }
+      const wanted = expected(without, post, options)
+      const found = people(build(without.events, network.bios), resolver, { ...ask, subject: post, context: '' })
+      const nearest = found.others.filter((other) => other.distance === wanted.degree - 1)
+      expect(nearest.map((other) => other.eventId).sort(), `network ${seed}`).toEqual(wanted.events)
+      expect(found.others[0]?.distance ?? -1, `network ${seed}`).toBe(wanted.degree - 1)
+      const rated = build([...without.events, mine], network.bios)
+      expect(people(rated, resolver, { ...ask, subject: post, context: '' }), `network ${seed}`).toEqual(found)
+
+      const graph = build(network.events, network.bios)
+      for (const subject of SUBJECTS) {
+        const answer = expected(network, subject, options)
+        const { others } = people(graph, resolver, { ...ask, subject })
+        const own = resolver.followedSigner(subject.value)
+        const rows = network.events.filter((row) => answer.events.includes(row.id) && row.pubkey !== ME && row.pubkey !== own)
+        const ids = others.map((other) => other.eventId)
+        if (answer.degree > 0) expect(ids, `network ${seed}, ${subject.value}`).toEqual(expect.arrayContaining(rows.map((row) => row.id)))
+        expect(others.some((other) => other.author === ME || other.author === subject.value), `network ${seed}`).toBe(false)
+        compared += rows.length
+      }
+    }
+    expect(compared).toBeGreaterThan(200)
   })
 })

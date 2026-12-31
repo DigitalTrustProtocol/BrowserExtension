@@ -67,6 +67,26 @@ interface PersonSubject {
 
 const NO_EDGES: ReadonlyMap<number, IEdge> = new Map()
 
+/** Somebody's statement about a subject, and how near that person is. */
+export interface OtherStatement {
+  edge: IEdge
+  /** Of the person. Somebody the asker trusts directly is 1. */
+  distance: number
+  /** People one step nearer who trust this person. */
+  trusters: number
+}
+
+/** A walk that looks for people with a statement we want, not for a score. */
+interface OthersSearch {
+  wanted: number
+  accepts: (edge: IEdge) => boolean
+  /** Authors who may have one and have not been met. */
+  waiting: Set<number>
+  met: Map<number, { distance: number; trusters: number }>
+  /** It ended before the network did. Whoever still waits may be further out. */
+  enough: boolean
+}
+
 export class BindingResolver implements IResolveStrategy {
   readonly name = 'graph'
 
@@ -129,7 +149,8 @@ export class BindingResolver implements IResolveStrategy {
    * and the walk stops there. Filled only when ratings are asked for.
    */
   private ratesOnly = new Set<ISignerScore>()
-
+  /** Set for the time of `nearestOthers`. */
+  private others: OthersSearch | undefined
 
   /**
    * Load the walk. Returns false when there is nothing to search
@@ -172,6 +193,7 @@ export class BindingResolver implements IResolveStrategy {
     this.persons = new Map()
     this.spoke = new Map()
     this.ratesOnly = new Set()
+    this.others = undefined
 
     const graph = options.graph as Graph | undefined
     if (!graph) return false // If the graph is not found, return an empty array, should never happen
@@ -279,6 +301,56 @@ export class BindingResolver implements IResolveStrategy {
     return this.result()
   }
 
+  /**
+   * What others said about one subject, nearest first, whether the asker answered
+   * it or not. The same people may speak as for the score, by the same walk. It
+   * stops at the degree that has `wanted` statements, and does not start when
+   * nobody made one that `accepts` takes. Within a degree those whom most people
+   * trust come first, then the newest.
+   */
+  nearestOthers(
+    observerId: string,
+    subjectId: string,
+    options: IResolveStrategyOptions,
+    wanted: number,
+    accepts: (edge: IEdge) => boolean,
+  ): { found: OtherStatement[]; more: boolean } {
+    const none = { found: [], more: false }
+    const walk = { ...options, format: 'default' as const, stopWhenFound: true, circle: false }
+    if (!this.start(observerId, [subjectId], walk)) return none
+    const subject = this.subjects[0]!
+    const person = this.persons.get(subject)
+    const sources = person
+      ? [person.account, ...person.keys.values()]
+      : [subject.incomingEdges ?? NO_EDGES]
+    const waiting = new Set<number>()
+    for (const edges of sources) {
+      for (const [author, edge] of edges) {
+        if (author === this.observerIndex || author === subject.subjectIndex) continue
+        if (accepts(edge)) waiting.add(author)
+      }
+    }
+    if (waiting.size > 0) {
+      this.others = { wanted, accepts, waiting, met: new Map(), enough: false }
+      while (this.next()) {
+        // One degree per call, as in `resolveMulti`.
+      }
+    }
+    this.finished = true
+    if (!this.others) return none
+    const found = this.othersFound(this.others).sort(
+      (left, right) =>
+        left.distance - right.distance ||
+        right.trusters - left.trusters ||
+        right.edge.created_at - left.edge.created_at ||
+        left.edge.id.localeCompare(right.edge.id),
+    )
+    return {
+      found: found.slice(0, wanted),
+      more: found.length > wanted || (this.others.enough && this.others.waiting.size > 0),
+    }
+  }
+
 
   /**
    * Run one degree of the search.
@@ -298,6 +370,15 @@ export class BindingResolver implements IResolveStrategy {
 
     // Bind the avatars in this layer, then any avatar a new claim woke
     this.bindAvatars(avatarLayer)
+
+    if (this.others) {
+      if (this.meetOthers(this.others, signerLayer, avatarLayer)) {
+        this.subjectsToProcess = [] // Nothing left to ask, so no further degree opens
+        return true
+      }
+      this.layer = this.expandLayer(signerLayer, avatarLayer)
+      return true
+    }
 
     // Match the subjects to the scores in the layer
     this.matchSubjects(signerLayer, avatarLayer)
@@ -510,6 +591,82 @@ export class BindingResolver implements IResolveStrategy {
       subject.circle = circle
     }
     this.circlePending = []
+  }
+
+  /**
+   * Note which of the wanted authors speak in this degree. Only they are looked
+   * up, so a large layer costs nothing. Returns true when the walk can end.
+   */
+  private meetOthers(
+    others: OthersSearch,
+    signerLayer: Map<number, ISignerScore>,
+    avatarLayer: Map<number, IAvatarScore>,
+  ): boolean {
+    const subject = this.subjects[0]!
+    for (const author of others.waiting) {
+      const signer = this.speakerNow(author, signerLayer, avatarLayer)
+      if (!signer) continue
+      others.waiting.delete(author)
+      if (speaksFor(signer, subject.subjectIndex)) continue
+      others.met.set(author, {
+        distance: this.layerDegree(),
+        trusters: this.trustersOf(signer),
+      })
+    }
+    const person = this.persons.get(subject)
+    if (this.degree < this.maxDepth && person && this.keyMayFollow(person, others)) return false
+    others.enough = this.othersFound(others).length >= others.wanted
+    return others.enough || others.waiting.size === 0 || this.degree >= this.maxDepth
+  }
+
+  /** The signer behind this node, when the walk lets it speak in the open degree. */
+  private speakerNow(
+    author: number,
+    signerLayer: Map<number, ISignerScore>,
+    avatarLayer: Map<number, IAvatarScore>,
+  ): ISignerScore | undefined {
+    const inLayer = signerLayer.get(author)
+    if (inLayer && !inLayer.visited) return inLayer
+    const signer = this.scoreMap.getSigner(author)
+    if (!signer) return undefined
+    if (this.ratesOnly.has(signer)) return signer
+    for (const link of signer.avatars ?? []) {
+      const avatar = avatarLayer.get(link.iIndex)
+      if (avatar && !avatar.visited && avatar.signerScore === signer) return signer
+    }
+    return undefined
+  }
+
+  /** People who trust this person, by the key or by an X account of it. */
+  private trustersOf(signer: ISignerScore): number {
+    let most = signer.trust
+    for (const link of signer.avatars ?? []) {
+      const avatar = this.scoreMap.getAvatar(link.iIndex)
+      if (avatar) most = Math.max(most, avatar.trustersWith(signer))
+    }
+    return most
+  }
+
+  /** Somebody who was met speaks about a key that a later claim may bind to the account. */
+  private keyMayFollow(person: PersonSubject, others: OthersSearch): boolean {
+    if (this.bindings!.settled(person.score.subjectIndex, this.follow)) return false
+    for (const edges of person.keys.values()) {
+      for (const author of edges.keys()) if (others.met.has(author)) return true
+    }
+    return false
+  }
+
+  private othersFound(others: OthersSearch): OtherStatement[] {
+    const subject = this.subjects[0]!
+    const person = this.persons.get(subject)
+    const found: OtherStatement[] = []
+    const own = this.bindings!.signerFor(subject.subjectIndex, this.follow)?.pIndex
+    for (const [author, who] of others.met) {
+      if (author === own) continue // Its word about itself
+      const edge = person ? this.personEdge(person, author) : subject.incomingEdges?.get(author)
+      if (edge && others.accepts(edge)) found.push({ edge, ...who })
+    }
+    return found
   }
 
   /** What the asker's own trustees say about a person the asker answered. */

@@ -16,192 +16,216 @@
     h2 { font-size: 1.15rem; margin-top: 2rem; }
     p, li { margin: 0.6rem 0; }
     .meta { color: #555; }
+    table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+    th, td { border-top: 1px solid #8884; padding: 0.5rem 0.75rem 0.5rem 0; text-align: left; vertical-align: top; }
+    .short { border: 1px solid #8886; border-radius: 0.75rem; padding: 0.25rem 1rem; }
     @media (prefers-color-scheme: dark) { .meta { color: #aaa; } }
   </style>
 </head>
 <body>
   <h1>Privacy Policy for Attention</h1>
-  <p class="meta">Last updated: 30 December 2026</p>
+  <p class="meta">Last updated: 31 December 2026</p>
   <p>
-    Attention is a browser extension that lets you trust and rate X accounts and
-    posts with a Nostr key stored in an encrypted vault on your device. This
-    policy describes the data the extension handles. Attention does not use
-    analytics.
+    Attention is a browser extension. It shows on X what people you trust think of an
+    account or a post, and lets you say it yourself. This page says what it reads, what it
+    keeps, what it sends, and to whom.
   </p>
+
+  <div class="short">
+    <p><strong>In short</strong></p>
+    <ul>
+      <li>Attention reads nothing on X before you press Agree.</li>
+      <li>What you read on X stays in your browser. The text of a post is never sent anywhere.</li>
+      <li>What you say about people and posts in Live is <strong>public</strong>, signed with your key, and may stay public for good. In Demo nothing is published.</li>
+      <li>No advertising, no analytics, and nothing is sold.</li>
+    </ul>
+  </div>
 
   <h2>Your agreement</h2>
   <p>
-    The start screen says what Attention reads and sends. Until you press Agree it
-    reads nothing on X, stores nothing about X, and asks no relay. After you make your
-    first key, it also asks no relay until you have chosen Live or Demo. If Attention later
-    reads or sends more, it asks again.
+    The start screen says what Attention reads and sends. Until you press Agree it reads
+    nothing on X, stores nothing about X, and asks no relay. After you make your first key,
+    it also asks no relay until you have chosen Live or Demo. If a later version reads or
+    sends more, it tells you and asks again before it does.
   </p>
 
-  <h2>What data the extension handles</h2>
-  <p>On x.com and twitter.com, Attention reads public information already on the page:</p>
+  <h2>What Attention reads on X</h2>
+  <p>
+    It works on x.com and twitter.com only. A script looks for accounts and posts in the page
+    and in copies of the data that X itself loads for it. From these it takes:
+  </p>
   <ul>
-    <li>Numeric X account IDs, lowercase handles, and related post IDs</li>
-    <li>The time of that observation and where on X it was seen</li>
-    <li>The signed-in account’s numeric ID, taken from the public <code>twid</code> cookie value (<code>u=&lt;id&gt;</code>). The raw cookie string is not stored.</li>
+    <li>of accounts: the number, the handle, the name, the addresses of the picture and the banner, X’s badges, and the public Nostr key if the bio has one</li>
+    <li>of posts: the number, who wrote it, the time, and what it answers or quotes. The text and the addresses of pictures only as described below</li>
+    <li>which X account you are signed in to: its number, from X’s <code>twid</code> cookie value. The cookie itself is not kept</li>
   </ul>
   <p>
-    A page script looks for accounts and posts in copies of the data that X sends to
-    the page. It never opens what is private: messages, bookmarks, notifications,
-    settings, likes, blocked and muted accounts, drafts, payments, and chats with Grok.
-    Of the rest it takes only what this page names. Direct messages, protected content, authorization tokens, and
-    other personalized fields are not forwarded or saved. When you turn on a
-    hide or trust filter, that same page script may hide matching posts in
-    lists of posts so X does not draw them. The raw
-    response stays in the page.
+    It never opens what is private: messages, bookmarks, notifications, settings, likes,
+    blocked and muted accounts, drafts, payments, and chats with Grok. It never takes sign-in
+    tokens. It does not search X, does not load pages from X in the background, and does not
+    post, like, follow, delete, or message for you. If you turn on a filter, it takes matching
+    posts out of lists of posts before X draws them.
+  </p>
+
+  <h2>What it keeps on your device</h2>
+  <table>
+    <tr><th>What</th><th>Details</th></tr>
+    <tr><td>Accounts seen on X</td><td>What is listed above, when the account was last seen, and on how many days. This is a partial record of what you have looked at on X. The record stays in your browser. Which accounts relays are asked about is described under “Who receives data”</td></tr>
+    <tr><td>Posts that you open in the panel or rate</td><td>The text (up to 1,000 characters), the addresses of up to four pictures, whom the post answers, and the same of a post it quotes (up to 280 characters). Posts of protected accounts are not kept</td></tr>
+    <tr><td>Other posts that somebody has rated</td><td>The first 40 characters, who wrote it, when it was last seen, and on how many days</td></tr>
+    <tr><td>Statements</td><td>Your own, and those of people in your network: trust, ratings, and which key belongs to which account. Also what has not been sent yet</td></tr>
+    <tr><td>Your keys</td><td>Encrypted. See the next section</td></tr>
+    <tr><td>Settings and technical notes</td><td>Your choices, your agreement, the relays, which relays had trouble, which keys you have backed up, and whether Attention last worked on the page of X</td></tr>
+  </table>
+
+  <h2>How your keys are protected</h2>
+  <p>
+    Secret keys are encrypted with AES-256 and stored on your device only. They are used
+    inside the extension and are never sent anywhere. Websites cannot reach them.
   </p>
   <p>
-    Attention does not search X for posts, and it does not post, like, follow,
-    delete, or message on your behalf.
+    <strong>At first there is no password.</strong> The encryption then does not stop somebody
+    who can use your computer or copy your browser profile. To change that, set a password
+    under Settings, Nostr Keys, Security. If you forget it, nobody can open the vault for you.
   </p>
   <p>
-    Linking an X account is done by putting your Nostr public key in the X
-    bio. When Attention sees it there, it asks you before your key publishes a
-    signed confirmation (kind 37911). A setting does it without asking. Attention does not
-    fetch the X profile page and never needs an X post.
+    You can make a key from an email address, a password, and a PIN. The three are used on
+    your device to calculate the key. They are not stored and not sent, and nobody writes to
+    the address. Only a checksum is kept, to recognize the login.
   </p>
-  <p>On your device, Attention stores:</p>
+  <p>
+    A recovery file with your secret keys is written only when you ask for it, to a place on
+    your computer. It is readable unless you give it a password.
+  </p>
+
+  <h2>What is public</h2>
+  <p>In Live, these are signed with your key and published:</p>
   <ul>
-    <li>An encrypted vault of your Nostr secret key, plus public account metadata such as an optional binding to an X account ID</li>
-    <li>Relay URLs, the interface language, and small settings</li>
-    <li>Of posts you open in the panel or rate: the text (up to 1,000 characters), the addresses of the pictures (up to four), whom the post answers, and the same of a post it quotes (up to 280 characters), so the panel can show which post it is. Of other rated posts, only the first 40 characters. This stays in this browser. It is never sent to a relay. Posts of protected accounts are not stored.</li>
-    <li>A list of which public keys you have backed up</li>
-    <li>Credential checksums used to recognize a login</li>
-    <li>Signed Nostr events you create or sync, including trust statements (kinds 37909 and 37910), binds between an X account and a key (37911), and ratings (37914), plus indexes, sync cursors, X identity records, and pending relay delivery state</li>
+    <li>whom you trust or distrust, with your note. When you trust a person who has a key, it also names the X account you were looking at</li>
+    <li>how you rate a post, with the word and your note. It names the number of the post and the account that wrote it, never its text</li>
+    <li>that an X account and a key belong together. Before your own key says this about your account, Attention asks you, unless you have turned that question off</li>
+    <li>your Nostr profile and your list of relays, if you publish them</li>
+    <li>problem reports, comments on them, and marks such as “solved”</li>
   </ul>
   <p>
-    The vault key is used only in the extension service worker. Attention signs
-    the trust, rating, and bind statements, profile and relay-list changes,
-    identity links, and picture uploads you ask for. It does not offer
-    <code>window.nostr</code> to websites and does not implement payments.
-  </p>
-  <p>
-    You can save a recovery file with your private keys. Attention writes it only
-    when you ask, to a place on your computer. It is readable unless you set a
-    password, so anyone who has it can use your keys.
+    Everyone can read these, and everyone can keep a copy. You can take a statement back, but
+    it cannot be erased for certain.
   </p>
 
-  <h2>How data is stored</h2>
-  <ul>
-    <li>
-      <code>chrome.storage.local</code> holds the encrypted vault, settings, and
-      related account metadata on this browser profile.
-    </li>
-    <li>
-      <code>chrome.storage.sync</code> holds relay URLs, the interface language,
-      and your active Nostr public key. Private keys are not copied there.
-      Versions before 26 December 2026 did copy them; such a copy stays until
-      you delete the key or log out. Attention writes this area
-      whether or not Chrome is signed in. It does not read your Google account
-      email. Chrome copies <code>chrome.storage.sync</code> to your other
-      browsers only when Chrome Sync is on for that profile. Chrome Sync stores
-      that data with Google under your Google account.
-    </li>
-    <li>IndexedDB in this browser profile holds events, identity records, and sync state.</li>
-  </ul>
-
-  <h2>How data is used</h2>
-  <ul>
-    <li>To show trust and ratings for X accounts and posts you are looking at</li>
-    <li>To remember which Nostr key is bound to which X account</li>
-    <li>To sign and publish statements you choose to publish</li>
-    <li>To sync those statements with the Nostr relays you configure</li>
-    <li>To verify that a Nostr key and an X account belong together. Attention asks before your key confirms your account in public.</li>
-  </ul>
-
-  <h2>Problem reports</h2>
-  <p>
-    A problem report is sent only when you press Publish. Everyone can read it,
-    together with your key. It holds your text and, if you leave the box ticked,
-    version, browser, settings, relay status and whether Attention still works on the
-    page of X, which you can read first. A mark on
-    a report, such as "solved", is public in the same way. Both go to
-    relay.trust.dance only.
-  </p>
-
-  <h2>Third-party services</h2>
+  <h2>Who receives data, and what</h2>
   <p>Data leaves your device only in these cases:</p>
   <ul>
     <li>
-      <strong>Nostr relays you configure.</strong> The extension queries them for
-      public trust statements, ratings, binds, profiles, and identity links, and
-      publishes events you choose to sign. These queries name Nostr public keys
-      and can name X account and post IDs: your own account, the one open in the
-      panel, accounts whose bio has a key, and accounts somebody made a statement
-      about. Accounts you merely saw are not named. When you trust a person who has a key,
-      the event also names the X account you were looking at. When you rate a post,
-      it also names the account that wrote the post. Published events are public. A relay
-      may keep them indefinitely. Each relay operator has its own practices.
-      Attention starts with <code>relay.trust.dance</code>,
-      <code>relay.primal.net</code>, <code>nos.lol</code>,
-      <code>relay.nostr.net</code>, and <code>nostr-01.yakihonne.com</code>. You
-      can change this list. The first is run by the Digital Trust Protocol
-      project. A program on the project’s own computer checks the text of what is
-      sent to it and refuses some, such as threats. Other people run the others.
+      <strong>Relays.</strong> A relay is a server that stores and hands out statements.
+      Attention sends them what you publish, and asks them what others have said. These
+      questions name public keys and can name X accounts and posts: your own account, the one
+      open in the panel, accounts whose bio has a key, and accounts somebody made a statement
+      about. Accounts you only saw are not named. Like every server, a relay also sees your
+      internet address. Attention starts with <code>relay.trust.dance</code>,
+      <code>relay.primal.net</code>, <code>nos.lol</code>, <code>relay.nostr.net</code>, and
+      <code>nostr-01.yakihonne.com</code>. You can change this list. The first is ours. The
+      others are run by other people, with rules of their own.
     </li>
     <li>
-      <strong>Relays of people in your network.</strong> To find their
-      statements, the extension also asks up to eight relays that they name.
+      <strong>Relays of people in your network.</strong> To find their statements, Attention
+      also asks up to eight relays that they name.
     </li>
     <li>
-      <strong>Picture hosts.</strong> A picture you upload for your Nostr
-      profile goes to <code>blossom.primal.net</code>. Pictures named in a
-      Nostr profile are loaded from the host that profile names.
+      <strong>Picture hosts.</strong> A picture you upload for your Nostr profile goes to
+      <code>blossom.primal.net</code>. Pictures named in somebody’s Nostr profile are loaded
+      from the host that the profile names.
     </li>
     <li>
-      <strong>X</strong> (<code>x.com</code> and <code>twitter.com</code>).
-      Attention reads public posts and profiles that X already loaded in the
-      page. It does not search X, fetch profile pages, or request post text
-      from X. Pictures of users and posts are loaded from X when the panel
-      shows them.
-      <a href="https://x.com/en/privacy">X Privacy Policy</a>.
+      <strong>X.</strong> Pictures of accounts and posts are loaded from X when Attention shows
+      them. Nothing else is sent to X.
+      <a href="https://x.com/en/privacy">Privacy policy of X</a>.
     </li>
     <li>
-      <strong>Google Chrome Sync</strong>, for the <code>chrome.storage.sync</code>
-      items listed above.
-      <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.
+      <strong>Google.</strong> Attention puts your list of relays, the language, and your
+      public key into Chrome’s synchronized storage, and never a secret key. If Chrome Sync is
+      on, Google keeps these in your Google account and copies them to your other browsers.
+      Versions before 26 December 2026 also put keys there; such a copy stays until
+      you delete the key or log out. Attention does not read your Google account.
+      <a href="https://policies.google.com/privacy">Privacy policy of Google</a>.
     </li>
   </ul>
-
-  <h2>Data sharing</h2>
   <p>
-    Attention does not sell data and does not share it with advertisers. Public
-    Nostr events you publish can be read by anyone who queries the relays that
-    store them. Chrome Sync data is available to Google as part of your browser
-    sync, and to other browsers signed into the same Chrome profile.
+    Connections to these relays and to X are encrypted. If you add a relay yourself whose
+    address starts with <code>ws://</code>, the connection to that one is not.
   </p>
 
-  <h2>Data retention and deletion</h2>
+  <h2>Our own relay</h2>
   <p>
-    Local data stays in this browser profile until you remove it. Uninstalling
-    Attention removes the extension’s local storage and IndexedDB, including your
-    keys. Chrome also clears the extension’s Chrome Sync data. Events already accepted by a relay stay on that relay until the
-    relay deletes them; publishing a newer replacement or a delete event updates
-    what Attention treats as current, and the relay decides what it keeps.
+    <code>relay.trust.dance</code> stores the public statements and problem reports that are
+    sent to it. A program on our own computer checks their text, and only the text, and
+    refuses some, such as threats. The text is not given to another company for this.
   </p>
   <p>
-    You can remove a local X binding, change relays, and delete or replace
-    statements from inside Attention. Removing a key also removes any older copy
-    of it in Chrome Sync. Save a recovery file before you remove a key you want
-    to keep, or uninstall Attention.
+    To keep the relay working and to stop abuse, it keeps a log with internet addresses, times,
+    and the amount of data, for at most one week. It does not log what was asked. The connection
+    runs through Cloudflare, which protects the relay and can see the internet address and
+    the traffic.
+    <a href="https://www.cloudflare.com/privacypolicy/">Privacy policy of Cloudflare</a>.
   </p>
+
+  <h2>Problem reports</h2>
+  <p>
+    A problem report is sent only when you press Publish, and only to
+    <code>relay.trust.dance</code>. Everyone can read it, together with your public key. It
+    holds your text and, if you leave the box ticked, version, browser, settings, the state of
+    your relays, and whether Attention still works on the page of X. You can read all of it
+    before you send it.
+  </p>
+
+  <h2 id="limited-use">What the data is used for, and Google’s Limited Use rules</h2>
+  <p>
+    Attention uses data for one purpose: to show and publish trust and ratings for accounts
+    and posts on X, based on people you trust.
+  </p>
+  <p>
+    <strong>Attention’s use of information received from Google APIs, and of everything it
+    reads on the pages it works on, adheres to the
+    <a href="https://developer.chrome.com/docs/webstore/program-policies/user-data-faq">Chrome
+    Web Store User Data Policy</a>, including the Limited Use requirements.</strong> That means:
+  </p>
+  <ul>
+    <li>It is used only for the purpose above, and only what that needs is collected.</li>
+    <li>It is passed on only as described on this page, where that purpose needs it, or where the law or protection against abuse requires it.</li>
+    <li>It is never sold, and never used for advertising, for judging creditworthiness, or for lending.</li>
+    <li>No person reads it, except what you publish yourself, what you ask us to look at, or where security or the law requires it.</li>
+  </ul>
+
+  <h2>What the permissions are for</h2>
+  <table>
+    <tr><th>Permission</th><th>Why</th></tr>
+    <tr><td><code>x.com</code>, <code>twitter.com</code></td><td>To read the accounts and posts on the page and to show the marks beside them</td></tr>
+    <tr><td><code>storage</code></td><td>To keep your keys, settings, and agreement in the browser</td></tr>
+    <tr><td><code>alarms</code></td><td>To ask the relays from time to time, and to send your statements after the time in which you can change your mind</td></tr>
+    <tr><td><code>sidePanel</code></td><td>To show the panel beside X</td></tr>
+  </table>
+
+  <h2>How long it is kept, and how you delete it</h2>
+  <ul>
+    <li>What is on your device stays until you delete it. Settings, Advanced Zone, Danger Zone deletes the collected data, the keys, or everything. You can also let Attention clear old ratings and statements by itself.</li>
+    <li>If you remove Attention from Chrome, everything it kept is deleted, including your keys. Save a recovery file first if you want to use them again.</li>
+    <li>What you have published stays on the relays until they delete it. If you take a statement back, Attention publishes that, and each relay decides what it keeps.</li>
+    <li>To ask us to delete something from <code>relay.trust.dance</code>, write to us. We have no say over the other relays.</li>
+  </ul>
 
   <h2>Changes to this policy</h2>
   <p>
-    If these practices change, this page will be updated and the date above will
-    change. The copy in the Attention source repository is the current policy.
+    When something changes, this page and its date change. If Attention reads or sends more
+    than before, it also says so in the extension and asks you first. Earlier versions are in
+    the <a href="https://github.com/DigitalTrustProtocol/BrowserExtension/commits/main/docs/privacy.html">public history of the source code</a>.
   </p>
 
-  <h2>Contact</h2>
+  <h2>Who is responsible, and how to reach us</h2>
   <p>
-    Questions about this policy:
-    <a href="mailto:attention@trust.dance">attention@trust.dance</a>.
-    Source and issues:
+    Attention is made by the Digital Trust Protocol project:
+    <a href="mailto:attention@trust.dance">attention@trust.dance</a>. The source code is
+    public:
     <a href="https://github.com/DigitalTrustProtocol/BrowserExtension">github.com/DigitalTrustProtocol/BrowserExtension</a>.
+    Attention is independent and not connected with X Corp. or Google.
   </p>
 </body>
 </html>

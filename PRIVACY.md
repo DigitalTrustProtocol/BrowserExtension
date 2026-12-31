@@ -1,4 +1,8 @@
-# Privacy notes for the proof of concept
+# Privacy notes for developers
+
+The privacy policy for users is [docs/privacy.html](docs/privacy.html), online at
+https://digitaltrustprotocol.github.io/BrowserExtension/privacy.html. This page explains the same
+in the words of the source code. When one of them changes, change the other.
 
 Attention processes public X post IDs, handles, and numeric account IDs in the
 browser. It discovers these values from semantic page markup and through a
@@ -15,11 +19,8 @@ may be filtered (hide-only) so X never mounts removed
 items (timeline render optimization). That rewrite stays in page-world and does
 not forward raw response bodies across the content boundary.
 
-Attention does not start X searches or other X account actions. A linking
-post is recorded only when that post is already present in a
-response the page loaded. Raw response bodies, bearer
-tokens, and cookie strings remain in page-world; only a validated proof match
-(`postId`, handle, proof text) may cross the content/background boundary.
+Attention does not start X searches or other X account actions. Raw response bodies,
+bearer tokens, and cookie strings remain in page-world.
 
 When the user opens a post in the panel or rates it, its text (up to 1,000
 characters), the addresses of its pictures (up to four), the handle it answers, and the
@@ -100,5 +101,4 @@ public in the same way. Both go to relay.trust.dance only.
 
 Attention does not collect browsing history outside its declared X hosts and
 has no analytics. Apart from `relay.trust.dance`, it uses no remote server of
-its own. This document describes
-the current source code and is not a production privacy policy.
+its own.

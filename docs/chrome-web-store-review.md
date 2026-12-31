@@ -1,12 +1,12 @@
 # Chrome Web Store review: what to fix before submitting
 
 Checked 30 December 2026 at commit `d73747f`: the code, a fresh `npm run build:live`, the live privacy page, and Google's current policies.
-Updated the same day for commit `56eab1c`, where items 1, 2, 3, and 7 are done. `dist-live` must be built again.
+Updated for commit `56eab1c` (items 1, 2, 3, and 7) and on 31 December 2026 (items 4, 5, and 6).
 This is a policy check, not legal advice. The extension was read, not run.
 
 ## Verdict
 
-**Do not submit yet.** The package itself is in good shape. The risk is user data: since 1 August 2026 Google
+**Everything that must be done is done.** Items 8 to 11 are recommended before submitting. The risk is user data: since 1 August 2026 Google
 enforces stricter rules on disclosure, consent, and collecting only what the purpose needs
 ([announcement](https://developer.chrome.com/blog/cws-policy-updates-2026)).
 
@@ -15,9 +15,9 @@ enforces stricter rules on disclosure, consent, and collecting only what the pur
 | 1 | Ask for consent before reading anything on X | **Done** | Purple Nickel |
 | 2 | Stop sending relays the X accounts the user recently saw | **Done** | Purple Magnesium and related |
 | 3 | Remove the `cookies` permission | **Done** | Purple Potassium |
-| 4 | Complete the privacy policy | Must | Purple Lithium |
-| 5 | Replace the screenshots | Must | Red Nickel and related, Yellow Zinc |
-| 6 | Say in the listing that statements are public and use Nostr | Must | Yellow Zinc, Red Nickel and related |
+| 4 | Complete the privacy policy | **Done** | Purple Lithium |
+| 5 | Replace the screenshots | **Done** | Red Nickel and related, Yellow Zinc |
+| 6 | Say in the listing that statements are public and use Nostr | **Done** | Yellow Zinc, Red Nickel and related |
 | 7 | Ask before the first automatic public confirmation | **Done** | Purple Nickel |
 | 8 | Say "public" where the user trusts and rates | Should | Purple Nickel |
 | 9 | Allow only encrypted relay connections | Should | Purple Copper |
@@ -49,52 +49,25 @@ test covers it.
 The manifest asks for `storage`, `alarms`, and `sidePanel` only. `twitter.com` access can probably go too, if it
 always redirects to `x.com`.
 
-### 4. Privacy policy
+### 4. Privacy policy: done
 
-The page is online and identical to `docs/privacy.html`. It lacks:
+`docs/privacy.html` was written again on 31 December 2026. It has everything Google asks for: what is read, kept, and
+sent, every party that receives something, the Limited Use statement, what each permission is for, and how to delete.
+New since the check: the record of when accounts and posts were seen, the key without a password, the log of our own
+relay with internet addresses, and Cloudflare in front of it.
 
-| Missing | Detail |
-|---------|--------|
-| Limited Use statement | Required on the site or in the policy. Text below |
-| All stored X data | The page names IDs and handles. Also stored: names, picture and banner addresses, badges, and keys found in bios |
-| Viewing record | When each account or post was last seen, and on how many days (`src/storage/types.ts:115`) |
-| Email, password, and PIN login | Say they only make the key, on the computer, and are neither stored nor sent |
-| Default key protection | Without a password, someone with access to the computer can get the key. "Encrypted vault" alone promises too much |
+It says that this log is kept **for at most one week**. That is a setting on the relay, and has to stay true.
 
-Suggested statement:
+### 5. Screenshots: done
 
-> Attention's use of information received from Google APIs and from the pages it runs on complies with the Chrome Web
-> Store User Data Policy, including the Limited Use requirements. Data is used only to show and publish trust and
-> ratings on X. It is not sold, not used for ads or credit decisions, and not read by people, except what you publish
-> yourself, or where security or the law requires it.
+Five new ones, with invented people on a stand-in for X: `store/screenshot-*.png`. `shots/store.mjs` in the repository of
+the website takes them again.
 
-`PRIVACY.md` ends with "is not a production privacy policy" and still describes linking posts. Correct it or point it
-to the real page.
+### 6. Listing text: done
 
-### 5. Screenshots
-
-- There are six. The store takes **at most five**.
-- They date from 30 September. The panels have changed since.
-- 01, 02, 03, 04, and 06 show **made-up trust as if it came from real people**: Elon Musk, Tesla, NASA, and private
-  accounts, one with "Distrust". This can look like endorsement, which the
-  [impersonation policy](https://developer.chrome.com/docs/webstore/program-policies/impersonation-and-intellectual-property)
-  forbids.
-- 06 shows an **Impersonate** button on NASA's profile.
-
-**Fix.** Take five new ones with accounts you own or people who agreed, and invented names in the graph. Show: trust
-on a profile, rating a post, the panel, the trust path, the filters. The icon and promo images have the right sizes.
-
-### 6. Listing text
-
-The long description never mentions Nostr, keys, relays, or that statements are public. "You choose what to publish"
-is true since item 7 is done. Suggested replacement for its third paragraph:
-
-> Attention creates a Nostr key for you, or uses one you have. In Live, what you say about people and posts is
-> published with that key on public Nostr servers, where anyone can read it and it may stay. In Demo, everything is
-> sample data and nothing is published.
->
-> Attention reads the accounts and posts X shows you to display trust and ratings. It is independent and not
-> affiliated with X Corp.
+The description, the answers for the privacy form, and the test instructions are in
+[chrome-web-store.md](chrome-web-store.md). The description says that statements are public, that they use Nostr, and
+what is read on X.
 
 ## Should fix
 
@@ -117,9 +90,7 @@ every Demo result on X as sample data.
 
 ## Could fix
 
-- Set `minimum_chrome_version` to `116`, which opening the side panel from a click needs.
 - Submit as `1.0.0` rather than `0.1.0`, if you see it as finished.
-- Manifest description: replace "from an encrypted key vault" with something users understand.
 - Add a privacy link in Settings. Only the start screen has one.
 - Turn on 2-step verification for the developer account, and verify `trust.dance` as the official site.
 
@@ -133,25 +104,7 @@ every Demo result on X as sample data.
 
 ## For the dashboard
 
-**Single purpose:** Show and publish trust and ratings for accounts and posts on X, based on people the user trusts.
-
-| Permission | Justification |
-|------------|---------------|
-| `storage` | Keeps the user's key, settings, and consent in the browser |
-| `alarms` | Checks relays on a schedule and sends statements after the waiting time |
-| `sidePanel` | Shows the main interface beside X |
-| `x.com` | Reads the accounts and posts on the page and shows trust and ratings next to them |
-
-**Remote code:** No.
-
-**Data collected:** tick personally identifiable information, authentication information, web history, and website
-content. Stating too little is the bigger risk. Check the exact wording on the form; it was not visible to me.
-
-**Test instructions:** Reviewers need an X account to see anything. Write:
-
-> 1. Sign in on x.com. 2. Click the Attention icon and agree. 3. Choose "Create my key", then "Demo".
-> 4. Open x.com/NASA: trust is shown beside the name. 5. Click the star under a post to rate it.
-> Demo publishes nothing. No Attention account or payment is needed.
+Everything for the form is in [chrome-web-store.md](chrome-web-store.md).
 
 ## Separate risk: X's own terms
 
@@ -162,9 +115,8 @@ found secondary sources. Google may act on a complaint from X. Items 1 and 2 low
 ## Order of work
 
 1. Items 8 to 11.
-2. Items 4 and 6, so the texts describe the finished behavior.
-3. Item 5, last, from the finished version.
-4. Run `npm run check` and `npm run build:live`. Load `dist-live` in a clean Chrome profile, and confirm in the network
-   log that nothing is sent before consent. Zip the *contents* of `dist-live`.
+2. Read the texts in [chrome-web-store.md](chrome-web-store.md) again, and take the pictures again if something visible has changed.
+3. Run `npm run check` and `npm run build:live`. Zip the *contents* of `dist-live`. That nothing is sent or stored before
+   the yes was confirmed in the network log on 31 December 2026, and that Live uses the five relays of the policy only.
 
 Google says most reviews take a few days, and up to a few weeks. New developers and new extensions get a closer look.

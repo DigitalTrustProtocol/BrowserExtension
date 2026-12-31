@@ -3,13 +3,15 @@
  * Stored URLs are http(s); the socket is the same origin with ws(s).
  */
 
+import { LIVE_BUILD } from './build.ts'
+
 export const DEFAULT_GRAPH_SERVER_URL = 'https://graph.trust.dance'
 export const PERSONAL_GRAPH_SERVER_URL = 'http://localhost:32009'
 
-export const BUILTIN_GRAPH_SERVERS = [
-  DEFAULT_GRAPH_SERVER_URL,
-  PERSONAL_GRAPH_SERVER_URL,
-] as const
+/** The one on your own computer is for development. */
+export const BUILTIN_GRAPH_SERVERS: readonly string[] = LIVE_BUILD
+  ? [DEFAULT_GRAPH_SERVER_URL]
+  : [DEFAULT_GRAPH_SERVER_URL, PERSONAL_GRAPH_SERVER_URL]
 
 export const SERVER_READ_ONLY_ERROR = 'This server is read-only for this key'
 
@@ -31,7 +33,7 @@ export function isLoopbackHost(hostname: string): boolean {
 }
 
 export function isBuiltinGraphServer(url: string): boolean {
-  return (BUILTIN_GRAPH_SERVERS as readonly string[]).includes(url)
+  return BUILTIN_GRAPH_SERVERS.includes(url)
 }
 
 /**

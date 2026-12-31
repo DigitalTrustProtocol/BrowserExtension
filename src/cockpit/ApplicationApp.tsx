@@ -7,6 +7,7 @@ import {
   parseGraphPageUrl,
 } from '../shared/graph-deeplink'
 import { isAdminKeyScenarioOperator } from '../shared/admin-key-scenarios'
+import { LIVE_BUILD } from '../shared/build'
 import { applyApplicationTabTitle } from './application-tab-title'
 import { closeGraphPage, loadActiveXAccount } from './graph/graph-rpc'
 import {
@@ -73,11 +74,16 @@ const PAGES: Array<{ id: AppPage; label: string; blurb: string }> = [
     label: 'Danger Zone',
     blurb: 'Permanently delete keys, accounts, or cached local data.',
   },
-  {
-    id: 'admin',
-    label: 'Admin',
-    blurb: 'Key-management fixtures for @TrustProtocol testing.',
-  },
+  // For development: the build for users leaves this page out.
+  ...(LIVE_BUILD
+    ? []
+    : [
+        {
+          id: 'admin' as const,
+          label: 'Admin',
+          blurb: 'Key-management fixtures for @TrustProtocol testing.',
+        },
+      ]),
 ]
 
 function pageFromSearch(search: string): AppPage | undefined {
@@ -272,7 +278,7 @@ export default function ApplicationApp() {
       {page === 'cockpit' ? <CockpitPage refreshToken={refreshToken} /> : null}
       {page === 'log' ? <LogPage refreshToken={refreshToken} /> : null}
       {page === 'danger' ? <DangerZonePage /> : null}
-      {page === 'admin' && adminVisible ? (
+      {!LIVE_BUILD && page === 'admin' && adminVisible ? (
         <AdminPage refreshToken={refreshToken} />
       ) : null}
     </TopoBg>

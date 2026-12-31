@@ -1,12 +1,12 @@
 # Chrome Web Store review: what to fix before submitting
 
 Checked 30 December 2026 at commit `d73747f`: the code, a fresh `npm run build:live`, the live privacy page, and Google's current policies.
-Updated for commit `56eab1c` (items 1, 2, 3, and 7) and on 31 December 2026 (items 4, 5, and 6).
+Updated for commit `56eab1c` (items 1, 2, 3, and 7) and on 31 December 2026 (items 4, 5, 6, 8, 10, and 11).
 This is a policy check, not legal advice. The extension was read, not run.
 
 ## Verdict
 
-**Everything that must be done is done.** Items 8 to 11 are recommended before submitting. The risk is user data: since 1 August 2026 Google
+**Everything that must be done is done.** Item 9 and the last part of item 10 are recommended. The risk is user data: since 1 August 2026 Google
 enforces stricter rules on disclosure, consent, and collecting only what the purpose needs
 ([announcement](https://developer.chrome.com/blog/cws-policy-updates-2026)).
 
@@ -19,10 +19,10 @@ enforces stricter rules on disclosure, consent, and collecting only what the pur
 | 5 | Replace the screenshots | **Done** | Red Nickel and related, Yellow Zinc |
 | 6 | Say in the listing that statements are public and use Nostr | **Done** | Yellow Zinc, Red Nickel and related |
 | 7 | Ask before the first automatic public confirmation | **Done** | Purple Nickel |
-| 8 | Say "public" where the user trusts and rates | Should | Purple Nickel |
+| 8 | Say "public" where the user trusts and rates | **Done** | Purple Nickel |
 | 9 | Allow only encrypted relay connections | Should | Purple Copper |
-| 10 | Rename Impersonate, and rethink made-up statements by real people | Should | Red Nickel and related |
-| 11 | Remove test and unused code from the live build | Should | Slower review |
+| 10 | Rename Impersonate, and rethink made-up statements by real people | **Name done** | Red Nickel and related |
+| 11 | Remove test and unused code from the live build | **Done** | Slower review |
 | 12 | Small package and wording fixes | Could | - |
 
 ## Must fix
@@ -73,20 +73,24 @@ what is read on X.
 
 **7. Automatic confirmation: done.** It is off by default, and the bio guide asks before the key confirms in public.
 
-**8. Public notice when acting.** The trust dialog in Live says it is "published after a short wait", not that everyone
-can read it. The rating popup only has a notice in Demo. Add "Everyone can see this" to both.
+**8. Public notice when acting: done.** The windows to trust and to rate, and the side panel, say in Live: "Everyone can
+see this. It is published after a short wait, so you can still change your mind."
 
 **9. Encrypted connections.** The manifest allows `ws:` and `http:` to any address, and users can add `ws://` relays.
 Allow only `wss:` and `https:` in the live build, with `ws://localhost` as the exception if you need it.
 
-**10. Impersonate and Demo.** The button is only in Demo, but the word is a red flag. Call it "View as". Demo also
+**10. Impersonate and Demo.** The button is only in Demo, and is now called "View as". Still open: Demo
 gives real accounts invented quotes, such as "often amplifies rumors". Use invented people where possible, and mark
 every Demo result on X as sample data.
 
-**11. Leftovers in the live build.** A reviewer must be able to understand the code. Remove from it:
+**11. Leftovers in the live build: done.** `LIVE_BUILD` (`src/shared/build.ts`) leaves these out of the build for users.
+The development build keeps them:
 - the Admin page with its test key phrase and password (`src/shared/admin-key-scenarios.ts`)
 - the hidden remote-signer login and its relay, `relay.nsec.app`
-- the unused Server mode, `localhost:32009`, and the development relay addresses
+- the addresses for development, `localhost:32009` and `127.0.0.1:7777`
+
+`npm run build:live` stops if one of them comes back. Server mode itself is still in the code, but no screen
+offers it.
 
 ## Could fix
 

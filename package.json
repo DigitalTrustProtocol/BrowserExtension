@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build && vite build --config vite.background.config.ts && vite build --config vite.page.config.ts && vite build --config vite.content.config.ts",
-    "build:live": "tsc -b && vite build --mode live && vite build --mode live --config vite.background.config.ts && vite build --mode live --config vite.page.config.ts && vite build --mode live --config vite.content.config.ts",
+    "build:live": "tsc -b && vite build --mode live && vite build --mode live --config vite.background.config.ts && vite build --mode live --config vite.page.config.ts && vite build --mode live --config vite.content.config.ts && node scripts/check-live-build.mjs",
     "postbuild": "node scripts/reload-extension.mjs",
     "go": "node scripts/ax.mjs go",
     "inspect": "node scripts/ax.mjs inspect",

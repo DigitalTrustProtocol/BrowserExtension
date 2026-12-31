@@ -21,6 +21,7 @@ import PermissionCopyStep from './PermissionCopyStep';
 import ModeStep from './ModeStep';
 import StarterStep from './StarterStep';
 import DoneStep from './DoneStep';
+import { LIVE_BUILD } from '@shared/build.ts';
 import type { WizardContext } from '@shared/wizardMachine.ts';
 import styles from './WizardSteps.module.css';
 
@@ -119,10 +120,12 @@ function buildSteps(
       title: t('wizard.watchOnly'),
       content: <NpubStep onNext={(acct: any) => flow.send('DONE', { account: acct })} />,
     },
-    nip46: {
-      title: t('wizard.nostrConnect'),
-      content: <Nip46Step onNext={(acct: any) => flow.send('DONE', { account: acct })} />,
-    },
+    ...(LIVE_BUILD ? {} : {
+      nip46: {
+        title: t('wizard.nostrConnect'),
+        content: <Nip46Step onNext={(acct: any) => flow.send('DONE', { account: acct })} />,
+      },
+    }),
     create: {
       title: t('wizard.createIdentity'),
       content: <CreateStep onNext={(acct: any, seed: string) => flow.send('CREATED', { account: acct, mnemonic: seed })} />,

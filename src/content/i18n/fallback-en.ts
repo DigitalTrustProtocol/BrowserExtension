@@ -99,7 +99,7 @@ export const CONTENT_EN: Record<string, string> = {
     'You can trust the key itself there. That is separate from trusting this X user.',
   'content.dialog.postId': 'Post {id}',
   'content.dialog.holdNotice':
-    'It is published after a short wait, so you can still change your mind.',
+    'Everyone can see this. It is published after a short wait, so you can still change your mind.',
   'content.dialog.openOutbox': 'Open Outbox Manager',
   'content.dialog.openOutboxError': 'Could not open the Outbox Manager',
 }

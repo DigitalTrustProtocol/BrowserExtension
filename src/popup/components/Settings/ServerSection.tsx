@@ -7,6 +7,7 @@ import {
   type GraphServerHandshake,
   type GraphServerState,
 } from '../../../shared/contracts'
+import { LIVE_BUILD } from '../../../shared/build'
 import {
   DEFAULT_GRAPH_SERVER_URL,
   PERSONAL_GRAPH_SERVER_URL,
@@ -39,7 +40,7 @@ function dotStatus(health: RowHealth | undefined): string {
 
 function serverLabel(url: string): string {
   if (url === DEFAULT_GRAPH_SERVER_URL) return t('server.publicName')
-  if (url === PERSONAL_GRAPH_SERVER_URL) return t('server.personalName')
+  if (!LIVE_BUILD && url === PERSONAL_GRAPH_SERVER_URL) return t('server.personalName')
   return url
 }
 

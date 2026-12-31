@@ -12,6 +12,7 @@ import { bytesToHex, hexToBytes, randomBytes, randomHex } from '../../vault/cryp
 import { getPublicKey } from '../../vault/crypto/secp256k1.ts';
 import { ncryptsecEncode, ncryptsecDecode } from '../../vault/crypto/nip49.ts';
 import { BunkerSigner, createNostrConnectURI } from 'nostr-tools/nip46';
+import { LIVE_BUILD } from '../../shared/build.ts';
 import { config, DEFAULT_RELAYS, type HandlerFn, type LocalAccountEntry } from '../../lib/nostr/nip07/bg/state.ts';
 import {
     accountIdOfSignedInX,
@@ -713,73 +714,7 @@ export async function openRecoveryFile(
 
 // ── Handler Map ──
 
-export const handlers = new Map<string, HandlerFn>([
-    ['onboarding_validateNsec', async (params) => {
-        const acct = await accounts.importNsec(
-            params.input as string,
-            await nameForNewKey(),
-        );
-        const { privkey, mnemonic, ...safeAcct } = acct;
-        const dup = await checkDuplicateAccount(acct.pubkey);
-        await setPendingOnboardingAccount(acct);
-        return {
-            account: safeAcct,
-            pubkey: acct.pubkey,
-            npub: npubEncode(acct.pubkey),
-            upgradeFromReadOnly: dup.upgradeFromReadOnly
-        };
-    }],
-
-    ['onboarding_validateNcryptsec', async (params) => {
-        const privkeyHex = await ncryptsecDecode(params.ncryptsec as string, params.password as string);
-        const acct = await accounts.importNsec(
-            privkeyHex,
-            await nameForNewKey(
-                typeof params.name === 'string' ? params.name : undefined,
-            ),
-        );
-        const { privkey: _pk, mnemonic: _mn, ...safeAcct } = acct;
-        const dup = await checkDuplicateAccount(acct.pubkey);
-        await setPendingOnboardingAccount(acct);
-        return {
-            account: safeAcct,
-            pubkey: acct.pubkey,
-            npub: npubEncode(acct.pubkey),
-            upgradeFromReadOnly: dup.upgradeFromReadOnly
-        };
-    }],
-
-    ['onboarding_validateMnemonic', async (params) => {
-        const mnemonic = (params.mnemonic as string).trim().toLowerCase().replace(/\s+/g, ' ');
-        let hasSeed = false;
-        if (await vault.exists() && !vault.isLocked()) {
-            try {
-                const payload = vault.getDecryptedPayload();
-                hasSeed = payload.accounts.some(a => a.type === 'generated' && a.mnemonic);
-            } catch { /* ignore */ }
-        }
-        const minted = await nameForNewKey()
-        const acct = hasSeed
-            ? await accounts.importFromMnemonicDerived(mnemonic, minted)
-            : await accounts.createFromMnemonic(mnemonic, minted);
-        const { privkey, mnemonic: _mn, ...safeAcct } = acct;
-        const dup = await checkDuplicateAccount(acct.pubkey);
-        await setPendingOnboardingAccount(acct);
-        return {
-            account: safeAcct,
-            pubkey: acct.pubkey,
-            npub: npubEncode(acct.pubkey),
-            upgradeFromReadOnly: dup.upgradeFromReadOnly,
-            importedAsMain: !hasSeed,
-        };
-    }],
-
-    ['onboarding_validateNpub', async (params) => {
-        const acct = accounts.importNpub(params.input as string);
-        acct.name = await nameForImportedNpub(acct.pubkey);
-        return { account: acct, pubkey: acct.pubkey };
-    }],
-
+const remoteSignerHandlers: [string, HandlerFn][] = [
     ['onboarding_connectNip46', async (params) => {
         const acct = accounts.connectNip46(
             params.bunkerUrl as string,
@@ -942,6 +877,77 @@ export const handlers = new Map<string, HandlerFn>([
         await deleteNcSession(sessionId);
         return { ok: true };
     }],
+];
+
+export const handlers = new Map<string, HandlerFn>([
+    ['onboarding_validateNsec', async (params) => {
+        const acct = await accounts.importNsec(
+            params.input as string,
+            await nameForNewKey(),
+        );
+        const { privkey, mnemonic, ...safeAcct } = acct;
+        const dup = await checkDuplicateAccount(acct.pubkey);
+        await setPendingOnboardingAccount(acct);
+        return {
+            account: safeAcct,
+            pubkey: acct.pubkey,
+            npub: npubEncode(acct.pubkey),
+            upgradeFromReadOnly: dup.upgradeFromReadOnly
+        };
+    }],
+
+    ['onboarding_validateNcryptsec', async (params) => {
+        const privkeyHex = await ncryptsecDecode(params.ncryptsec as string, params.password as string);
+        const acct = await accounts.importNsec(
+            privkeyHex,
+            await nameForNewKey(
+                typeof params.name === 'string' ? params.name : undefined,
+            ),
+        );
+        const { privkey: _pk, mnemonic: _mn, ...safeAcct } = acct;
+        const dup = await checkDuplicateAccount(acct.pubkey);
+        await setPendingOnboardingAccount(acct);
+        return {
+            account: safeAcct,
+            pubkey: acct.pubkey,
+            npub: npubEncode(acct.pubkey),
+            upgradeFromReadOnly: dup.upgradeFromReadOnly
+        };
+    }],
+
+    ['onboarding_validateMnemonic', async (params) => {
+        const mnemonic = (params.mnemonic as string).trim().toLowerCase().replace(/\s+/g, ' ');
+        let hasSeed = false;
+        if (await vault.exists() && !vault.isLocked()) {
+            try {
+                const payload = vault.getDecryptedPayload();
+                hasSeed = payload.accounts.some(a => a.type === 'generated' && a.mnemonic);
+            } catch { /* ignore */ }
+        }
+        const minted = await nameForNewKey()
+        const acct = hasSeed
+            ? await accounts.importFromMnemonicDerived(mnemonic, minted)
+            : await accounts.createFromMnemonic(mnemonic, minted);
+        const { privkey, mnemonic: _mn, ...safeAcct } = acct;
+        const dup = await checkDuplicateAccount(acct.pubkey);
+        await setPendingOnboardingAccount(acct);
+        return {
+            account: safeAcct,
+            pubkey: acct.pubkey,
+            npub: npubEncode(acct.pubkey),
+            upgradeFromReadOnly: dup.upgradeFromReadOnly,
+            importedAsMain: !hasSeed,
+        };
+    }],
+
+    ['onboarding_validateNpub', async (params) => {
+        const acct = accounts.importNpub(params.input as string);
+        acct.name = await nameForImportedNpub(acct.pubkey);
+        return { account: acct, pubkey: acct.pubkey };
+    }],
+
+    // No screen offers a remote signer yet, so the build for users has none of it.
+    ...(LIVE_BUILD ? [] : remoteSignerHandlers),
 
     ['onboarding_generateAccount', async () => {
         const { account: acct, mnemonic } = await accounts.generateNewAccount(

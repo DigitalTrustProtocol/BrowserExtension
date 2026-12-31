@@ -302,6 +302,7 @@ import {
   REPORT_RELAY,
   type ProblemPeople,
 } from '../shared/problem-reports'
+import { LIVE_BUILD } from '../shared/build'
 import { removeLocalTestRelay } from './local-test-relay'
 import { listRelayHealth } from '../storage/relay-health-log'
 import {
@@ -1434,10 +1435,10 @@ export class AttentionXBackend {
     const syncRelays = parseSyncRelayList(syncArea.relays)
     // Network settings (sync.relays) are the user-facing source of truth.
     const band = followTrustBandFromStored(legacy)
+    const savedRelays =
+      syncRelays && syncRelays.length > 0 ? syncRelays : legacy.relays
     this.#settings = {
-      relays: await removeLocalTestRelay(
-        syncRelays && syncRelays.length > 0 ? syncRelays : legacy.relays,
-      ),
+      relays: LIVE_BUILD ? savedRelays : await removeLocalTestRelay(savedRelays),
       mode: legacy.mode ?? DEFAULT_APP_MODE,
       wotMaxDegree: clampWotMaxDegree(legacy.wotMaxDegree),
       followTrustRed: band.red,

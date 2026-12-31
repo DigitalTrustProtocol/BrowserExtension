@@ -2,10 +2,12 @@
  * Public Admin key-scenario fixture constants and handle gate.
  * Apply logic stays in the worker (`vault/admin-key-scenarios.ts`) so cockpit
  * can import this module without bundling vault secrets handling.
+ * For development only: the build for users has none of it.
  *
  * @module shared/admin-key-scenarios
  */
 
+import { LIVE_BUILD } from './build.ts'
 import { normalizeObservedHandle } from './observed-x-identity.ts'
 import type { PanelLifecycle } from './operator-lifecycle.ts'
 
@@ -53,7 +55,7 @@ export function isKeyScenarioId(value: unknown): value is KeyScenarioId {
 export function isAdminKeyScenarioOperator(
   handle: string | undefined | null,
 ): boolean {
-  if (!handle) return false
+  if (LIVE_BUILD || !handle) return false
   return normalizeObservedHandle(handle) === ADMIN_KEY_SCENARIO_HANDLE
 }
 

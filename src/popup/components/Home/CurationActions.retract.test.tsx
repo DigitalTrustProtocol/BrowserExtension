@@ -63,6 +63,44 @@ describe('changing the stars in the panel', () => {
   })
 })
 
+describe('what the windows of the panel say about who can see it', () => {
+  it.each([
+    ['avatar', 'user:id:1', 'production', true],
+    ['avatar', 'user:id:1', 'demo', false],
+    ['post', 'post:id:1', 'production', true],
+    ['post', 'post:id:1', 'demo', false],
+  ] as const)('%s %s in %s', async (panel, value, mode, everyone) => {
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    vi.stubGlobal('chrome', {
+      runtime: {
+        sendMessage: async () => ({ ok: true, data: { mode } }),
+        onMessage: { addListener: vi.fn(), removeListener: vi.fn() },
+      },
+    })
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () =>
+      root.render(
+        <CurationActions
+          panel={panel}
+          subject={{ type: 'i', value }}
+          trust={null}
+          rating={null}
+          onChanged={() => undefined}
+          onOpenSigner={() => undefined}
+        />,
+      ),
+    )
+    await act(async () => host.querySelector('button')!.click())
+    const text = document.body.textContent ?? ''
+    expect(text.includes('Everyone can see this.')).toBe(everyone)
+    expect(text.includes('Demo mode')).toBe(!everyone)
+    await act(async () => root.unmount())
+    host.remove()
+  })
+})
+
 describe('retracting a rating from the panel', () => {
   it('does not send the saved note as the reason', async () => {
     ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true

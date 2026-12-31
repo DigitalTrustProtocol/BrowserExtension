@@ -48,6 +48,7 @@ import {
   setBrowserKeyRoaming,
 } from '../browser-key-roaming.ts';
 import { npubEncode } from '../crypto/bech32.ts';
+import { LIVE_BUILD } from '../../shared/build.ts';
 import { SAVED_KEYS_KEY } from '../../shared/operator-binding-status.ts';
 import {
   ACTIVE_X_ACCOUNT_SESSION_KEY,
@@ -206,6 +207,29 @@ async function recordUnlockFailure(): Promise<void> {
 }
 
 // ── Handler Map ──
+
+const adminHandlers: [string, HandlerFn][] = [
+    ['admin_applyKeyScenario', async (params) => {
+        const ctx = await readSessionActiveXContext();
+        assertAdminKeyScenarioOperator(ctx.handle);
+        if (!isKeyScenarioId(params.scenario)) {
+            throw new Error('Unknown key scenario');
+        }
+        const status = await applyKeyScenario(params.scenario, {
+            bindTwitterId: ctx.twitterId,
+        });
+        resetJustWorksProvisionKick();
+        requestPanelSessionRecompute();
+        await syncActivePubkey();
+        return status;
+    }],
+
+    ['admin_getKeyScenarioStatus', async () => {
+        const ctx = await readSessionActiveXContext();
+        assertAdminKeyScenarioOperator(ctx.handle);
+        return readKeyScenarioStatus();
+    }],
+];
 
 export const handlers = new Map<string, HandlerFn>([
     ['vault_unlock', async (params) => {
@@ -705,24 +729,6 @@ export const handlers = new Map<string, HandlerFn>([
         return { ok: true, enabled };
     }],
 
-    ['admin_applyKeyScenario', async (params) => {
-        const ctx = await readSessionActiveXContext();
-        assertAdminKeyScenarioOperator(ctx.handle);
-        if (!isKeyScenarioId(params.scenario)) {
-            throw new Error('Unknown key scenario');
-        }
-        const status = await applyKeyScenario(params.scenario, {
-            bindTwitterId: ctx.twitterId,
-        });
-        resetJustWorksProvisionKick();
-        requestPanelSessionRecompute();
-        await syncActivePubkey();
-        return status;
-    }],
-
-    ['admin_getKeyScenarioStatus', async () => {
-        const ctx = await readSessionActiveXContext();
-        assertAdminKeyScenarioOperator(ctx.handle);
-        return readKeyScenarioStatus();
-    }],
+    // The Admin page is for development.
+    ...(LIVE_BUILD ? [] : adminHandlers),
 ]);

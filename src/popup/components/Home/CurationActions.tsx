@@ -883,6 +883,11 @@ export default function CurationActions(props: {
                         {t('content.dialog.openNostrUser')} →
                       </button>
                     ) : null}
+                    {demoMode ? null : (
+                      <p className={styles.footnote}>
+                        {t('content.dialog.holdNotice')}
+                      </p>
+                    )}
                   </>
                 )}
                 <div className={styles.status} aria-live="polite">

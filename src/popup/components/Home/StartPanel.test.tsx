@@ -181,6 +181,7 @@ describe('WizardOverlay from the start screen', () => {
           set: async (row: object) => void Object.assign(stored, row),
           remove: async (key: string) => void delete stored[key],
         },
+        onChanged: { addListener: () => {}, removeListener: () => {} },
       },
     })
     rpc.mockImplementation(async (method: string) =>
@@ -230,9 +231,9 @@ describe('WizardOverlay from the start screen', () => {
     let built = () => {}
     seeding = new Promise((resolve) => (built = resolve))
     await click('panel.modeDemo')
-    expect(host.querySelector('[role="status"]')?.textContent).toContain(
-      'justWorks.seeding',
-    )
+    const going = host.querySelector('[role="status"]')?.textContent
+    expect(going).toContain('panel.switchingDemo')
+    expect(going).toContain('panel.modeStepMakeDemo')
     expect(onComplete).not.toHaveBeenCalled()
     built()
     await vi.waitFor(() => expect(onComplete).toHaveBeenCalledOnce())

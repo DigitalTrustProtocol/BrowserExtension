@@ -1,0 +1,242 @@
+/* Live is green and plain. Demo is the blue of the DEMO tag on X, with stripes: not the real thing. */
+.card {
+  --fill: #047857;
+  --ink: light-dark(#047857, #5fe0b0);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--card-border);
+  border-radius: 12px;
+  background: var(--bg-elevated);
+}
+
+.card[data-mode='demo'] {
+  --fill: #0a66b7;
+  --ink: light-dark(#0a66b7, #7cc0ff);
+}
+
+.card[data-mode='server'] {
+  --fill: #b45309;
+  --ink: light-dark(#b45309, #fbbf24);
+}
+
+.card[data-state='on'],
+.card[data-state='going'] {
+  border: 2px solid var(--fill);
+  background: var(--fill);
+}
+
+.card[data-state='leaving'] {
+  opacity: 0.5;
+}
+
+.top {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 0;
+  color: var(--ink);
+}
+
+[data-state='on'] > .top,
+[data-state='going'] > .top {
+  padding: 10px 12px;
+  color: #fff;
+}
+
+[data-mode='demo'][data-state='on'] > .top {
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 9px,
+    rgb(255 255 255 / 11%) 9px 18px
+  );
+}
+
+/* A bar that runs along the top part for as long as the switch takes. */
+[data-state='going'] > .top::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #fff, transparent) no-repeat 0 0 / 40% 100%;
+  animation: run 1.3s ease-in-out infinite;
+}
+
+.icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 14%, transparent);
+}
+
+[data-state='on'] > .top > .icon,
+[data-state='going'] > .top > .icon {
+  background: rgb(255 255 255 / 20%);
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+[data-state='going'] > .top > .name {
+  font-size: 15px;
+}
+
+.active {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 8px;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--fill);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.active::before {
+  content: '✓';
+}
+
+.body {
+  display: grid;
+  gap: 10px;
+  padding: 10px 12px 12px;
+  border-radius: 0 0 10px 10px;
+  background: var(--bg-elevated);
+}
+
+.about,
+.note {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text-body);
+}
+
+.note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.switch {
+  appearance: none;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1.5px solid var(--ink);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.switch:hover {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 16px 1fr;
+  gap: 8px;
+}
+
+.steps li::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: 5px 4px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.steps li[data-step='now'] {
+  font-weight: 700;
+  color: var(--text-heading);
+}
+
+.steps li[data-step='now']::before {
+  border-color: var(--ink);
+  background: var(--ink);
+  animation: beat 1.3s ease-in-out infinite;
+}
+
+.steps li[data-step='done']::before {
+  content: '✓';
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  font-weight: 700;
+  text-align: center;
+  color: var(--ink);
+}
+
+.spinner {
+  width: 20px;
+  height: 20px;
+  border: 3px solid rgb(255 255 255 / 35%);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: turn 0.7s linear infinite;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes run {
+  from {
+    background-position: -70% 0;
+  }
+  to {
+    background-position: 170% 0;
+  }
+}
+
+@keyframes beat {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* The spinner stays: it says that something is going on. */
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.5s;
+  }
+
+  [data-state='going'] > .top::after,
+  .steps li[data-step='now']::before {
+    animation: none;
+  }
+}

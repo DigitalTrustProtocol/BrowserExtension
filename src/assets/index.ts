@@ -13,6 +13,7 @@ export { default as IconUser } from './IconUser';
 export { default as IconUsers } from './IconUsers';
 export { default as IconKey } from './IconKey';
 export { default as IconGlobe } from './IconGlobe';
+export { default as IconFlask } from './IconFlask';
 export { default as IconEye } from './IconEye';
 export { default as IconWarning } from './IconWarning';
 export { default as IconSettings } from './IconSettings';

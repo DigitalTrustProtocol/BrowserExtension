@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { t } from '@lib/i18n.js'
-import { IconGlobe, IconLayers } from '@assets'
-import DemoSeeding from '../Home/DemoSeeding'
+import { IconFlask, IconGlobe } from '@assets'
+import ModeCard from '../Home/ModeCard'
 import { setAppMode } from '../../app-mode'
 import styles from './WizardOverlay.module.css'
 
@@ -28,7 +28,14 @@ export default function ModeStep({
     }
   }
 
-  if (busy === 'demo') return <DemoSeeding />
+  // The app starts in Live, so there is nothing made up to delete.
+  if (busy) {
+    return (
+      <div className={`${styles.step} ${styles.methodStep}`}>
+        <ModeCard mode={busy} state="going" from="production" />
+      </div>
+    )
+  }
 
   return (
     <div className={`${styles.step} ${styles.methodStep}`}>
@@ -38,7 +45,6 @@ export default function ModeStep({
         <button
           type="button"
           className={`${styles.methodCard} ${styles.methodPrimary}`}
-          disabled={busy !== null}
           onClick={() => void choose('production')}
         >
           <div className={styles.methodIcon}>
@@ -52,11 +58,10 @@ export default function ModeStep({
         <button
           type="button"
           className={styles.methodCard}
-          disabled={busy !== null}
           onClick={() => void choose('demo')}
         >
           <div className={styles.methodIcon}>
-            <IconLayers />
+            <IconFlask />
           </div>
           <div className={styles.methodInfo}>
             <strong>{t('panel.modeDemo')}</strong>

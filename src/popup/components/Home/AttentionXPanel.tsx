@@ -22,11 +22,10 @@ import { isWritableNostrAccount } from '../../../accounts/x-binding.ts'
 import Button from '@components/Button/Button'
 import Card from '@components/Card/Card'
 import RecoveryFileSave, { useUnsavedKey } from '../Vault/RecoveryFileSave'
-import { SectionLabel } from '@components/SectionLabel/SectionLabel'
 import { showsServerMode } from '../../../shared/app-mode'
 import { subscribeStateTopic } from '../../../shared/state-topics'
-import DemoSeeding from './DemoSeeding'
 import { FirstStepCard, useFirstStep } from './FirstStepCard'
+import ModeCard from './ModeCard'
 import { NetworkSettlingNotice } from './NetworkSettlingNotice'
 import { SignerVolumeList } from './SignerVolumeNotice'
 import styles from './AttentionXPanel.module.css'
@@ -49,9 +48,9 @@ async function loadDemoCount(): Promise<number> {
 
 const LIVE_COUNT_DELAY_MS = 1_000
 
-function InlineSpinner() {
-  return <span className={styles.inlineSpinner} aria-hidden="true" />
-}
+/** Always in this order, so that nothing trades places when the mode changes. */
+const MODES: readonly AppMode[] = ['production', 'demo']
+const MODES_WITH_SERVER: readonly AppMode[] = ['server', ...MODES]
 
 export default function AttentionXPanel(props: {
   onOpenIdentity?: () => void
@@ -63,14 +62,13 @@ export default function AttentionXPanel(props: {
   const unsavedKey = useUnsavedKey(accounts)
   const [state, setState] = useState<PublicExtensionState>()
   const [cockpit, setCockpit] = useState<CockpitState>()
-  const [message, setMessage] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [switching, setSwitching] = useState<{ from: AppMode; to: AppMode }>()
   const [demoWotCount, setDemoWotCount] = useState(0)
   const [appMode, setAppMode] = useState<AppMode>(
     snapshot?.appMode ?? DEFAULT_APP_MODE,
   )
   const [serverHost, setServerHost] = useState('graph.trust.dance')
-  const [seedingDemo, setSeedingDemo] = useState(false)
   // The mode the numbers on screen belong to.
   const [loadedMode, setLoadedMode] = useState<AppMode>()
   const extensionStateReady = loadedMode === appMode
@@ -183,57 +181,39 @@ export default function AttentionXPanel(props: {
     }
   }, [appMode])
 
-  const setAppModeAndRefresh = (mode: AppMode) => {
-    setBusy(true)
-    if (mode === 'demo') setSeedingDemo(true)
-    setMessage(
-      mode === 'demo'
-        ? t('panel.switchingDemo')
-        : mode === 'server'
-          ? t('panel.switchingServer')
-          : t('panel.switchingLive'),
-    )
+  const switchTo = (mode: AppMode) => {
+    setSwitching({ from: appMode, to: mode })
+    setError('')
     void axRequest<{ mode: AppMode; seeded: boolean }>({
       type: 'SET_APP_MODE',
       version: BACKGROUND_API_VERSION,
       mode,
     })
-      .then(async (result) => {
-        // The numbers follow the mode.
-        setAppMode(result.mode)
-        if (result.mode === 'demo') {
-          const count = await loadDemoCount()
-          setMessage(
-            result.seeded
-              ? t('panel.demoOnSeeded', { count })
-              : t('panel.demoOn', { count }),
-          )
-        } else if (result.mode === 'server') {
-          setMessage(t('panel.serverOn', { host: serverHost }))
-        } else {
-          setMessage(t('panel.liveOn'))
-        }
-      })
-      .catch((error: unknown) => {
-        setMessage(
-          error instanceof Error ? error.message : t('panel.modeSwitchFailed'),
+      // The numbers follow the mode.
+      .then((result) => setAppMode(result.mode))
+      .catch((caught: unknown) => {
+        setError(
+          caught instanceof Error ? caught.message : t('panel.modeSwitchFailed'),
         )
       })
-      .finally(() => {
-        setSeedingDemo(false)
-        setBusy(false)
-      })
+      .finally(() => setSwitching(undefined))
   }
 
-  const firstStep = useFirstStep(appMode === 'production' && extensionStateReady ? state?.pubkey : undefined)
+  // The worker stores the new mode halfway. The page changes when the switch is done.
+  const shownMode = switching?.from ?? appMode
+  const firstStep = useFirstStep(shownMode === 'production' && extensionStateReady ? state?.pubkey : undefined)
   const trustEvents = state?.cachedEventCount ?? 0
   const xIdentities = cockpit?.storage.stores.avatars ?? 0
   const signedInBinding = operatorBindings.find((row) => row.signedIn)
   const hasRealWritable = (accounts ?? []).some((row) =>
     isWritableNostrAccount(row),
   )
+  const choose = (mode: AppMode) => {
+    if (mode === 'production' && !hasRealWritable) props.onOpenLiveWizard?.()
+    else switchTo(mode)
+  }
   const liveSetupIncomplete =
-    (snapshot?.appMode ?? appMode) === 'production' &&
+    (switching?.from ?? snapshot?.appMode ?? appMode) === 'production' &&
     Boolean(
       // The recovery file has its own line below.
       signedInBinding &&
@@ -243,9 +223,7 @@ export default function AttentionXPanel(props: {
     )
 
   return (
-    <Card
-      className={`${styles.panel}${appMode === 'demo' ? ` ${styles.demoPanel}` : ''}`}
-    >
+    <Card className={styles.panel}>
       {firstStep ? <FirstStepCard step={firstStep} /> : null}
 
       {liveSetupIncomplete && props.onOpenIdentity ? (
@@ -272,141 +250,73 @@ export default function AttentionXPanel(props: {
         </div>
       ) : null}
 
-      <SectionLabel className={styles.modeHeadline}>
-        {t('panel.mode')}
-      </SectionLabel>
-      {appMode === 'demo' ? (
-        <p className={styles.demoBanner} role="status">
-          {t('panel.demoBanner')}
-        </p>
-      ) : null}
-      {appMode === 'server' ? (
-        <p className={styles.serverBanner} role="status">
-          {t('panel.serverBanner', { host: serverHost })}
-        </p>
-      ) : null}
-      {appMode === 'server' && state?.vaultLocked ? (
-        <p className={styles.hint}>{t('panel.serverUnlock')}</p>
-      ) : null}
-      <p className={styles.hint}>
-        {appMode === 'demo'
-          ? t('panel.modeHintDemo')
-          : appMode === 'server'
-            ? t('panel.modeHintServer')
-            : t('panel.modeHintLive')}
-      </p>
-      <div className={styles.modeToggle} role="group" aria-label={t('panel.modeAria')}>
-        {showsServerMode(appMode) ? (
-          <span className={styles.modeOptionWrap} title={t('panel.modeTitleServer')}>
-            <button
-              type="button"
-              className={`${styles.modeOption}${appMode === 'server' ? ` ${styles.modeOptionActive}` : ''}`}
-              disabled={busy || appMode === 'server'}
-              aria-label={`${t('panel.modeServer')}. ${t('panel.modeTitleServer')}`}
-              onClick={() => setAppModeAndRefresh('server')}
-            >
-              {t('panel.modeServer')}
-            </button>
-          </span>
-        ) : null}
-        <span className={styles.modeOptionWrap} title={t('panel.modeTitleLive')}>
-          <button
-            type="button"
-            className={`${styles.modeOption}${appMode === 'production' ? ` ${styles.modeOptionActive}` : ''}`}
-            disabled={busy || appMode === 'production'}
-            aria-label={`${t('panel.modeLive')}. ${t('panel.modeTitleLive')}`}
-            onClick={() => {
-              if (!hasRealWritable) {
-                props.onOpenLiveWizard?.()
-                return
-              }
-              setAppModeAndRefresh('production')
-            }}
+      <div className={styles.modes} role="group" aria-label={t('panel.modeAria')}>
+        {(showsServerMode(appMode) ? MODES_WITH_SERVER : MODES).map((mode) => (
+          <ModeCard
+            key={mode}
+            mode={mode}
+            state={
+              switching
+                ? mode === switching.to
+                  ? 'going'
+                  : mode === switching.from
+                    ? 'leaving'
+                    : 'off'
+                : mode === appMode
+                  ? 'on'
+                  : 'off'
+            }
+            {...(switching
+              ? { from: switching.from }
+              : { onSwitch: () => choose(mode) })}
+            {...(mode === 'demo'
+              ? { note: t('panel.modeKeepsLive') }
+              : mode === 'production' && appMode === 'demo'
+                ? { note: t('panel.modeDeletesDemo') }
+                : {})}
           >
-            {t('panel.modeLive')}
-          </button>
-        </span>
-        <span className={styles.modeOptionWrap} title={t('panel.modeTitleDemo')}>
-          <button
-            type="button"
-            className={`${styles.modeOption}${appMode === 'demo' ? ` ${styles.modeOptionActive}` : ''}`}
-            disabled={busy || appMode === 'demo'}
-            aria-label={`${t('panel.modeDemo')}. ${t('panel.modeTitleDemo')}`}
-            onClick={() => setAppModeAndRefresh('demo')}
-          >
-            {t('panel.modeDemo')}
-          </button>
-        </span>
+            {mode === 'server' ? (
+              <p className={styles.serverBanner}>
+                {t('panel.serverBanner', { host: serverHost })}
+              </p>
+            ) : null}
+            {mode === 'server' && state?.vaultLocked ? (
+              <p className={styles.hint}>{t('panel.serverUnlock')}</p>
+            ) : null}
+            {extensionStateReady ? (
+              <dl className={styles.stats}>
+                {mode === 'server' ? null : (
+                  <div>
+                    <dt>{t(mode === 'demo' ? 'panel.demoEvents' : 'panel.trustStatements')}</dt>
+                    <dd>{mode === 'demo' ? demoWotCount : trustEvents}</dd>
+                  </div>
+                )}
+                <div>
+                  <dt>{t('panel.xIdentities')}</dt>
+                  <dd>{xIdentities}</dd>
+                </div>
+              </dl>
+            ) : (
+              <p className={`${styles.hint} ${styles.hintBusy}`} role="status">
+                <span className={styles.inlineSpinner} aria-hidden="true" />
+                {t('common.loading')}
+              </p>
+            )}
+          </ModeCard>
+        ))}
       </div>
+      {error ? (
+        <p className={styles.error} role="alert">
+          {error}
+        </p>
+      ) : null}
 
-      {appMode === 'server' ? (
-        extensionStateReady ? (
-          <dl className={styles.stats}>
-            <div>
-              <dt>{t('panel.xIdentities')}</dt>
-              <dd>{xIdentities}</dd>
-            </div>
-          </dl>
-        ) : (
-          <p className={`${styles.hint} ${styles.hintBusy}`} role="status">
-            <InlineSpinner />
-            {t('panel.loadingLiveData')}
-          </p>
-        )
-      ) : appMode === 'demo' ? (
-        <>
-          <SectionLabel>{t('panel.demoTrustData')}</SectionLabel>
-          {seedingDemo ? (
-            <DemoSeeding />
-          ) : extensionStateReady ? (
-            <dl className={styles.stats}>
-              <div>
-                <dt>{t('panel.demoEvents')}</dt>
-                <dd>{demoWotCount}</dd>
-              </div>
-              <div>
-                <dt>{t('panel.xIdentities')}</dt>
-                <dd>{xIdentities}</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className={`${styles.hint} ${styles.hintBusy}`} role="status">
-              <InlineSpinner />
-              {t('panel.loadingDemoData')}
-            </p>
-          )}
-        </>
-      ) : (
-        <>
-          <SectionLabel>{t('panel.liveTrustData')}</SectionLabel>
-          {extensionStateReady ? (
-            <dl className={styles.stats}>
-              <div>
-                <dt>{t('panel.trustStatements')}</dt>
-                <dd>{trustEvents}</dd>
-              </div>
-              <div>
-                <dt>{t('panel.xIdentities')}</dt>
-                <dd>{xIdentities}</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className={`${styles.hint} ${styles.hintBusy}`} role="status">
-              <InlineSpinner />
-              {t('panel.loadingLiveData')}
-            </p>
-          )}
-        </>
-      )}
-
-      {appMode === 'production' ? (
+      {shownMode === 'production' ? (
         <>
           <NetworkSettlingNotice />
           <SignerVolumeList />
         </>
       ) : null}
-
-      {message ? <p className={styles.message}>{message}</p> : null}
     </Card>
   )
 }

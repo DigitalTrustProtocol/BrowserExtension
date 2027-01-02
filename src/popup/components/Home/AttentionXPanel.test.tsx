@@ -21,9 +21,7 @@ const cssProxy = new Proxy({}, { get: (_target, prop) => String(prop) })
 vi.mock('./AttentionXPanel.module.css', () => ({ default: cssProxy }))
 vi.mock('@components/Button/Button.module.css', () => ({ default: cssProxy }))
 vi.mock('@components/Card/Card.module.css', () => ({ default: cssProxy }))
-vi.mock('@components/SectionLabel/SectionLabel.module.css', () => ({
-  default: cssProxy,
-}))
+vi.mock('./ModeCard.module.css', () => ({ default: cssProxy }))
 
 const incompleteCompleteness: OperatorBindingCompleteness = {
   bound: true,
@@ -196,6 +194,9 @@ describe('AttentionXPanel', () => {
     document.body.replaceChildren()
   })
 
+  const card = (mode: AppMode) =>
+    host.querySelector<HTMLElement>(`[data-mode="${mode}"]`)!
+
   async function renderPanel() {
     const { default: AttentionXPanel } = await import('./AttentionXPanel')
     await act(async () => {
@@ -210,10 +211,15 @@ describe('AttentionXPanel', () => {
     await renderPanel()
 
     expect(host.textContent).not.toContain('panel.modeServer')
-    expect(host.textContent).toContain('panel.modeLive')
-    expect(host.textContent).toContain('panel.modeDemo')
-    expect(host.textContent).toContain('panel.modeHintLive')
-    expect(host.textContent).toContain('panel.liveTrustData')
+    expect(card('production').dataset.state).toBe('on')
+    expect(card('production').textContent).toContain('panel.modeActive')
+    expect(card('production').textContent).toContain('wizard.modeLiveDesc')
+    expect(card('production').querySelector('button')).toBeNull()
+    expect(card('demo').dataset.state).toBe('off')
+    expect(card('demo').textContent).not.toContain('panel.modeActive')
+    expect(card('demo').textContent).toContain('wizard.modeDemoDesc')
+    expect(card('demo').textContent).toContain('panel.modeKeepsLive')
+    expect(card('demo').querySelector('button')?.textContent).toBe('panel.modeSwitchTo')
     expect(host.textContent).toContain('panel.trustStatements')
     expect(host.textContent).toContain('panel.xIdentities')
     expect(host.textContent).toContain('7')
@@ -226,12 +232,6 @@ describe('AttentionXPanel', () => {
     expect(host.textContent).not.toContain('Outbox pending')
     expect(host.textContent).not.toContain('Elon')
     expect(host.textContent).not.toContain('SpaceX')
-    expect(
-      host.querySelector('[title="panel.modeTitleLive"]'),
-    ).not.toBeNull()
-    expect(
-      host.querySelector('[title="panel.modeTitleDemo"]'),
-    ).not.toBeNull()
   })
 
   it('shows Complete setup when Live binding is incomplete', async () => {
@@ -289,9 +289,9 @@ describe('AttentionXPanel', () => {
     sessionState.snapshot = { appMode: 'demo' }
     await renderPanel()
 
-    expect(host.textContent).toContain('panel.modeHintDemo')
-    expect(host.textContent).toContain('panel.demoBanner')
-    expect(host.textContent).toContain('panel.demoTrustData')
+    expect(card('demo').dataset.state).toBe('on')
+    expect(card('production').dataset.state).toBe('off')
+    expect(card('production').textContent).toContain('panel.modeDeletesDemo')
     expect(host.textContent).toContain('panel.demoEvents')
     expect(host.textContent).toContain('12')
     expect(host.textContent).toContain('4')
@@ -301,16 +301,106 @@ describe('AttentionXPanel', () => {
     expect(host.textContent).not.toContain('Elon')
     expect(host.textContent).not.toContain('Tesla')
     expect(host.textContent).not.toContain('SpaceX')
-    expect(
-      host.querySelector('[title="panel.modeTitleDemo"]'),
-    ).not.toBeNull()
   })
+
+  /** Holds SET_APP_MODE back until the test lets it end. */
+  function holdSwitch() {
+    let end: (answer: { mode: AppMode } | { error: string }) => void = () => {}
+    const answer = new Promise<{ mode: AppMode } | { error: string }>((resolve) => (end = resolve))
+    const usual = sendMessage.getMockImplementation()!
+    sendMessage.mockImplementation(async (request) => {
+      if (request.type !== 'SET_APP_MODE') return usual(request)
+      const result = await answer
+      return 'error' in result
+        ? { ok: false, error: result.error }
+        : { ok: true, version: BACKGROUND_API_VERSION, data: { ...result, seeded: true } }
+    })
+    return end
+  }
+  const steps = (mode: AppMode) =>
+    [...card(mode).querySelectorAll('li')].map((li) => [li.textContent, li.dataset.step])
+  const press = (mode: AppMode) =>
+    act(async () => card(mode).querySelector('button')!.click())
+
+  it('tells what happens while it switches to Demo, from the click to the end', async () => {
+    const stored = storageListeners()
+    const end = holdSwitch()
+    await renderPanel()
+    await press('demo')
+
+    expect(card('demo').dataset.state).toBe('going')
+    expect(card('demo').getAttribute('role')).toBe('status')
+    expect(card('demo').textContent).toContain('panel.switchingDemo')
+    expect(card('production').dataset.state).toBe('leaving')
+    expect(steps('demo')).toEqual([
+      ['panel.modeStepMakeDemo', 'now'],
+      ['panel.modeStepLoadDemo', 'next'],
+    ])
+    // No second switch, no mode that looks active, and no numbers of a mode half left.
+    expect(host.querySelectorAll('[data-mode] button')).toHaveLength(0)
+    expect(host.textContent).not.toContain('panel.modeActive')
+    expect(host.querySelector('dl')).toBeNull()
+
+    // The worker stores the mode halfway. The page is not there yet.
+    rpc.mode = 'demo'
+    await act(async () => {
+      for (const tell of stored) tell({ [APP_MODE_STORAGE_KEY]: { newValue: 'demo' } }, 'local')
+    })
+    await flush()
+    expect(card('demo').dataset.state).toBe('going')
+    expect(steps('demo')).toEqual([
+      ['panel.modeStepMakeDemo', 'done'],
+      ['panel.modeStepLoadDemo', 'now'],
+    ])
+    // What is above the cards stays, so that they do not jump.
+    expect(host.textContent).toContain('account.completeSetup')
+
+    await act(async () => end({ mode: 'demo' }))
+    await flush()
+    expect(card('demo').dataset.state).toBe('on')
+    expect(card('demo').textContent).toContain('12')
+    expect(card('production').querySelector('button')).not.toBeNull()
+  })
+
+  it('tells that the demo data is deleted on the way to Live, and when it takes long', async () => {
+    rpc.mode = 'demo'
+    sessionState.snapshot = { appMode: 'demo' }
+    accountState.accounts = [{ id: 'a', pubkey: 'a'.repeat(64), type: 'generated' }]
+    const end = holdSwitch()
+    await renderPanel()
+    vi.useFakeTimers()
+    await press('production')
+    expect(steps('production')).toEqual([
+      ['panel.modeStepDeleteDemo', 'now'],
+      ['panel.modeStepLoadLive', 'next'],
+    ])
+    expect(host.textContent).not.toContain('panel.modeStillWorking')
+    await act(async () => void (await vi.advanceTimersByTimeAsync(8_000)))
+    expect(card('production').textContent).toContain('panel.modeStillWorking')
+    vi.useRealTimers()
+    await act(async () => end({ mode: 'production' }))
+    await flush()
+    expect(card('production').dataset.state).toBe('on')
+  })
+
+  it('stays in the mode and says why when the switch fails', async () => {
+    const end = holdSwitch()
+    await renderPanel()
+    await press('demo')
+    await act(async () => end({ error: 'no room' }))
+    await flush()
+    expect(host.querySelector('[role="alert"]')?.textContent).toBe('no room')
+    expect(card('production').dataset.state).toBe('on')
+    expect(card('demo').querySelector('button')).not.toBeNull()
+  })
+
   it('shows Server only to somebody who is in that mode', async () => {
     rpc.mode = 'server'
     sessionState.snapshot = { appMode: 'server' }
     await renderPanel()
-    expect(host.textContent).toContain('panel.modeServer')
-    expect(host.textContent).toContain('panel.modeLive')
+    expect(card('server').dataset.state).toBe('on')
+    expect(card('server').textContent).toContain('panel.serverBanner')
+    expect(card('production').dataset.state).toBe('off')
   })
 
   it('counts trust in Live again when it changes, once for many changes', async () => {

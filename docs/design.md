@@ -122,6 +122,13 @@ Onboarding is as short as it can be, and has no summary page:
 2. **Live or Demo.** Demo has made-up data and publishes nothing.
 3. **People to start with**, only in Live. Built, but switched off for now.
 
+The main page shows the two as cards (`ModeCard.tsx`), always in the same order. The one the app
+is in has a filled top and **Active now**: green for Live, blue with stripes for Demo, like the DEMO
+tag on X. The other one says what it is, has the button to switch, and tells what happens to the
+data. A switch takes seconds when the user has seen many accounts. Until it is done the card says so,
+with a spinner and two steps, and the numbers of both modes are gone. The worker stores the new mode
+between the two steps, so the tick on the first one is real. The question in step 2 shows the same card.
+
 Step 3 is off because its list is empty. Whom everybody can trust is not known
 before the app has been tested and used for a while. Until then the wizard ends
 after step 2. The rest of this section says how the step works when it is on.
